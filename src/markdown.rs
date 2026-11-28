@@ -256,9 +256,10 @@ impl Renderer {
                 };
                 let label = if lang.is_empty() { "code" } else { lang.as_str() };
                 self.emit_line(vec![Span::styled(
-                    format!("┌─ {label} ─────────────"),
+                    format!(" {label} "),
                     Style::default()
-                        .fg(Color::LightBlue)
+                        .bg(Color::Rgb(34, 46, 66))
+                        .fg(Color::Rgb(130, 195, 240))
                         .add_modifier(Modifier::BOLD),
                 )]);
             }
@@ -323,16 +324,8 @@ impl Renderer {
 
     fn end_tag(&mut self, tag: TagEnd) {
         match tag {
-            TagEnd::Heading(level) => {
-                let text_len: usize = self.cur_spans.iter().map(|s| s.width()).sum();
+            TagEnd::Heading(_) => {
                 self.flush_line();
-                if matches!(level, HeadingLevel::H1) {
-                    let rule_w = text_len.clamp(8, 56);
-                    self.emit_line(vec![Span::styled(
-                        "═".repeat(rule_w),
-                        Style::default().fg(Color::LightMagenta),
-                    )]);
-                }
                 self.heading = None;
                 self.emit_blank();
             }
@@ -354,10 +347,6 @@ impl Renderer {
                 for line in code.lines() {
                     self.emit_code_line(line);
                 }
-                self.emit_line(vec![Span::styled(
-                    "└───────────────────────",
-                    Style::default().fg(Color::LightBlue),
-                )]);
                 self.in_code_block = false;
                 self.emit_blank();
             }
@@ -514,7 +503,10 @@ impl Renderer {
     }
 
     fn emit_code_line(&mut self, line: &str) {
-        let mut spans = vec![Span::styled("│ ", Style::default().fg(Color::LightBlue))];
+        let mut spans = vec![Span::styled(
+            "▍ ",
+            Style::default().fg(Color::Rgb(75, 115, 165)),
+        )];
         let trimmed = line.trim_start();
         if trimmed.starts_with('#') || trimmed.starts_with("//") {
             spans.push(Span::styled(
@@ -640,9 +632,9 @@ mod tests {
         assert!(plain.contains("Title"));
         assert!(plain.contains("▎ A helpful quote"));
         assert!(plain.contains("[✓] Done task"));
-        assert!(plain.contains("┌─"));
+        assert!(plain.contains(" rust "));
+        assert!(plain.contains("▍ fn main() {}"));
         assert!(plain.contains("Ctrl+O"));
-        assert!(plain.contains("┌─ rust"));
     }
 
     #[test]

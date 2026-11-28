@@ -466,7 +466,7 @@ fn build_code_card(lang: &str, code: &str, on_preview: Option<PreviewCallback>) 
     if let (Some(kind), Some(cb)) = (preview_kind_for_lang(lang), on_preview) {
         let preview_btn = gtk4::Button::with_label("Preview ↗");
         preview_btn.add_css_class("flat");
-        preview_btn.add_css_class("code-copy-btn");
+        preview_btn.add_css_class("code-preview-btn");
         let code_clone = code.to_string();
         let title = format!("artifact.{lang}");
         preview_btn.connect_clicked(move |_| {
@@ -475,7 +475,7 @@ fn build_code_card(lang: &str, code: &str, on_preview: Option<PreviewCallback>) 
         header.append(&preview_btn);
     }
 
-    let copy_btn = gtk4::Button::with_label("Copy code");
+    let copy_btn = gtk4::Button::with_label("Copy");
     copy_btn.add_css_class("flat");
     copy_btn.add_css_class("code-copy-btn");
     let code_owned = code.to_string();

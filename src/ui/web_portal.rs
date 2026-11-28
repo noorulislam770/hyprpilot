@@ -56,23 +56,27 @@ impl WebPortalPane {
             let back_btn = gtk4::Button::from_icon_name("go-previous-symbolic");
             back_btn.set_tooltip_text(Some("Back"));
             back_btn.add_css_class("flat");
+            back_btn.add_css_class("hypr-header-action");
 
             let fwd_btn = gtk4::Button::from_icon_name("go-next-symbolic");
             fwd_btn.set_tooltip_text(Some("Forward"));
             fwd_btn.add_css_class("flat");
+            fwd_btn.add_css_class("hypr-header-action");
 
             let reload_btn = gtk4::Button::from_icon_name("view-refresh-symbolic");
             reload_btn.set_tooltip_text(Some("Reload Portal"));
             reload_btn.add_css_class("flat");
+            reload_btn.add_css_class("hypr-header-action");
 
             let open_ext_btn = gtk4::Button::from_icon_name("external-link-symbolic");
             open_ext_btn.set_tooltip_text(Some("Open current URL in external browser"));
             open_ext_btn.add_css_class("flat");
+            open_ext_btn.add_css_class("hypr-header-action");
 
             let url_label = gtk4::Label::new(None);
-            url_label.add_css_class("dim-label");
+            url_label.add_css_class("hypr-url-pill");
             url_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            url_label.set_max_width_chars(30);
+            url_label.set_max_width_chars(32);
 
             top_bar.append(&scroller);
             top_bar.append(&url_label);
@@ -194,6 +198,7 @@ impl WebPortalPane {
             for portal in portals {
                 let btn = gtk4::ToggleButton::with_label(&portal.name);
                 btn.add_css_class("flat");
+                btn.add_css_class("hypr-portal-tab");
                 let pid = portal.id.clone();
                 let st_ref = self.inner.clone();
                 let cfg_ref = self.config.clone();

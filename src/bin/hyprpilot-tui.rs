@@ -37,10 +37,6 @@ mod theme {
     pub const ACCENT_WARM: Color = Color::Rgb(232, 186, 98);
     pub const ACCENT_OK: Color = Color::Rgb(118, 208, 152);
 
-    // Transcript rails (muted structural rails preserve readability over prose)
-    pub const RAIL_USER: Color = Color::Rgb(80, 148, 192);
-    pub const RAIL_ASSISTANT: Color = Color::Rgb(176, 104, 78);
-
     // Typography & subtle fills
     pub const TEXT_PRIMARY: Color = Color::Rgb(236, 240, 246);
     pub const TEXT_SECONDARY: Color = Color::Rgb(168, 180, 198);
@@ -1232,7 +1228,7 @@ impl TuiClient {
                         if let Some(hlr) = self.last_history_list_rect {
                             if in_rect(hlr) {
                                 let idx =
-                                    self.history_state.offset() + ((me.row - hlr.y) / 2) as usize;
+                                    self.history_state.offset() + ((me.row - hlr.y) / 3) as usize;
                                 if let Some(conv) = self.snap.history.get(idx) {
                                     let id = conv.id;
                                     self.history_state.select(Some(idx));
@@ -2690,35 +2686,45 @@ impl TuiClient {
         let inner = outer.inner(area);
         frame.render_widget(outer, area);
 
-        if inner.height < 4 || inner.width < 6 {
+        if inner.height < 5 || inner.width < 8 {
             return;
         }
 
-        let show_footer = inner.height >= 10;
+        // Apply clean horizontal breathing margin inside the sidebar border
+        let padded = Rect {
+            x: inner.x.saturating_add(1),
+            y: inner.y,
+            width: inner.width.saturating_sub(2),
+            height: inner.height,
+        };
+
+        let show_footer = padded.height >= 11;
         let parts = if show_footer {
             Layout::default()
                 .direction(Direction::Vertical)
                 .constraints([
                     Constraint::Length(1),
                     Constraint::Length(1),
-                    Constraint::Min(2),
+                    Constraint::Length(1),
+                    Constraint::Min(3),
                     Constraint::Length(1),
                     Constraint::Length(1),
                 ])
-                .split(inner)
+                .split(padded)
         } else {
             Layout::default()
                 .direction(Direction::Vertical)
                 .constraints([
                     Constraint::Length(1),
                     Constraint::Length(1),
-                    Constraint::Min(2),
+                    Constraint::Length(1),
+                    Constraint::Min(3),
                 ])
-                .split(inner)
+                .split(padded)
         };
 
         // Top toolbar: clickable [+ New Chat] pill + live indicator / hint
-        let new_lbl = if parts[0].width < 22 {
+        let new_lbl = if parts[0].width < 20 {
             " + New "
         } else {
             " + New Chat "
@@ -2764,21 +2770,21 @@ impl TuiClient {
             Style::default().fg(theme::RULE_SUBTLE),
         )));
         frame.render_widget(top_rule, parts[1]);
+        // parts[2] is intentional 1-row top margin before the first chat card
 
-        let list_area = parts[2];
+        let list_area = parts[3];
         self.last_history_list_rect = Some(list_area);
-        let title_max = list_area.width.saturating_sub(4).max(8) as usize;
-        let sub_max = list_area.width.saturating_sub(4).max(8) as usize;
+        let card_w = list_area.width as usize;
+        let text_max = card_w.saturating_sub(4).max(6);
 
         if self.snap.history.is_empty() {
             let empty = Paragraph::new(vec![
-                Line::from(""),
                 Line::from(Span::styled(
-                    "  No saved chats yet",
+                    " No saved chats yet",
                     Style::default().fg(theme::TEXT_SECONDARY),
                 )),
                 Line::from(Span::styled(
-                    "  Ask a prompt to begin",
+                    " Ask a prompt to begin",
                     Style::default().fg(theme::TEXT_MUTED),
                 )),
             ]);
@@ -2789,81 +2795,105 @@ impl TuiClient {
             } else {
                 theme::ACCENT_BRAND
             };
+            let selected_idx = self.history_state.selected();
             let items: Vec<ListItem<'_>> = self
                 .snap
                 .history
                 .iter()
-                .map(|c| {
+                .enumerate()
+                .map(|(idx, c)| {
                     let is_active = self.snap.active_conversation_id == Some(c.id);
                     let is_live = self.snap.active_chat_ids.contains(&c.id);
-                    let (gutter, gutter_style) = if is_live {
-                        (
-                            format!("{spinner} "),
-                            Style::default()
-                                .fg(pulse_color)
-                                .add_modifier(Modifier::BOLD),
-                        )
-                    } else if is_active {
-                        (
-                            "┃ ".to_string(),
-                            Style::default()
-                                .fg(theme::ACCENT_OK)
-                                .add_modifier(Modifier::BOLD),
-                        )
+                    let is_selected = selected_idx == Some(idx);
+                    let card_bg = if is_selected {
+                        if focused {
+                            theme::BG_SELECT
+                        } else {
+                            Color::Rgb(28, 42, 66)
+                        }
+                    } else if is_active || is_live {
+                        Color::Rgb(22, 30, 42)
                     } else {
-                        ("  ".to_string(), Style::default().fg(theme::TEXT_MUTED))
+                        Color::Reset
                     };
-                    let title_style = if is_live {
-                        Style::default()
-                            .fg(theme::ACCENT_WARM)
-                            .add_modifier(Modifier::BOLD)
-                    } else if is_active {
-                        Style::default()
-                            .fg(theme::ACCENT_OK)
-                            .add_modifier(Modifier::BOLD)
+                    let (gutter, gutter_color) = if is_live {
+                        (format!(" {spinner} "), pulse_color)
+                    } else if is_active || is_selected {
+                        (" ┃ ".to_string(), theme::ACCENT_OK)
                     } else {
-                        Style::default().fg(theme::TEXT_PRIMARY)
+                        ("   ".to_string(), theme::TEXT_MUTED)
                     };
-                    let title_txt = truncate_ellipsis(&c.title, title_max);
+                    let sub_gutter = if is_live {
+                        (" ┃ ".to_string(), pulse_color)
+                    } else if is_active || is_selected {
+                        (" ┃ ".to_string(), theme::ACCENT_OK)
+                    } else {
+                        ("   ".to_string(), theme::TEXT_MUTED)
+                    };
+                    let title_fg = if is_live {
+                        theme::ACCENT_WARM
+                    } else if is_active {
+                        theme::ACCENT_OK
+                    } else {
+                        theme::TEXT_PRIMARY
+                    };
+                    let title_txt = truncate_ellipsis(&c.title, text_max);
+                    let title_pad = card_w
+                        .saturating_sub(gutter.chars().count() + title_txt.chars().count());
+
                     let sub_raw = if is_live {
-                        format!("generating • {}", c.model)
+                        format!("generating · {}", c.model)
                     } else if is_active {
-                        format!("active • {}", c.model)
+                        format!("active · {}", c.model)
                     } else {
                         c.model.clone()
                     };
-                    let sub_txt = truncate_ellipsis(&sub_raw, sub_max);
-                    let sub_style = if is_live {
-                        Style::default().fg(pulse_color)
-                    } else if is_active {
-                        Style::default().fg(theme::TEXT_SECONDARY)
+                    let sub_txt = truncate_ellipsis(&sub_raw, text_max);
+                    let sub_pad = card_w
+                        .saturating_sub(sub_gutter.0.chars().count() + sub_txt.chars().count());
+                    let sub_fg = if is_live {
+                        pulse_color
+                    } else if is_active || is_selected {
+                        theme::TEXT_SECONDARY
                     } else {
-                        Style::default().fg(theme::TEXT_MUTED)
+                        theme::TEXT_MUTED
                     };
+
+                    // 2-row card surface + 1 blank separator row so chats never pack together
                     ListItem::new(vec![
                         Line::from(vec![
-                            Span::styled(gutter.clone(), gutter_style),
-                            Span::styled(title_txt, title_style),
+                            Span::styled(
+                                gutter,
+                                Style::default()
+                                    .fg(gutter_color)
+                                    .bg(card_bg)
+                                    .add_modifier(Modifier::BOLD),
+                            ),
+                            Span::styled(
+                                title_txt,
+                                Style::default()
+                                    .fg(title_fg)
+                                    .bg(card_bg)
+                                    .add_modifier(if is_active || is_live || is_selected {
+                                        Modifier::BOLD
+                                    } else {
+                                        Modifier::empty()
+                                    }),
+                            ),
+                            Span::styled(" ".repeat(title_pad), Style::default().bg(card_bg)),
                         ]),
                         Line::from(vec![
-                            Span::styled(
-                                if is_active || is_live { "┃ " } else { "  " },
-                                gutter_style,
-                            ),
-                            Span::styled(sub_txt, sub_style),
+                            Span::styled(sub_gutter.0, Style::default().fg(sub_gutter.1).bg(card_bg)),
+                            Span::styled(sub_txt, Style::default().fg(sub_fg).bg(card_bg)),
+                            Span::styled(" ".repeat(sub_pad), Style::default().bg(card_bg)),
                         ]),
+                        Line::from(""),
                     ])
                 })
                 .collect();
 
-            let list = List::new(items).highlight_style(
-                Style::default()
-                    .bg(theme::BG_SELECT)
-                    .fg(theme::TEXT_PRIMARY)
-                    .add_modifier(Modifier::BOLD),
-            );
-            frame.render_stateful_widget(list, list_area, &mut self.history_state);
-            let viewport_items = (list_area.height / 2).max(1) as usize;
+            frame.render_stateful_widget(List::new(items), list_area, &mut self.history_state);
+            let viewport_items = (list_area.height / 3).max(1) as usize;
             render_scrollbar(
                 frame,
                 area,
@@ -2881,8 +2911,8 @@ impl TuiClient {
         if show_footer {
             render_modal_footer(
                 frame,
-                parts[3],
                 parts[4],
+                parts[5],
                 &[("Enter", "Open"), ("j/k", "Move"), ("Ctrl+N", "New")],
             );
         }
@@ -3659,24 +3689,39 @@ impl TuiClient {
                                 .push((start, x0, x0 + 6, m.content.clone()));
                         }
                     }
-                    // Map code-bordered rows to matching fenced artifacts when present, else message Markdown
+                    // Map sleek code blocks (language pill header + "▍ " body lines) to matching artifacts
                     let mut code_idx = 0usize;
                     let mut in_code_box = false;
                     for (rel_i, line) in lines[start..].iter_mut().enumerate() {
-                        let plain: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-                        if plain.contains("┌─") {
+                        let is_code_hdr = line
+                            .spans
+                            .iter()
+                            .any(|s| s.style.bg == Some(Color::Rgb(34, 46, 66)));
+                        let is_code_row = line
+                            .spans
+                            .iter()
+                            .any(|s| s.content.as_ref() == "▍ ");
+                        if in_code_box && !is_code_row && !is_code_hdr {
+                            in_code_box = false;
+                            code_idx += 1;
+                        }
+                        if is_code_hdr {
                             in_code_box = true;
                             if let Some(art) = arts.get(code_idx) {
+                                let plain: String =
+                                    line.spans.iter().map(|s| s.content.as_ref()).collect();
                                 let prefix_w = plain.chars().count() as u16;
+                                line.spans.push(Span::raw(" "));
                                 line.spans.push(Span::styled(
-                                    " [Copy]",
+                                    "[Copy]",
                                     Style::default()
+                                        .bg(theme::BG_COPY_PILL)
                                         .fg(theme::ACCENT_OK)
                                         .add_modifier(Modifier::BOLD),
                                 ));
                                 self.copy_button_hitboxes.push((
                                     start + rel_i,
-                                    prefix_w,
+                                    prefix_w + 1,
                                     prefix_w + 7,
                                     art.content.clone(),
                                 ));
@@ -3687,10 +3732,6 @@ impl TuiClient {
                         } else {
                             fallback.clone()
                         };
-                        if plain.contains("└─") && in_code_box {
-                            in_code_box = false;
-                            code_idx += 1;
-                        }
                         self.transcript_row_artifacts.push(art);
                     }
                 } else {
@@ -5084,7 +5125,13 @@ fn wrap_styled_line_preserving_prefix(
 }
 
 fn strip_transcript_row_prefix(row: &str) -> &str {
-    if let Some(rest) = row.strip_prefix(" │ ") {
+    if let Some(rest) = row
+        .strip_prefix(" ┃ ❯ ")
+        .or_else(|| row.strip_prefix(" ┃ "))
+        .or_else(|| row.strip_prefix(" │ "))
+        .or_else(|| row.strip_prefix("  ▍ "))
+        .or_else(|| row.strip_prefix(" ▍ "))
+    {
         rest
     } else if row.starts_with(" ╭─ ") || row.starts_with(" ╰──") {
         ""
@@ -5145,48 +5192,80 @@ fn render_styled_message(
     stats: Option<&ResponseStats>,
 ) {
     if role == "user" {
-        out.push(Line::from(Span::styled(
-            " ╭─ ❯ You ",
-            Style::default()
-                .fg(theme::ACCENT_PRIMARY)
-                .add_modifier(Modifier::BOLD),
-        )));
-        for line in content.lines() {
+        let mut any_line = false;
+        for (i, line) in content.lines().enumerate() {
+            any_line = true;
+            let lead = if i == 0 {
+                Span::styled(
+                    "❯ ",
+                    Style::default()
+                        .fg(theme::ACCENT_BRAND)
+                        .add_modifier(Modifier::BOLD),
+                )
+            } else {
+                Span::raw("  ")
+            };
             let raw = Line::from(vec![
-                Span::styled(" │ ", Style::default().fg(theme::RAIL_USER)),
+                Span::styled(
+                    " ┃ ",
+                    Style::default()
+                        .fg(theme::ACCENT_PRIMARY)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                lead,
                 Span::styled(line.to_string(), Style::default().fg(theme::TEXT_PRIMARY)),
             ]);
             out.extend(wrap_styled_line_preserving_prefix(raw, 1, max_width));
         }
-        if content.trim().is_empty() {
-            out.push(Line::from(Span::styled(
-                " │ ",
-                Style::default().fg(theme::RAIL_USER),
-            )));
+        if !any_line {
+            out.push(Line::from(vec![
+                Span::styled(
+                    " ┃ ",
+                    Style::default()
+                        .fg(theme::ACCENT_PRIMARY)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    "❯ ",
+                    Style::default()
+                        .fg(theme::ACCENT_BRAND)
+                        .add_modifier(Modifier::BOLD),
+                ),
+            ]));
         }
-        out.push(Line::from(Span::styled(
-            " ╰──",
-            Style::default().fg(theme::RAIL_USER),
-        )));
         out.push(Line::from(""));
         return;
     }
 
-    let model_budget = max_width.saturating_sub(32).max(12);
+    let model_budget = max_width.saturating_sub(28).max(12);
     let model_lbl = truncate_ellipsis(model_name, model_budget);
-    let badge = if is_streaming {
-        format!(" ╭─ ✦ HyprPilot ({model_lbl}) • streaming ")
+    let mut header_spans = vec![
+        Span::styled(
+            " ✦ ",
+            Style::default()
+                .fg(theme::ACCENT_BRAND)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            "HyprPilot",
+            Style::default()
+                .fg(theme::TEXT_PRIMARY)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            format!("  {model_lbl}"),
+            Style::default().fg(theme::TEXT_MUTED),
+        ),
+    ];
+    if is_streaming {
+        header_spans.push(Span::styled(
+            "  • streaming",
+            Style::default()
+                .fg(theme::ACCENT_WARM)
+                .add_modifier(Modifier::BOLD),
+        ));
     } else {
-        format!(" ╭─ ✦ HyprPilot ({model_lbl}) ")
-    };
-    let mut header_spans = vec![Span::styled(
-        badge,
-        Style::default()
-            .fg(theme::ACCENT_BRAND)
-            .add_modifier(Modifier::BOLD),
-    )];
-    if !is_streaming {
-        header_spans.push(Span::raw(" "));
+        header_spans.push(Span::raw("  "));
         header_spans.push(Span::styled(
             "[Copy]",
             Style::default()
@@ -5197,26 +5276,22 @@ fn render_styled_message(
     }
     out.push(Line::from(header_spans));
 
-    let bar = Span::styled(" │ ", Style::default().fg(theme::RAIL_ASSISTANT));
-    let md_lines = render_markdown_lines(content, Some(bar), max_width.saturating_sub(4).max(30));
+    let indent = Span::raw("  ");
+    let md_lines =
+        render_markdown_lines(content, Some(indent), max_width.saturating_sub(3).max(30));
     for line in md_lines {
         out.extend(wrap_styled_line_preserving_prefix(line, 1, max_width));
     }
 
-    let mut footer_spans = vec![Span::styled(
-        " ╰──",
-        Style::default().fg(theme::RAIL_ASSISTANT),
-    )];
     if let Some(st) = stats {
         let summary = st.format_compact();
         if !summary.is_empty() {
-            footer_spans.push(Span::styled(
-                format!(" {summary}"),
+            out.push(Line::from(Span::styled(
+                format!("  · {summary}"),
                 Style::default().fg(theme::TEXT_MUTED),
-            ));
+            )));
         }
     }
-    out.push(Line::from(footer_spans));
     out.push(Line::from(""));
 }
 
@@ -5673,12 +5748,13 @@ mod tests {
             40,
             None,
         );
-        // Middle lines (skip header, footer, trailing blank) must all start with " │ " in theme::RAIL_USER
-        let body_lines = &lines[1..lines.len() - 2];
+        // All prompt lines (excluding trailing blank) keep " ┃ " in theme::ACCENT_PRIMARY cleanly
+        let body_lines = &lines[..lines.len() - 1];
         assert!(body_lines.len() >= 3);
+        assert_eq!(body_lines[0].spans[1].content.as_ref(), "❯ ");
         for l in body_lines {
-            assert_eq!(l.spans[0].content.as_ref(), " │ ");
-            assert_eq!(l.spans[0].style.fg, Some(theme::RAIL_USER));
+            assert_eq!(l.spans[0].content.as_ref(), " ┃ ");
+            assert_eq!(l.spans[0].style.fg, Some(theme::ACCENT_PRIMARY));
             assert!(l.width() <= 40);
         }
     }
@@ -5949,7 +6025,7 @@ mod tests {
         for &(x0, x1, _) in &client.footer_hitboxes {
             assert!(x0 >= ftr.x && x1 <= ftr.x + ftr.width, "footer hitbox ({x0}..{x1}) outside {:?}", ftr);
         }
-        assert!(!client.copy_button_hitboxes.is_empty());
+        assert!(client.copy_button_hitboxes.len() >= 2);
 
         // 2. Wide 3-pane layout with Preview open (160x44): preview bar sits cleanly inside right pane
         client.snap.zen_mode = false;

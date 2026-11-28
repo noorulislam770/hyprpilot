@@ -44,10 +44,11 @@ pub fn show_settings_dialog<F>(
         .title("HyprPilot Settings")
         .transient_for(parent)
         .modal(true)
-        .default_width(680)
-        .default_height(640)
+        .default_width(720)
+        .default_height(660)
         .build();
     settings_win.set_application(parent.application().as_ref());
+    settings_win.add_css_class("hypr-settings-window");
 
     let recording = Rc::new(Cell::new(RecordTarget::None));
     let (general_page, apply_recorded) =
@@ -68,6 +69,7 @@ pub fn show_settings_dialog<F>(
     switcher.set_policy(adw::ViewSwitcherPolicy::Wide);
 
     let header = adw::HeaderBar::new();
+    header.add_css_class("claude-header");
     header.set_title_widget(Some(&switcher));
 
     let toolbar = adw::ToolbarView::new();
@@ -457,16 +459,39 @@ fn build_providers_page(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) ->
     page.set_icon_name(Some("network-server-symbolic"));
 
     let guide_group = adw::PreferencesGroup::new();
-    guide_group.set_title("Where to Get Keys vs Existing Chrome Login");
-    guide_group.set_description(Some(
-        "Your Chrome ChatGPT/Claude login uses web session cookies behind Cloudflare, not an API key. To use that account without paying for an API key, switch to the Web Portals tab (Ctrl+2) and sign in once.\n\
-         For Native Fast Chat (Ctrl+1), generate a free or paid API key from:\n\
-         • Google Gemini (Free tier): https://aistudio.google.com/apikey\n\
-         • Groq (Free tier): https://console.groq.com/keys\n\
-         • OpenRouter (Free models): https://openrouter.ai/keys\n\
-         • OpenAI: https://platform.openai.com/api-keys  |  Claude: https://console.anthropic.com\n\
-         • DeepSeek: https://platform.deepseek.com/api_keys  |  Local Ollama: no key required",
-    ));
+    guide_group.set_title("Provider Key Links &amp; Web Sign-In");
+    let guide_expander = adw::ExpanderRow::new();
+    guide_expander.set_title("Where to generate API keys (or use Web Portals for Chrome login)");
+    guide_expander.set_subtitle("Web logins use Web Portals (Ctrl+2); Native Chat uses API keys or Ollama");
+    let key_sources: &[(&str, &str, &str)] = &[
+        ("Google Gemini", "Free tier available — Google AI Studio", "https://aistudio.google.com/apikey"),
+        ("Groq", "Fast inference + free tier", "https://console.groq.com/keys"),
+        ("OpenRouter", "Includes :free community models", "https://openrouter.ai/keys"),
+        ("OpenAI Platform", "API keys for GPT models", "https://platform.openai.com/api-keys"),
+        ("Anthropic Console", "API keys for Claude models", "https://console.anthropic.com"),
+        ("DeepSeek Platform", "DeepSeek chat &amp; reasoner API", "https://platform.deepseek.com/api_keys"),
+    ];
+    for &(title, sub, url) in key_sources {
+        let row = adw::ActionRow::new();
+        row.set_title(title);
+        row.set_subtitle(sub);
+        let open_btn = gtk4::Button::with_label("Open ↗");
+        open_btn.add_css_class("flat");
+        open_btn.add_css_class("code-preview-btn");
+        open_btn.set_valign(gtk4::Align::Center);
+        let target = url.to_string();
+        open_btn.connect_clicked(move |_| {
+            let _ = std::process::Command::new("xdg-open")
+                .arg(&target)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+        });
+        row.add_suffix(&open_btn);
+        guide_expander.add_row(&row);
+    }
+    guide_group.add(&guide_expander);
 
     let group = adw::PreferencesGroup::new();
     group.set_title("API Keys &amp; Bearer Token Profiles");
@@ -804,9 +829,9 @@ fn build_providers_page(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) ->
     add_group.add(&custom_model);
     add_group.add(&add_row);
 
-    page.add(&guide_group);
     page.add(&group);
     page.add(&add_group);
+    page.add(&guide_group);
     page
 }
 

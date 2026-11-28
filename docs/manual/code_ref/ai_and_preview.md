@@ -12,7 +12,7 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 | [`src/ai/gemini.rs`](#file-src-ai-gemini-rs) ([src](../../../../src/hyprpilot/ai/gemini.rs.html)) | 115 | 0 | 3 | 1 |
 | [`src/ai/models.rs`](#file-src-ai-models-rs) ([src](../../../../src/hyprpilot/ai/models.rs.html)) | 326 | 2 | 7 | 3 |
 | [`src/preview.rs`](#file-src-preview-rs) ([src](../../../../src/hyprpilot/preview.rs.html)) | 230 | 2 | 8 | 3 |
-| [`src/markdown.rs`](#file-src-markdown-rs) ([src](../../../../src/hyprpilot/markdown.rs.html)) | 655 | 2 | 19 | 2 |
+| [`src/markdown.rs`](#file-src-markdown-rs) ([src](../../../../src/hyprpilot/markdown.rs.html)) | 647 | 2 | 19 | 2 |
 
 <a id="file-src-ai-mod-rs"></a>
 
@@ -53,7 +53,7 @@ pub fn format_compact(&self) -> String
 
 - **What it does**: Executes `format compact` on `ResponseStats`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-978), [`render_styled_message`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message-5138)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-978), [`render_styled_message`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message-5185)
 
 <a id="fn-src-ai-mod-rs-stream_chat-87"></a>
 
@@ -65,7 +65,7 @@ pub async fn stream_chat( client: reqwest::Client, provider: ProviderProfile, sy
 
 - **What it does**: Executes `stream chat`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-978), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-5293), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-54), [`[test] gemini_and_anthropic_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-125)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-978), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-5368), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-54), [`[test] gemini_and_anthropic_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-125)
 
 <a id="fn-src-ai-mod-rs-build_common_headers-120"></a>
 
@@ -267,7 +267,7 @@ pub async fn fetch_available_models( client: &reqwest::Client, provider: &Provid
 
 - **What it does**: Asynchronously fetches `fetch available models`; calls `build_common_headers`, `parse_model_entries`, `score_model`.
 - **Calls**: [`build_common_headers`](#fn-src-ai-mod-rs-build_common_headers-120), [`parse_model_entries`](#fn-src-ai-models-rs-parse_model_entries-109), [`score_model`](#fn-src-ai-models-rs-score_model-207)
-- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-506), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-454), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-54)
+- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-506), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-456), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-54)
 
 <a id="fn-src-ai-models-rs-parse_model_entries-109"></a>
 
@@ -375,7 +375,7 @@ pub fn detect_preview_kind(path: &Path) -> PreviewKind
 
 - **What it does**: Executes `detect preview kind`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`PreviewPane::open_file`](../gui/index.html#fn-src-ui-preview-rs-previewpane-open_file-343), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-5368), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-5391), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-5428), [`[test] detects_all_supported_preview_extensions`](#fn-src-preview-rs-detects_all_supported_preview_extensions-204), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-250)
+- **Called by**: [`PreviewPane::open_file`](../gui/index.html#fn-src-ui-preview-rs-previewpane-open_file-381), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-5443), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-5466), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-5503), [`[test] detects_all_supported_preview_extensions`](#fn-src-preview-rs-detects_all_supported_preview_extensions-204), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-250)
 
 <a id="fn-src-preview-rs-expand_user_path-40"></a>
 
@@ -387,7 +387,7 @@ pub fn expand_user_path(raw: &str) -> PathBuf
 
 - **What it does**: Executes `expand user path`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-32), [`start_ipc_server`](../gui/index.html#fn-src-ui-window-rs-start_ipc_server-477), [`PreviewPane::wire_signals`](../gui/index.html#fn-src-ui-preview-rs-previewpane-wire_signals-253), [`TuiClient::open_markdown_viewer`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-2171), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-5391), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-5428), [`src/bin/hyprpilot-tui.rs::main`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-5513)
+- **Called by**: [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-32), [`start_ipc_server`](../gui/index.html#fn-src-ui-window-rs-start_ipc_server-509), [`PreviewPane::wire_signals`](../gui/index.html#fn-src-ui-preview-rs-previewpane-wire_signals-290), [`TuiClient::open_markdown_viewer`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-2167), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-5466), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-5503), [`src/bin/hyprpilot-tui.rs::main`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-5588)
 
 <a id="fn-src-preview-rs-inspect_pdf-50"></a>
 
@@ -399,7 +399,7 @@ pub fn inspect_pdf(path: &Path) -> Result<PdfInfo>
 
 - **What it does**: Executes `inspect pdf`; calls `parse_pdfinfo_output`.
 - **Calls**: [`parse_pdfinfo_output`](#fn-src-preview-rs-parse_pdfinfo_output-63)
-- **Called by**: [`PreviewPane::open_file`](../gui/index.html#fn-src-ui-preview-rs-previewpane-open_file-343), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-5368), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-5391), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-5428)
+- **Called by**: [`PreviewPane::open_file`](../gui/index.html#fn-src-ui-preview-rs-previewpane-open_file-381), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-5443), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-5466), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-5503)
 
 <a id="fn-src-preview-rs-parse_pdfinfo_output-63"></a>
 
@@ -423,7 +423,7 @@ pub fn render_pdf_page_png( pdf_path: &Path, page: u32, dpi: u32, out_dir: &Path
 
 - **What it does**: Renders `render pdf page png`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`PreviewPane::refresh_current_pdf`](../gui/index.html#fn-src-ui-preview-rs-previewpane-refresh_current_pdf-438), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-5428)
+- **Called by**: [`PreviewPane::refresh_current_pdf`](../gui/index.html#fn-src-ui-preview-rs-previewpane-refresh_current_pdf-495), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-5503)
 
 <a id="fn-src-preview-rs-extract_pdf_text-118"></a>
 
@@ -435,7 +435,7 @@ pub fn extract_pdf_text(pdf_path: &Path, page: Option<u32>) -> Result<String>
 
 - **What it does**: Extracts structured items from `extract pdf text`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`PreviewPane::refresh_current_pdf`](../gui/index.html#fn-src-ui-preview-rs-previewpane-refresh_current_pdf-438), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-5368), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-5391)
+- **Called by**: [`PreviewPane::refresh_current_pdf`](../gui/index.html#fn-src-ui-preview-rs-previewpane-refresh_current_pdf-495), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-5443), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-5466)
 
 <a id="fn-src-preview-rs-wrap_svg_as_html-136"></a>
 
@@ -447,7 +447,7 @@ pub fn wrap_svg_as_html(svg: &str) -> String
 
 - **What it does**: Wraps raw SVG markup inside a clean centered HTML document for crisp WebKit rendering.
 - **Calls**: *none (leaf)*
-- **Called by**: [`PreviewPane::open_file`](../gui/index.html#fn-src-ui-preview-rs-previewpane-open_file-343), [`PreviewPane::preview_inline`](../gui/index.html#fn-src-ui-preview-rs-previewpane-preview_inline-402), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-250)
+- **Called by**: [`PreviewPane::open_file`](../gui/index.html#fn-src-ui-preview-rs-previewpane-open_file-381), [`PreviewPane::preview_inline`](../gui/index.html#fn-src-ui-preview-rs-previewpane-preview_inline-450), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-250)
 
 <a id="fn-src-preview-rs-html_to_readable_markdown-147"></a>
 
@@ -459,7 +459,7 @@ pub fn html_to_readable_markdown(html: &str) -> String
 
 - **What it does**: Lightweight HTML-to-text/Markdown helper for terminal preview fallback.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::render_preview_panel`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-2891), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-5368), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-5391), [`[test] strips_scripts_and_converts_html_headings_for_terminal`](#fn-src-preview-rs-strips_scripts_and_converts_html_headings_for_terminal-222), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-250)
+- **Called by**: [`TuiClient::render_preview_panel`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-2921), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-5443), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-5466), [`[test] strips_scripts_and_converts_html_headings_for_terminal`](#fn-src-preview-rs-strips_scripts_and_converts_html_headings_for_terminal-222), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-250)
 
 ### Unit / Integration Tests
 
@@ -472,7 +472,7 @@ pub fn html_to_readable_markdown(html: &str) -> String
 
 <a id="file-src-markdown-rs"></a>
 
-## File: `src/markdown.rs` (655 lines) — [View Full Source](../../../../src/hyprpilot/markdown.rs.html)
+## File: `src/markdown.rs` (647 lines) — [View Full Source](../../../../src/hyprpilot/markdown.rs.html)
 
 > CommonMark / GFM Markdown renderer for Ratatui `Line`s and 24-bit ANSI terminal output.
 
@@ -494,8 +494,8 @@ pub fn render_markdown_lines( input: &str, line_prefix: Option<Span<'static>>, m
 ```
 
 - **What it does**: Renders CommonMark / GFM Markdown into colorful Ratatui `Line`s. `line_prefix` (if provided) is prepended to every output line (e.g. a colored quote bar).
-- **Calls**: [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172), [`Renderer::flush_line`](#fn-src-markdown-rs-renderer-flush_line-489)
-- **Called by**: [`TuiClient::open_preview_full_modal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_preview_full_modal-2191), [`TuiClient::render_preview_panel`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-2891), [`TuiClient::render`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-3294), [`render_styled_message`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message-5138), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-5368), [`run_file_viewer`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_file_viewer-5458), [`render_markdown_ansi`](#fn-src-markdown-rs-render_markdown_ansi-56), [`[test] renders_gfm_tables_code_lists_and_quotes`](#fn-src-markdown-rs-renders_gfm_tables_code_lists_and_quotes-632)
+- **Calls**: [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172), [`Renderer::flush_line`](#fn-src-markdown-rs-renderer-flush_line-478)
+- **Called by**: [`TuiClient::open_preview_full_modal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_preview_full_modal-2187), [`TuiClient::render_preview_panel`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-2921), [`TuiClient::render`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-3324), [`render_styled_message`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message-5185), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-5443), [`run_file_viewer`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_file_viewer-5533), [`render_markdown_ansi`](#fn-src-markdown-rs-render_markdown_ansi-56), [`[test] renders_gfm_tables_code_lists_and_quotes`](#fn-src-markdown-rs-renders_gfm_tables_code_lists_and_quotes-624)
 
 <a id="fn-src-markdown-rs-render_markdown_ansi-56"></a>
 
@@ -507,7 +507,7 @@ pub fn render_markdown_ansi(input: &str, max_width: usize) -> String
 
 - **What it does**: Renders Markdown to a 24-bit/ANSI colored string suitable for printing to stdout.
 - **Calls**: [`render_markdown_lines`](#fn-src-markdown-rs-render_markdown_lines-10), [`lines_to_ansi`](#fn-src-markdown-rs-lines_to_ansi-61)
-- **Called by**: [`render_file_stdout`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_file_stdout-5418), [`[test] ansi_renderer_emits_escape_codes`](#fn-src-markdown-rs-ansi_renderer_emits_escape_codes-649), [`[test] chat_history_regenerate_and_markdown_pipeline`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-221), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-250)
+- **Called by**: [`render_file_stdout`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_file_stdout-5493), [`[test] ansi_renderer_emits_escape_codes`](#fn-src-markdown-rs-ansi_renderer_emits_escape_codes-641), [`[test] chat_history_regenerate_and_markdown_pipeline`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-221), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-250)
 
 <a id="fn-src-markdown-rs-lines_to_ansi-61"></a>
 
@@ -554,36 +554,36 @@ fn handle_event(&mut self, ev: Event<'_>)
 ```
 
 - **What it does**: Dispatches and processes `handle event` on `Renderer`; calls `Renderer::start_tag`, `Renderer::end_tag`, `Renderer::push_text`, `Renderer::push_inline_code`.
-- **Calls**: [`Renderer::start_tag`](#fn-src-markdown-rs-renderer-start_tag-233), [`Renderer::end_tag`](#fn-src-markdown-rs-renderer-end_tag-324), [`Renderer::push_text`](#fn-src-markdown-rs-renderer-push_text-461), [`Renderer::push_inline_code`](#fn-src-markdown-rs-renderer-push_inline_code-475), [`Renderer::flush_line`](#fn-src-markdown-rs-renderer-flush_line-489), [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-496), [`Renderer::emit_blank`](#fn-src-markdown-rs-renderer-emit_blank-506), [`Renderer::ensure_line_prefix`](#fn-src-markdown-rs-renderer-ensure_line_prefix-446)
+- **Calls**: [`Renderer::start_tag`](#fn-src-markdown-rs-renderer-start_tag-233), [`Renderer::end_tag`](#fn-src-markdown-rs-renderer-end_tag-325), [`Renderer::push_text`](#fn-src-markdown-rs-renderer-push_text-450), [`Renderer::push_inline_code`](#fn-src-markdown-rs-renderer-push_inline_code-464), [`Renderer::flush_line`](#fn-src-markdown-rs-renderer-flush_line-478), [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-485), [`Renderer::emit_blank`](#fn-src-markdown-rs-renderer-emit_blank-495), [`Renderer::ensure_line_prefix`](#fn-src-markdown-rs-renderer-ensure_line_prefix-435)
 - **Called by**: [`render_markdown_lines`](#fn-src-markdown-rs-render_markdown_lines-10)
 
 <a id="fn-src-markdown-rs-renderer-start_tag-233"></a>
 
-#### `Renderer::start_tag` — `private` ([L233–L322](../../../../src/hyprpilot/markdown.rs.html#233))
+#### `Renderer::start_tag` — `private` ([L233–L323](../../../../src/hyprpilot/markdown.rs.html#233))
 
 ```rust,ignore
 fn start_tag(&mut self, tag: Tag<'_>)
 ```
 
 - **What it does**: Executes `start tag` on `Renderer`; calls `Renderer::flush_line`, `Renderer::emit_line`.
-- **Calls**: [`Renderer::flush_line`](#fn-src-markdown-rs-renderer-flush_line-489), [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-496)
+- **Calls**: [`Renderer::flush_line`](#fn-src-markdown-rs-renderer-flush_line-478), [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-485)
 - **Called by**: [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172)
 
-<a id="fn-src-markdown-rs-renderer-end_tag-324"></a>
+<a id="fn-src-markdown-rs-renderer-end_tag-325"></a>
 
-#### `Renderer::end_tag` — `private` ([L324–L409](../../../../src/hyprpilot/markdown.rs.html#324))
+#### `Renderer::end_tag` — `private` ([L325–L398](../../../../src/hyprpilot/markdown.rs.html#325))
 
 ```rust,ignore
 fn end_tag(&mut self, tag: TagEnd)
 ```
 
-- **What it does**: Executes `end tag` on `Renderer`; calls `Renderer::flush_line`, `Renderer::emit_line`, `Renderer::emit_blank`, `Renderer::emit_code_line`.
-- **Calls**: [`Renderer::flush_line`](#fn-src-markdown-rs-renderer-flush_line-489), [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-496), [`Renderer::emit_blank`](#fn-src-markdown-rs-renderer-emit_blank-506), [`Renderer::emit_code_line`](#fn-src-markdown-rs-renderer-emit_code_line-516), [`Renderer::render_table`](#fn-src-markdown-rs-renderer-render_table-543)
+- **What it does**: Executes `end tag` on `Renderer`; calls `Renderer::flush_line`, `Renderer::emit_blank`, `Renderer::emit_code_line`, `Renderer::render_table`.
+- **Calls**: [`Renderer::flush_line`](#fn-src-markdown-rs-renderer-flush_line-478), [`Renderer::emit_blank`](#fn-src-markdown-rs-renderer-emit_blank-495), [`Renderer::emit_code_line`](#fn-src-markdown-rs-renderer-emit_code_line-505), [`Renderer::render_table`](#fn-src-markdown-rs-renderer-render_table-535)
 - **Called by**: [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172)
 
-<a id="fn-src-markdown-rs-renderer-current_style-411"></a>
+<a id="fn-src-markdown-rs-renderer-current_style-400"></a>
 
-#### `Renderer::current_style` — `private` ([L411–L444](../../../../src/hyprpilot/markdown.rs.html#411))
+#### `Renderer::current_style` — `private` ([L400–L433](../../../../src/hyprpilot/markdown.rs.html#400))
 
 ```rust,ignore
 fn current_style(&self) -> Style
@@ -591,11 +591,11 @@ fn current_style(&self) -> Style
 
 - **What it does**: Executes `current style` on `Renderer`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`Renderer::push_text`](#fn-src-markdown-rs-renderer-push_text-461)
+- **Called by**: [`Renderer::push_text`](#fn-src-markdown-rs-renderer-push_text-450)
 
-<a id="fn-src-markdown-rs-renderer-ensure_line_prefix-446"></a>
+<a id="fn-src-markdown-rs-renderer-ensure_line_prefix-435"></a>
 
-#### `Renderer::ensure_line_prefix` — `private` ([L446–L459](../../../../src/hyprpilot/markdown.rs.html#446))
+#### `Renderer::ensure_line_prefix` — `private` ([L435–L448](../../../../src/hyprpilot/markdown.rs.html#435))
 
 ```rust,ignore
 fn ensure_line_prefix(&mut self)
@@ -603,47 +603,47 @@ fn ensure_line_prefix(&mut self)
 
 - **What it does**: Executes `ensure line prefix` on `Renderer`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172), [`Renderer::push_text`](#fn-src-markdown-rs-renderer-push_text-461), [`Renderer::push_inline_code`](#fn-src-markdown-rs-renderer-push_inline_code-475)
+- **Called by**: [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172), [`Renderer::push_text`](#fn-src-markdown-rs-renderer-push_text-450), [`Renderer::push_inline_code`](#fn-src-markdown-rs-renderer-push_inline_code-464)
 
-<a id="fn-src-markdown-rs-renderer-push_text-461"></a>
+<a id="fn-src-markdown-rs-renderer-push_text-450"></a>
 
-#### `Renderer::push_text` — `private` ([L461–L473](../../../../src/hyprpilot/markdown.rs.html#461))
+#### `Renderer::push_text` — `private` ([L450–L462](../../../../src/hyprpilot/markdown.rs.html#450))
 
 ```rust,ignore
 fn push_text(&mut self, text: &str)
 ```
 
 - **What it does**: Executes `push text` on `Renderer`; calls `Renderer::ensure_line_prefix`, `Renderer::current_style`.
-- **Calls**: [`Renderer::ensure_line_prefix`](#fn-src-markdown-rs-renderer-ensure_line_prefix-446), [`Renderer::current_style`](#fn-src-markdown-rs-renderer-current_style-411)
+- **Calls**: [`Renderer::ensure_line_prefix`](#fn-src-markdown-rs-renderer-ensure_line_prefix-435), [`Renderer::current_style`](#fn-src-markdown-rs-renderer-current_style-400)
 - **Called by**: [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172)
 
-<a id="fn-src-markdown-rs-renderer-push_inline_code-475"></a>
+<a id="fn-src-markdown-rs-renderer-push_inline_code-464"></a>
 
-#### `Renderer::push_inline_code` — `private` ([L475–L487](../../../../src/hyprpilot/markdown.rs.html#475))
+#### `Renderer::push_inline_code` — `private` ([L464–L476](../../../../src/hyprpilot/markdown.rs.html#464))
 
 ```rust,ignore
 fn push_inline_code(&mut self, code: &str)
 ```
 
 - **What it does**: Executes `push inline code` on `Renderer`; calls `Renderer::ensure_line_prefix`.
-- **Calls**: [`Renderer::ensure_line_prefix`](#fn-src-markdown-rs-renderer-ensure_line_prefix-446)
+- **Calls**: [`Renderer::ensure_line_prefix`](#fn-src-markdown-rs-renderer-ensure_line_prefix-435)
 - **Called by**: [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172)
 
-<a id="fn-src-markdown-rs-renderer-flush_line-489"></a>
+<a id="fn-src-markdown-rs-renderer-flush_line-478"></a>
 
-#### `Renderer::flush_line` — `private` ([L489–L494](../../../../src/hyprpilot/markdown.rs.html#489))
+#### `Renderer::flush_line` — `private` ([L478–L483](../../../../src/hyprpilot/markdown.rs.html#478))
 
 ```rust,ignore
 fn flush_line(&mut self)
 ```
 
 - **What it does**: Executes `flush line` on `Renderer`; calls `Renderer::emit_line`.
-- **Calls**: [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-496)
-- **Called by**: [`render_markdown_lines`](#fn-src-markdown-rs-render_markdown_lines-10), [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172), [`Renderer::start_tag`](#fn-src-markdown-rs-renderer-start_tag-233), [`Renderer::end_tag`](#fn-src-markdown-rs-renderer-end_tag-324)
+- **Calls**: [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-485)
+- **Called by**: [`render_markdown_lines`](#fn-src-markdown-rs-render_markdown_lines-10), [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172), [`Renderer::start_tag`](#fn-src-markdown-rs-renderer-start_tag-233), [`Renderer::end_tag`](#fn-src-markdown-rs-renderer-end_tag-325)
 
-<a id="fn-src-markdown-rs-renderer-emit_line-496"></a>
+<a id="fn-src-markdown-rs-renderer-emit_line-485"></a>
 
-#### `Renderer::emit_line` — `private` ([L496–L504](../../../../src/hyprpilot/markdown.rs.html#496))
+#### `Renderer::emit_line` — `private` ([L485–L493](../../../../src/hyprpilot/markdown.rs.html#485))
 
 ```rust,ignore
 fn emit_line(&mut self, mut spans: Vec<Span<'static>>)
@@ -651,59 +651,59 @@ fn emit_line(&mut self, mut spans: Vec<Span<'static>>)
 
 - **What it does**: Executes `emit line` on `Renderer`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172), [`Renderer::start_tag`](#fn-src-markdown-rs-renderer-start_tag-233), [`Renderer::end_tag`](#fn-src-markdown-rs-renderer-end_tag-324), [`Renderer::flush_line`](#fn-src-markdown-rs-renderer-flush_line-489), [`Renderer::emit_blank`](#fn-src-markdown-rs-renderer-emit_blank-506), [`Renderer::emit_code_line`](#fn-src-markdown-rs-renderer-emit_code_line-516), [`Renderer::render_table`](#fn-src-markdown-rs-renderer-render_table-543), [`Renderer::emit_table_row`](#fn-src-markdown-rs-renderer-emit_table_row-593)
+- **Called by**: [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172), [`Renderer::start_tag`](#fn-src-markdown-rs-renderer-start_tag-233), [`Renderer::flush_line`](#fn-src-markdown-rs-renderer-flush_line-478), [`Renderer::emit_blank`](#fn-src-markdown-rs-renderer-emit_blank-495), [`Renderer::emit_code_line`](#fn-src-markdown-rs-renderer-emit_code_line-505), [`Renderer::render_table`](#fn-src-markdown-rs-renderer-render_table-535), [`Renderer::emit_table_row`](#fn-src-markdown-rs-renderer-emit_table_row-585)
 
-<a id="fn-src-markdown-rs-renderer-emit_blank-506"></a>
+<a id="fn-src-markdown-rs-renderer-emit_blank-495"></a>
 
-#### `Renderer::emit_blank` — `private` ([L506–L514](../../../../src/hyprpilot/markdown.rs.html#506))
+#### `Renderer::emit_blank` — `private` ([L495–L503](../../../../src/hyprpilot/markdown.rs.html#495))
 
 ```rust,ignore
 fn emit_blank(&mut self)
 ```
 
 - **What it does**: Executes `emit blank` on `Renderer`; calls `Renderer::emit_line`.
-- **Calls**: [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-496)
-- **Called by**: [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172), [`Renderer::end_tag`](#fn-src-markdown-rs-renderer-end_tag-324)
+- **Calls**: [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-485)
+- **Called by**: [`Renderer::handle_event`](#fn-src-markdown-rs-renderer-handle_event-172), [`Renderer::end_tag`](#fn-src-markdown-rs-renderer-end_tag-325)
 
-<a id="fn-src-markdown-rs-renderer-emit_code_line-516"></a>
+<a id="fn-src-markdown-rs-renderer-emit_code_line-505"></a>
 
-#### `Renderer::emit_code_line` — `private` ([L516–L541](../../../../src/hyprpilot/markdown.rs.html#516))
+#### `Renderer::emit_code_line` — `private` ([L505–L533](../../../../src/hyprpilot/markdown.rs.html#505))
 
 ```rust,ignore
 fn emit_code_line(&mut self, line: &str)
 ```
 
 - **What it does**: Executes `emit code line` on `Renderer`; calls `Renderer::emit_line`.
-- **Calls**: [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-496)
-- **Called by**: [`Renderer::end_tag`](#fn-src-markdown-rs-renderer-end_tag-324)
+- **Calls**: [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-485)
+- **Called by**: [`Renderer::end_tag`](#fn-src-markdown-rs-renderer-end_tag-325)
 
-<a id="fn-src-markdown-rs-renderer-render_table-543"></a>
+<a id="fn-src-markdown-rs-renderer-render_table-535"></a>
 
-#### `Renderer::render_table` — `private` ([L543–L591](../../../../src/hyprpilot/markdown.rs.html#543))
+#### `Renderer::render_table` — `private` ([L535–L583](../../../../src/hyprpilot/markdown.rs.html#535))
 
 ```rust,ignore
 fn render_table(&mut self)
 ```
 
 - **What it does**: Renders `render table` on `Renderer`; calls `Renderer::emit_line`, `Renderer::emit_table_row`.
-- **Calls**: [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-496), [`Renderer::emit_table_row`](#fn-src-markdown-rs-renderer-emit_table_row-593)
-- **Called by**: [`Renderer::end_tag`](#fn-src-markdown-rs-renderer-end_tag-324)
+- **Calls**: [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-485), [`Renderer::emit_table_row`](#fn-src-markdown-rs-renderer-emit_table_row-585)
+- **Called by**: [`Renderer::end_tag`](#fn-src-markdown-rs-renderer-end_tag-325)
 
-<a id="fn-src-markdown-rs-renderer-emit_table_row-593"></a>
+<a id="fn-src-markdown-rs-renderer-emit_table_row-585"></a>
 
-#### `Renderer::emit_table_row` — `private` ([L593–L610](../../../../src/hyprpilot/markdown.rs.html#593))
+#### `Renderer::emit_table_row` — `private` ([L585–L602](../../../../src/hyprpilot/markdown.rs.html#585))
 
 ```rust,ignore
 fn emit_table_row(&mut self, row: &[String], widths: &[usize], is_header: bool)
 ```
 
 - **What it does**: Executes `emit table row` on `Renderer`; calls `Renderer::emit_line`, `pad_or_truncate`.
-- **Calls**: [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-496), [`pad_or_truncate`](#fn-src-markdown-rs-pad_or_truncate-613)
-- **Called by**: [`Renderer::render_table`](#fn-src-markdown-rs-renderer-render_table-543)
+- **Calls**: [`Renderer::emit_line`](#fn-src-markdown-rs-renderer-emit_line-485), [`pad_or_truncate`](#fn-src-markdown-rs-pad_or_truncate-605)
+- **Called by**: [`Renderer::render_table`](#fn-src-markdown-rs-renderer-render_table-535)
 
-<a id="fn-src-markdown-rs-pad_or_truncate-613"></a>
+<a id="fn-src-markdown-rs-pad_or_truncate-605"></a>
 
-#### `pad_or_truncate` — `private` ([L613–L625](../../../../src/hyprpilot/markdown.rs.html#613))
+#### `pad_or_truncate` — `private` ([L605–L617](../../../../src/hyprpilot/markdown.rs.html#605))
 
 ```rust,ignore
 fn pad_or_truncate(s: &str, width: usize) -> String
@@ -711,11 +711,11 @@ fn pad_or_truncate(s: &str, width: usize) -> String
 
 - **What it does**: Executes `pad or truncate`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`Renderer::emit_table_row`](#fn-src-markdown-rs-renderer-emit_table_row-593)
+- **Called by**: [`Renderer::emit_table_row`](#fn-src-markdown-rs-renderer-emit_table_row-585)
 
 ### Unit / Integration Tests
 
-<a id="fn-src-markdown-rs-renders_gfm_tables_code_lists_and_quotes-632"></a>
-- **`renders_gfm_tables_code_lists_and_quotes`** ([L632–L646](../../../../src/hyprpilot/markdown.rs.html#632)) — Automated test verifying: renders gfm tables code lists and quotes. Exercises: [`render_markdown_lines`](#fn-src-markdown-rs-render_markdown_lines-10)
-<a id="fn-src-markdown-rs-ansi_renderer_emits_escape_codes-649"></a>
-- **`ansi_renderer_emits_escape_codes`** ([L649–L654](../../../../src/hyprpilot/markdown.rs.html#649)) — Automated test verifying: ansi renderer emits escape codes. Exercises: [`render_markdown_ansi`](#fn-src-markdown-rs-render_markdown_ansi-56)
+<a id="fn-src-markdown-rs-renders_gfm_tables_code_lists_and_quotes-624"></a>
+- **`renders_gfm_tables_code_lists_and_quotes`** ([L624–L638](../../../../src/hyprpilot/markdown.rs.html#624)) — Automated test verifying: renders gfm tables code lists and quotes. Exercises: [`render_markdown_lines`](#fn-src-markdown-rs-render_markdown_lines-10)
+<a id="fn-src-markdown-rs-ansi_renderer_emits_escape_codes-641"></a>
+- **`ansi_renderer_emits_escape_codes`** ([L641–L646](../../../../src/hyprpilot/markdown.rs.html#641)) — Automated test verifying: ansi renderer emits escape codes. Exercises: [`render_markdown_ansi`](#fn-src-markdown-rs-render_markdown_ansi-56)

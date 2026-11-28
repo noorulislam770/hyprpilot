@@ -81,6 +81,7 @@ impl NativeChatPane {
         sidebar.set_margin_end(10);
 
         let brand_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        brand_row.set_margin_bottom(2);
         let spark = gtk4::Label::new(Some("✦"));
         spark.add_css_class("claude-brand-spark");
         let brand = gtk4::Label::new(Some("HyprPilot"));
@@ -92,6 +93,7 @@ impl NativeChatPane {
 
         let new_chat_btn = gtk4::Button::with_label("+  New chat");
         new_chat_btn.add_css_class("claude-new-chat-btn");
+        new_chat_btn.set_tooltip_text(Some("Start a fresh conversation (Ctrl+N)"));
 
         let search_entry = gtk4::SearchEntry::new();
         search_entry.add_css_class("claude-sidebar-search");
@@ -100,12 +102,12 @@ impl NativeChatPane {
         let recents_lbl = gtk4::Label::new(Some("RECENTS"));
         recents_lbl.add_css_class("claude-section-label");
         recents_lbl.set_halign(gtk4::Align::Start);
-        recents_lbl.set_margin_top(4);
+        recents_lbl.set_margin_top(6);
         recents_lbl.set_margin_start(4);
 
         let history_list = gtk4::ListBox::new();
         history_list.set_selection_mode(gtk4::SelectionMode::None);
-        history_list.add_css_class("navigation-sidebar");
+        history_list.add_css_class("claude-history-list");
 
         let hist_scroll = gtk4::ScrolledWindow::new();
         hist_scroll.set_vexpand(true);
@@ -150,6 +152,14 @@ impl NativeChatPane {
         w_title.set_wrap(true);
         w_title.set_justify(gtk4::Justification::Center);
 
+        let w_model_pill = config
+            .borrow()
+            .active_provider()
+            .map(|p| format!("{}  •  {}", p.name, p.model))
+            .unwrap_or_else(|| "Configure an AI provider in Settings".to_string());
+        let w_badge = gtk4::Label::new(Some(&w_model_pill));
+        w_badge.add_css_class("hypr-welcome-model-pill");
+
         let w_sub = gtk4::Label::new(Some(
             "Ask quick Linux & dev questions, or switch to Web Portals for ChatGPT / Claude web.",
         ));
@@ -161,8 +171,8 @@ impl NativeChatPane {
         chips_flow.set_selection_mode(gtk4::SelectionMode::None);
         chips_flow.set_max_children_per_line(2);
         chips_flow.set_min_children_per_line(1);
-        chips_flow.set_row_spacing(8);
-        chips_flow.set_column_spacing(8);
+        chips_flow.set_row_spacing(10);
+        chips_flow.set_column_spacing(10);
         chips_flow.set_halign(gtk4::Align::Center);
         chips_flow.set_margin_top(6);
 
@@ -177,6 +187,7 @@ impl NativeChatPane {
 
         welcome_box.append(&w_spark);
         welcome_box.append(&w_title);
+        welcome_box.append(&w_badge);
         welcome_box.append(&w_sub);
         welcome_box.append(&chips_flow);
         welcome_clamp.set_child(Some(&welcome_box));
@@ -695,9 +706,10 @@ impl NativeChatPane {
             let is_streaming = active_streams
                 .iter()
                 .any(|s| s.conversation_id == conv.id);
-            let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+            let is_active = active_cid == Some(conv.id);
+            let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
             row_box.add_css_class("claude-history-row");
-            if active_cid == Some(conv.id) {
+            if is_active {
                 row_box.add_css_class("claude-history-row-active");
             }
             if is_streaming {
@@ -708,7 +720,7 @@ impl NativeChatPane {
             text_btn.add_css_class("flat");
             text_btn.set_hexpand(true);
 
-            let text_col = gtk4::Box::new(gtk4::Orientation::Vertical, 1);
+            let text_col = gtk4::Box::new(gtk4::Orientation::Vertical, 3);
             let title_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 5);
             if is_streaming {
                 let dot = gtk4::Label::new(Some("●"));
@@ -716,6 +728,7 @@ impl NativeChatPane {
                 title_row.append(&dot);
             }
             let title_lbl = gtk4::Label::new(Some(&conv.title));
+            title_lbl.add_css_class("claude-history-title");
             title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             title_lbl.set_xalign(0.0);
             title_lbl.set_hexpand(true);
@@ -723,6 +736,8 @@ impl NativeChatPane {
 
             let sub_text = if is_streaming {
                 format!("Generating… • {}", conv.model)
+            } else if is_active {
+                format!("Active • {}", conv.model)
             } else {
                 conv.model.clone()
             };
@@ -740,6 +755,7 @@ impl NativeChatPane {
 
             let del_btn = gtk4::Button::from_icon_name("user-trash-symbolic");
             del_btn.add_css_class("flat");
+            del_btn.add_css_class("hypr-row-delete");
             del_btn.set_valign(gtk4::Align::Center);
             del_btn.set_tooltip_text(Some("Delete chat"));
 
@@ -761,7 +777,13 @@ impl NativeChatPane {
                 row_box.append(&spinner);
             }
             row_box.append(&del_btn);
-            list.append(&row_box);
+
+            let lb_row = gtk4::ListBoxRow::new();
+            lb_row.set_activatable(false);
+            lb_row.set_selectable(false);
+            lb_row.set_focusable(false);
+            lb_row.set_child(Some(&row_box));
+            list.append(&lb_row);
         }
         self.emit_bg_activity();
     }
@@ -1040,9 +1062,14 @@ impl NativeChatPane {
         role.add_css_class("role-label-claude");
         let badge = gtk4::Label::new(Some(model));
         badge.add_css_class("model-badge");
+        let spinner = gtk4::Spinner::new();
+        spinner.set_size_request(12, 12);
+        spinner.add_css_class("claude-history-spinner");
+        spinner.start();
         header.append(&spark);
         header.append(&role);
         header.append(&badge);
+        header.append(&spinner);
 
         let body = gtk4::Label::new(Some("Thinking..."));
         body.set_wrap(true);
@@ -1075,19 +1102,22 @@ impl NativeChatPane {
         allow_regenerate: bool,
     ) {
         if role == "user" {
-            let outer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-            outer.set_halign(gtk4::Align::End);
-            let card = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+            let card = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
             card.add_css_class("chat-bubble-user");
+            card.set_hexpand(true);
+
+            let chevron = gtk4::Label::new(Some("❯"));
+            chevron.add_css_class("hypr-user-chevron");
+            chevron.set_valign(gtk4::Align::Start);
 
             let lbl = gtk4::Label::new(Some(content));
             lbl.set_wrap(true);
             lbl.set_selectable(true);
             lbl.set_xalign(0.0);
-            lbl.set_max_width_chars(62);
+            lbl.set_hexpand(true);
+            card.append(&chevron);
             card.append(&lbl);
-            outer.append(&card);
-            self.state.borrow().msg_box.append(&outer);
+            self.state.borrow().msg_box.append(&card);
             return;
         }
 
@@ -1114,6 +1144,7 @@ impl NativeChatPane {
 
         let copy_all = gtk4::Button::from_icon_name("edit-copy-symbolic");
         copy_all.add_css_class("flat");
+        copy_all.add_css_class("hypr-action-pill");
         copy_all.set_tooltip_text(Some("Copy full reply"));
         let full_text = content.to_string();
         copy_all.connect_clicked(move |_| copy_to_clipboard(&full_text));
@@ -1122,6 +1153,7 @@ impl NativeChatPane {
         if allow_regenerate {
             let regen = gtk4::Button::from_icon_name("view-refresh-symbolic");
             regen.add_css_class("flat");
+            regen.add_css_class("hypr-action-pill");
             regen.set_tooltip_text(Some("Regenerate reply"));
             let pane_regen = self.clone();
             regen.connect_clicked(move |_| pane_regen.regenerate_last());

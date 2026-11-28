@@ -80,20 +80,36 @@ fn build_main_window_inner(
     split.set_sidebar_width_fraction(0.27);
     split.set_show_sidebar(false);
 
-    // Sidebar footer: Chat / Web Portals / Settings pills
+    // Sidebar footer: clean icon + label navigation pills (shortcuts in tooltips)
     let sidebar_box = native_pane.sidebar.clone();
     let footer_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
     footer_box.add_css_class("claude-sidebar-footer");
 
-    let nav_chat_btn = gtk4::ToggleButton::with_label("Native Chat  (Ctrl+1)");
+    let make_nav_content = |icon: &str, text: &str| {
+        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let img = gtk4::Image::from_icon_name(icon);
+        let lbl = gtk4::Label::new(Some(text));
+        lbl.set_xalign(0.0);
+        row.append(&img);
+        row.append(&lbl);
+        row
+    };
+
+    let nav_chat_btn = gtk4::ToggleButton::new();
+    nav_chat_btn.set_child(Some(&make_nav_content("chat-message-new-symbolic", "Native Chat")));
+    nav_chat_btn.set_tooltip_text(Some("Native Fast Chat (Ctrl+1)"));
     nav_chat_btn.add_css_class("flat");
     nav_chat_btn.add_css_class("claude-nav-pill");
 
-    let nav_portal_btn = gtk4::ToggleButton::with_label("Web Portals  (Ctrl+2)");
+    let nav_portal_btn = gtk4::ToggleButton::new();
+    nav_portal_btn.set_child(Some(&make_nav_content("web-browser-symbolic", "Web Portals")));
+    nav_portal_btn.set_tooltip_text(Some("Web Portals (Ctrl+2)"));
     nav_portal_btn.add_css_class("flat");
     nav_portal_btn.add_css_class("claude-nav-pill");
 
-    let sidebar_settings_btn = gtk4::Button::with_label("Settings  (Ctrl+,)");
+    let sidebar_settings_btn = gtk4::Button::new();
+    sidebar_settings_btn.set_child(Some(&make_nav_content("emblem-system-symbolic", "Settings")));
+    sidebar_settings_btn.set_tooltip_text(Some("Open Settings (Ctrl+,)"));
     sidebar_settings_btn.add_css_class("flat");
     sidebar_settings_btn.add_css_class("claude-nav-pill");
 
@@ -104,10 +120,12 @@ fn build_main_window_inner(
 
     split.set_sidebar(Some(&sidebar_box));
 
-    // Minimal Claude-style top headerbar
+    // Cohesive top headerbar
     let sidebar_btn = gtk4::ToggleButton::new();
     sidebar_btn.set_icon_name("sidebar-show-symbolic");
     sidebar_btn.set_tooltip_text(Some("Toggle Sidebar (Ctrl+B)"));
+    sidebar_btn.add_css_class("flat");
+    sidebar_btn.add_css_class("hypr-header-action");
     sidebar_btn.set_active(false);
 
     let chat_title_lbl = gtk4::Label::new(Some("New chat"));
@@ -117,21 +135,35 @@ fn build_main_window_inner(
 
     let switcher = adw::ViewSwitcher::new();
     switcher.set_stack(Some(&view_stack));
-    switcher.set_policy(adw::ViewSwitcherPolicy::Narrow);
+    switcher.set_policy(adw::ViewSwitcherPolicy::Wide);
 
     let preview_toggle_btn = gtk4::ToggleButton::new();
     preview_toggle_btn.set_icon_name("view-dual-symbolic");
-    preview_toggle_btn.set_tooltip_text(Some("Toggle In-Chat Preview Panel (Ctrl+3 / Ctrl+P)"));
+    preview_toggle_btn.set_tooltip_text(Some("Toggle Artifact Preview Panel (Ctrl+3 / Ctrl+P)"));
+    preview_toggle_btn.add_css_class("flat");
+    preview_toggle_btn.add_css_class("hypr-header-action");
     preview_toggle_btn.set_active(false);
 
     let fs_btn = gtk4::Button::from_icon_name("view-fullscreen-symbolic");
     fs_btn.set_tooltip_text(Some("Toggle Fullscreen (F11)"));
+    fs_btn.add_css_class("flat");
+    fs_btn.add_css_class("hypr-header-action");
+
     let hide_btn = gtk4::Button::from_icon_name("window-minimize-symbolic");
     hide_btn.set_tooltip_text(Some("Hide to Background (Esc)"));
+    hide_btn.add_css_class("flat");
+    hide_btn.add_css_class("hypr-header-action");
+
     let quit_btn = gtk4::Button::from_icon_name("application-exit-symbolic");
     quit_btn.set_tooltip_text(Some("Quit HyprPilot Completely (Ctrl+Q)"));
+    quit_btn.add_css_class("flat");
+    quit_btn.add_css_class("hypr-header-action");
+    quit_btn.add_css_class("hypr-header-close");
+
     let settings_btn = gtk4::Button::from_icon_name("emblem-system-symbolic");
     settings_btn.set_tooltip_text(Some("Settings (Ctrl+,)"));
+    settings_btn.add_css_class("flat");
+    settings_btn.add_css_class("hypr-header-action");
 
     let bg_activity_btn = gtk4::Button::new();
     bg_activity_btn.add_css_class("flat");

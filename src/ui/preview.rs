@@ -21,6 +21,7 @@ pub struct PreviewPane {
 
 struct PreviewState {
     path_entry: gtk4::Entry,
+    mode_badge: gtk4::Label,
     stack: gtk4::Stack,
     pdf_bar: gtk4::Box,
     pdf_prev_btn: gtk4::Button,
@@ -54,35 +55,54 @@ impl PreviewPane {
         top_bar.add_css_class("portal-tab-bar");
 
         let open_btn = gtk4::Button::with_label("Open");
-        open_btn.add_css_class("suggested-action");
+        open_btn.add_css_class("claude-new-chat-btn");
         open_btn.set_tooltip_text(Some("Open HTML, PDF, SVG, Markdown, Image, or Code file"));
 
         let path_entry = gtk4::Entry::new();
+        path_entry.add_css_class("claude-sidebar-search");
         path_entry.set_placeholder_text(Some("Path to .html, .pdf, .svg, .md, image..."));
         path_entry.set_hexpand(true);
 
+        let mode_badge = gtk4::Label::new(Some("Idle"));
+        mode_badge.add_css_class("hypr-preview-badge");
+        mode_badge.set_valign(gtk4::Align::Center);
+
         let go_btn = gtk4::Button::from_icon_name("go-next-symbolic");
+        go_btn.add_css_class("flat");
+        go_btn.add_css_class("hypr-header-action");
         go_btn.set_tooltip_text(Some("Load path"));
 
         let close_btn = gtk4::Button::from_icon_name("window-close-symbolic");
         close_btn.add_css_class("flat");
-        close_btn.set_tooltip_text(Some("Close Preview Panel"));
+        close_btn.add_css_class("hypr-header-action");
+        close_btn.add_css_class("hypr-header-close");
+        close_btn.set_tooltip_text(Some("Close Preview Panel (Esc / Ctrl+3)"));
 
         top_bar.append(&open_btn);
         top_bar.append(&path_entry);
+        top_bar.append(&mode_badge);
         top_bar.append(&go_btn);
         top_bar.append(&close_btn);
 
         // PDF Controls Bar (hidden unless viewing PDF)
         let pdf_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-        pdf_bar.add_css_class("portal-tab-bar");
+        pdf_bar.add_css_class("hypr-preview-subbar");
         pdf_bar.set_visible(false);
 
         let pdf_prev_btn = gtk4::Button::from_icon_name("go-previous-symbolic");
+        pdf_prev_btn.add_css_class("flat");
+        pdf_prev_btn.add_css_class("hypr-action-pill");
         let pdf_page_lbl = gtk4::Label::new(Some("Page 1 / 1"));
+        pdf_page_lbl.add_css_class("model-badge");
         let pdf_next_btn = gtk4::Button::from_icon_name("go-next-symbolic");
+        pdf_next_btn.add_css_class("flat");
+        pdf_next_btn.add_css_class("hypr-action-pill");
         let pdf_zoom_out = gtk4::Button::with_label("−");
+        pdf_zoom_out.add_css_class("flat");
+        pdf_zoom_out.add_css_class("hypr-action-pill");
         let pdf_zoom_in = gtk4::Button::with_label("+");
+        pdf_zoom_in.add_css_class("flat");
+        pdf_zoom_in.add_css_class("hypr-action-pill");
         let pdf_text_btn = gtk4::ToggleButton::with_label("Extract Text");
         pdf_text_btn.add_css_class("claude-pill-toggle");
 
@@ -103,21 +123,33 @@ impl PreviewPane {
         stack.set_hexpand(true);
 
         // 1. Empty view
-        let empty_box = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+        let empty_box = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
         empty_box.set_valign(gtk4::Align::Center);
         empty_box.set_halign(gtk4::Align::Center);
+        empty_box.set_margin_start(24);
+        empty_box.set_margin_end(24);
         let e_spark = gtk4::Label::new(Some("✦"));
         e_spark.add_css_class("claude-welcome-spark");
         let e_title = gtk4::Label::new(Some("Preview Engine"));
         e_title.add_css_class("claude-welcome-title");
         let e_sub = gtk4::Label::new(Some(
-            "Render HTML, SVG, PDFs, Markdown, Images, and source files.\nOr click Preview ↗ on any HTML/SVG block inside Native Chat.",
+            "Render HTML, SVG, PDFs, Markdown, Images, and source files.\nOr click Preview ↗ on any artifact inside Native Chat.",
         ));
         e_sub.add_css_class("claude-welcome-sub");
         e_sub.set_justify(gtk4::Justification::Center);
+        e_sub.set_wrap(true);
+        let fmt_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        fmt_row.set_halign(gtk4::Align::Center);
+        fmt_row.set_margin_top(4);
+        for fmt in ["HTML", "SVG", "PDF", "Markdown", "Images", "Code"] {
+            let chip = gtk4::Label::new(Some(fmt));
+            chip.add_css_class("hypr-preview-format-pill");
+            fmt_row.append(&chip);
+        }
         empty_box.append(&e_spark);
         empty_box.append(&e_title);
         empty_box.append(&e_sub);
+        empty_box.append(&fmt_row);
         stack.add_named(&empty_box, Some("empty"));
 
         // 2. Picture view (Images & PDF pages)
@@ -149,14 +181,17 @@ impl PreviewPane {
         stack.add_named(&md_scroll, Some("markdown"));
 
         // 4. Text / Code view
-        let text_outer = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-        let text_toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-        text_toolbar.set_margin_top(6);
-        text_toolbar.set_margin_end(10);
+        let text_outer = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        let text_toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        text_toolbar.add_css_class("hypr-preview-subbar");
+        let text_lbl = gtk4::Label::new(Some("Source / Plain Text"));
+        text_lbl.add_css_class("code-card-lang");
         let text_spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         text_spacer.set_hexpand(true);
         let copy_text_btn = gtk4::Button::with_label("Copy All");
         copy_text_btn.add_css_class("flat");
+        copy_text_btn.add_css_class("code-copy-btn");
+        text_toolbar.append(&text_lbl);
         text_toolbar.append(&text_spacer);
         text_toolbar.append(&copy_text_btn);
 
@@ -164,8 +199,9 @@ impl PreviewPane {
         text_view.set_editable(false);
         text_view.set_monospace(true);
         text_view.set_wrap_mode(gtk4::WrapMode::WordChar);
-        text_view.set_margin_top(8);
-        text_view.set_margin_bottom(12);
+        text_view.add_css_class("code-card-text");
+        text_view.set_margin_top(10);
+        text_view.set_margin_bottom(14);
         text_view.set_margin_start(14);
         text_view.set_margin_end(14);
         let text_scroll = gtk4::ScrolledWindow::new();
@@ -194,10 +230,10 @@ impl PreviewPane {
         stack.set_visible_child_name("empty");
 
         let status_lbl = gtk4::Label::new(None);
-        status_lbl.add_css_class("dim-label");
-        status_lbl.set_halign(gtk4::Align::Start);
-        status_lbl.set_margin_start(10);
-        status_lbl.set_margin_bottom(4);
+        status_lbl.add_css_class("hypr-preview-error");
+        status_lbl.set_halign(gtk4::Align::Fill);
+        status_lbl.set_xalign(0.0);
+        status_lbl.set_wrap(true);
         status_lbl.set_visible(false);
 
         root.append(&top_bar);
@@ -207,6 +243,7 @@ impl PreviewPane {
 
         let state = Rc::new(RefCell::new(PreviewState {
             path_entry: path_entry.clone(),
+            mode_badge,
             stack,
             pdf_bar,
             pdf_prev_btn: pdf_prev_btn.clone(),
@@ -331,11 +368,12 @@ impl PreviewPane {
 
         {
             let st = self.state.clone();
-            copy_text_btn.connect_clicked(move |_| {
+            copy_text_btn.connect_clicked(move |btn| {
                 let tv = st.borrow().text_view.clone();
                 let buf = tv.buffer();
                 let txt = buf.text(&buf.start_iter(), &buf.end_iter(), false);
                 copy_to_clipboard(&txt);
+                btn.set_label("Copied ✓");
             });
         }
     }
@@ -348,13 +386,23 @@ impl PreviewPane {
         }
 
         if !path.exists() {
+            self.state.borrow().mode_badge.set_text("Error");
             self.show_error(&format!("File not found: {}", path.display()));
             return;
         }
 
         let kind = detect_preview_kind(path);
+        let badge_label = match kind {
+            PreviewKind::Html => "HTML",
+            PreviewKind::Svg => "SVG",
+            PreviewKind::Pdf => "PDF",
+            PreviewKind::Markdown => "Markdown",
+            PreviewKind::Image => "Image",
+            PreviewKind::CodeOrText => "Code",
+        };
         {
             let mut st = self.state.borrow_mut();
+            st.mode_badge.set_text(badge_label);
             st.pdf_bar.set_visible(kind == PreviewKind::Pdf);
             if kind != PreviewKind::Pdf {
                 st.current_pdf = None;
@@ -400,9 +448,18 @@ impl PreviewPane {
     }
 
     pub fn preview_inline(&self, kind: PreviewKind, title: &str, content: &str) {
+        let badge_label = match kind {
+            PreviewKind::Html => "HTML",
+            PreviewKind::Svg => "SVG",
+            PreviewKind::Pdf => "PDF",
+            PreviewKind::Markdown => "Markdown",
+            PreviewKind::Image => "Image",
+            PreviewKind::CodeOrText => "Code",
+        };
         {
             let mut st = self.state.borrow_mut();
             st.path_entry.set_text(title);
+            st.mode_badge.set_text(badge_label);
             st.pdf_bar.set_visible(false);
             st.current_pdf = None;
             st.status_lbl.set_visible(false);

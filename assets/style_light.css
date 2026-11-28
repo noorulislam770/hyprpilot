@@ -1,286 +1,422 @@
-.hyprpilot-window {
-    background-color: #FAF9F5;
-    color: #1E1D1A;
+/* HyprPilot Light Theme — Cool Alabaster Slate + Sapphire Focus + Terracotta Brand */
+
+.hyprpilot-window,
+.hypr-settings-window {
+    background-color: #F6F8FC;
+    color: #182030;
     border-radius: 14px;
 }
 
+.hypr-settings-window preferencespage,
+.hypr-settings-window scrolledwindow {
+    background-color: #F6F8FC;
+}
+
 .claude-header {
-    background-color: #FAF9F5;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-    padding: 4px 8px;
+    background-color: #EDF1F8;
+    border-bottom: 1px solid rgba(24, 38, 66, 0.10);
+    padding: 5px 10px;
 }
 
 .claude-header-title {
     font-weight: 600;
     font-size: 13.5px;
-    color: #24221E;
+    color: #1E283B;
 }
 
+.hypr-header-action {
+    border-radius: 9px;
+    padding: 4px 8px;
+    color: #46546D;
+}
+
+.hypr-header-action:hover {
+    background-color: rgba(24, 38, 66, 0.08);
+    color: #182030;
+}
+
+.hypr-header-action:checked {
+    background-color: rgba(43, 122, 176, 0.14);
+    color: #1F6291;
+    border: 1px solid rgba(43, 122, 176, 0.42);
+}
+
+.hypr-header-close:hover {
+    background-color: rgba(196, 90, 56, 0.16);
+    color: #A84022;
+}
+
+/* --------------------------------------------------------------------------
+ * Left Sidebar & Separated Chat Cards
+ * -------------------------------------------------------------------------- */
 .claude-sidebar {
-    background-color: #F1EFE9;
-    border-right: 1px solid rgba(0, 0, 0, 0.08);
+    background-color: #ECEFF6;
+    border-right: 1px solid rgba(24, 38, 66, 0.10);
 }
 
 .claude-brand {
     font-size: 15px;
     font-weight: 700;
-    color: #1B1A17;
+    color: #182030;
 }
 
 .claude-brand-spark {
-    color: #C96442;
-    font-size: 17px;
+    color: #C45A38;
+    font-size: 16px;
     font-weight: 700;
 }
 
 .claude-new-chat-btn {
-    background-color: rgba(201, 100, 66, 0.12);
-    color: #A84A2A;
-    border: 1px solid rgba(201, 100, 66, 0.35);
+    background-color: rgba(31, 138, 82, 0.12);
+    color: #166B3F;
+    border: 1px solid rgba(31, 138, 82, 0.34);
     border-radius: 10px;
-    padding: 7px 12px;
+    padding: 8px 12px;
     font-weight: 600;
 }
 
 .claude-new-chat-btn:hover {
-    background-color: rgba(201, 100, 66, 0.20);
+    background-color: rgba(31, 138, 82, 0.20);
+    border-color: rgba(31, 138, 82, 0.55);
 }
 
 .claude-sidebar-search {
     background-color: #FFFFFF;
-    border: 1px solid rgba(0, 0, 0, 0.11);
+    border: 1px solid rgba(24, 38, 66, 0.14);
     border-radius: 10px;
-    color: #1E1D1A;
+    color: #182030;
+    padding: 2px 6px;
+}
+
+.claude-sidebar-search:focus-within {
+    border-color: rgba(43, 122, 176, 0.65);
 }
 
 .claude-section-label {
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 700;
-    letter-spacing: 0.4px;
-    color: #706B62;
+    letter-spacing: 0.7px;
+    color: #647188;
+}
+
+.claude-history-list {
+    background-color: transparent;
 }
 
 .claude-history-row {
-    border-radius: 9px;
-    padding: 2px 4px;
+    background-color: rgba(255, 255, 255, 0.65);
+    border: 1px solid rgba(24, 38, 66, 0.08);
+    border-left: 3px solid transparent;
+    border-radius: 10px;
+    padding: 6px 8px;
+    margin-bottom: 7px;
+    transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .claude-history-row:hover {
-    background-color: rgba(0, 0, 0, 0.05);
+    background-color: #FFFFFF;
+    border-color: rgba(24, 38, 66, 0.18);
 }
 
 .claude-history-row-active {
-    background-color: #E7E3DA;
-    border: 1px solid rgba(201, 100, 66, 0.35);
+    background-color: #FFFFFF;
+    border: 1px solid rgba(31, 138, 82, 0.32);
+    border-left: 3px solid #1F8A52;
+}
+
+.claude-history-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #182030;
 }
 
 .claude-history-subtitle {
     font-size: 10.5px;
-    color: #746F66;
+    color: #627087;
+}
+
+.hypr-row-delete {
+    opacity: 0.55;
+    border-radius: 7px;
+    padding: 4px;
+    color: #627087;
+}
+
+.hypr-row-delete:hover {
+    opacity: 1.0;
+    background-color: rgba(196, 90, 56, 0.15);
+    color: #B44524;
 }
 
 .claude-sidebar-footer {
-    border-top: 1px solid rgba(0, 0, 0, 0.08);
+    border-top: 1px solid rgba(24, 38, 66, 0.10);
     padding-top: 8px;
 }
 
 .claude-nav-pill {
     border-radius: 9px;
-    padding: 6px 10px;
-    color: #423F38;
+    padding: 7px 10px;
+    color: #414E66;
     font-weight: 500;
 }
 
-.claude-nav-pill:checked {
-    background-color: #E7E3DA;
-    color: #1B1A17;
-    border: 1px solid rgba(201, 100, 66, 0.45);
+.claude-nav-pill:hover {
+    background-color: rgba(24, 38, 66, 0.06);
+    color: #182030;
 }
 
+.claude-nav-pill:checked {
+    background-color: rgba(43, 122, 176, 0.14);
+    color: #1B5D8C;
+    border: 1px solid rgba(43, 122, 176, 0.42);
+    font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+ * Main Welcome & Editorial Chat Stream
+ * -------------------------------------------------------------------------- */
 .claude-welcome-spark {
-    font-size: 32px;
-    color: #C96442;
+    font-size: 34px;
+    color: #C45A38;
 }
 
 .claude-welcome-title {
     font-size: 24px;
-    font-weight: 600;
-    color: #1B1A17;
+    font-weight: 700;
+    color: #182030;
 }
 
 .claude-welcome-sub {
     font-size: 13.5px;
-    color: #6B665D;
+    color: #5B677E;
+}
+
+.hypr-welcome-model-pill {
+    background-color: #EAEFF8;
+    border: 1px solid rgba(43, 122, 176, 0.28);
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #1D6191;
 }
 
 .suggestion-chip {
-    background-color: #F0EDE5;
-    border: 1px solid rgba(0, 0, 0, 0.10);
+    background-color: #FFFFFF;
+    border: 1px solid rgba(24, 38, 66, 0.12);
     border-radius: 12px;
-    padding: 8px 13px;
-    color: #2B2925;
+    padding: 9px 14px;
+    color: #253044;
     font-size: 12.5px;
+    font-weight: 500;
 }
 
 .suggestion-chip:hover {
-    background-color: #E6E2D8;
-    border-color: rgba(201, 100, 66, 0.55);
+    background-color: #F0F5FC;
+    border-color: rgba(43, 122, 176, 0.50);
 }
 
 .chat-bubble-user {
-    background-color: #EAE6DC;
-    border: 1px solid rgba(0, 0, 0, 0.08);
-    border-radius: 16px;
-    padding: 10px 15px;
-    color: #1B1A17;
+    background-color: #EDF2FA;
+    border: 1px solid rgba(43, 122, 176, 0.22);
+    border-left: 3px solid #2B7AB0;
+    border-radius: 12px;
+    padding: 10px 14px;
+    color: #182030;
+}
+
+.hypr-user-chevron {
+    color: #C45A38;
+    font-weight: 800;
+    font-size: 13.5px;
 }
 
 .chat-reply-claude {
     background-color: transparent;
-    padding: 6px 4px;
-    color: #1E1D1A;
+    padding: 4px 2px 10px 2px;
+    border-bottom: 1px solid rgba(24, 38, 66, 0.08);
+    color: #182030;
 }
 
 .chat-bubble-error {
-    background-color: rgba(185, 74, 62, 0.12);
+    background-color: rgba(185, 74, 62, 0.10);
     border: 1px solid rgba(185, 74, 62, 0.45);
-    border-radius: 14px;
+    border-left: 3px solid #B94A3E;
+    border-radius: 12px;
     padding: 10px 14px;
     color: #8E281E;
 }
 
-.role-label-user {
-    font-size: 11px;
-    font-weight: 700;
-    color: #6F6A61;
-}
-
 .role-label-claude {
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 700;
-    color: #24221E;
+    color: #182030;
 }
 
 .model-badge {
-    background-color: rgba(0, 0, 0, 0.06);
-    border-radius: 6px;
-    padding: 2px 7px;
+    background-color: #EAEFF7;
+    border: 1px solid rgba(24, 38, 66, 0.12);
+    border-radius: 7px;
+    padding: 2px 8px;
     font-size: 10.5px;
-    color: #5C574F;
+    color: #9E6914;
+    font-weight: 600;
 }
 
+.hypr-action-pill {
+    border-radius: 7px;
+    padding: 2px 7px;
+    font-size: 11px;
+    color: #5B677E;
+}
+
+.hypr-action-pill:hover {
+    background-color: rgba(43, 122, 176, 0.12);
+    color: #1F6291;
+}
+
+/* --------------------------------------------------------------------------
+ * Markdown Prose, Code Pills & Artifacts
+ * -------------------------------------------------------------------------- */
 .md-h1 {
     font-size: 18px;
     font-weight: 700;
-    color: #181714;
-    margin-top: 6px;
+    color: #121826;
+    margin-top: 8px;
     margin-bottom: 2px;
 }
 
 .md-h2 {
     font-size: 15.5px;
     font-weight: 700;
-    color: #1F1E1A;
-    margin-top: 5px;
+    color: #1D6191;
+    margin-top: 6px;
     margin-bottom: 2px;
 }
 
 .md-h3 {
     font-size: 14px;
     font-weight: 700;
-    color: #2A2823;
+    color: #9E6914;
     margin-top: 4px;
 }
 
 .md-paragraph {
     font-size: 13.5px;
-    color: #23211D;
+    color: #20293B;
 }
 
 .md-bullet {
-    color: #C96442;
+    color: #C45A38;
     font-weight: 700;
 }
 
 .md-blockquote {
-    border-left: 3px solid #C96442;
-    padding-left: 10px;
-    color: #5B564E;
+    border-left: 3px solid #C45A38;
+    background-color: rgba(196, 90, 56, 0.06);
+    border-radius: 0 8px 8px 0;
+    padding: 6px 12px;
+    color: #4D586E;
     font-style: italic;
 }
 
 .code-card {
-    background-color: #F3F1EC;
-    border: 1px solid rgba(0, 0, 0, 0.11);
-    border-radius: 12px;
-    margin-top: 4px;
-    margin-bottom: 4px;
+    background-color: #FFFFFF;
+    border: 1px solid rgba(24, 38, 66, 0.12);
+    border-left: 3px solid #2B7AB0;
+    border-radius: 10px;
+    margin-top: 6px;
+    margin-bottom: 6px;
 }
 
 .code-card-header {
-    background-color: #E8E4DA;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-    border-top-left-radius: 12px;
-    border-top-right-radius: 12px;
-    padding: 4px 10px;
+    background-color: #EEF2F8;
+    border-bottom: 1px solid rgba(24, 38, 66, 0.09);
+    border-top-right-radius: 10px;
+    padding: 5px 10px;
 }
 
 .code-card-lang {
-    font-size: 11px;
-    color: #5C574F;
-    font-weight: 600;
+    background-color: #DCE7F5;
+    color: #1B5D8C;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 10.5px;
+    font-weight: 700;
 }
 
 .code-copy-btn {
     font-size: 11px;
-    color: #36332D;
-    padding: 2px 8px;
+    font-weight: 600;
+    color: #166B3F;
+    background-color: rgba(31, 138, 82, 0.14);
+    padding: 2px 9px;
     border-radius: 6px;
+}
+
+.code-copy-btn:hover {
+    background-color: rgba(31, 138, 82, 0.24);
+}
+
+.code-preview-btn {
+    font-size: 11px;
+    font-weight: 600;
+    color: #1D6191;
+    background-color: rgba(43, 122, 176, 0.14);
+    padding: 2px 9px;
+    border-radius: 6px;
+}
+
+.code-preview-btn:hover {
+    background-color: rgba(43, 122, 176, 0.24);
 }
 
 .code-card-text {
     font-family: monospace;
     font-size: 12.5px;
-    color: #22201C;
+    color: #1E2738;
     padding: 10px 12px;
 }
 
 .md-table-card {
-    background-color: #F4F2ED;
-    border: 1px solid rgba(0, 0, 0, 0.10);
+    background-color: #FFFFFF;
+    border: 1px solid rgba(24, 38, 66, 0.12);
     border-radius: 10px;
 }
 
 .md-table-header {
     font-weight: 700;
-    color: #A84A2A;
+    color: #1D6191;
 }
 
+/* --------------------------------------------------------------------------
+ * Floating Composer Card
+ * -------------------------------------------------------------------------- */
 .composer-card {
     background-color: #FFFFFF;
-    border: 1px solid rgba(0, 0, 0, 0.14);
-    border-radius: 20px;
+    border: 1px solid rgba(24, 38, 66, 0.16);
+    border-radius: 16px;
     padding: 10px 14px 8px 14px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
+    box-shadow: 0 6px 20px rgba(20, 32, 56, 0.08);
 }
 
 .composer-card:focus-within {
-    border-color: rgba(201, 100, 66, 0.70);
+    border-color: rgba(43, 122, 176, 0.72);
 }
 
 .composer-textview {
     background: transparent;
-    color: #1E1D1A;
+    color: #182030;
     font-size: 13.5px;
 }
 
 .composer-controls {
-    border-top: 1px solid rgba(0, 0, 0, 0.07);
-    padding-top: 6px;
+    border-top: 1px solid rgba(24, 38, 66, 0.09);
+    padding-top: 7px;
 }
 
 .claude-send-btn {
-    background-color: #C96442;
+    background-color: #C45A38;
     color: #FFFFFF;
     border-radius: 999px;
     min-width: 34px;
@@ -290,11 +426,11 @@
 }
 
 .claude-send-btn:hover {
-    background-color: #B85534;
+    background-color: #B14D2D;
 }
 
 .claude-send-btn:disabled {
-    background-color: rgba(201, 100, 66, 0.35);
+    background-color: rgba(196, 90, 56, 0.35);
     color: rgba(255, 255, 255, 0.75);
 }
 
@@ -310,41 +446,112 @@
 
 .claude-pill-toggle {
     border-radius: 8px;
-    padding: 3px 9px;
+    padding: 4px 10px;
     font-size: 11.5px;
-    background-color: rgba(0, 0, 0, 0.05);
-    color: #4A463F;
+    font-weight: 500;
+    background-color: rgba(24, 38, 66, 0.06);
+    color: #414E66;
 }
 
 .claude-pill-toggle:checked {
-    background-color: rgba(201, 100, 66, 0.16);
-    color: #9F4021;
-    border: 1px solid rgba(201, 100, 66, 0.45);
+    background-color: rgba(31, 138, 82, 0.16);
+    color: #166B3F;
+    border: 1px solid rgba(31, 138, 82, 0.45);
+    font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+ * Preview Split Panel & Web Portals Bar
+ * -------------------------------------------------------------------------- */
+.preview-split-panel {
+    background-color: #F2F5FA;
+    border-left: 1px solid rgba(24, 38, 66, 0.12);
 }
 
 .portal-tab-bar {
-    padding: 6px 10px;
-    background-color: #F1EFE9;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    padding: 7px 10px;
+    background-color: #EAEFF7;
+    border-bottom: 1px solid rgba(24, 38, 66, 0.10);
 }
 
-.preview-split-panel {
-    background-color: #F6F4EE;
-    border-left: 1px solid rgba(0, 0, 0, 0.10);
+.hypr-preview-subbar {
+    padding: 5px 10px;
+    background-color: #E3E9F3;
+    border-bottom: 1px solid rgba(24, 38, 66, 0.09);
 }
 
+.hypr-preview-badge {
+    background-color: rgba(31, 138, 82, 0.14);
+    color: #166B3F;
+    border: 1px solid rgba(31, 138, 82, 0.35);
+    border-radius: 7px;
+    padding: 2px 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+}
+
+.hypr-preview-format-pill {
+    background-color: #FFFFFF;
+    border: 1px solid rgba(24, 38, 66, 0.12);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #46546D;
+}
+
+.hypr-preview-error {
+    background-color: rgba(185, 74, 62, 0.12);
+    border-top: 1px solid rgba(185, 74, 62, 0.38);
+    color: #8E281E;
+    padding: 6px 12px;
+    font-size: 11.5px;
+}
+
+.hypr-portal-tab {
+    border-radius: 8px;
+    padding: 4px 11px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #46546D;
+}
+
+.hypr-portal-tab:hover {
+    background-color: rgba(24, 38, 66, 0.07);
+    color: #182030;
+}
+
+.hypr-portal-tab:checked {
+    background-color: rgba(43, 122, 176, 0.16);
+    color: #1B5D8C;
+    border: 1px solid rgba(43, 122, 176, 0.42);
+    font-weight: 600;
+}
+
+.hypr-url-pill {
+    background-color: #FFFFFF;
+    border: 1px solid rgba(24, 38, 66, 0.10);
+    border-radius: 8px;
+    padding: 3px 10px;
+    font-size: 11px;
+    color: #5B677E;
+}
+
+/* --------------------------------------------------------------------------
+ * Live Streaming Animations & Badges
+ * -------------------------------------------------------------------------- */
 @keyframes hyprpilot-row-pulse {
     0% {
-        background-color: rgba(201, 100, 66, 0.08);
-        border-color: rgba(201, 100, 66, 0.28);
+        background-color: rgba(196, 90, 56, 0.08);
+        border-color: rgba(196, 90, 56, 0.28);
     }
     50% {
-        background-color: rgba(201, 100, 66, 0.20);
-        border-color: rgba(201, 100, 66, 0.72);
+        background-color: rgba(196, 90, 56, 0.18);
+        border-color: rgba(196, 90, 56, 0.70);
     }
     100% {
-        background-color: rgba(201, 100, 66, 0.08);
-        border-color: rgba(201, 100, 66, 0.28);
+        background-color: rgba(196, 90, 56, 0.08);
+        border-color: rgba(196, 90, 56, 0.28);
     }
 }
 
@@ -355,17 +562,18 @@
 }
 
 .claude-history-row-streaming {
-    border: 1px solid rgba(201, 100, 66, 0.45);
+    border: 1px solid rgba(196, 90, 56, 0.45);
+    border-left: 3px solid #C45A38;
     animation: hyprpilot-row-pulse 1.5s ease-in-out infinite;
 }
 
 .claude-history-spinner {
-    color: #C96442;
-    margin-right: 4px;
+    color: #C45A38;
+    margin-right: 2px;
 }
 
 .claude-history-live-dot {
-    color: #C96442;
+    color: #C45A38;
     font-size: 10px;
     font-weight: 700;
     animation: hyprpilot-dot-pulse 1.0s ease-in-out infinite;
@@ -374,16 +582,16 @@
 .claude-history-subtitle-live {
     font-size: 10.5px;
     font-weight: 600;
-    color: #A84A2A;
+    color: #B14D2D;
 }
 
 .claude-bg-activity-pill {
-    background-color: rgba(201, 100, 66, 0.14);
-    border: 1px solid rgba(201, 100, 66, 0.45);
+    background-color: rgba(196, 90, 56, 0.14);
+    border: 1px solid rgba(196, 90, 56, 0.45);
     border-radius: 999px;
-    padding: 2px 9px;
+    padding: 2px 10px;
     font-size: 11px;
-    font-weight: 600;
-    color: #9F4021;
+    font-weight: 700;
+    color: #A84022;
     animation: hyprpilot-row-pulse 1.5s ease-in-out infinite;
 }
