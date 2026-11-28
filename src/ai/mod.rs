@@ -1,3 +1,5 @@
+//! Streaming AI provider clients, model discovery, and SSE token/latency telemetry.
+
 pub mod anthropic;
 pub mod gemini;
 pub mod models;

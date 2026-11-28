@@ -1,3 +1,9 @@
+//! Shared multi-chat session daemon (`hyprpilotd`) and client connector.
+//!
+//! Owns [`HistoryDb`], [`AppConfig`], [`TuiConfig`], per-client viewports, and concurrent
+//! per-conversation Tokio streaming tasks. See [`crate::manual::daemon_and_ipc`] for wire schemas
+//! and sequence diagrams.
+
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

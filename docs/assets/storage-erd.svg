@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" width="980" height="420" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="erd-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b48ead"/>
+    </marker>
+  </defs>
+  <rect width="980" height="420" rx="14" fill="#14161b"/>
+  <text x="28" y="34" fill="#eceff4" font-size="18" font-weight="700">Persistence Schema (SQLite WAL) &amp; XDG Filesystem Layout</text>
+  <text x="28" y="54" fill="#9aa5ce" font-size="12">PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;</text>
+
+  <!-- Table: conversations -->
+  <rect x="28" y="82" width="280" height="175" rx="10" fill="#1f232c" stroke="#b48ead" stroke-width="1.8"/>
+  <rect x="28" y="82" width="280" height="32" rx="10" fill="#2c2638"/>
+  <text x="44" y="103" fill="#e5c07b" font-size="13" font-weight="700">conversations (SQLite)</text>
+  <text x="44" y="132" fill="#88c0d0" font-size="11.5">PK  id           INTEGER AUTOINCREMENT</text>
+  <text x="44" y="152" fill="#d8dee9" font-size="11.5">    title        TEXT NOT NULL</text>
+  <text x="44" y="172" fill="#d8dee9" font-size="11.5">    provider_id  TEXT NOT NULL</text>
+  <text x="44" y="192" fill="#d8dee9" font-size="11.5">    model        TEXT NOT NULL</text>
+  <text x="44" y="212" fill="#d8dee9" font-size="11.5">    created_at   TEXT NOT NULL (RFC 3339)</text>
+  <text x="44" y="232" fill="#d8dee9" font-size="11.5">    updated_at   TEXT NOT NULL (RFC 3339)</text>
+
+  <!-- Table: messages -->
+  <rect x="370" y="82" width="310" height="175" rx="10" fill="#1f232c" stroke="#b48ead" stroke-width="1.8"/>
+  <rect x="370" y="82" width="310" height="32" rx="10" fill="#2c2638"/>
+  <text x="386" y="103" fill="#e5c07b" font-size="13" font-weight="700">messages (SQLite)</text>
+  <text x="386" y="132" fill="#88c0d0" font-size="11.5">PK  id               INTEGER AUTOINCREMENT</text>
+  <text x="386" y="152" fill="#f0a388" font-size="11.5">FK  conversation_id  INTEGER ON DELETE CASCADE</text>
+  <text x="386" y="172" fill="#d8dee9" font-size="11.5">    role             TEXT ("user" | "assistant")</text>
+  <text x="386" y="192" fill="#d8dee9" font-size="11.5">    content          TEXT NOT NULL</text>
+  <text x="386" y="212" fill="#d8dee9" font-size="11.5">    created_at       TEXT NOT NULL (RFC 3339)</text>
+  <text x="386" y="236" fill="#9aa5ce" font-size="11">IDX idx_messages_conv(conversation_id, id)</text>
+
+  <line x1="308" y1="150" x2="366" y2="150" stroke="#b48ead" stroke-width="2" marker-end="url(#erd-arr)"/>
+  <text x="322" y="142" fill="#b48ead" font-size="11">1 : N</text>
+
+  <!-- XDG Config & State -->
+  <rect x="716" y="82" width="236" height="308" rx="10" fill="#1e222a" stroke="#5e81ac" stroke-width="1.5"/>
+  <text x="732" y="108" fill="#88c0d0" font-size="13" font-weight="700">XDG Paths &amp; Permissions</text>
+  <text x="732" y="132" fill="#ebcb8b" font-size="11.5" font-weight="600">~/.config/hyprpilot/</text>
+  <text x="732" y="149" fill="#d8dee9" font-size="11">• config.toml (0600, tokens/keys)</text>
+  <text x="732" y="166" fill="#d8dee9" font-size="11">• tui.toml (zen, ratios, keybinds)</text>
+  <text x="732" y="192" fill="#ebcb8b" font-size="11.5" font-weight="600">~/.local/share/hyprpilot/</text>
+  <text x="732" y="209" fill="#d8dee9" font-size="11">• history.db (+ -wal / -shm)</text>
+  <text x="732" y="226" fill="#d8dee9" font-size="11">• webdata/ (WebKitGTK cookies)</text>
+  <text x="732" y="252" fill="#ebcb8b" font-size="11.5" font-weight="600">~/.local/state/hyprpilot/</text>
+  <text x="732" y="269" fill="#d8dee9" font-size="11">• window.json / tui-window.json</text>
+  <text x="732" y="286" fill="#d8dee9" font-size="11">• pdf_preview/ (pdftoppm cache)</text>
+  <text x="732" y="312" fill="#ebcb8b" font-size="11.5" font-weight="600">$XDG_RUNTIME_DIR/</text>
+  <text x="732" y="329" fill="#a3be8c" font-size="11">• hyprpilotd.sock (0600, daemon)</text>
+  <text x="732" y="346" fill="#d8dee9" font-size="11">• hyprpilot.sock (0600, GUI IPC)</text>
+  <text x="732" y="363" fill="#d8dee9" font-size="11">• hyprpilot-kitty.sock</text>
+
+  <!-- Config Split Note -->
+  <rect x="28" y="282" width="652" height="108" rx="10" fill="#1b1f28" stroke="#4c566a"/>
+  <text x="44" y="308" fill="#a3be8c" font-size="13" font-weight="700">Concurrency &amp; Security Guarantees</text>
+  <text x="44" y="330" fill="#d8dee9" font-size="11.5">1. Daemon-Owned Writes: Only hyprpilotd mutates SQLite conversations/messages; GUI uses db_search read-only.</text>
+  <text x="44" y="350" fill="#d8dee9" font-size="11.5">2. Secret Protection: config.toml and all Unix domain sockets are enforced chmod 0600 (user-only access).</text>
+  <text x="44" y="370" fill="#d8dee9" font-size="11.5">3. Seamless Migration: AppConfig::load() auto-migrates deprecated Gemini Flash IDs; TuiConfig::load() seeds from AppConfig.</text>
+</svg>

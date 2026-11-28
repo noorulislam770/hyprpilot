@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" width="980" height="560" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#88c0d0"/>
+    </marker>
+    <marker id="arrow-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97757"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#a3be8c"/>
+    </marker>
+  </defs>
+  <rect width="980" height="560" rx="14" fill="#14161b"/>
+  <text x="28" y="34" fill="#eceff4" font-size="18" font-weight="700">HyprPilot System Context &amp; Process Topology (C4 Level 1–2)</text>
+  <text x="28" y="54" fill="#9aa5ce" font-size="12">Shared-Daemon Architecture: Single Source of Truth (hyprpilotd) + Thin Visual Clients</text>
+
+  <!-- User / Hyprland -->
+  <rect x="28" y="80" width="210" height="120" rx="10" fill="#1e222a" stroke="#4c566a" stroke-width="1.5"/>
+  <text x="44" y="106" fill="#ebcb8b" font-size="13" font-weight="700">Arch Linux + Hyprland</text>
+  <text x="44" y="126" fill="#d8dee9" font-size="11.5">• GUI Bind: ALT + CTRL + SPACE</text>
+  <text x="44" y="144" fill="#d8dee9" font-size="11.5">• TUI Bind: ALT + SPACE</text>
+  <text x="44" y="162" fill="#9aa5ce" font-size="11">hyprpilot.lua / hyprpilot.conf</text>
+  <text x="44" y="180" fill="#9aa5ce" font-size="11">hyprctl IPC + geometry clamp</text>
+
+  <!-- Toggle launcher -->
+  <rect x="28" y="232" width="210" height="90" rx="10" fill="#1e222a" stroke="#5e81ac" stroke-width="1.5"/>
+  <text x="44" y="258" fill="#88c0d0" font-size="13" font-weight="700">hyprpilot-toggle</text>
+  <text x="44" y="278" fill="#d8dee9" font-size="11.5">Default: toggle GUI (hyprpilot.sock)</text>
+  <text x="44" y="296" fill="#d8dee9" font-size="11.5">--tui: toggle Kitty + hyprpilot-tui</text>
+  <text x="44" y="312" fill="#9aa5ce" font-size="10.5">Saves bounds &amp; Kitty font zoom</text>
+
+  <!-- GUI Client -->
+  <rect x="310" y="76" width="280" height="150" rx="10" fill="#1f232c" stroke="#d97757" stroke-width="2"/>
+  <text x="328" y="102" fill="#f0a388" font-size="14" font-weight="700">hyprpilot (GUI Engine)</text>
+  <text x="328" y="122" fill="#d8dee9" font-size="11.5">GTK4 + Libadwaita + WebKitGTK 6.0</text>
+  <text x="328" y="142" fill="#d8dee9" font-size="11">• NativeChatPane (thin DaemonClient)</text>
+  <text x="328" y="159" fill="#d8dee9" font-size="11">• PreviewPane (HTML/SVG/PDF/Image)</text>
+  <text x="328" y="176" fill="#d8dee9" font-size="11">• WebPortalPane (persistent webdata/)</text>
+  <text x="328" y="193" fill="#d8dee9" font-size="11">• Control IPC: hyprpilot.sock</text>
+  <text x="328" y="212" fill="#ebcb8b" font-size="10.5">Animated sidebar spinner + N live pill</text>
+
+  <!-- TUI Client -->
+  <rect x="310" y="256" width="280" height="150" rx="10" fill="#1f232c" stroke="#88c0d0" stroke-width="2"/>
+  <text x="328" y="282" fill="#88c0d0" font-size="14" font-weight="700">hyprpilot-tui (TUI Engine)</text>
+  <text x="328" y="302" fill="#d8dee9" font-size="11.5">Ratatui + Crossterm (45ms loop)</text>
+  <text x="328" y="322" fill="#d8dee9" font-size="11">• TuiClient (thin DaemonClient)</text>
+  <text x="328" y="339" fill="#d8dee9" font-size="11">• Vim Insert/Normal/Search/Cmd</text>
+  <text x="328" y="356" fill="#d8dee9" font-size="11">• Zen Mode / 20-60-20 / Drag Copy</text>
+  <text x="328" y="373" fill="#d8dee9" font-size="11">• --render / --preview / --view CLI</text>
+  <text x="328" y="392" fill="#ebcb8b" font-size="10.5">Braille spinner + scroll-lock guard</text>
+
+  <!-- Shared Daemon -->
+  <rect x="660" y="130" width="292" height="224" rx="12" fill="#232834" stroke="#a3be8c" stroke-width="2.2"/>
+  <text x="678" y="158" fill="#a3be8c" font-size="15" font-weight="700">hyprpilotd (Shared Daemon)</text>
+  <text x="678" y="178" fill="#d8dee9" font-size="11.5">Socket: $XDG_RUNTIME_DIR/hyprpilotd.sock</text>
+  <text x="678" y="198" fill="#d8dee9" font-size="11">• DaemonCore (single state owner)</text>
+  <text x="678" y="216" fill="#d8dee9" font-size="11">• Per-client viewed_conversation_id</text>
+  <text x="678" y="234" fill="#d8dee9" font-size="11">• active_streams: HashMap&lt;i64, Stream&gt;</text>
+  <text x="678" y="252" fill="#d8dee9" font-size="11">• Concurrent Tokio SSE stream tasks</text>
+  <text x="678" y="270" fill="#d8dee9" font-size="11">• BUILD_ID handshake auto-upgrade</text>
+  <text x="678" y="288" fill="#d8dee9" font-size="11">• Auto-follow for idle New chat peers</text>
+  <rect x="678" y="304" width="256" height="36" rx="6" fill="#181b22" stroke="#4c566a"/>
+  <text x="690" y="326" fill="#ebcb8b" font-size="11">Protocol: JSON lines (DaemonCmd / DaemonEvent)</text>
+
+  <!-- Storage & Config -->
+  <rect x="310" y="438" width="280" height="96" rx="10" fill="#1e222a" stroke="#b48ead" stroke-width="1.5"/>
+  <text x="328" y="464" fill="#b48ead" font-size="13" font-weight="700">Local Storage &amp; Config</text>
+  <text x="328" y="484" fill="#d8dee9" font-size="11">• history.db (SQLite WAL + busy_timeout)</text>
+  <text x="328" y="502" fill="#d8dee9" font-size="11">• config.toml (0600) + tui.toml</text>
+  <text x="328" y="520" fill="#d8dee9" font-size="11">• window.json / tui-window.json / webdata/</text>
+
+  <!-- External AI Providers -->
+  <rect x="660" y="410" width="292" height="124" rx="10" fill="#1e222a" stroke="#ebcb8b" stroke-width="1.5"/>
+  <text x="678" y="436" fill="#ebcb8b" font-size="13" font-weight="700">AI Providers &amp; System Tools</text>
+  <text x="678" y="456" fill="#d8dee9" font-size="11">• OpenAI-compatible (OpenAI, Groq, DeepSeek,</text>
+  <text x="688" y="472" fill="#d8dee9" font-size="11">OpenRouter, Ollama, Custom Bearer)</text>
+  <text x="678" y="490" fill="#d8dee9" font-size="11">• Anthropic Messages SSE + Google Gemini SSE</text>
+  <text x="678" y="508" fill="#9aa5ce" font-size="11">• System: poppler (pdfinfo/pdftoppm/pdftotext),</text>
+  <text x="688" y="524" fill="#9aa5ce" font-size="11">wl-copy, kitty @ remote control</text>
+
+  <!-- Arrows -->
+  <line x1="133" y1="200" x2="133" y2="230" stroke="#88c0d0" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="238" y1="262" x2="306" y2="165" stroke="#d97757" stroke-width="1.8" marker-end="url(#arrow-warm)"/>
+  <line x1="238" y1="292" x2="306" y2="328" stroke="#88c0d0" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="590" y1="150" x2="656" y2="205" stroke="#d97757" stroke-width="2" marker-end="url(#arrow-warm)" marker-start="url(#arrow-warm)"/>
+  <line x1="590" y1="330" x2="656" y2="265" stroke="#88c0d0" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <line x1="725" y1="354" x2="592" y2="462" stroke="#a3be8c" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+  <line x1="806" y1="354" x2="806" y2="406" stroke="#a3be8c" stroke-width="1.8" marker-end="url(#arrow-green)" marker-start="url(#arrow-green)"/>
+</svg>

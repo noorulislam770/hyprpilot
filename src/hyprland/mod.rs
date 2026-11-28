@@ -1,3 +1,5 @@
+//! Hyprland compositor integration, multi-monitor geometry clamping, and Kitty font-zoom preservation.
+
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;

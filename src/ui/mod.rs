@@ -1,3 +1,5 @@
+//! GTK4 / Libadwaita desktop GUI visual engine, Markdown widgets, Preview split pane, and WebKit portals.
+
 pub mod markdown_gtk;
 pub mod native_chat;
 pub mod preview;

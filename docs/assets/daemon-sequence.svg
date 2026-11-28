@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 610" width="980" height="610" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#88c0d0"/>
+    </marker>
+    <marker id="arr-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97757"/>
+    </marker>
+    <marker id="arr-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#a3be8c"/>
+    </marker>
+  </defs>
+  <rect width="980" height="610" rx="14" fill="#14161b"/>
+  <text x="28" y="34" fill="#eceff4" font-size="18" font-weight="700">Multi-Chat Concurrent Streaming &amp; GUI/TUI Sync Sequence</text>
+  <text x="28" y="54" fill="#9aa5ce" font-size="12">Simultaneous mirroring on shared chats, animated sidebar badges on diverged chats, and non-blocking chat switching</text>
+
+  <!-- Lifelines -->
+  <rect x="44" y="74" width="160" height="36" rx="8" fill="#1f232c" stroke="#88c0d0" stroke-width="1.6"/>
+  <text x="124" y="97" text-anchor="middle" fill="#88c0d0" font-size="13" font-weight="700">TUI Client</text>
+  <line x1="124" y1="110" x2="124" y2="580" stroke="#4c566a" stroke-dasharray="4 4"/>
+
+  <rect x="290" y="74" width="180" height="36" rx="8" fill="#232834" stroke="#a3be8c" stroke-width="1.8"/>
+  <text x="380" y="97" text-anchor="middle" fill="#a3be8c" font-size="13" font-weight="700">hyprpilotd (DaemonCore)</text>
+  <line x1="380" y1="110" x2="380" y2="580" stroke="#4c566a" stroke-dasharray="4 4"/>
+
+  <rect x="556" y="74" width="160" height="36" rx="8" fill="#1f232c" stroke="#d97757" stroke-width="1.6"/>
+  <text x="636" y="97" text-anchor="middle" fill="#f0a388" font-size="13" font-weight="700">GUI Client</text>
+  <line x1="636" y1="110" x2="636" y2="580" stroke="#4c566a" stroke-dasharray="4 4"/>
+
+  <rect x="780" y="74" width="166" height="36" rx="8" fill="#1e222a" stroke="#ebcb8b" stroke-width="1.6"/>
+  <text x="863" y="97" text-anchor="middle" fill="#ebcb8b" font-size="13" font-weight="700">AI SSE + SQLite</text>
+  <line x1="863" y1="110" x2="863" y2="580" stroke="#4c566a" stroke-dasharray="4 4"/>
+
+  <!-- Step 1: Handshake -->
+  <line x1="124" y1="138" x2="374" y2="138" stroke="#88c0d0" stroke-width="1.6" marker-end="url(#arr)"/>
+  <text x="140" y="131" fill="#d8dee9" font-size="11">Handshake(BUILD_ID, Tui) / Hello check</text>
+  <line x1="636" y1="158" x2="386" y2="158" stroke="#d97757" stroke-width="1.6" marker-end="url(#arr-w)"/>
+  <text x="410" y="151" fill="#d8dee9" font-size="11">Handshake(BUILD_ID, Gui) — both idle (view = None)</text>
+
+  <!-- Step 2: Prompt in Chat A -->
+  <line x1="124" y1="196" x2="374" y2="196" stroke="#88c0d0" stroke-width="1.8" marker-end="url(#arr)"/>
+  <text x="140" y="189" fill="#88c0d0" font-size="11" font-weight="600">SendPrompt(conv=None, "Explain namespaces")</text>
+
+  <line x1="380" y1="218" x2="857" y2="218" stroke="#a3be8c" stroke-width="1.6" marker-end="url(#arr-g)"/>
+  <text x="400" y="211" fill="#a3be8c" font-size="11">Create conv #42 + insert user msg + spawn stream task #42</text>
+
+  <!-- Broadcast StreamStarted -->
+  <line x1="380" y1="248" x2="130" y2="248" stroke="#a3be8c" stroke-width="1.6" marker-end="url(#arr-g)"/>
+  <line x1="380" y1="248" x2="630" y2="248" stroke="#a3be8c" stroke-width="1.6" marker-end="url(#arr-g)"/>
+  <text x="394" y="241" fill="#ebcb8b" font-size="11">StreamStarted(#42, auto_follow_idle=true) -&gt; GUI auto-attaches #42!</text>
+
+  <!-- StreamDelta fan-out -->
+  <line x1="863" y1="282" x2="386" y2="282" stroke="#ebcb8b" stroke-width="1.6" marker-end="url(#arr)"/>
+  <text x="580" y="275" fill="#ebcb8b" font-size="11">SSE Delta("Namespaces isolate...")</text>
+  <line x1="380" y1="306" x2="130" y2="306" stroke="#88c0d0" stroke-width="1.6" marker-end="url(#arr)"/>
+  <line x1="380" y1="306" x2="630" y2="306" stroke="#d97757" stroke-width="1.6" marker-end="url(#arr-w)"/>
+  <text x="150" y="299" fill="#d8dee9" font-size="11">StreamDelta(#42) -&gt; live in TUI &amp; GUI simultaneously</text>
+
+  <!-- Step 3: TUI switches to Chat B while #42 still streaming -->
+  <rect x="28" y="334" width="924" height="162" rx="8" fill="#191d26" stroke="#4c566a" stroke-dasharray="5 3"/>
+  <text x="42" y="354" fill="#b48ead" font-size="11.5" font-weight="700">Concurrent Multi-Chat Phase (Non-Blocking Switch)</text>
+
+  <line x1="124" y1="378" x2="374" y2="378" stroke="#88c0d0" stroke-width="1.6" marker-end="url(#arr)"/>
+  <text x="140" y="371" fill="#88c0d0" font-size="11">SelectConversation(Some(#17)) — #42 keeps streaming!</text>
+  <line x1="380" y1="398" x2="130" y2="398" stroke="#a3be8c" stroke-width="1.6" marker-end="url(#arr-g)"/>
+  <text x="144" y="392" fill="#d8dee9" font-size="11">ConversationSync(#17) + sidebar spins on #42</text>
+
+  <line x1="124" y1="428" x2="374" y2="428" stroke="#88c0d0" stroke-width="1.8" marker-end="url(#arr)"/>
+  <text x="140" y="421" fill="#88c0d0" font-size="11" font-weight="600">SendPrompt(Some(#17), "Rust tokio tips")</text>
+  <line x1="380" y1="450" x2="857" y2="450" stroke="#a3be8c" stroke-width="1.6" marker-end="url(#arr-g)"/>
+  <text x="400" y="443" fill="#a3be8c" font-size="11">Second concurrent Tokio stream task (#17); GUI keeps streaming #42 + animates #17</text>
+
+  <line x1="380" y1="478" x2="630" y2="478" stroke="#d97757" stroke-width="1.6" marker-end="url(#arr-w)"/>
+  <text x="400" y="472" fill="#f0a388" font-size="11">GlobalSnapshot(active_streams=[#42, #17]) -&gt; GUI sidebar Spinner + "1 live"</text>
+
+  <!-- Step 4: Finish -->
+  <line x1="863" y1="528" x2="386" y2="528" stroke="#a3be8c" stroke-width="1.6" marker-end="url(#arr-g)"/>
+  <text x="530" y="521" fill="#a3be8c" font-size="11">Persist assistant reply to SQLite WAL + stats</text>
+  <line x1="380" y1="556" x2="130" y2="556" stroke="#a3be8c" stroke-width="1.6" marker-end="url(#arr-g)"/>
+  <line x1="380" y1="556" x2="630" y2="556" stroke="#a3be8c" stroke-width="1.6" marker-end="url(#arr-g)"/>
+  <text x="394" y="549" fill="#eceff4" font-size="11">StreamFinished + GlobalSnapshot -&gt; Render Markdown &amp; stop sidebar spinner</text>
+</svg>

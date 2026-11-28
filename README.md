@@ -141,3 +141,17 @@ cargo test --no-default-features
 # or with webkitgtk-6.0 installed:
 cargo test
 ```
+
+---
+
+## Maintainer Manual & Rustdoc Site
+
+Comprehensive architecture diagrams, IPC wire protocol docs, storage schemas, and runbooks live in `docs/manual/` and compile into the Rustdoc portal:
+
+```bash
+# Verify docs & intra-doc links (run after every code change)
+./scripts/docs.sh check
+
+# Build and serve the local Rustdoc + Maintainer Manual site
+./scripts/docs.sh serve 8080
+```

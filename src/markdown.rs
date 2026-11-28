@@ -1,3 +1,5 @@
+//! CommonMark / GFM Markdown renderer for Ratatui `Line`s and 24-bit ANSI terminal output.
+
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};

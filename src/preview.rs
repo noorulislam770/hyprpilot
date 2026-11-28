@@ -1,3 +1,5 @@
+//! Multi-format file preview classification, Poppler PDF helpers, and HTML/SVG transforms.
+
 use anyhow::{Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};

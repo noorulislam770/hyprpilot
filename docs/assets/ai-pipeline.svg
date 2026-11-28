@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" width="980" height="420" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="ai-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#88c0d0"/>
+    </marker>
+  </defs>
+  <rect width="980" height="420" rx="14" fill="#14161b"/>
+  <text x="28" y="34" fill="#eceff4" font-size="18" font-weight="700">AI Streaming, Telemetry &amp; Multi-Format Preview Pipeline</text>
+  <text x="28" y="54" fill="#9aa5ce" font-size="12">Provider Routing (ai::stream_chat) -&gt; SSE Stats Extraction -&gt; Dual Markdown &amp; Artifact Engines</text>
+
+  <!-- Provider Router -->
+  <rect x="28" y="84" width="210" height="146" rx="10" fill="#1f232c" stroke="#88c0d0" stroke-width="1.6"/>
+  <text x="44" y="110" fill="#88c0d0" font-size="13" font-weight="700">ai::stream_chat</text>
+  <text x="44" y="132" fill="#d8dee9" font-size="11">• OpenAiCompatible</text>
+  <text x="52" y="148" fill="#9aa5ce" font-size="10.5">/chat/completions + stream_options</text>
+  <text x="44" y="168" fill="#d8dee9" font-size="11">• Anthropic</text>
+  <text x="52" y="184" fill="#9aa5ce" font-size="10.5">/messages + x-api-key</text>
+  <text x="44" y="204" fill="#d8dee9" font-size="11">• Gemini</text>
+  <text x="52" y="220" fill="#9aa5ce" font-size="10.5">:streamGenerateContent?alt=sse</text>
+
+  <!-- SSE Consumer -->
+  <rect x="278" y="84" width="230" height="146" rx="10" fill="#1f232c" stroke="#a3be8c" stroke-width="1.6"/>
+  <text x="294" y="110" fill="#a3be8c" font-size="13" font-weight="700">consume_sse_stream_with_stats</text>
+  <text x="294" y="134" fill="#d8dee9" font-size="11">Parses line-buffered data: chunks</text>
+  <text x="294" y="154" fill="#d8dee9" font-size="11">Emits StreamEvent::Delta(String)</text>
+  <text x="294" y="174" fill="#d8dee9" font-size="11">Aggregates ResponseStats:</text>
+  <text x="304" y="192" fill="#ebcb8b" font-size="10.5">input/output/total tokens, finish_reason</text>
+  <text x="294" y="212" fill="#d8dee9" font-size="11">Records wall-clock duration_ms</text>
+
+  <!-- Dual Renderers -->
+  <rect x="548" y="84" width="192" height="146" rx="10" fill="#1f232c" stroke="#d97757" stroke-width="1.6"/>
+  <text x="564" y="110" fill="#f0a388" font-size="13" font-weight="700">GUI Renderer</text>
+  <text x="564" y="132" fill="#d8dee9" font-size="11">ui::markdown_gtk</text>
+  <text x="564" y="150" fill="#d8dee9" font-size="11">• Headings, Lists, Quotes</text>
+  <text x="564" y="168" fill="#d8dee9" font-size="11">• GFM Tables (gtk4::Grid)</text>
+  <text x="564" y="186" fill="#d8dee9" font-size="11">• Code cards + wl-copy</text>
+  <text x="564" y="204" fill="#ebcb8b" font-size="11">• Preview ↗ (HTML/SVG/MD)</text>
+
+  <rect x="760" y="84" width="192" height="146" rx="10" fill="#1f232c" stroke="#88c0d0" stroke-width="1.6"/>
+  <text x="776" y="110" fill="#88c0d0" font-size="13" font-weight="700">TUI Renderer</text>
+  <text x="776" y="132" fill="#d8dee9" font-size="11">src/markdown.rs</text>
+  <text x="776" y="150" fill="#d8dee9" font-size="11">• Styled Ratatui Lines</text>
+  <text x="776" y="168" fill="#d8dee9" font-size="11">• 24-bit ANSI CLI output</text>
+  <text x="776" y="186" fill="#d8dee9" font-size="11">• Prefix-safe line wrapping</text>
+  <text x="776" y="204" fill="#ebcb8b" font-size="11">• Artifact &amp; Copy pickers</text>
+
+  <!-- Preview Engine -->
+  <rect x="28" y="262" width="924" height="130" rx="10" fill="#1b1f28" stroke="#b48ead" stroke-width="1.5"/>
+  <text x="46" y="290" fill="#b48ead" font-size="13.5" font-weight="700">Preview Engine (src/preview.rs + ui::preview::PreviewPane + TUI Kitty icat)</text>
+  <text x="46" y="314" fill="#d8dee9" font-size="11.5">• Html / Svg       -&gt; GUI: WebKitGTK 6.0 (wrap_svg_as_html)   | TUI: html_to_readable_markdown + ANSI</text>
+  <text x="46" y="334" fill="#d8dee9" font-size="11.5">• Pdf              -&gt; Poppler pdfinfo + pdftoppm PNG + pdftotext | TUI: Kitty icat + pager</text>
+  <text x="46" y="354" fill="#d8dee9" font-size="11.5">• Markdown / Image -&gt; GUI: markdown_gtk / gtk4::Picture         | TUI: Ratatui / Kitty icat</text>
+  <text x="46" y="374" fill="#9aa5ce" font-size="11">• CodeOrText       -&gt; Syntax/monospaced viewer in both GUI split pane and TUI Modal::PreviewFull</text>
+
+  <line x1="238" y1="157" x2="274" y2="157" stroke="#88c0d0" stroke-width="2" marker-end="url(#ai-arr)"/>
+  <line x1="508" y1="157" x2="544" y2="157" stroke="#88c0d0" stroke-width="2" marker-end="url(#ai-arr)"/>
+  <line x1="508" y1="125" x2="756" y2="125" stroke="#88c0d0" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ai-arr)"/>
+</svg>
