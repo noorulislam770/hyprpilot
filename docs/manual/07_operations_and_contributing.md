@@ -49,7 +49,7 @@ Whenever you modify code in `src/`, update the corresponding chapter in `docs/ma
 ./scripts/docs.sh check
 ```
 
-1. Because `src/manual.rs` embeds `docs/manual/*.md` via `#[doc = include_str!(...)]` under `#[cfg(doc)]` and `./scripts/docs.sh` compiles with `RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links"`, **any renamed, moved, or deleted Rust symbol referenced in the manual fails the doc build immediately**.
+1. Because `./scripts/docs.sh` automatically runs `scripts/gen_code_index.py` to regenerate [`code_index`](crate::manual::code_index) and [`code_ref`](crate::manual::code_ref) from live source code and compiles Rustdoc with `RUSTDOCFLAGS="-D warnings -D rustdoc::broken_intra_doc_links"`, **the full file/class/method inventory and call graph always stay current, and any renamed or deleted Rust symbol referenced in prose fails the doc build immediately**.
 2. To view the rendered site locally at any time:
 
 ```bash

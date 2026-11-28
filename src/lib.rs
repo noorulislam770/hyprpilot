@@ -17,7 +17,7 @@
 pub mod ai;
 pub mod daemon;
 pub mod hyprland;
-#[cfg(doc)]
+#[cfg(all(doc, not(doctest)))]
 pub mod manual;
 pub mod markdown;
 pub mod preview;

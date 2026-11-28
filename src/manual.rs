@@ -1,10 +1,10 @@
 //! # HyprPilot Maintainer Manual
 //!
-//! Comprehensive architecture, protocol, storage, frontend, and operations manual
-//! compiled directly from [`docs/manual/`](https://github.com/noorulislam770/hyprpilot)
-//! into Rustdoc so code references stay compiler-verified.
+//! Comprehensive architecture, protocol, storage, frontend, operations, and full
+//! codebase call-graph manual compiled directly from `docs/manual/` into Rustdoc so
+//! every code reference stays compiler-verified.
 //!
-//! ## Chapters
+//! ## Architecture & Operations Chapters
 //!
 //! 1. [`overview`] — System overview, crate binaries, stack, and maintainer quickstart
 //! 2. [`architecture`] — C4 system topology, module ownership, and ADRs
@@ -14,6 +14,11 @@
 //! 6. [`ai_and_preview`] — AI SSE adapters, usage telemetry, Poppler PDF, and preview pipelines
 //! 7. [`storage_and_hyprland`] — SQLite WAL schema, XDG config security, and Hyprland/Kitty integration
 //! 8. [`operations_and_contributing`] — Testing, deployment runbooks, troubleshooting, and doc-sync policy
+//!
+//! ## Complete Codebase & Call-Graph Reference
+//!
+//! 9. [`code_index`] — Auto-generated master inventory, cross-subsystem call matrix & hub functions
+//! 10. [`code_ref`] — Per-file structs, enums, methods, doc help, `Calls`, `Called by`, and `[src]` line links
 
 #[doc = include_str!("../docs/manual/00_overview.md")]
 pub mod overview {}
@@ -38,3 +43,24 @@ pub mod storage_and_hyprland {}
 
 #[doc = include_str!("../docs/manual/07_operations_and_contributing.md")]
 pub mod operations_and_contributing {}
+
+#[doc = include_str!("../docs/manual/08_code_index.md")]
+pub mod code_index {}
+
+/// Auto-generated per-file code inventory, signatures, and bidirectional call graphs.
+pub mod code_ref {
+    #[doc = include_str!("../docs/manual/code_ref/daemon.md")]
+    pub mod daemon {}
+
+    #[doc = include_str!("../docs/manual/code_ref/gui.md")]
+    pub mod gui {}
+
+    #[doc = include_str!("../docs/manual/code_ref/tui.md")]
+    pub mod tui {}
+
+    #[doc = include_str!("../docs/manual/code_ref/ai_and_preview.md")]
+    pub mod ai_and_preview {}
+
+    #[doc = include_str!("../docs/manual/code_ref/storage_and_hyprland.md")]
+    pub mod storage_and_hyprland {}
+}

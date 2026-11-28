@@ -7,14 +7,66 @@ cd "$ROOT_DIR"
 HEAD_HTML="$ROOT_DIR/docs/assets/rustdoc-head.html"
 DOC_DIR="$ROOT_DIR/target/doc"
 
+render_extra_source_html() {
+    local src_rel="$1"
+    local out_rel="$2"
+    local crate_label="$3"
+    local out_path="$DOC_DIR/src/$out_rel"
+    mkdir -p "$(dirname "$out_path")"
+    python3 - "$ROOT_DIR/$src_rel" "$out_path" "$src_rel" "$crate_label" <<'PY'
+import html, sys
+from pathlib import Path
+
+src_path, out_path, title, crate_label = sys.argv[1:5]
+lines = Path(src_path).read_text(encoding="utf-8").splitlines()
+rows = []
+for idx, line in enumerate(lines, 1):
+    esc = html.escape(line)
+    rows.append(f'<a href="#{idx}" id="{idx}" data-nosnippet>{idx:>4}</a>  {esc}')
+body = "\n".join(rows)
+doc = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{html.escape(title)} - source</title>
+  <style>
+    body {{ margin: 0; background: #14161b; color: #eceff4; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }}
+    header {{ padding: 12px 20px; background: #1f232c; border-bottom: 1px solid #3b4252; font-family: ui-sans-serif, system-ui, sans-serif; }}
+    header a {{ color: #f0a388; text-decoration: none; }}
+    pre {{ margin: 0; padding: 16px 20px; overflow-x: auto; line-height: 1.45; }}
+    pre a {{ color: #6c7693; text-decoration: none; user-select: none; }}
+    pre a:target {{ background: #d97757; color: #14161b; padding: 0 3px; border-radius: 3px; }}
+  </style>
+</head>
+<body>
+  <header><a href="../../hyprpilot/manual/code_index/index.html">&larr; Back to Code Index</a> &nbsp;|&nbsp; <strong>{html.escape(crate_label)} / {html.escape(title)}</strong></header>
+  <pre><code>{body}</code></pre>
+</body>
+</html>
+"""
+Path(out_path).write_text(doc, encoding="utf-8")
+PY
+}
+
 build_docs() {
     local extra_flags="${1:-}"
+    python3 "$ROOT_DIR/scripts/gen_code_index.py"
+
     export RUSTDOCFLAGS="--html-in-header $HEAD_HTML $extra_flags"
     cargo doc --offline --no-deps --document-private-items
 
-    mkdir -p "$DOC_DIR/hyprpilot/assets" "$DOC_DIR/hyprpilot/manual/assets"
+    mkdir -p \
+        "$DOC_DIR/hyprpilot/assets" \
+        "$DOC_DIR/hyprpilot/manual/assets" \
+        "$DOC_DIR/hyprpilot/manual/code_ref/assets"
     cp -f "$ROOT_DIR/docs/assets/"*.svg "$DOC_DIR/hyprpilot/assets/"
     cp -f "$ROOT_DIR/docs/assets/"*.svg "$DOC_DIR/hyprpilot/manual/assets/"
+    cp -f "$ROOT_DIR/docs/assets/"*.svg "$DOC_DIR/hyprpilot/manual/code_ref/assets/"
+
+    # Ensure source HTML pages exist for binary/test/build files not emitted by lib rustdoc
+    render_extra_source_html "src/main.rs" "hyprpilot_bin/main.rs.html" "hyprpilot (GUI bin)"
+    render_extra_source_html "tests/behavior_integration.rs" "hyprpilot_tests/behavior_integration.rs.html" "integration tests"
+    render_extra_source_html "build.rs" "hyprpilot_build/build.rs.html" "build script"
 
     cat > "$DOC_DIR/index.html" <<'EOF'
 <!DOCTYPE html>
@@ -26,7 +78,7 @@ build_docs() {
   <style>
     body { font-family: ui-sans-serif, system-ui, sans-serif; background: #14161b; color: #eceff4; padding: 48px; }
     a { color: #f0a388; }
-    .card { max-width: 680px; margin: 0 auto; background: #1f232c; border: 1px solid #3b4252; border-radius: 12px; padding: 28px; }
+    .card { max-width: 720px; margin: 0 auto; background: #1f232c; border: 1px solid #3b4252; border-radius: 12px; padding: 28px; }
   </style>
 </head>
 <body>
@@ -35,6 +87,7 @@ build_docs() {
     <p>Redirecting to the Rustdoc Maintainer Manual...</p>
     <ul>
       <li><a href="hyprpilot/manual/index.html">Maintainer Manual (Architecture, Protocol, Runbooks)</a></li>
+      <li><a href="hyprpilot/manual/code_index/index.html">Complete Codebase Index &amp; Call-Graph Reference</a></li>
       <li><a href="hyprpilot/index.html">Crate API &amp; Module Reference (<code>hyprpilot</code>)</a></li>
       <li><a href="hyprpilotd/index.html">Daemon Binary (<code>hyprpilotd</code>)</a></li>
       <li><a href="hyprpilot_tui/index.html">TUI Binary (<code>hyprpilot-tui</code>)</a></li>
