@@ -270,6 +270,12 @@ pub fn tui_socket_path() -> PathBuf {
         .join("hyprpilot-tui.sock")
 }
 
+pub fn daemon_socket_path() -> PathBuf {
+    dirs::runtime_dir()
+        .unwrap_or_else(state_dir)
+        .join("hyprpilotd.sock")
+}
+
 pub fn config_path() -> PathBuf {
     config_dir().join("config.toml")
 }

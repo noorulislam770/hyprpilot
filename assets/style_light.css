@@ -332,3 +332,58 @@
     background-color: #F6F4EE;
     border-left: 1px solid rgba(0, 0, 0, 0.10);
 }
+
+@keyframes hyprpilot-row-pulse {
+    0% {
+        background-color: rgba(201, 100, 66, 0.08);
+        border-color: rgba(201, 100, 66, 0.28);
+    }
+    50% {
+        background-color: rgba(201, 100, 66, 0.20);
+        border-color: rgba(201, 100, 66, 0.72);
+    }
+    100% {
+        background-color: rgba(201, 100, 66, 0.08);
+        border-color: rgba(201, 100, 66, 0.28);
+    }
+}
+
+@keyframes hyprpilot-dot-pulse {
+    0% { opacity: 0.35; }
+    50% { opacity: 1.0; }
+    100% { opacity: 0.35; }
+}
+
+.claude-history-row-streaming {
+    border: 1px solid rgba(201, 100, 66, 0.45);
+    animation: hyprpilot-row-pulse 1.5s ease-in-out infinite;
+}
+
+.claude-history-spinner {
+    color: #C96442;
+    margin-right: 4px;
+}
+
+.claude-history-live-dot {
+    color: #C96442;
+    font-size: 10px;
+    font-weight: 700;
+    animation: hyprpilot-dot-pulse 1.0s ease-in-out infinite;
+}
+
+.claude-history-subtitle-live {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #A84A2A;
+}
+
+.claude-bg-activity-pill {
+    background-color: rgba(201, 100, 66, 0.14);
+    border: 1px solid rgba(201, 100, 66, 0.45);
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #9F4021;
+    animation: hyprpilot-row-pulse 1.5s ease-in-out infinite;
+}

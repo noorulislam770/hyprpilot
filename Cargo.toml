@@ -21,6 +21,10 @@ path = "src/bin/hyprpilot-toggle.rs"
 name = "hyprpilot-tui"
 path = "src/bin/hyprpilot-tui.rs"
 
+[[bin]]
+name = "hyprpilotd"
+path = "src/bin/hyprpilotd.rs"
+
 [dependencies]
 anyhow = "1"
 chrono = { version = "0.4", features = ["serde"] }

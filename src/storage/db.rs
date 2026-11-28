@@ -53,6 +53,8 @@ impl HistoryDb {
     fn init_schema(&self) -> Result<()> {
         self.conn.execute_batch(
             "PRAGMA foreign_keys = ON;
+             PRAGMA journal_mode = WAL;
+             PRAGMA busy_timeout = 5000;
              CREATE TABLE IF NOT EXISTS conversations (
                  id INTEGER PRIMARY KEY AUTOINCREMENT,
                  title TEXT NOT NULL,

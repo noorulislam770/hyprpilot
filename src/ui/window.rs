@@ -17,6 +17,7 @@ use crate::APP_NAME;
 use crate::hyprland::snapshot_and_save_geometry;
 use crate::preview::expand_user_path;
 use crate::storage::config::{AppConfig, socket_path};
+use crate::sync::SyncEvent;
 
 pub fn build_main_window(app: &adw::Application) -> adw::ApplicationWindow {
     build_main_window_inner(app, true, None)
@@ -52,7 +53,7 @@ fn build_main_window_inner(
         .build();
     window.add_css_class("hyprpilot-window");
 
-    let native_pane = NativeChatPane::new(config.clone(), runtime.clone());
+    let native_pane = NativeChatPane::new_with_sync(config.clone(), runtime.clone(), enable_ipc);
     let portal_pane = Rc::new(WebPortalPane::new(config.clone()));
     let preview_pane = Rc::new(PreviewPane::new(Some(window.clone().upcast())));
     preview_pane.root.set_visible(false);
@@ -133,8 +134,23 @@ fn build_main_window_inner(
     let settings_btn = gtk4::Button::from_icon_name("emblem-system-symbolic");
     settings_btn.set_tooltip_text(Some("Settings (Ctrl+,)"));
 
+    let bg_activity_btn = gtk4::Button::new();
+    bg_activity_btn.add_css_class("flat");
+    bg_activity_btn.add_css_class("claude-bg-activity-pill");
+    bg_activity_btn.set_tooltip_text(Some("Another chat is generating — click to open sidebar"));
+    let bg_activity_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 5);
+    let bg_activity_spinner = gtk4::Spinner::new();
+    bg_activity_spinner.set_size_request(12, 12);
+    bg_activity_spinner.start();
+    let bg_activity_lbl = gtk4::Label::new(Some("1 live"));
+    bg_activity_box.append(&bg_activity_spinner);
+    bg_activity_box.append(&bg_activity_lbl);
+    bg_activity_btn.set_child(Some(&bg_activity_box));
+    bg_activity_btn.set_visible(false);
+
     let left_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     left_box.append(&sidebar_btn);
+    left_box.append(&bg_activity_btn);
     left_box.append(&chat_title_lbl);
 
     let header = adw::HeaderBar::new();
@@ -212,6 +228,31 @@ fn build_main_window_inner(
         native_pane.set_on_title_change(move |t| lbl.set_text(t));
     }
 
+    // Headerbar activity pill when another chat is generating in the background
+    {
+        let btn = bg_activity_btn.clone();
+        let lbl = bg_activity_lbl.clone();
+        let spn = bg_activity_spinner.clone();
+        native_pane.set_on_bg_activity(move |count| {
+            if count > 0 {
+                lbl.set_text(&if count == 1 {
+                    "1 live".to_string()
+                } else {
+                    format!("{count} live")
+                });
+                spn.start();
+                btn.set_visible(true);
+            } else {
+                spn.stop();
+                btn.set_visible(false);
+            }
+        });
+    }
+    {
+        let sp = split.clone();
+        bg_activity_btn.connect_clicked(move |_| sp.set_show_sidebar(true));
+    }
+
     // Sync sidebar toggle button <-> OverlaySplitView
     {
         let sp = split.clone();
@@ -272,9 +313,11 @@ fn build_main_window_inner(
         start_ipc_server(
             window.clone(),
             app.clone(),
+            native_pane.clone(),
             preview_pane.clone(),
             set_preview_open.clone(),
         );
+        native_pane.request_remote_sync();
     }
 
     // Clicking window close button hides to background rather than exiting
@@ -436,6 +479,7 @@ fn quit_app(app: &adw::Application) {
 fn start_ipc_server(
     win: adw::ApplicationWindow,
     app: adw::Application,
+    native_pane: NativeChatPane,
     preview_pane: Rc<PreviewPane>,
     set_preview_open: Rc<dyn Fn(bool)>,
 ) {
@@ -456,19 +500,32 @@ fn start_ipc_server(
             let _ = fs::set_permissions(&sock, fs::Permissions::from_mode(0o600));
         }
         for stream in listener.incoming().flatten() {
-            let mut reader = BufReader::new(stream);
-            let mut line = String::new();
-            if reader.read_line(&mut line).is_ok() {
-                let cmd = line.trim().to_string();
-                if !cmd.is_empty() {
-                    let _ = tx.send(cmd);
+            let tx_conn = tx.clone();
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(stream);
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok() {
+                    if line.is_empty() {
+                        break;
+                    }
+                    let cmd = line.trim().to_string();
+                    if !cmd.is_empty() {
+                        let _ = tx_conn.send(cmd);
+                    }
+                    line.clear();
                 }
-            }
+            });
         }
     });
 
     gtk4::glib::MainContext::default().spawn_local(async move {
         while let Some(cmd) = rx.recv().await {
+            if cmd.starts_with('{') {
+                if let Ok(ev) = serde_json::from_str::<SyncEvent>(&cmd) {
+                    native_pane.handle_sync_event(ev);
+                }
+                continue;
+            }
             if let Some(raw_path) = cmd.strip_prefix("PREVIEW:") {
                 preview_pane.open_file(&expand_user_path(raw_path));
                 set_preview_open(true);
@@ -528,7 +585,7 @@ pub fn run_gui_self_test(app: &adw::Application) {
     split.set_show_sidebar(false);
     assert!(!split.shows_sidebar());
 
-    let pane = NativeChatPane::new(config.clone(), runtime.clone());
+    let pane = NativeChatPane::new_with_sync(config.clone(), runtime.clone(), false);
     pane.self_test_render_and_reset();
 
     // Exercise Settings modal open + close callback without RefCell re-entrancy panic

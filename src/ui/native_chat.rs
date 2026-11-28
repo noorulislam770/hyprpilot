@@ -2,6 +2,7 @@ use gtk4::gdk;
 use gtk4::prelude::*;
 use libadwaita as adw;
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, oneshot};
@@ -13,6 +14,7 @@ use crate::ai::{AiMessage, StreamEvent, stream_chat};
 use crate::preview::PreviewKind;
 use crate::storage::config::{AppConfig, AuthMode};
 use crate::storage::db::{HistoryDb, derive_title_from_prompt};
+use crate::sync::{ActiveStreamInfo, SyncBus, SyncEvent, SyncSource, SyncTarget};
 
 const QUICK_SUGGESTIONS: &[(&str, &str)] = &[
     ("Find a directory", "How to find a directory inside Linux by name?"),
@@ -29,8 +31,19 @@ pub struct NativeChatPane {
     config: Rc<RefCell<AppConfig>>,
     runtime: Rc<Runtime>,
     http: reqwest::Client,
+    sync_bus: SyncBus,
     on_title_change: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
     on_preview: Rc<RefCell<Option<PreviewCallback>>>,
+    on_bg_activity: Rc<RefCell<Option<Rc<dyn Fn(usize)>>>>,
+}
+
+#[derive(Clone)]
+struct RemoteStreamUi {
+    title: String,
+    model: String,
+    user_prompt: String,
+    accumulated_text: String,
+    live_label: Option<gtk4::Label>,
 }
 
 struct ChatState {
@@ -40,6 +53,12 @@ struct ChatState {
     streaming: bool,
     syncing: bool,
     abort_tx: Option<oneshot::Sender<()>>,
+    remote_streams: HashMap<i64, RemoteStreamUi>,
+    local_stream_conv_id: Option<i64>,
+    local_stream_title: String,
+    local_stream_model: String,
+    local_stream_user_prompt: String,
+    local_stream_accumulated: String,
     history_list: gtk4::ListBox,
     search_entry: gtk4::SearchEntry,
     content_stack: gtk4::Stack,
@@ -59,6 +78,14 @@ struct ChatState {
 
 impl NativeChatPane {
     pub fn new(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) -> Self {
+        Self::new_with_sync(config, runtime, true)
+    }
+
+    pub fn new_with_sync(
+        config: Rc<RefCell<AppConfig>>,
+        runtime: Rc<Runtime>,
+        enable_sync: bool,
+    ) -> Self {
         // ------------------------------------------------------------------
         // Claude-style Left Sidebar
         // ------------------------------------------------------------------
@@ -271,6 +298,11 @@ impl NativeChatPane {
         root.append(&composer_clamp);
 
         let db = HistoryDb::open_default().ok();
+        let sync_bus = if enable_sync {
+            SyncBus::spawn(SyncTarget::Tui)
+        } else {
+            SyncBus::disabled()
+        };
         let state = Rc::new(RefCell::new(ChatState {
             db,
             active_conversation_id: None,
@@ -278,6 +310,12 @@ impl NativeChatPane {
             streaming: false,
             syncing: false,
             abort_tx: None,
+            remote_streams: HashMap::new(),
+            local_stream_conv_id: None,
+            local_stream_title: String::new(),
+            local_stream_model: String::new(),
+            local_stream_user_prompt: String::new(),
+            local_stream_accumulated: String::new(),
             history_list,
             search_entry: search_entry.clone(),
             content_stack,
@@ -302,8 +340,10 @@ impl NativeChatPane {
             config,
             runtime,
             http: reqwest::Client::new(),
+            sync_bus,
             on_title_change: Rc::new(RefCell::new(None)),
             on_preview: Rc::new(RefCell::new(None)),
+            on_bg_activity: Rc::new(RefCell::new(None)),
         };
 
         pane.sync_providers_from_config();
@@ -331,6 +371,30 @@ impl NativeChatPane {
 
     pub fn set_on_preview<F: Fn(PreviewKind, String, String) + 'static>(&self, cb: F) {
         *self.on_preview.borrow_mut() = Some(Rc::new(cb));
+    }
+
+    pub fn set_on_bg_activity<F: Fn(usize) + 'static>(&self, cb: F) {
+        *self.on_bg_activity.borrow_mut() = Some(Rc::new(cb));
+        self.emit_bg_activity();
+    }
+
+    pub fn request_remote_sync(&self) {
+        self.sync_bus.send(SyncEvent::RequestActiveStreams {
+            source: SyncSource::Gui,
+        });
+    }
+
+    fn emit_bg_activity(&self) {
+        let count = {
+            let st = self.state.borrow();
+            st.remote_streams
+                .keys()
+                .filter(|&&cid| Some(cid) != st.active_conversation_id)
+                .count()
+        };
+        if let Some(cb) = self.on_bg_activity.borrow().as_ref() {
+            cb(count);
+        }
     }
 
     fn emit_title(&self, title: &str) {
@@ -595,14 +659,19 @@ impl NativeChatPane {
             if st.streaming {
                 return;
             }
+            for rs in st.remote_streams.values_mut() {
+                rs.live_label = None;
+            }
             st.active_conversation_id = None;
             st.messages.clear();
             clear_box(&st.msg_box);
             st.content_stack.set_visible_child_name("welcome");
             st.status_lbl.set_visible(false);
+            st.send_btn.set_sensitive(true);
         }
         self.emit_title("New chat");
         self.refresh_history();
+        self.emit_bg_activity();
         self.focus_input();
     }
 
@@ -614,12 +683,21 @@ impl NativeChatPane {
     }
 
     fn refresh_history(&self) {
-        let (query, active_cid, list) = {
+        let (query, active_cid, list, active_streaming_ids) = {
             let st = self.state.borrow();
+            let mut ids: Vec<i64> = st.remote_streams.keys().copied().collect();
+            if st.streaming {
+                if let Some(cid) = st.active_conversation_id {
+                    if !ids.contains(&cid) {
+                        ids.push(cid);
+                    }
+                }
+            }
             (
                 st.search_entry.text().to_string(),
                 st.active_conversation_id,
                 st.history_list.clone(),
+                ids,
             )
         };
         while let Some(child) = list.first_child() {
@@ -634,10 +712,14 @@ impl NativeChatPane {
         };
 
         for conv in summaries {
+            let is_streaming = active_streaming_ids.contains(&conv.id);
             let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
             row_box.add_css_class("claude-history-row");
             if active_cid == Some(conv.id) {
                 row_box.add_css_class("claude-history-row-active");
+            }
+            if is_streaming {
+                row_box.add_css_class("claude-history-row-streaming");
             }
 
             let text_btn = gtk4::Button::new();
@@ -645,14 +727,32 @@ impl NativeChatPane {
             text_btn.set_hexpand(true);
 
             let text_col = gtk4::Box::new(gtk4::Orientation::Vertical, 1);
+            let title_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 5);
+            if is_streaming {
+                let dot = gtk4::Label::new(Some("●"));
+                dot.add_css_class("claude-history-live-dot");
+                title_row.append(&dot);
+            }
             let title_lbl = gtk4::Label::new(Some(&conv.title));
             title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             title_lbl.set_xalign(0.0);
-            let sub_lbl = gtk4::Label::new(Some(&conv.model));
-            sub_lbl.add_css_class("claude-history-subtitle");
+            title_lbl.set_hexpand(true);
+            title_row.append(&title_lbl);
+
+            let sub_text = if is_streaming {
+                format!("Generating… • {}", conv.model)
+            } else {
+                conv.model.clone()
+            };
+            let sub_lbl = gtk4::Label::new(Some(&sub_text));
+            sub_lbl.add_css_class(if is_streaming {
+                "claude-history-subtitle-live"
+            } else {
+                "claude-history-subtitle"
+            });
             sub_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             sub_lbl.set_xalign(0.0);
-            text_col.append(&title_lbl);
+            text_col.append(&title_row);
             text_col.append(&sub_lbl);
             text_btn.set_child(Some(&text_col));
 
@@ -670,16 +770,28 @@ impl NativeChatPane {
             del_btn.connect_clicked(move |_| pane_del.delete_conversation(cid));
 
             row_box.append(&text_btn);
+            if is_streaming {
+                let spinner = gtk4::Spinner::new();
+                spinner.set_size_request(14, 14);
+                spinner.set_valign(gtk4::Align::Center);
+                spinner.add_css_class("claude-history-spinner");
+                spinner.start();
+                row_box.append(&spinner);
+            }
             row_box.append(&del_btn);
             list.append(&row_box);
         }
+        self.emit_bg_activity();
     }
 
     fn load_conversation(&self, id: i64, title: &str) {
-        let msgs = {
+        let (msgs, remote_active) = {
             let mut st = self.state.borrow_mut();
             if st.streaming {
                 return;
+            }
+            for rs in st.remote_streams.values_mut() {
+                rs.live_label = None;
             }
             let Some(db) = &st.db else { return };
             let loaded = db.get_messages(id).unwrap_or_default();
@@ -693,13 +805,33 @@ impl NativeChatPane {
                 .collect();
             clear_box(&st.msg_box);
             st.content_stack.set_visible_child_name("thread");
-            loaded
+            let remote = st
+                .remote_streams
+                .get(&id)
+                .map(|r| (r.model.clone(), r.accumulated_text.clone()));
+            (loaded, remote)
         };
 
         let last_idx = msgs.len().saturating_sub(1);
         for (i, m) in msgs.iter().enumerate() {
-            let show_regen = m.role == "assistant" && i == last_idx;
+            let show_regen = remote_active.is_none() && m.role == "assistant" && i == last_idx;
             self.append_rendered_message(&m.role, &m.content, None, show_regen);
+        }
+        if let Some((model, acc)) = remote_active {
+            let live_lbl = self.append_streaming_placeholder("HyprPilot", &model);
+            live_lbl.set_text(if acc.is_empty() { "Thinking..." } else { &acc });
+            let mut st = self.state.borrow_mut();
+            if let Some(rs) = st.remote_streams.get_mut(&id) {
+                rs.live_label = Some(live_lbl);
+            }
+            st.status_lbl
+                .set_text(&format!("Streaming in TUI ({model})..."));
+            st.status_lbl.set_visible(true);
+            st.send_btn.set_sensitive(false);
+        } else {
+            let st = self.state.borrow();
+            st.status_lbl.set_visible(false);
+            st.send_btn.set_sensitive(true);
         }
         self.emit_title(title);
         self.refresh_history();
@@ -710,6 +842,7 @@ impl NativeChatPane {
     fn delete_conversation(&self, id: i64) {
         let was_active = {
             let mut st = self.state.borrow_mut();
+            st.remote_streams.remove(&id);
             if let Some(db) = &st.db {
                 let _ = db.delete_conversation(id);
             }
@@ -718,6 +851,8 @@ impl NativeChatPane {
                 st.messages.clear();
                 clear_box(&st.msg_box);
                 st.content_stack.set_visible_child_name("welcome");
+                st.status_lbl.set_visible(false);
+                st.send_btn.set_sensitive(true);
                 true
             } else {
                 false
@@ -726,6 +861,10 @@ impl NativeChatPane {
         if was_active {
             self.emit_title("New chat");
         }
+        self.sync_bus.send(SyncEvent::HistoryChanged {
+            source: SyncSource::Gui,
+            deleted_conversation_id: Some(id),
+        });
         self.refresh_history();
     }
 
@@ -753,9 +892,13 @@ impl NativeChatPane {
             return;
         }
 
-        let (provider, system_prompt, history_snapshot, conv_id, title_for_bar) = {
+        let (provider, system_prompt, history_snapshot, conv_id, title_for_bar, conv_title) = {
             let mut st = self.state.borrow_mut();
-            if st.streaming {
+            if st.streaming
+                || st
+                    .active_conversation_id
+                    .is_some_and(|cid| st.remote_streams.contains_key(&cid))
+            {
                 return;
             }
             let Some(provider) = self.config.borrow().active_provider().cloned() else {
@@ -765,14 +908,21 @@ impl NativeChatPane {
             st.content_stack.set_visible_child_name("thread");
 
             let mut title_bar = None;
+            let mut conv_title = derive_title_from_prompt(&prompt);
             let conv_id = if let Some(cid) = st.active_conversation_id {
                 if let Some(db) = &st.db {
                     let _ = db.update_conversation_meta(cid, None, &provider.id, &provider.model);
+                    if let Ok(all) = db.list_conversations("") {
+                        if let Some(found) = all.into_iter().find(|c| c.id == cid) {
+                            conv_title = found.title;
+                        }
+                    }
                 }
                 Some(cid)
             } else if let Some(db) = &st.db {
                 let title = derive_title_from_prompt(&prompt);
                 title_bar = Some(title.clone());
+                conv_title = title.clone();
                 match db.create_conversation(&title, &provider.id, &provider.model) {
                     Ok(cid) => {
                         st.active_conversation_id = Some(cid);
@@ -793,13 +943,32 @@ impl NativeChatPane {
                 content: prompt.clone(),
             });
             let sys = self.config.borrow().effective_system_prompt();
-            (provider, sys, st.messages.clone(), conv_id, title_bar)
+            (provider, sys, st.messages.clone(), conv_id, title_bar, conv_title)
         };
 
         if let Some(t) = title_for_bar {
             self.emit_title(&t);
         }
         self.append_rendered_message("user", &prompt, None, false);
+        if let Some(cid) = conv_id {
+            self.sync_bus.send(SyncEvent::StreamStarted {
+                source: SyncSource::Gui,
+                conversation_id: cid,
+                title: conv_title.clone(),
+                provider_id: provider.id.clone(),
+                model: provider.model.clone(),
+                user_prompt: prompt.clone(),
+                regenerate: false,
+            });
+        }
+        {
+            let mut st = self.state.borrow_mut();
+            st.local_stream_conv_id = conv_id;
+            st.local_stream_title = conv_title;
+            st.local_stream_model = provider.model.clone();
+            st.local_stream_user_prompt = prompt;
+            st.local_stream_accumulated.clear();
+        }
         self.refresh_history();
         self.start_stream_for_history(provider, system_prompt, history_snapshot, conv_id);
     }
@@ -807,7 +976,11 @@ impl NativeChatPane {
     fn regenerate_last(&self) {
         let (provider, system_prompt, history_snapshot, conv_id) = {
             let mut st = self.state.borrow_mut();
-            if st.streaming {
+            if st.streaming
+                || st
+                    .active_conversation_id
+                    .is_some_and(|cid| st.remote_streams.contains_key(&cid))
+            {
                 return;
             }
             if st.messages.last().is_some_and(|m| m.role == "assistant") {
@@ -828,6 +1001,34 @@ impl NativeChatPane {
             let sys = self.config.borrow().effective_system_prompt();
             (provider, sys, st.messages.clone(), st.active_conversation_id)
         };
+        if let Some(cid) = conv_id {
+            let title = {
+                let st = self.state.borrow();
+                st.db
+                    .as_ref()
+                    .and_then(|db| db.list_conversations("").ok())
+                    .and_then(|all| all.into_iter().find(|c| c.id == cid))
+                    .map(|c| c.title)
+                    .unwrap_or_else(|| "Chat".to_string())
+            };
+            {
+                let mut st = self.state.borrow_mut();
+                st.local_stream_conv_id = Some(cid);
+                st.local_stream_title = title.clone();
+                st.local_stream_model = provider.model.clone();
+                st.local_stream_user_prompt.clear();
+                st.local_stream_accumulated.clear();
+            }
+            self.sync_bus.send(SyncEvent::StreamStarted {
+                source: SyncSource::Gui,
+                conversation_id: cid,
+                title,
+                provider_id: provider.id.clone(),
+                model: provider.model.clone(),
+                user_prompt: String::new(),
+                regenerate: true,
+            });
+        }
         self.start_stream_for_history(provider, system_prompt, history_snapshot, conv_id);
     }
 
@@ -884,7 +1085,18 @@ impl NativeChatPane {
                             Some(StreamEvent::Delta(chunk)) => {
                                 full.push_str(&chunk);
                                 live_label.set_text(&full);
-                                pane.scroll_to_bottom();
+                                pane.state
+                                    .borrow_mut()
+                                    .local_stream_accumulated
+                                    .push_str(&chunk);
+                                if let Some(cid) = conv_id {
+                                    pane.sync_bus.send(SyncEvent::StreamDelta {
+                                        source: SyncSource::Gui,
+                                        conversation_id: cid,
+                                        chunk,
+                                    });
+                                }
+                                pane.scroll_to_bottom_if_following();
                             }
                             Some(StreamEvent::Stats(_)) => {}
                             Some(StreamEvent::Done) | None => break,
@@ -904,11 +1116,20 @@ impl NativeChatPane {
 
             if let Some(err) = err_msg {
                 let display = if full.is_empty() {
-                    err
+                    err.clone()
                 } else {
                     format!("{full}\n\n[Error: {err}]")
                 };
                 pane.append_error_bubble(&display);
+                if let Some(cid) = conv_id {
+                    pane.sync_bus.send(SyncEvent::StreamFinished {
+                        source: SyncSource::Gui,
+                        conversation_id: cid,
+                        model: model_label.clone(),
+                        final_text: display,
+                        error: Some(err),
+                    });
+                }
             } else {
                 let final_text = if stopped_early && full.is_empty() {
                     "[Stopped]".to_string()
@@ -926,19 +1147,281 @@ impl NativeChatPane {
                     });
                 }
                 pane.append_rendered_message("assistant", &final_text, Some(&model_label), true);
-                pane.refresh_history();
+                if let Some(cid) = conv_id {
+                    pane.sync_bus.send(SyncEvent::StreamFinished {
+                        source: SyncSource::Gui,
+                        conversation_id: cid,
+                        model: model_label.clone(),
+                        final_text,
+                        error: None,
+                    });
+                }
             }
 
             {
                 let mut st = pane.state.borrow_mut();
                 st.streaming = false;
                 st.abort_tx = None;
+                st.local_stream_conv_id = None;
+                st.local_stream_accumulated.clear();
                 st.stop_btn.set_visible(false);
                 st.send_btn.set_visible(true);
                 st.status_lbl.set_visible(false);
             }
-            pane.scroll_to_bottom();
+            pane.refresh_history();
+            pane.scroll_to_bottom_if_following();
         });
+    }
+
+    pub fn handle_sync_event(&self, ev: SyncEvent) {
+        match ev {
+            SyncEvent::StreamStarted {
+                source,
+                conversation_id,
+                title,
+                model,
+                user_prompt,
+                regenerate,
+                ..
+            } => {
+                if source == SyncSource::Gui {
+                    return;
+                }
+                let is_viewing = {
+                    let mut st = self.state.borrow_mut();
+                    st.remote_streams.insert(
+                        conversation_id,
+                        RemoteStreamUi {
+                            title: title.clone(),
+                            model: model.clone(),
+                            user_prompt: user_prompt.clone(),
+                            accumulated_text: String::new(),
+                            live_label: None,
+                        },
+                    );
+                    st.active_conversation_id == Some(conversation_id)
+                };
+                if is_viewing {
+                    {
+                        let mut st = self.state.borrow_mut();
+                        st.content_stack.set_visible_child_name("thread");
+                        if regenerate {
+                            if st.messages.last().is_some_and(|m| m.role == "assistant") {
+                                st.messages.pop();
+                                if let Some(last_w) = st.msg_box.last_child() {
+                                    st.msg_box.remove(&last_w);
+                                }
+                            }
+                        } else if !user_prompt.is_empty() {
+                            st.messages.push(AiMessage {
+                                role: "user".into(),
+                                content: user_prompt.clone(),
+                            });
+                        }
+                    }
+                    if !regenerate && !user_prompt.is_empty() {
+                        self.append_rendered_message("user", &user_prompt, None, false);
+                    }
+                    let live_lbl = self.append_streaming_placeholder("HyprPilot", &model);
+                    {
+                        let mut st = self.state.borrow_mut();
+                        if let Some(rs) = st.remote_streams.get_mut(&conversation_id) {
+                            rs.live_label = Some(live_lbl);
+                        }
+                        st.status_lbl
+                            .set_text(&format!("Streaming in TUI ({model})..."));
+                        st.status_lbl.set_visible(true);
+                        st.send_btn.set_sensitive(false);
+                    }
+                    self.scroll_to_bottom();
+                }
+                self.refresh_history();
+            }
+            SyncEvent::StreamDelta {
+                source,
+                conversation_id,
+                chunk,
+            } => {
+                if source == SyncSource::Gui {
+                    return;
+                }
+                let live_update = {
+                    let mut st = self.state.borrow_mut();
+                    let viewing = st.active_conversation_id == Some(conversation_id);
+                    if let Some(rs) = st.remote_streams.get_mut(&conversation_id) {
+                        rs.accumulated_text.push_str(&chunk);
+                        if viewing {
+                            rs.live_label
+                                .as_ref()
+                                .map(|lbl| (lbl.clone(), rs.accumulated_text.clone()))
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                };
+                if let Some((lbl, acc)) = live_update {
+                    lbl.set_text(&acc);
+                    self.scroll_to_bottom_if_following();
+                }
+            }
+            SyncEvent::StreamFinished {
+                source,
+                conversation_id,
+                model,
+                final_text,
+                error,
+            } => {
+                if source == SyncSource::Gui {
+                    return;
+                }
+                let (was_viewing, old_lbl) = {
+                    let mut st = self.state.borrow_mut();
+                    let removed = st.remote_streams.remove(&conversation_id);
+                    let viewing = st.active_conversation_id == Some(conversation_id);
+                    (viewing, removed.and_then(|r| r.live_label))
+                };
+                if was_viewing {
+                    if let Some(lbl) = old_lbl {
+                        if let Some(parent) = lbl.parent() {
+                            self.state.borrow().msg_box.remove(&parent);
+                        }
+                    }
+                    if error.is_some() {
+                        self.append_error_bubble(&final_text);
+                    } else {
+                        self.state.borrow_mut().messages.push(AiMessage {
+                            role: "assistant".into(),
+                            content: final_text.clone(),
+                        });
+                        self.append_rendered_message("assistant", &final_text, Some(&model), true);
+                    }
+                    {
+                        let st = self.state.borrow();
+                        st.status_lbl.set_visible(false);
+                        st.send_btn.set_sensitive(true);
+                    }
+                    self.scroll_to_bottom_if_following();
+                }
+                self.refresh_history();
+            }
+            SyncEvent::HistoryChanged {
+                source,
+                deleted_conversation_id,
+            } => {
+                if source == SyncSource::Gui {
+                    return;
+                }
+                let deleted_active = {
+                    let mut st = self.state.borrow_mut();
+                    if let Some(del_id) = deleted_conversation_id {
+                        st.remote_streams.remove(&del_id);
+                        if st.active_conversation_id == Some(del_id) {
+                            st.active_conversation_id = None;
+                            st.messages.clear();
+                            clear_box(&st.msg_box);
+                            st.content_stack.set_visible_child_name("welcome");
+                            st.status_lbl.set_visible(false);
+                            st.send_btn.set_sensitive(true);
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                };
+                if deleted_active {
+                    self.emit_title("New chat");
+                }
+                self.refresh_history();
+            }
+            SyncEvent::RequestActiveStreams { source } => {
+                if source == SyncSource::Gui {
+                    return;
+                }
+                let snapshot = {
+                    let st = self.state.borrow();
+                    if st.streaming {
+                        st.local_stream_conv_id.map(|cid| ActiveStreamInfo {
+                            conversation_id: cid,
+                            title: st.local_stream_title.clone(),
+                            model: st.local_stream_model.clone(),
+                            accumulated_text: st.local_stream_accumulated.clone(),
+                            user_prompt: st.local_stream_user_prompt.clone(),
+                            source: SyncSource::Gui,
+                        })
+                    } else {
+                        None
+                    }
+                };
+                if let Some(info) = snapshot {
+                    self.sync_bus.send(SyncEvent::ActiveStreamsSnapshot {
+                        source: SyncSource::Gui,
+                        streams: vec![info],
+                    });
+                }
+            }
+            SyncEvent::ActiveStreamsSnapshot { source, streams } => {
+                if source == SyncSource::Gui {
+                    return;
+                }
+                let active_id = self.state.borrow().active_conversation_id;
+                let mut attach_active: Option<(i64, String, String)> = None;
+                {
+                    let mut st = self.state.borrow_mut();
+                    for s in streams {
+                        let existing_lbl = st
+                            .remote_streams
+                            .get(&s.conversation_id)
+                            .and_then(|r| r.live_label.clone());
+                        if active_id == Some(s.conversation_id) && existing_lbl.is_none() {
+                            attach_active = Some((
+                                s.conversation_id,
+                                s.model.clone(),
+                                s.accumulated_text.clone(),
+                            ));
+                        }
+                        st.remote_streams.insert(
+                            s.conversation_id,
+                            RemoteStreamUi {
+                                title: s.title,
+                                model: s.model,
+                                user_prompt: s.user_prompt,
+                                accumulated_text: s.accumulated_text,
+                                live_label: existing_lbl,
+                            },
+                        );
+                    }
+                }
+                if let Some((cid, model, acc)) = attach_active {
+                    let title = self
+                        .state
+                        .borrow()
+                        .remote_streams
+                        .get(&cid)
+                        .map(|r| r.title.clone())
+                        .unwrap_or_else(|| "Chat".into());
+                    self.load_conversation(cid, &title);
+                    if let Some(lbl) = self
+                        .state
+                        .borrow()
+                        .remote_streams
+                        .get(&cid)
+                        .and_then(|r| r.live_label.clone())
+                    {
+                        lbl.set_text(if acc.is_empty() { "Thinking..." } else { &acc });
+                        let st = self.state.borrow();
+                        st.status_lbl
+                            .set_text(&format!("Streaming in TUI ({model})..."));
+                        st.status_lbl.set_visible(true);
+                    }
+                } else {
+                    self.refresh_history();
+                }
+            }
+        }
     }
 
     fn append_streaming_placeholder(&self, provider_name: &str, model: &str) -> gtk4::Label {
@@ -1056,6 +1539,18 @@ impl NativeChatPane {
             let adj = scrolled.vadjustment();
             adj.set_value(adj.upper() - adj.page_size());
         });
+    }
+
+    pub fn scroll_to_bottom_if_following(&self) {
+        let scrolled = self.state.borrow().scrolled.clone();
+        let adj = scrolled.vadjustment();
+        let near_bottom = adj.value() + adj.page_size() >= adj.upper() - 48.0;
+        if near_bottom {
+            gtk4::glib::idle_add_local_once(move || {
+                let adj = scrolled.vadjustment();
+                adj.set_value(adj.upper() - adj.page_size());
+            });
+        }
     }
 
     pub fn self_test_render_and_reset(&self) {

@@ -17,6 +17,7 @@ use ratatui::widgets::{
     Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -38,6 +39,7 @@ use hyprpilot::storage::config::{
     AppConfig, AuthMode, TuiConfig, TuiKeybinds, state_dir, tui_config_path, tui_socket_path,
 };
 use hyprpilot::storage::db::{ConversationSummary, HistoryDb, derive_title_from_prompt};
+use hyprpilot::sync::{ActiveStreamInfo, SyncBus, SyncEvent, SyncSource, SyncTarget};
 
 // ---------------------------------------------------------------------------
 // Daemon <-> TUI Client Protocol
@@ -89,6 +91,8 @@ struct SessionSnapshot {
     providers: Vec<(String, String, String)>, // (id, name, model)
     models: Vec<String>,
     history: Vec<WireConversation>,
+    #[serde(default)]
+    active_chat_ids: Vec<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -117,6 +121,7 @@ enum ClientCmd {
     ToggleStartMode,
     ToggleShowTips,
     LoadConversation { id: i64 },
+    ExternalSync { event: SyncEvent },
     QuitDaemon,
 }
 
@@ -147,6 +152,12 @@ struct DaemonState {
     streaming_reply: String,
     status: String,
     clients: Vec<mpsc::UnboundedSender<ServerEvent>>,
+    sync_bus: SyncBus,
+    remote_streams: HashMap<i64, ActiveStreamInfo>,
+    local_stream_conv_id: Option<i64>,
+    local_stream_title: String,
+    local_stream_model: String,
+    local_stream_user_prompt: String,
 }
 
 impl DaemonState {
@@ -201,6 +212,15 @@ impl DaemonState {
             })
             .collect();
 
+        let mut active_chat_ids: Vec<i64> = self.remote_streams.keys().copied().collect();
+        if self.local_stream_conv_id.is_some() {
+            if let Some(cid) = self.local_stream_conv_id {
+                if !active_chat_ids.contains(&cid) {
+                    active_chat_ids.push(cid);
+                }
+            }
+        }
+
         SessionSnapshot {
             provider_id,
             provider_name,
@@ -233,6 +253,7 @@ impl DaemonState {
             providers,
             models,
             history,
+            active_chat_ids,
         }
     }
 
@@ -271,6 +292,10 @@ fn run_daemon() -> Result<()> {
     );
     let http = reqwest::Client::new();
 
+    let sync_bus = SyncBus::spawn(SyncTarget::Gui);
+    sync_bus.send(SyncEvent::RequestActiveStreams {
+        source: SyncSource::Tui,
+    });
     let state = Arc::new(Mutex::new(DaemonState {
         config,
         tui_config,
@@ -282,6 +307,12 @@ fn run_daemon() -> Result<()> {
         streaming_reply: String::new(),
         status: "Ready — ask anything or press Ctrl+P / Ctrl+M".to_string(),
         clients: Vec::new(),
+        sync_bus,
+        remote_streams: HashMap::new(),
+        local_stream_conv_id: None,
+        local_stream_title: String::new(),
+        local_stream_model: String::new(),
+        local_stream_user_prompt: String::new(),
     }));
 
     // Auto-fetch models if active provider has token and empty model cache
@@ -422,12 +453,13 @@ fn handle_daemon_cmd(
         }
         ClientCmd::NewChat => {
             let mut guard = state.lock().unwrap();
-            if guard.streaming {
+            if guard.local_stream_conv_id.is_some() {
                 return;
             }
             guard.active_conversation_id = None;
             guard.messages.clear();
             guard.message_stats.clear();
+            guard.streaming = false;
             guard.streaming_reply.clear();
             guard.status = "Started new chat".to_string();
             guard.broadcast_snapshot();
@@ -581,7 +613,7 @@ fn handle_daemon_cmd(
         }
         ClientCmd::LoadConversation { id } => {
             let mut guard = state.lock().unwrap();
-            if guard.streaming {
+            if guard.local_stream_conv_id.is_some() {
                 return;
             }
             if let Some(db) = &guard.db {
@@ -595,10 +627,20 @@ fn handle_daemon_cmd(
                         content: m.content,
                     })
                     .collect();
-                guard.streaming_reply.clear();
-                guard.status = "Loaded conversation from history".to_string();
+                if let Some(remote) = guard.remote_streams.get(&id).cloned() {
+                    guard.streaming = true;
+                    guard.streaming_reply = remote.accumulated_text;
+                    guard.status = format!("Streaming in GUI ({})...", remote.model);
+                } else {
+                    guard.streaming = false;
+                    guard.streaming_reply.clear();
+                    guard.status = "Loaded conversation from history".to_string();
+                }
                 guard.broadcast_snapshot();
             }
+        }
+        ClientCmd::ExternalSync { event } => {
+            handle_daemon_external_sync(state, event);
         }
         ClientCmd::SendPrompt { prompt } => {
             let prompt = prompt.trim().to_string();
@@ -607,7 +649,11 @@ fn handle_daemon_cmd(
             }
             let (provider, sys, history, conv_id) = {
                 let mut guard = state.lock().unwrap();
-                if guard.streaming {
+                if guard.streaming
+                    || guard
+                        .active_conversation_id
+                        .is_some_and(|cid| guard.remote_streams.contains_key(&cid))
+                {
                     return;
                 }
                 // Reload config in case user edited keys/model in GUI Settings
@@ -619,14 +665,21 @@ fn handle_daemon_cmd(
                     guard.broadcast_snapshot();
                     return;
                 };
+                let mut conv_title = derive_title_from_prompt(&prompt);
                 let conv_id = if let Some(cid) = guard.active_conversation_id {
                     if let Some(db) = &guard.db {
                         let _ =
                             db.update_conversation_meta(cid, None, &provider.id, &provider.model);
+                        if let Ok(all) = db.list_conversations("") {
+                            if let Some(found) = all.into_iter().find(|c| c.id == cid) {
+                                conv_title = found.title;
+                            }
+                        }
                     }
                     Some(cid)
                 } else if let Some(db) = &guard.db {
                     let title = derive_title_from_prompt(&prompt);
+                    conv_title = title.clone();
                     match db.create_conversation(&title, &provider.id, &provider.model) {
                         Ok(cid) => {
                             guard.active_conversation_id = Some(cid);
@@ -642,12 +695,27 @@ fn handle_daemon_cmd(
                 }
                 guard.messages.push(AiMessage {
                     role: "user".into(),
-                    content: prompt,
+                    content: prompt.clone(),
                 });
                 guard.message_stats.push(None);
                 guard.streaming = true;
                 guard.streaming_reply.clear();
+                guard.local_stream_conv_id = conv_id;
+                guard.local_stream_title = conv_title.clone();
+                guard.local_stream_model = provider.model.clone();
+                guard.local_stream_user_prompt = prompt.clone();
                 guard.status = format!("Streaming from {} ({})...", provider.name, provider.model);
+                if let Some(cid) = conv_id {
+                    guard.sync_bus.send(SyncEvent::StreamStarted {
+                        source: SyncSource::Tui,
+                        conversation_id: cid,
+                        title: conv_title,
+                        provider_id: provider.id.clone(),
+                        model: provider.model.clone(),
+                        user_prompt: prompt,
+                        regenerate: false,
+                    });
+                }
                 guard.broadcast_snapshot();
                 (
                     provider,
@@ -659,6 +727,7 @@ fn handle_daemon_cmd(
 
             let (tx, mut rx) = mpsc::unbounded_channel();
             let client = http.clone();
+            let model_name_for_sync = provider.model.clone();
             runtime.spawn(stream_chat(client, provider, sys, history, tx));
 
             let st = Arc::clone(state);
@@ -670,7 +739,14 @@ fn handle_daemon_cmd(
                         StreamEvent::Delta(chunk) => {
                             let mut guard = st.lock().unwrap();
                             guard.streaming_reply.push_str(&chunk);
-                            guard.broadcast(ServerEvent::Delta { text: chunk });
+                            guard.broadcast(ServerEvent::Delta { text: chunk.clone() });
+                            if let Some(cid) = conv_id {
+                                guard.sync_bus.send(SyncEvent::StreamDelta {
+                                    source: SyncSource::Tui,
+                                    conversation_id: cid,
+                                    chunk,
+                                });
+                            }
                         }
                         StreamEvent::Stats(s) => {
                             last_stats = Some(s);
@@ -684,6 +760,8 @@ fn handle_daemon_cmd(
                 }
                 let mut guard = st.lock().unwrap();
                 guard.streaming = false;
+                guard.local_stream_conv_id = None;
+                let err_for_sync = err_msg.clone();
                 let final_text = if let Some(err) = err_msg {
                     guard.status = "Request failed".to_string();
                     if guard.streaming_reply.is_empty() {
@@ -710,13 +788,166 @@ fn handle_daemon_cmd(
                 }
                 guard.messages.push(AiMessage {
                     role: "assistant".into(),
-                    content: final_text,
+                    content: final_text.clone(),
                 });
                 guard.message_stats.push(last_stats);
+                if let Some(cid) = conv_id {
+                    guard.sync_bus.send(SyncEvent::StreamFinished {
+                        source: SyncSource::Tui,
+                        conversation_id: cid,
+                        model: model_name_for_sync,
+                        final_text,
+                        error: err_for_sync,
+                    });
+                }
                 guard.broadcast_snapshot();
             });
         }
         ClientCmd::QuitDaemon => {}
+    }
+}
+
+fn handle_daemon_external_sync(state: &Arc<Mutex<DaemonState>>, event: SyncEvent) {
+    let mut guard = state.lock().unwrap();
+    match event {
+        SyncEvent::StreamStarted {
+            source,
+            conversation_id,
+            title,
+            model,
+            user_prompt,
+            regenerate,
+            ..
+        } => {
+            if source == SyncSource::Tui {
+                return;
+            }
+            guard.remote_streams.insert(
+                conversation_id,
+                ActiveStreamInfo {
+                    conversation_id,
+                    title,
+                    model: model.clone(),
+                    accumulated_text: String::new(),
+                    user_prompt: user_prompt.clone(),
+                    source,
+                },
+            );
+            if guard.active_conversation_id == Some(conversation_id) {
+                if regenerate {
+                    if guard.messages.last().is_some_and(|m| m.role == "assistant") {
+                        guard.messages.pop();
+                        guard.message_stats.pop();
+                    }
+                } else if !user_prompt.is_empty() {
+                    guard.messages.push(AiMessage {
+                        role: "user".into(),
+                        content: user_prompt,
+                    });
+                    guard.message_stats.push(None);
+                }
+                guard.streaming = true;
+                guard.streaming_reply.clear();
+                guard.status = format!("Streaming in GUI ({model})...");
+            }
+            guard.broadcast_snapshot();
+        }
+        SyncEvent::StreamDelta {
+            source,
+            conversation_id,
+            chunk,
+        } => {
+            if source == SyncSource::Tui {
+                return;
+            }
+            if let Some(rs) = guard.remote_streams.get_mut(&conversation_id) {
+                rs.accumulated_text.push_str(&chunk);
+            }
+            if guard.active_conversation_id == Some(conversation_id) {
+                guard.streaming_reply.push_str(&chunk);
+                guard.broadcast(ServerEvent::Delta { text: chunk });
+            }
+        }
+        SyncEvent::StreamFinished {
+            source,
+            conversation_id,
+            final_text,
+            error,
+            ..
+        } => {
+            if source == SyncSource::Tui {
+                return;
+            }
+            guard.remote_streams.remove(&conversation_id);
+            if guard.active_conversation_id == Some(conversation_id) {
+                guard.streaming = false;
+                guard.streaming_reply.clear();
+                if error.is_some() {
+                    guard.status = "Request failed (GUI)".to_string();
+                } else {
+                    guard.messages.push(AiMessage {
+                        role: "assistant".into(),
+                        content: final_text,
+                    });
+                    guard.message_stats.push(None);
+                    guard.status = "Synced from GUI".to_string();
+                }
+            }
+            guard.broadcast_snapshot();
+        }
+        SyncEvent::HistoryChanged {
+            source,
+            deleted_conversation_id,
+        } => {
+            if source == SyncSource::Tui {
+                return;
+            }
+            if let Some(del_id) = deleted_conversation_id {
+                guard.remote_streams.remove(&del_id);
+                if guard.active_conversation_id == Some(del_id) {
+                    guard.active_conversation_id = None;
+                    guard.messages.clear();
+                    guard.message_stats.clear();
+                    guard.streaming = false;
+                    guard.streaming_reply.clear();
+                    guard.status = "Chat deleted in GUI".to_string();
+                }
+            }
+            guard.broadcast_snapshot();
+        }
+        SyncEvent::RequestActiveStreams { source } => {
+            if source == SyncSource::Tui {
+                return;
+            }
+            if let Some(cid) = guard.local_stream_conv_id {
+                let info = ActiveStreamInfo {
+                    conversation_id: cid,
+                    title: guard.local_stream_title.clone(),
+                    model: guard.local_stream_model.clone(),
+                    accumulated_text: guard.streaming_reply.clone(),
+                    user_prompt: guard.local_stream_user_prompt.clone(),
+                    source: SyncSource::Tui,
+                };
+                guard.sync_bus.send(SyncEvent::ActiveStreamsSnapshot {
+                    source: SyncSource::Tui,
+                    streams: vec![info],
+                });
+            }
+        }
+        SyncEvent::ActiveStreamsSnapshot { source, streams } => {
+            if source == SyncSource::Tui {
+                return;
+            }
+            for s in streams {
+                if guard.active_conversation_id == Some(s.conversation_id) {
+                    guard.streaming = true;
+                    guard.streaming_reply = s.accumulated_text.clone();
+                    guard.status = format!("Streaming in GUI ({})...", s.model);
+                }
+                guard.remote_streams.insert(s.conversation_id, s);
+            }
+            guard.broadcast_snapshot();
+        }
     }
 }
 
@@ -1097,6 +1328,7 @@ struct TuiClient {
     snap: SessionSnapshot,
     input: String,
     scroll_offset: u16,
+    last_max_scroll: u16,
     auto_scroll: bool,
     modal: Modal,
     should_quit: bool,
@@ -1172,6 +1404,7 @@ impl TuiClient {
             providers: Vec::new(),
             models: Vec::new(),
             history: Vec::new(),
+            active_chat_ids: Vec::new(),
         };
         let mut client = Self {
             tx_stream,
@@ -1179,6 +1412,7 @@ impl TuiClient {
             snap: empty,
             input: String::new(),
             scroll_offset: 0,
+            last_max_scroll: 0,
             auto_scroll: true,
             modal: Modal::None,
             should_quit: false,
@@ -1239,6 +1473,22 @@ impl TuiClient {
         }
     }
 
+    fn scroll_chat_up(&mut self, lines: u16) {
+        self.auto_scroll = false;
+        self.scroll_offset = self.scroll_offset.saturating_sub(lines);
+    }
+
+    fn scroll_chat_down(&mut self, lines: u16) {
+        let next = self.scroll_offset.saturating_add(lines);
+        if next >= self.last_max_scroll {
+            self.scroll_offset = self.last_max_scroll;
+            self.auto_scroll = true;
+        } else {
+            self.scroll_offset = next;
+            self.auto_scroll = false;
+        }
+    }
+
     fn poll_server(&mut self) {
         while let Ok(ev) = self.rx.try_recv() {
             match ev {
@@ -1247,9 +1497,6 @@ impl TuiClient {
                     self.was_streaming = s.streaming;
                     self.snap = s;
                     self.local_notice = None;
-                    if self.snap.streaming {
-                        self.auto_scroll = true;
-                    }
                     // Sync sidebar selection indices
                     if let Some(active_id) = self.snap.active_conversation_id {
                         if let Some(pos) = self.snap.history.iter().position(|c| c.id == active_id)
@@ -1285,7 +1532,6 @@ impl TuiClient {
                     self.was_streaming = true;
                     self.snap.streaming_reply.push_str(&text);
                     self.snap.streaming = true;
-                    self.auto_scroll = true;
                 }
                 ServerEvent::Shutdown => {
                     self.should_quit = true;
@@ -1779,8 +2025,7 @@ impl TuiClient {
                         return;
                     }
                 }
-                self.auto_scroll = false;
-                self.scroll_offset = self.scroll_offset.saturating_sub(3);
+                self.scroll_chat_up(3);
             }
             MouseEventKind::ScrollDown => {
                 if let Some(lr) = self.last_left_rect {
@@ -1813,8 +2058,7 @@ impl TuiClient {
                         return;
                     }
                 }
-                self.auto_scroll = false;
-                self.scroll_offset = self.scroll_offset.saturating_add(3);
+                self.scroll_chat_down(3);
             }
             _ => {}
         }
@@ -1882,20 +2126,18 @@ impl TuiClient {
                     }
                 }
                 KeyCode::Char('d') => {
-                    self.auto_scroll = false;
                     if self.focus == FocusPane::Inspector && self.preview_open {
                         self.preview_scroll = self.preview_scroll.saturating_add(12);
                     } else {
-                        self.scroll_offset = self.scroll_offset.saturating_add(12);
+                        self.scroll_chat_down(12);
                     }
                 }
                 KeyCode::Char('u') if self.vim_mode == VimMode::Insert => self.input.clear(),
                 KeyCode::Char('u') => {
-                    self.auto_scroll = false;
                     if self.focus == FocusPane::Inspector && self.preview_open {
                         self.preview_scroll = self.preview_scroll.saturating_sub(12);
                     } else {
-                        self.scroll_offset = self.scroll_offset.saturating_sub(12);
+                        self.scroll_chat_up(12);
                     }
                 }
                 KeyCode::Char('q') => self.should_quit = true,
@@ -1929,6 +2171,7 @@ impl TuiClient {
                 KeyCode::Char('r') => self.send_cmd(&ClientCmd::FetchModels),
                 KeyCode::Char('n') => {
                     self.scroll_offset = 0;
+                    self.auto_scroll = true;
                     self.preview_open = false;
                     self.send_cmd(&ClientCmd::NewChat);
                 }
@@ -2058,22 +2301,10 @@ impl TuiClient {
             KeyCode::Backspace => {
                 self.input.pop();
             }
-            KeyCode::Up => {
-                self.auto_scroll = false;
-                self.scroll_offset = self.scroll_offset.saturating_sub(2);
-            }
-            KeyCode::Down => {
-                self.auto_scroll = false;
-                self.scroll_offset = self.scroll_offset.saturating_add(2);
-            }
-            KeyCode::PageUp => {
-                self.auto_scroll = false;
-                self.scroll_offset = self.scroll_offset.saturating_sub(10);
-            }
-            KeyCode::PageDown => {
-                self.auto_scroll = false;
-                self.scroll_offset = self.scroll_offset.saturating_add(10);
-            }
+            KeyCode::Up => self.scroll_chat_up(2),
+            KeyCode::Down => self.scroll_chat_down(2),
+            KeyCode::PageUp => self.scroll_chat_up(10),
+            KeyCode::PageDown => self.scroll_chat_down(10),
             KeyCode::Char(c) => self.input.push(c),
             _ => {}
         }
@@ -2170,10 +2401,7 @@ impl TuiClient {
                 };
             }
             KeyCode::Char('j') | KeyCode::Down => match self.focus {
-                FocusPane::Chat => {
-                    self.auto_scroll = false;
-                    self.scroll_offset = self.scroll_offset.saturating_add(2);
-                }
+                FocusPane::Chat => self.scroll_chat_down(2),
                 FocusPane::History => {
                     if !self.snap.history.is_empty() {
                         let next = self
@@ -2198,10 +2426,7 @@ impl TuiClient {
                 }
             },
             KeyCode::Char('k') | KeyCode::Up => match self.focus {
-                FocusPane::Chat => {
-                    self.auto_scroll = false;
-                    self.scroll_offset = self.scroll_offset.saturating_sub(2);
-                }
+                FocusPane::Chat => self.scroll_chat_up(2),
                 FocusPane::History => {
                     if !self.snap.history.is_empty() {
                         let next = self
@@ -2315,14 +2540,8 @@ impl TuiClient {
             KeyCode::F(3) => self.open_model_modal(),
             KeyCode::F(4) => self.open_history_modal(),
             KeyCode::F(5) => self.send_cmd(&ClientCmd::FetchModels),
-            KeyCode::PageUp => {
-                self.auto_scroll = false;
-                self.scroll_offset = self.scroll_offset.saturating_sub(10);
-            }
-            KeyCode::PageDown => {
-                self.auto_scroll = false;
-                self.scroll_offset = self.scroll_offset.saturating_add(10);
-            }
+            KeyCode::PageUp => self.scroll_chat_up(10),
+            KeyCode::PageDown => self.scroll_chat_down(10),
             _ => {}
         }
     }
@@ -2429,6 +2648,7 @@ impl TuiClient {
             "q" | "quit" | "wq" => self.should_quit = true,
             "new" | "clear" => {
                 self.scroll_offset = 0;
+                self.auto_scroll = true;
                 self.preview_open = false;
                 self.send_cmd(&ClientCmd::NewChat);
             }
@@ -3057,28 +3277,60 @@ impl TuiClient {
                 Style::default().fg(Color::DarkGray),
             ))]
         } else {
+            let spinner = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"][(self.tick / 2) % 10];
+            let pulse_color = if (self.tick / 6).is_multiple_of(2) {
+                Color::LightYellow
+            } else {
+                Color::LightMagenta
+            };
             self.snap
                 .history
                 .iter()
                 .map(|c| {
                     let is_active = self.snap.active_conversation_id == Some(c.id);
-                    let marker = if is_active { "● " } else { "  " };
-                    let title_style = if is_active {
+                    let is_live = self.snap.active_chat_ids.contains(&c.id);
+                    let marker = if is_live {
+                        format!("{spinner} ")
+                    } else if is_active {
+                        "● ".to_string()
+                    } else {
+                        "  ".to_string()
+                    };
+                    let marker_style = if is_live {
+                        Style::default()
+                            .fg(pulse_color)
+                            .add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default().fg(Color::LightGreen)
+                    };
+                    let title_style = if is_live {
+                        Style::default()
+                            .fg(Color::LightYellow)
+                            .add_modifier(Modifier::BOLD)
+                    } else if is_active {
                         Style::default()
                             .fg(Color::LightGreen)
                             .add_modifier(Modifier::BOLD)
                     } else {
                         Style::default().fg(Color::White)
                     };
-                    ListItem::new(vec![
-                        Line::from(vec![
-                            Span::styled(marker, Style::default().fg(Color::LightGreen)),
-                            Span::styled(c.title.clone(), title_style),
-                        ]),
+                    let sub_line = if is_live {
+                        Line::from(Span::styled(
+                            format!("  {spinner} generating • {}", c.model),
+                            Style::default().fg(pulse_color),
+                        ))
+                    } else {
                         Line::from(Span::styled(
                             format!("  {}", c.model),
                             Style::default().fg(Color::DarkGray),
-                        )),
+                        ))
+                    };
+                    ListItem::new(vec![
+                        Line::from(vec![
+                            Span::styled(marker, marker_style),
+                            Span::styled(c.title.clone(), title_style),
+                        ]),
+                        sub_line,
                     ])
                 })
                 .collect()
@@ -3595,6 +3847,24 @@ impl TuiClient {
         self.header_hitboxes.push((hx, hx + lw, MouseAction::ToggleLinux));
         self.last_header_rect = chunks[0];
 
+        let bg_active_count = self
+            .snap
+            .active_chat_ids
+            .iter()
+            .filter(|&&id| Some(id) != self.snap.active_conversation_id)
+            .count();
+        let bg_badge = if bg_active_count > 0 {
+            Span::styled(
+                format!(" {spinner} {bg_active_count} live "),
+                Style::default()
+                    .bg(Color::Rgb(110, 52, 24))
+                    .fg(Color::LightYellow)
+                    .add_modifier(Modifier::BOLD),
+            )
+        } else {
+            Span::raw("")
+        };
+
         let header = Paragraph::new(Line::from(vec![
             mode_badge,
             Span::raw(" "),
@@ -3623,6 +3893,8 @@ impl TuiClient {
             ),
             Span::raw(" "),
             linux_badge,
+            Span::raw(" "),
+            bg_badge,
             status_span,
         ]))
         .block(
@@ -3770,7 +4042,10 @@ impl TuiClient {
 
         let inner_height = chunks[1].height.saturating_sub(2);
         let total_wrapped_rows = lines.len();
-        let max_scroll = (total_wrapped_rows as u16).saturating_sub(inner_height);
+        let max_scroll = u16::try_from(total_wrapped_rows)
+            .unwrap_or(u16::MAX)
+            .saturating_sub(inner_height);
+        self.last_max_scroll = max_scroll;
         if self.auto_scroll {
             self.scroll_offset = max_scroll;
         } else {
@@ -3790,14 +4065,16 @@ impl TuiClient {
                         Color::Rgb(55, 80, 110)
                     }))
                     .title(Span::styled(
-                        if self.search_matches.is_empty() {
-                            " Conversation ".to_string()
-                        } else {
+                        if !self.search_matches.is_empty() {
                             format!(
                                 " Conversation [Match {}/{}] ",
                                 self.search_match_idx + 1,
                                 self.search_matches.len()
                             )
+                        } else if !self.auto_scroll && self.snap.streaming {
+                            " Conversation [Paused • G: Bottom] ".to_string()
+                        } else {
+                            " Conversation ".to_string()
                         },
                         Style::default()
                             .fg(Color::LightCyan)
@@ -4198,18 +4475,42 @@ impl TuiClient {
             }
             Modal::History(st) => {
                 self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
+                let spinner =
+                    ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"][(self.tick / 2) % 10];
                 let items: Vec<ListItem<'_>> = self
                     .snap
                     .history
                     .iter()
                     .map(|c| {
-                        ListItem::new(Line::from(vec![
-                            Span::styled(c.title.clone(), Style::default().fg(Color::White)),
-                            Span::styled(
-                                format!("  [{}]", c.model),
-                                Style::default().fg(Color::LightYellow),
-                            ),
-                        ]))
+                        let is_live = self.snap.active_chat_ids.contains(&c.id);
+                        if is_live {
+                            ListItem::new(Line::from(vec![
+                                Span::styled(
+                                    format!("{spinner} "),
+                                    Style::default()
+                                        .fg(Color::LightYellow)
+                                        .add_modifier(Modifier::BOLD),
+                                ),
+                                Span::styled(
+                                    c.title.clone(),
+                                    Style::default()
+                                        .fg(Color::LightYellow)
+                                        .add_modifier(Modifier::BOLD),
+                                ),
+                                Span::styled(
+                                    format!("  [generating • {}]", c.model),
+                                    Style::default().fg(Color::LightMagenta),
+                                ),
+                            ]))
+                        } else {
+                            ListItem::new(Line::from(vec![
+                                Span::styled(c.title.clone(), Style::default().fg(Color::White)),
+                                Span::styled(
+                                    format!("  [{}]", c.model),
+                                    Style::default().fg(Color::LightYellow),
+                                ),
+                            ]))
+                        }
                     })
                     .collect();
                 render_modal_list(frame, " Chat History (Enter / Esc) ", items, st);
@@ -5224,6 +5525,224 @@ mod tests {
         assert!(wrapped.len() >= 3);
         for l in &wrapped {
             assert!(l.width() <= 32);
+        }
+    }
+
+    fn make_test_client() -> (TuiClient, mpsc::UnboundedSender<ServerEvent>) {
+        let (tx_stream, _rx_stream) = UnixStream::pair().unwrap();
+        let (tx, rx) = mpsc::unbounded_channel();
+        let snap = SessionSnapshot {
+            provider_id: "p1".into(),
+            provider_name: "Test".into(),
+            provider_kind: "openai".into(),
+            provider_auth: "api".into(),
+            provider_base_url: "http://localhost".into(),
+            model: "test-model".into(),
+            linux_quick_mode: true,
+            preview_side: "right".into(),
+            pane_ratios: [20, 60, 20],
+            keybinds: TuiKeybinds::default(),
+            auto_preview_md: true,
+            zen_mode: true,
+            start_mode: "insert".into(),
+            show_tips: true,
+            active_conversation_id: None,
+            messages: Vec::new(),
+            streaming: false,
+            streaming_reply: String::new(),
+            status: "Ready".into(),
+            providers: Vec::new(),
+            models: Vec::new(),
+            history: Vec::new(),
+            active_chat_ids: Vec::new(),
+        };
+        let client = TuiClient {
+            tx_stream,
+            rx,
+            snap: snap.clone(),
+            input: String::new(),
+            scroll_offset: 0,
+            last_max_scroll: 0,
+            auto_scroll: true,
+            modal: Modal::None,
+            should_quit: false,
+            tick: 0,
+            local_notice: None,
+            vim_mode: VimMode::Insert,
+            focus: FocusPane::Chat,
+            pending_g: false,
+            pending_w: false,
+            search_query: String::new(),
+            search_matches: Vec::new(),
+            search_match_idx: 0,
+            command_buf: String::new(),
+            preview_open: false,
+            preview_artifacts: Vec::new(),
+            preview_idx: 0,
+            preview_scroll: 0,
+            was_streaming: false,
+            history_state: ListState::default(),
+            inspector_model_state: ListState::default(),
+            force_panes: None,
+            chat_zoomed: false,
+            last_transcript_rect: Rect::default(),
+            last_left_rect: None,
+            last_right_rect: None,
+            rendered_transcript_lines: Vec::new(),
+            transcript_row_artifacts: Vec::new(),
+            copy_button_hitboxes: Vec::new(),
+            last_preview_bar_rect: None,
+            preview_copy_x_range: None,
+            drag_anchor: None,
+            drag_cursor: None,
+            dragging: false,
+            last_header_rect: Rect::default(),
+            last_input_rect: Rect::default(),
+            last_footer_rect: Rect::default(),
+            last_specs_rect: None,
+            last_models_rect: None,
+            last_tips_rect: None,
+            last_modal_rect: None,
+            header_hitboxes: Vec::new(),
+            footer_hitboxes: Vec::new(),
+            help_tab_hitboxes: Vec::new(),
+            resizing_divider: None,
+            last_full_area: Rect::default(),
+            preview_split_pct: 46,
+            live_pane_ratios: None,
+        };
+        (client, tx)
+    }
+
+    #[test]
+    fn scrolling_up_during_stream_keeps_scroll_position() {
+        let (mut client, tx) = make_test_client();
+        client.snap.streaming = true;
+        client.last_max_scroll = 50;
+        client.scroll_offset = 50;
+
+        client.scroll_chat_up(6);
+        assert!(!client.auto_scroll);
+        assert_eq!(client.scroll_offset, 44);
+
+        let mut streaming_snap = client.snap.clone();
+        streaming_snap.streaming_reply = "chunk 1\nchunk 2\n".into();
+        tx.send(ServerEvent::Snapshot(streaming_snap)).unwrap();
+        tx.send(ServerEvent::Delta {
+            text: "more streaming tokens\n".into(),
+        })
+        .unwrap();
+        client.poll_server();
+
+        assert!(!client.auto_scroll);
+        assert_eq!(client.scroll_offset, 44);
+    }
+
+    #[test]
+    fn scrolling_down_to_bottom_re_enables_auto_scroll() {
+        let (mut client, _tx) = make_test_client();
+        client.last_max_scroll = 50;
+        client.scroll_offset = 45;
+        client.auto_scroll = false;
+
+        client.scroll_chat_down(2);
+        assert!(!client.auto_scroll);
+        assert_eq!(client.scroll_offset, 47);
+
+        client.scroll_chat_down(5);
+        assert!(client.auto_scroll);
+        assert_eq!(client.scroll_offset, 50);
+    }
+
+    #[test]
+    fn daemon_external_sync_mirrors_same_chat_and_marks_background_activity() {
+        let state = Arc::new(Mutex::new(DaemonState {
+            config: AppConfig::default(),
+            tui_config: TuiConfig::default(),
+            db: None,
+            active_conversation_id: Some(10),
+            messages: Vec::new(),
+            message_stats: Vec::new(),
+            streaming: false,
+            streaming_reply: String::new(),
+            status: "Ready".into(),
+            clients: Vec::new(),
+            sync_bus: SyncBus::disabled(),
+            remote_streams: HashMap::new(),
+            local_stream_conv_id: None,
+            local_stream_title: String::new(),
+            local_stream_model: String::new(),
+            local_stream_user_prompt: String::new(),
+        }));
+
+        // Different chat (20) starts streaming in GUI -> TUI keeps active=10, marks 20 active
+        handle_daemon_external_sync(
+            &state,
+            SyncEvent::StreamStarted {
+                source: SyncSource::Gui,
+                conversation_id: 20,
+                title: "Other Chat".into(),
+                provider_id: "p1".into(),
+                model: "gpt-4o-mini".into(),
+                user_prompt: "hello".into(),
+                regenerate: false,
+            },
+        );
+        {
+            let guard = state.lock().unwrap();
+            assert!(!guard.streaming);
+            assert!(guard.snapshot().active_chat_ids.contains(&20));
+        }
+
+        // Same chat (10) starts streaming in GUI -> mirrors prompt + live deltas in TUI
+        handle_daemon_external_sync(
+            &state,
+            SyncEvent::StreamStarted {
+                source: SyncSource::Gui,
+                conversation_id: 10,
+                title: "Current Chat".into(),
+                provider_id: "p1".into(),
+                model: "gpt-4o-mini".into(),
+                user_prompt: "same chat question".into(),
+                regenerate: false,
+            },
+        );
+        handle_daemon_external_sync(
+            &state,
+            SyncEvent::StreamDelta {
+                source: SyncSource::Gui,
+                conversation_id: 10,
+                chunk: "live answer".into(),
+            },
+        );
+        {
+            let guard = state.lock().unwrap();
+            assert!(guard.streaming);
+            assert_eq!(guard.messages.len(), 1);
+            assert_eq!(guard.messages[0].content, "same chat question");
+            assert_eq!(guard.streaming_reply, "live answer");
+            let active = guard.snapshot().active_chat_ids;
+            assert!(active.contains(&10));
+            assert!(active.contains(&20));
+        }
+
+        handle_daemon_external_sync(
+            &state,
+            SyncEvent::StreamFinished {
+                source: SyncSource::Gui,
+                conversation_id: 10,
+                model: "gpt-4o-mini".into(),
+                final_text: "live answer".into(),
+                error: None,
+            },
+        );
+        {
+            let guard = state.lock().unwrap();
+            assert!(!guard.streaming);
+            assert_eq!(guard.messages.len(), 2);
+            assert_eq!(guard.messages[1].content, "live answer");
+            assert!(!guard.snapshot().active_chat_ids.contains(&10));
+            assert!(guard.snapshot().active_chat_ids.contains(&20));
         }
     }
 }
