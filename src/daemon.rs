@@ -1,0 +1,1302 @@
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+use tokio::runtime::Runtime;
+use tokio::sync::{mpsc, oneshot};
+
+use crate::ai::models::fetch_available_models;
+use crate::ai::{AiMessage, ResponseStats, StreamEvent, stream_chat};
+use crate::storage::config::{
+    AppConfig, AuthMode, TuiConfig, TuiKeybinds, daemon_socket_path,
+};
+use crate::storage::db::{ConversationSummary, HistoryDb, derive_title_from_prompt};
+
+pub const BUILD_ID: &str = env!("HYPRPILOT_BUILD_ID");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClientKind {
+    Gui,
+    Tui,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WireMessage {
+    pub role: String,
+    pub content: String,
+    #[serde(default)]
+    pub stats: Option<ResponseStats>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WireConversation {
+    pub id: i64,
+    pub title: String,
+    pub model: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ActiveStreamSummary {
+    pub conversation_id: i64,
+    pub title: String,
+    pub model: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GlobalState {
+    pub active_provider_id: String,
+    pub provider_name: String,
+    pub provider_kind: String,
+    pub provider_auth: String,
+    pub provider_base_url: String,
+    pub model: String,
+    pub linux_quick_mode: bool,
+    pub providers: Vec<(String, String, String)>,
+    pub models: Vec<String>,
+    pub tui_config: TuiConfig,
+    pub history: Vec<WireConversation>,
+    #[serde(default)]
+    pub active_streams: Vec<ActiveStreamSummary>,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConversationView {
+    pub conversation_id: Option<i64>,
+    pub title: String,
+    pub messages: Vec<WireMessage>,
+    pub streaming: bool,
+    pub streaming_model: Option<String>,
+    pub streaming_reply: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum DaemonCmd {
+    Handshake {
+        build_id: String,
+        client_kind: ClientKind,
+    },
+    GetState,
+    SelectConversation {
+        conversation_id: Option<i64>,
+    },
+    SendPrompt {
+        conversation_id: Option<i64>,
+        prompt: String,
+    },
+    RegenerateLast {
+        conversation_id: i64,
+    },
+    StopStream {
+        conversation_id: i64,
+    },
+    DeleteConversation {
+        conversation_id: i64,
+    },
+    SelectProvider {
+        id: String,
+    },
+    SelectModel {
+        model: String,
+    },
+    FetchModels,
+    ToggleLinuxQuick,
+    SetLinuxQuick {
+        enabled: bool,
+    },
+    SetPreviewSide {
+        side: String,
+    },
+    SetPaneRatios {
+        ratios: [u16; 3],
+    },
+    UpdateKeybind {
+        action: String,
+        key: String,
+    },
+    ResetKeybinds,
+    ToggleAutoPreview,
+    ToggleZenMode,
+    ToggleStartMode,
+    ToggleShowTips,
+    ReloadConfig,
+    QuitDaemon,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "ev", rename_all = "snake_case")]
+pub enum DaemonEvent {
+    Hello {
+        build_id: String,
+    },
+    GlobalSnapshot(GlobalState),
+    ConversationSync(ConversationView),
+    StreamStarted {
+        conversation_id: i64,
+        title: String,
+        model: String,
+        user_prompt: String,
+        regenerate: bool,
+        auto_follow_idle: bool,
+    },
+    StreamDelta {
+        conversation_id: i64,
+        chunk: String,
+    },
+    StreamFinished {
+        conversation_id: i64,
+        model: String,
+        final_text: String,
+        #[serde(default)]
+        stats: Option<ResponseStats>,
+        #[serde(default)]
+        error: Option<String>,
+    },
+    Shutdown,
+}
+
+struct ActiveStream {
+    conversation_id: i64,
+    title: String,
+    model: String,
+    accumulated_reply: String,
+    abort_tx: Option<oneshot::Sender<()>>,
+}
+
+struct ClientSlot {
+    id: u64,
+    tx: mpsc::UnboundedSender<DaemonEvent>,
+    viewed_conversation_id: Option<i64>,
+}
+
+struct DaemonCore {
+    config: AppConfig,
+    tui_config: TuiConfig,
+    db: Option<HistoryDb>,
+    active_streams: HashMap<i64, ActiveStream>,
+    message_stats_cache: HashMap<i64, Vec<Option<ResponseStats>>>,
+    status: String,
+    clients: Vec<ClientSlot>,
+    next_client_id: u64,
+}
+
+impl DaemonCore {
+    fn new(config: AppConfig, tui_config: TuiConfig, db: Option<HistoryDb>) -> Self {
+        Self {
+            config,
+            tui_config,
+            db,
+            active_streams: HashMap::new(),
+            message_stats_cache: HashMap::new(),
+            status: "Ready — ask anything or press Ctrl+P / Ctrl+M".to_string(),
+            clients: Vec::new(),
+            next_client_id: 1,
+        }
+    }
+
+    fn global_state(&self) -> GlobalState {
+        let (
+            provider_id,
+            provider_name,
+            provider_kind,
+            provider_auth,
+            provider_base_url,
+            model,
+            models,
+        ) = match self.config.active_provider() {
+            Some(p) => {
+                let mut list = p.available_models.clone();
+                if list.is_empty() && !p.model.trim().is_empty() {
+                    list.push(p.model.trim().to_string());
+                } else if !p.model.trim().is_empty() && !list.iter().any(|m| m == p.model.trim()) {
+                    list.insert(0, p.model.trim().to_string());
+                }
+                (
+                    p.id.clone(),
+                    p.name.clone(),
+                    format!("{:?}", p.kind),
+                    format!("{:?}", p.auth_mode),
+                    p.base_url.clone(),
+                    p.model.clone(),
+                    list,
+                )
+            }
+            None => (
+                String::new(),
+                "None".to_string(),
+                "-".to_string(),
+                "-".to_string(),
+                "-".to_string(),
+                "-".to_string(),
+                Vec::new(),
+            ),
+        };
+        let providers = self
+            .config
+            .providers
+            .iter()
+            .map(|p| (p.id.clone(), p.name.clone(), p.model.clone()))
+            .collect();
+        let history = self
+            .db
+            .as_ref()
+            .and_then(|db| db.list_conversations("").ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|c: ConversationSummary| WireConversation {
+                id: c.id,
+                title: c.title,
+                model: c.model,
+            })
+            .collect();
+        let active_streams = self
+            .active_streams
+            .values()
+            .map(|s| ActiveStreamSummary {
+                conversation_id: s.conversation_id,
+                title: s.title.clone(),
+                model: s.model.clone(),
+            })
+            .collect();
+
+        GlobalState {
+            active_provider_id: provider_id,
+            provider_name,
+            provider_kind,
+            provider_auth,
+            provider_base_url,
+            model,
+            linux_quick_mode: self.config.linux_quick_mode,
+            providers,
+            models,
+            tui_config: self.tui_config.clone(),
+            history,
+            active_streams,
+            status: self.status.clone(),
+        }
+    }
+
+    fn conversation_view(&self, conversation_id: Option<i64>) -> ConversationView {
+        let Some(cid) = conversation_id else {
+            return ConversationView {
+                conversation_id: None,
+                title: "New chat".to_string(),
+                messages: Vec::new(),
+                streaming: false,
+                streaming_model: None,
+                streaming_reply: String::new(),
+            };
+        };
+
+        let title = self
+            .active_streams
+            .get(&cid)
+            .map(|s| s.title.clone())
+            .or_else(|| {
+                self.db
+                    .as_ref()
+                    .and_then(|db| db.list_conversations("").ok())
+                    .and_then(|list| list.into_iter().find(|c| c.id == cid))
+                    .map(|c| c.title)
+            })
+            .unwrap_or_else(|| "Chat".to_string());
+
+        let db_msgs = self
+            .db
+            .as_ref()
+            .and_then(|db| db.get_messages(cid).ok())
+            .unwrap_or_default();
+        let cached_stats = self.message_stats_cache.get(&cid);
+        let messages = db_msgs
+            .into_iter()
+            .enumerate()
+            .map(|(i, m)| WireMessage {
+                role: m.role,
+                content: m.content,
+                stats: cached_stats.and_then(|v| v.get(i).cloned().flatten()),
+            })
+            .collect();
+
+        if let Some(stream) = self.active_streams.get(&cid) {
+            ConversationView {
+                conversation_id: Some(cid),
+                title,
+                messages,
+                streaming: true,
+                streaming_model: Some(stream.model.clone()),
+                streaming_reply: stream.accumulated_reply.clone(),
+            }
+        } else {
+            ConversationView {
+                conversation_id: Some(cid),
+                title,
+                messages,
+                streaming: false,
+                streaming_model: None,
+                streaming_reply: String::new(),
+            }
+        }
+    }
+
+    fn broadcast(&mut self, ev: DaemonEvent) {
+        self.clients.retain(|c| c.tx.send(ev.clone()).is_ok());
+    }
+
+    fn broadcast_global(&mut self) {
+        let gs = self.global_state();
+        self.broadcast(DaemonEvent::GlobalSnapshot(gs));
+    }
+
+    fn send_to_client(&mut self, client_id: u64, ev: DaemonEvent) {
+        if let Some(c) = self.clients.iter().find(|c| c.id == client_id) {
+            let _ = c.tx.send(ev);
+        }
+    }
+
+    fn set_client_view(&mut self, client_id: u64, conversation_id: Option<i64>) {
+        if let Some(c) = self.clients.iter_mut().find(|c| c.id == client_id) {
+            c.viewed_conversation_id = conversation_id;
+        }
+    }
+}
+
+pub fn run_daemon() -> Result<()> {
+    let sock = daemon_socket_path();
+    if let Some(parent) = sock.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let _ = fs::remove_file(&sock);
+
+    let listener = UnixListener::bind(&sock)
+        .with_context(|| format!("failed to bind shared daemon socket {}", sock.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&sock, fs::Permissions::from_mode(0o600));
+    }
+
+    let config = AppConfig::load().unwrap_or_default();
+    let tui_config = TuiConfig::load().unwrap_or_default();
+    let db = HistoryDb::open_default().ok();
+    let runtime = Arc::new(
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()?,
+    );
+    let http = reqwest::Client::new();
+
+    let core = Arc::new(Mutex::new(DaemonCore::new(config, tui_config, db)));
+    maybe_trigger_daemon_fetch(&core, &runtime, &http);
+
+    for stream in listener.incoming().flatten() {
+        let st = Arc::clone(&core);
+        let rt = Arc::clone(&runtime);
+        let client_http = http.clone();
+        let sock_clone = sock.clone();
+        thread::spawn(move || {
+            let Ok(write_stream) = stream.try_clone() else {
+                return;
+            };
+            let (tx, mut rx) = mpsc::unbounded_channel::<DaemonEvent>();
+            let client_id = {
+                let mut guard = st.lock().unwrap();
+                let cid = guard.next_client_id;
+                guard.next_client_id += 1;
+                // If exactly 1 active stream is already running, auto-attach newly connected client
+                let auto_view = if guard.active_streams.len() == 1 {
+                    guard.active_streams.keys().next().copied()
+                } else {
+                    None
+                };
+                guard.clients.push(ClientSlot {
+                    id: cid,
+                    tx: tx.clone(),
+                    viewed_conversation_id: auto_view,
+                });
+                let _ = tx.send(DaemonEvent::Hello {
+                    build_id: BUILD_ID.to_string(),
+                });
+                let _ = tx.send(DaemonEvent::GlobalSnapshot(guard.global_state()));
+                let _ = tx.send(DaemonEvent::ConversationSync(
+                    guard.conversation_view(auto_view),
+                ));
+                cid
+            };
+
+            let writer_handle = thread::spawn(move || {
+                let mut w = write_stream;
+                while let Some(ev) = rx.blocking_recv() {
+                    let Ok(mut line) = serde_json::to_string(&ev) else {
+                        continue;
+                    };
+                    line.push('\n');
+                    if w.write_all(line.as_bytes()).is_err() {
+                        break;
+                    }
+                    let _ = w.flush();
+                }
+            });
+
+            let mut reader = BufReader::new(stream);
+            let mut buf = String::new();
+            while reader.read_line(&mut buf).is_ok() {
+                if buf.is_empty() {
+                    break;
+                }
+                let trimmed = buf.trim();
+                if let Ok(cmd) = serde_json::from_str::<DaemonCmd>(trimmed) {
+                    if matches!(cmd, DaemonCmd::QuitDaemon) {
+                        {
+                            let mut guard = st.lock().unwrap();
+                            guard.broadcast(DaemonEvent::Shutdown);
+                        }
+                        let _ = fs::remove_file(&sock_clone);
+                        std::process::exit(0);
+                    }
+                    handle_daemon_cmd(&st, &rt, &client_http, client_id, cmd);
+                }
+                buf.clear();
+            }
+            {
+                let mut guard = st.lock().unwrap();
+                guard.clients.retain(|c| c.id != client_id);
+            }
+            drop(writer_handle);
+        });
+    }
+
+    Ok(())
+}
+
+fn maybe_trigger_daemon_fetch(
+    core: &Arc<Mutex<DaemonCore>>,
+    runtime: &Arc<Runtime>,
+    http: &reqwest::Client,
+) {
+    let provider_opt = {
+        let guard = core.lock().unwrap();
+        guard
+            .config
+            .active_provider()
+            .filter(|p| {
+                p.available_models.is_empty()
+                    && (!p.token.trim().is_empty() || p.auth_mode == AuthMode::None)
+            })
+            .cloned()
+    };
+    if let Some(provider) = provider_opt {
+        spawn_daemon_fetch(core, runtime, http, provider);
+    }
+}
+
+fn spawn_daemon_fetch(
+    core: &Arc<Mutex<DaemonCore>>,
+    runtime: &Arc<Runtime>,
+    http: &reqwest::Client,
+    provider: crate::storage::config::ProviderProfile,
+) {
+    let target_id = provider.id.clone();
+    {
+        let mut guard = core.lock().unwrap();
+        guard.status = format!("Fetching models for {}...", provider.name);
+        guard.broadcast_global();
+    }
+    let st = Arc::clone(core);
+    let client = http.clone();
+    runtime.spawn(async move {
+        let res = fetch_available_models(&client, &provider).await;
+        let mut guard = st.lock().unwrap();
+        match res {
+            Ok(fetched) => {
+                let count = fetched.models.len();
+                let chosen = fetched.recommended.clone().unwrap_or_default();
+                if let Some(p) = guard.config.providers.iter_mut().find(|p| p.id == target_id) {
+                    p.available_models = fetched.models;
+                    if !chosen.is_empty() {
+                        p.model = chosen.clone();
+                    }
+                }
+                let _ = guard.config.save();
+                guard.status = format!("Fetched {count} models — selected {chosen}");
+            }
+            Err(e) => {
+                guard.status = format!("Model fetch failed: {e:#}");
+            }
+        }
+        guard.broadcast_global();
+    });
+}
+
+fn handle_daemon_cmd(
+    core: &Arc<Mutex<DaemonCore>>,
+    runtime: &Arc<Runtime>,
+    http: &reqwest::Client,
+    client_id: u64,
+    cmd: DaemonCmd,
+) {
+    match cmd {
+        DaemonCmd::Handshake { .. } => {
+            let mut guard = core.lock().unwrap();
+            let gs = guard.global_state();
+            let viewed = guard
+                .clients
+                .iter()
+                .find(|c| c.id == client_id)
+                .and_then(|c| c.viewed_conversation_id);
+            let cv = guard.conversation_view(viewed);
+            guard.send_to_client(client_id, DaemonEvent::GlobalSnapshot(gs));
+            guard.send_to_client(client_id, DaemonEvent::ConversationSync(cv));
+        }
+        DaemonCmd::GetState => {
+            let mut guard = core.lock().unwrap();
+            let gs = guard.global_state();
+            let viewed = guard
+                .clients
+                .iter()
+                .find(|c| c.id == client_id)
+                .and_then(|c| c.viewed_conversation_id);
+            let cv = guard.conversation_view(viewed);
+            guard.send_to_client(client_id, DaemonEvent::GlobalSnapshot(gs));
+            guard.send_to_client(client_id, DaemonEvent::ConversationSync(cv));
+        }
+        DaemonCmd::SelectConversation { conversation_id } => {
+            let mut guard = core.lock().unwrap();
+            guard.set_client_view(client_id, conversation_id);
+            let cv = guard.conversation_view(conversation_id);
+            guard.send_to_client(client_id, DaemonEvent::ConversationSync(cv));
+        }
+        DaemonCmd::SendPrompt {
+            conversation_id,
+            prompt,
+        } => {
+            start_prompt_in_daemon(core, runtime, http, client_id, conversation_id, prompt);
+        }
+        DaemonCmd::RegenerateLast { conversation_id } => {
+            regenerate_in_daemon(core, runtime, http, client_id, conversation_id);
+        }
+        DaemonCmd::StopStream { conversation_id } => {
+            let mut guard = core.lock().unwrap();
+            if let Some(stream) = guard.active_streams.get_mut(&conversation_id) {
+                if let Some(tx) = stream.abort_tx.take() {
+                    let _ = tx.send(());
+                }
+            }
+        }
+        DaemonCmd::DeleteConversation { conversation_id } => {
+            let mut guard = core.lock().unwrap();
+            if let Some(mut stream) = guard.active_streams.remove(&conversation_id) {
+                if let Some(tx) = stream.abort_tx.take() {
+                    let _ = tx.send(());
+                }
+            }
+            guard.message_stats_cache.remove(&conversation_id);
+            if let Some(db) = &guard.db {
+                let _ = db.delete_conversation(conversation_id);
+            }
+            let affected: Vec<u64> = guard
+                .clients
+                .iter()
+                .filter(|c| c.viewed_conversation_id == Some(conversation_id))
+                .map(|c| c.id)
+                .collect();
+            for cid in affected {
+                guard.set_client_view(cid, None);
+                let empty_view = guard.conversation_view(None);
+                guard.send_to_client(cid, DaemonEvent::ConversationSync(empty_view));
+            }
+            guard.broadcast_global();
+        }
+        DaemonCmd::SelectProvider { id } => {
+            let should_fetch = {
+                let mut guard = core.lock().unwrap();
+                if let Some(p) = guard.config.providers.iter().find(|p| p.id == id).cloned() {
+                    guard.config.active_provider_id = p.id.clone();
+                    let _ = guard.config.save();
+                    guard.status = format!("Switched to {} ({})", p.name, p.model);
+                    guard.broadcast_global();
+                    p.available_models.is_empty()
+                        && (!p.token.trim().is_empty() || p.auth_mode == AuthMode::None)
+                } else {
+                    false
+                }
+            };
+            if should_fetch {
+                maybe_trigger_daemon_fetch(core, runtime, http);
+            }
+        }
+        DaemonCmd::SelectModel { model } => {
+            let mut guard = core.lock().unwrap();
+            let active_id = guard.config.active_provider_id.clone();
+            if let Some(p) = guard.config.providers.iter_mut().find(|p| p.id == active_id) {
+                p.model = model.clone();
+            }
+            let _ = guard.config.save();
+            guard.status = format!("Selected model: {model}");
+            guard.broadcast_global();
+        }
+        DaemonCmd::FetchModels => {
+            let prov = {
+                let guard = core.lock().unwrap();
+                guard.config.active_provider().cloned()
+            };
+            if let Some(p) = prov {
+                spawn_daemon_fetch(core, runtime, http, p);
+            }
+        }
+        DaemonCmd::ToggleLinuxQuick => {
+            let mut guard = core.lock().unwrap();
+            guard.config.linux_quick_mode = !guard.config.linux_quick_mode;
+            let _ = guard.config.save();
+            guard.status = format!(
+                "Linux Quick Mode: {}",
+                if guard.config.linux_quick_mode {
+                    "ON"
+                } else {
+                    "OFF"
+                }
+            );
+            guard.broadcast_global();
+        }
+        DaemonCmd::SetLinuxQuick { enabled } => {
+            let mut guard = core.lock().unwrap();
+            guard.config.linux_quick_mode = enabled;
+            let _ = guard.config.save();
+            guard.broadcast_global();
+        }
+        DaemonCmd::SetPreviewSide { side } => {
+            let mut guard = core.lock().unwrap();
+            guard.tui_config.preview_side = if side.eq_ignore_ascii_case("left") {
+                "left".to_string()
+            } else {
+                "right".to_string()
+            };
+            let _ = guard.tui_config.save();
+            guard.status = format!("Preview side: {}", guard.tui_config.preview_side);
+            guard.broadcast_global();
+        }
+        DaemonCmd::SetPaneRatios { ratios } => {
+            if ratios.iter().sum::<u16>() == 100 && ratios.iter().all(|&n| n >= 10) {
+                let mut guard = core.lock().unwrap();
+                guard.tui_config.pane_ratios = ratios;
+                let _ = guard.tui_config.save();
+                guard.status = format!("Layout: {}/{}/{}", ratios[0], ratios[1], ratios[2]);
+                guard.broadcast_global();
+            }
+        }
+        DaemonCmd::UpdateKeybind { action, key } => {
+            let mut guard = core.lock().unwrap();
+            let kb = &mut guard.tui_config.keybinds;
+            match action.as_str() {
+                "toggle_preview" => kb.toggle_preview = key.clone(),
+                "swap_side" => kb.swap_side = key.clone(),
+                "copy_section" => kb.copy_section = key.clone(),
+                "search" => kb.search = key.clone(),
+                "command" => kb.command = key.clone(),
+                "help" => kb.help = key.clone(),
+                "focus_left" => kb.focus_left = key.clone(),
+                "focus_right" => kb.focus_right = key.clone(),
+                "new_chat" => kb.new_chat = key.clone(),
+                _ => {}
+            }
+            let _ = guard.tui_config.save();
+            guard.status = format!("Updated keybind {action} -> {key}");
+            guard.broadcast_global();
+        }
+        DaemonCmd::ResetKeybinds => {
+            let mut guard = core.lock().unwrap();
+            guard.tui_config.keybinds = TuiKeybinds::default();
+            let _ = guard.tui_config.save();
+            guard.status = "Reset TUI keybinds to defaults".to_string();
+            guard.broadcast_global();
+        }
+        DaemonCmd::ToggleAutoPreview => {
+            let mut guard = core.lock().unwrap();
+            guard.tui_config.auto_preview_md = !guard.tui_config.auto_preview_md;
+            let _ = guard.tui_config.save();
+            guard.status = format!(
+                "Auto-preview MD artifacts: {}",
+                if guard.tui_config.auto_preview_md {
+                    "ON"
+                } else {
+                    "OFF"
+                }
+            );
+            guard.broadcast_global();
+        }
+        DaemonCmd::ToggleZenMode => {
+            let mut guard = core.lock().unwrap();
+            guard.tui_config.zen_mode = !guard.tui_config.zen_mode;
+            let _ = guard.tui_config.save();
+            guard.status = format!(
+                "Zen Mode (chat-only): {}",
+                if guard.tui_config.zen_mode {
+                    "ON"
+                } else {
+                    "OFF"
+                }
+            );
+            guard.broadcast_global();
+        }
+        DaemonCmd::ToggleStartMode => {
+            let mut guard = core.lock().unwrap();
+            guard.tui_config.start_mode = if guard.tui_config.start_mode == "normal" {
+                "insert".to_string()
+            } else {
+                "normal".to_string()
+            };
+            let _ = guard.tui_config.save();
+            guard.status = format!("TUI start mode: {}", guard.tui_config.start_mode);
+            guard.broadcast_global();
+        }
+        DaemonCmd::ToggleShowTips => {
+            let mut guard = core.lock().unwrap();
+            guard.tui_config.show_tips = !guard.tui_config.show_tips;
+            let _ = guard.tui_config.save();
+            guard.status = format!(
+                "Inspector Tips panel: {}",
+                if guard.tui_config.show_tips {
+                    "ON"
+                } else {
+                    "OFF"
+                }
+            );
+            guard.broadcast_global();
+        }
+        DaemonCmd::ReloadConfig => {
+            let mut guard = core.lock().unwrap();
+            if let Ok(fresh) = AppConfig::load() {
+                guard.config = fresh;
+            }
+            guard.broadcast_global();
+        }
+        DaemonCmd::QuitDaemon => {}
+    }
+}
+
+fn start_prompt_in_daemon(
+    core: &Arc<Mutex<DaemonCore>>,
+    runtime: &Arc<Runtime>,
+    http: &reqwest::Client,
+    sender_client_id: u64,
+    requested_conv_id: Option<i64>,
+    raw_prompt: String,
+) {
+    let prompt = raw_prompt.trim().to_string();
+    if prompt.is_empty() {
+        return;
+    }
+
+    let setup = {
+        let mut guard = core.lock().unwrap();
+        if let Ok(fresh) = AppConfig::load() {
+            guard.config = fresh;
+        }
+        if let Some(cid) = requested_conv_id {
+            if guard.active_streams.contains_key(&cid) {
+                return;
+            }
+        }
+        let Some(provider) = guard.config.active_provider().cloned() else {
+            guard.status = "No provider configured".to_string();
+            guard.broadcast_global();
+            return;
+        };
+
+        let mut conv_title = derive_title_from_prompt(&prompt);
+        let conv_id = if let Some(cid) = requested_conv_id {
+            if let Some(db) = &guard.db {
+                let _ = db.update_conversation_meta(cid, None, &provider.id, &provider.model);
+                if let Ok(list) = db.list_conversations("") {
+                    if let Some(found) = list.into_iter().find(|c| c.id == cid) {
+                        conv_title = found.title;
+                    }
+                }
+            }
+            cid
+        } else if let Some(db) = &guard.db {
+            match db.create_conversation(&conv_title, &provider.id, &provider.model) {
+                Ok(cid) => cid,
+                Err(_) => return,
+            }
+        } else {
+            return;
+        };
+
+        if let Some(db) = &guard.db {
+            let _ = db.add_message(conv_id, "user", &prompt);
+        }
+        guard
+            .message_stats_cache
+            .entry(conv_id)
+            .or_default()
+            .push(None);
+
+        let history_msgs: Vec<AiMessage> = guard
+            .db
+            .as_ref()
+            .and_then(|db| db.get_messages(conv_id).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|m| AiMessage {
+                role: m.role,
+                content: m.content,
+            })
+            .collect();
+
+        // Bind sender AND any idle ("New chat") peers so both TUI & GUI stream together!
+        for c in &mut guard.clients {
+            if c.id == sender_client_id || c.viewed_conversation_id.is_none() {
+                c.viewed_conversation_id = Some(conv_id);
+            }
+        }
+
+        let (abort_tx, abort_rx) = oneshot::channel();
+        guard.active_streams.insert(
+            conv_id,
+            ActiveStream {
+                conversation_id: conv_id,
+                title: conv_title.clone(),
+                model: provider.model.clone(),
+                accumulated_reply: String::new(),
+                abort_tx: Some(abort_tx),
+            },
+        );
+        guard.status = format!("Streaming from {} ({})...", provider.name, provider.model);
+        guard.broadcast_global();
+        guard.broadcast(DaemonEvent::StreamStarted {
+            conversation_id: conv_id,
+            title: conv_title,
+            model: provider.model.clone(),
+            user_prompt: prompt,
+            regenerate: false,
+            auto_follow_idle: true,
+        });
+
+        let sys = guard.config.effective_system_prompt();
+        (provider, sys, history_msgs, conv_id, abort_rx)
+    };
+
+    spawn_stream_task(core, runtime, http, setup.0, setup.1, setup.2, setup.3, setup.4);
+}
+
+fn regenerate_in_daemon(
+    core: &Arc<Mutex<DaemonCore>>,
+    runtime: &Arc<Runtime>,
+    http: &reqwest::Client,
+    sender_client_id: u64,
+    conv_id: i64,
+) {
+    let setup = {
+        let mut guard = core.lock().unwrap();
+        if guard.active_streams.contains_key(&conv_id) {
+            return;
+        }
+        if let Ok(fresh) = AppConfig::load() {
+            guard.config = fresh;
+        }
+        let Some(provider) = guard.config.active_provider().cloned() else {
+            return;
+        };
+        if let Some(db) = &guard.db {
+            if db.delete_last_message_if_role(conv_id, "assistant").unwrap_or(false) {
+                if let Some(stats_vec) = guard.message_stats_cache.get_mut(&conv_id) {
+                    stats_vec.pop();
+                }
+            }
+        }
+        let history_msgs: Vec<AiMessage> = guard
+            .db
+            .as_ref()
+            .and_then(|db| db.get_messages(conv_id).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|m| AiMessage {
+                role: m.role,
+                content: m.content,
+            })
+            .collect();
+        if history_msgs.is_empty() {
+            return;
+        }
+        let title = guard
+            .db
+            .as_ref()
+            .and_then(|db| db.list_conversations("").ok())
+            .and_then(|l| l.into_iter().find(|c| c.id == conv_id))
+            .map(|c| c.title)
+            .unwrap_or_else(|| "Chat".to_string());
+
+        for c in &mut guard.clients {
+            if c.id == sender_client_id || c.viewed_conversation_id.is_none() {
+                c.viewed_conversation_id = Some(conv_id);
+            }
+        }
+
+        let (abort_tx, abort_rx) = oneshot::channel();
+        guard.active_streams.insert(
+            conv_id,
+            ActiveStream {
+                conversation_id: conv_id,
+                title: title.clone(),
+                model: provider.model.clone(),
+                accumulated_reply: String::new(),
+                abort_tx: Some(abort_tx),
+            },
+        );
+        guard.status = format!("Regenerating with {} ({})...", provider.name, provider.model);
+        guard.broadcast_global();
+        guard.broadcast(DaemonEvent::StreamStarted {
+            conversation_id: conv_id,
+            title,
+            model: provider.model.clone(),
+            user_prompt: String::new(),
+            regenerate: true,
+            auto_follow_idle: true,
+        });
+        let sys = guard.config.effective_system_prompt();
+        (provider, sys, history_msgs, conv_id, abort_rx)
+    };
+
+    spawn_stream_task(core, runtime, http, setup.0, setup.1, setup.2, setup.3, setup.4);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_stream_task(
+    core: &Arc<Mutex<DaemonCore>>,
+    runtime: &Arc<Runtime>,
+    http: &reqwest::Client,
+    provider: crate::storage::config::ProviderProfile,
+    system_prompt: Option<String>,
+    history_msgs: Vec<AiMessage>,
+    conv_id: i64,
+    mut abort_rx: oneshot::Receiver<()>,
+) {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let client = http.clone();
+    let model_name = provider.model.clone();
+    runtime.spawn(stream_chat(client, provider, system_prompt, history_msgs, tx));
+
+    let st = Arc::clone(core);
+    runtime.spawn(async move {
+        let mut err_msg: Option<String> = None;
+        let mut last_stats: Option<ResponseStats> = None;
+        let mut stopped_early = false;
+
+        loop {
+            tokio::select! {
+                biased;
+                _ = &mut abort_rx => {
+                    stopped_early = true;
+                    break;
+                }
+                ev = rx.recv() => {
+                    match ev {
+                        Some(StreamEvent::Delta(chunk)) => {
+                            let mut guard = st.lock().unwrap();
+                            if let Some(s) = guard.active_streams.get_mut(&conv_id) {
+                                s.accumulated_reply.push_str(&chunk);
+                            }
+                            guard.broadcast(DaemonEvent::StreamDelta {
+                                conversation_id: conv_id,
+                                chunk,
+                            });
+                        }
+                        Some(StreamEvent::Stats(s)) => {
+                            last_stats = Some(s);
+                        }
+                        Some(StreamEvent::Done) | None => break,
+                        Some(StreamEvent::Error(e)) => {
+                            err_msg = Some(e);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut guard = st.lock().unwrap();
+        let accumulated = guard
+            .active_streams
+            .remove(&conv_id)
+            .map(|s| s.accumulated_reply)
+            .unwrap_or_default();
+
+        let final_text = if let Some(ref err) = err_msg {
+            guard.status = "Request failed".to_string();
+            if accumulated.is_empty() {
+                format!("[Error: {err}]")
+            } else {
+                format!("{accumulated}\n\n[Error: {err}]")
+            }
+        } else if stopped_early && accumulated.is_empty() {
+            guard.status = "Stopped".to_string();
+            "[Stopped]".to_string()
+        } else {
+            if let Some(ref s) = last_stats {
+                let summary = s.format_compact();
+                if !summary.is_empty() {
+                    guard.status = format!("Done • {summary}");
+                } else {
+                    guard.status = "Done".to_string();
+                }
+            } else {
+                guard.status = "Done".to_string();
+            }
+            accumulated
+        };
+
+        if err_msg.is_none() {
+            if let Some(db) = &guard.db {
+                let _ = db.add_message(conv_id, "assistant", &final_text);
+            }
+            guard
+                .message_stats_cache
+                .entry(conv_id)
+                .or_default()
+                .push(last_stats.clone());
+        }
+
+        guard.broadcast(DaemonEvent::StreamFinished {
+            conversation_id: conv_id,
+            model: model_name,
+            final_text,
+            stats: last_stats,
+            error: err_msg,
+        });
+        guard.broadcast_global();
+    });
+}
+
+#[derive(Clone)]
+pub struct DaemonHandle {
+    tx: mpsc::UnboundedSender<DaemonCmd>,
+}
+
+impl DaemonHandle {
+    pub fn from_sender(tx: mpsc::UnboundedSender<DaemonCmd>) -> Self {
+        Self { tx }
+    }
+
+    pub fn send(&self, cmd: DaemonCmd) {
+        let _ = self.tx.send(cmd);
+    }
+}
+
+pub fn connect_or_spawn_daemon(
+    role: ClientKind,
+) -> Result<(DaemonHandle, mpsc::UnboundedReceiver<DaemonEvent>)> {
+    let sock = daemon_socket_path();
+
+    let mut stream = try_connect_matching_build(&sock)?;
+    if stream.is_none() {
+        spawn_daemon_process()?;
+        for _ in 0..60 {
+            thread::sleep(Duration::from_millis(25));
+            if let Ok(Some(s)) = try_connect_matching_build(&sock) {
+                stream = Some(s);
+                break;
+            }
+        }
+    }
+
+    let stream = stream.context("timed out waiting for shared hyprpilotd daemon")?;
+    let mut write_stream = stream.try_clone()?;
+
+    let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<DaemonCmd>();
+    let (ev_tx, ev_rx) = mpsc::unbounded_channel::<DaemonEvent>();
+
+    let handshake = DaemonCmd::Handshake {
+        build_id: BUILD_ID.to_string(),
+        client_kind: role,
+    };
+    if let Ok(mut line) = serde_json::to_string(&handshake) {
+        line.push('\n');
+        let _ = write_stream.write_all(line.as_bytes());
+        let _ = write_stream.flush();
+    }
+
+    thread::spawn(move || {
+        while let Some(cmd) = cmd_rx.blocking_recv() {
+            let Ok(mut line) = serde_json::to_string(&cmd) else {
+                continue;
+            };
+            line.push('\n');
+            if write_stream.write_all(line.as_bytes()).is_err() {
+                break;
+            }
+            let _ = write_stream.flush();
+        }
+    });
+
+    thread::spawn(move || {
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        while reader.read_line(&mut line).is_ok() {
+            if line.is_empty() {
+                break;
+            }
+            if let Ok(ev) = serde_json::from_str::<DaemonEvent>(line.trim()) {
+                let _ = ev_tx.send(ev);
+            }
+            line.clear();
+        }
+    });
+
+    Ok((DaemonHandle { tx: cmd_tx }, ev_rx))
+}
+
+fn try_connect_matching_build(sock: &std::path::Path) -> Result<Option<UnixStream>> {
+    let Ok(mut stream) = UnixStream::connect(sock) else {
+        return Ok(None);
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut first = String::new();
+    let ok = reader.read_line(&mut first).is_ok() && !first.is_empty();
+    let _ = stream.set_read_timeout(None);
+    if !ok {
+        return Ok(None);
+    }
+    if let Ok(DaemonEvent::Hello { build_id }) = serde_json::from_str::<DaemonEvent>(first.trim()) {
+        if build_id == BUILD_ID {
+            return Ok(Some(stream));
+        }
+        // Stale daemon from an older build: ask it to shut down cleanly and replace it.
+        if let Ok(mut quit_line) = serde_json::to_string(&DaemonCmd::QuitDaemon) {
+            quit_line.push('\n');
+            let _ = stream.write_all(quit_line.as_bytes());
+            let _ = stream.flush();
+        }
+        drop(stream);
+        for _ in 0..40 {
+            if !sock.exists() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+        let _ = fs::remove_file(sock);
+        return Ok(None);
+    }
+    Ok(None)
+}
+
+fn spawn_daemon_process() -> Result<()> {
+    let exe = std::env::current_exe()?;
+    let daemon_bin = exe
+        .parent()
+        .map(|d| d.join("hyprpilotd"))
+        .filter(|p| p.exists());
+
+    let mut cmd = if let Some(bin) = daemon_bin {
+        Command::new(bin)
+    } else {
+        let mut c = Command::new(exe);
+        c.arg("--daemon");
+        c
+    };
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    cmd.spawn().context("failed to spawn hyprpilotd daemon")?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn multi_client_concurrent_chats_and_idle_auto_follow() {
+        let db = HistoryDb::open(Path::new(":memory:")).unwrap();
+        let mut core = DaemonCore::new(AppConfig::default(), TuiConfig::default(), Some(db));
+
+        let (tx_tui, mut rx_tui) = mpsc::unbounded_channel();
+        let (tx_gui, mut rx_gui) = mpsc::unbounded_channel();
+        core.clients.push(ClientSlot {
+            id: 1,
+            tx: tx_tui,
+            viewed_conversation_id: None,
+        });
+        core.clients.push(ClientSlot {
+            id: 2,
+            tx: tx_gui,
+            viewed_conversation_id: None,
+        });
+
+        let c1 = core
+            .db
+            .as_ref()
+            .unwrap()
+            .create_conversation("Chat One", "p1", "m1")
+            .unwrap();
+        let c2 = core
+            .db
+            .as_ref()
+            .unwrap()
+            .create_conversation("Chat Two", "p1", "m1")
+            .unwrap();
+
+        // Client 1 starts streaming in c1 while Client 2 is idle on None -> Client 2 auto-follows c1!
+        for c in &mut core.clients {
+            if c.id == 1 || c.viewed_conversation_id.is_none() {
+                c.viewed_conversation_id = Some(c1);
+            }
+        }
+        core.active_streams.insert(
+            c1,
+            ActiveStream {
+                conversation_id: c1,
+                title: "Chat One".into(),
+                model: "m1".into(),
+                accumulated_reply: "partial 1".into(),
+                abort_tx: None,
+            },
+        );
+        assert_eq!(core.clients[0].viewed_conversation_id, Some(c1));
+        assert_eq!(core.clients[1].viewed_conversation_id, Some(c1));
+
+        // Client 1 switches to c2 while c1 keeps streaming!
+        core.set_client_view(1, Some(c2));
+        let cv_c2 = core.conversation_view(Some(c2));
+        core.send_to_client(1, DaemonEvent::ConversationSync(cv_c2));
+
+        // Client 1 starts a SECOND concurrent stream in c2; Client 2 stays on c1!
+        core.active_streams.insert(
+            c2,
+            ActiveStream {
+                conversation_id: c2,
+                title: "Chat Two".into(),
+                model: "m1".into(),
+                accumulated_reply: "partial 2".into(),
+                abort_tx: None,
+            },
+        );
+        assert_eq!(core.active_streams.len(), 2);
+        assert_eq!(core.clients[0].viewed_conversation_id, Some(c2));
+        assert_eq!(core.clients[1].viewed_conversation_id, Some(c1));
+
+        // Switching back to c1 returns c1's active streaming reply!
+        let cv_c1 = core.conversation_view(Some(c1));
+        assert!(cv_c1.streaming);
+        assert_eq!(cv_c1.streaming_reply, "partial 1");
+
+        // Drain channel check
+        let ev = rx_tui.try_recv().unwrap();
+        assert!(matches!(ev, DaemonEvent::ConversationSync(v) if v.conversation_id == Some(c2)));
+        assert!(rx_gui.try_recv().is_err());
+    }
+}

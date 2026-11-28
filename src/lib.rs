@@ -4,7 +4,6 @@ pub mod hyprland;
 pub mod markdown;
 pub mod preview;
 pub mod storage;
-pub mod sync;
 pub mod ui;
 
 pub const APP_ID: &str = "dev.noor.HyprPilot";

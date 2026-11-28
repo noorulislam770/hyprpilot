@@ -17,7 +17,6 @@ use crate::APP_NAME;
 use crate::hyprland::snapshot_and_save_geometry;
 use crate::preview::expand_user_path;
 use crate::storage::config::{AppConfig, socket_path};
-use crate::sync::SyncEvent;
 
 pub fn build_main_window(app: &adw::Application) -> adw::ApplicationWindow {
     build_main_window_inner(app, true, None)
@@ -313,11 +312,9 @@ fn build_main_window_inner(
         start_ipc_server(
             window.clone(),
             app.clone(),
-            native_pane.clone(),
             preview_pane.clone(),
             set_preview_open.clone(),
         );
-        native_pane.request_remote_sync();
     }
 
     // Clicking window close button hides to background rather than exiting
@@ -361,6 +358,7 @@ fn build_main_window_inner(
             let pp2 = pp.clone();
             show_settings_dialog(&win, cfg.clone(), rt.clone(), move |_| {
                 np2.sync_providers_from_config();
+                np2.notify_config_reloaded();
                 pp2.rebuild_tabs();
             });
         }
@@ -479,7 +477,6 @@ fn quit_app(app: &adw::Application) {
 fn start_ipc_server(
     win: adw::ApplicationWindow,
     app: adw::Application,
-    native_pane: NativeChatPane,
     preview_pane: Rc<PreviewPane>,
     set_preview_open: Rc<dyn Fn(bool)>,
 ) {
@@ -500,32 +497,19 @@ fn start_ipc_server(
             let _ = fs::set_permissions(&sock, fs::Permissions::from_mode(0o600));
         }
         for stream in listener.incoming().flatten() {
-            let tx_conn = tx.clone();
-            std::thread::spawn(move || {
-                let mut reader = BufReader::new(stream);
-                let mut line = String::new();
-                while reader.read_line(&mut line).is_ok() {
-                    if line.is_empty() {
-                        break;
-                    }
-                    let cmd = line.trim().to_string();
-                    if !cmd.is_empty() {
-                        let _ = tx_conn.send(cmd);
-                    }
-                    line.clear();
+            let mut reader = BufReader::new(stream);
+            let mut line = String::new();
+            if reader.read_line(&mut line).is_ok() {
+                let cmd = line.trim().to_string();
+                if !cmd.is_empty() {
+                    let _ = tx.send(cmd);
                 }
-            });
+            }
         }
     });
 
     gtk4::glib::MainContext::default().spawn_local(async move {
         while let Some(cmd) = rx.recv().await {
-            if cmd.starts_with('{') {
-                if let Ok(ev) = serde_json::from_str::<SyncEvent>(&cmd) {
-                    native_pane.handle_sync_event(ev);
-                }
-                continue;
-            }
             if let Some(raw_path) = cmd.strip_prefix("PREVIEW:") {
                 preview_pane.open_file(&expand_user_path(raw_path));
                 set_preview_open(true);

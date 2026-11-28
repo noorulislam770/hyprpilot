@@ -19,6 +19,7 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let mut initial_preview: Option<String> = None;
     match args.get(1).map(|s| s.as_str()) {
+        Some("--daemon") => return hyprpilot::daemon::run_daemon(),
         Some("--self-test") => {
             let app = adw::Application::builder()
                 .application_id("dev.noor.HyprPilotSelfTest")
