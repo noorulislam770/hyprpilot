@@ -10,12 +10,173 @@ use crossterm::terminal::{
 };
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
-    Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap,
+    Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Scrollbar,
+    ScrollbarOrientation, ScrollbarState, Wrap,
 };
+
+/// Semantic color palette shared across HyprPilot TUI chrome, panes, and cards.
+mod theme {
+    use ratatui::style::Color;
+
+    // Surface & border hierarchy
+    pub const BORDER_IDLE: Color = Color::Rgb(58, 70, 92);
+    pub const BORDER_ACTIVE: Color = Color::Rgb(105, 190, 225);
+    pub const BORDER_HEADER: Color = Color::Rgb(82, 96, 128);
+    pub const BORDER_WARN: Color = Color::Rgb(217, 152, 74);
+    pub const RULE_SUBTLE: Color = Color::Rgb(52, 62, 82);
+
+    // Brand & role accents (aligned with HyprPilot GUI terracotta/slate theme)
+    pub const ACCENT_BRAND: Color = Color::Rgb(217, 119, 87);
+    pub const ACCENT_BRAND_BG: Color = Color::Rgb(166, 78, 52);
+    pub const ACCENT_PRIMARY: Color = Color::Rgb(105, 190, 225);
+    pub const ACCENT_SECONDARY: Color = Color::Rgb(196, 148, 232);
+    pub const ACCENT_WARM: Color = Color::Rgb(232, 186, 98);
+    pub const ACCENT_OK: Color = Color::Rgb(118, 208, 152);
+
+    // Transcript rails (muted structural rails preserve readability over prose)
+    pub const RAIL_USER: Color = Color::Rgb(80, 148, 192);
+    pub const RAIL_ASSISTANT: Color = Color::Rgb(176, 104, 78);
+
+    // Typography & subtle fills
+    pub const TEXT_PRIMARY: Color = Color::Rgb(236, 240, 246);
+    pub const TEXT_SECONDARY: Color = Color::Rgb(168, 180, 198);
+    pub const TEXT_MUTED: Color = Color::Rgb(108, 120, 142);
+
+    pub const BG_SELECT: Color = Color::Rgb(36, 58, 92);
+    pub const BG_COPY_PILL: Color = Color::Rgb(26, 78, 58);
+    pub const BG_BADGE_INFO: Color = Color::Rgb(28, 66, 98);
+    pub const BG_BADGE_WARM: Color = Color::Rgb(86, 62, 24);
+    pub const BG_BADGE_LIVE: Color = Color::Rgb(116, 56, 30);
+    pub const BG_CHIP_KEY: Color = Color::Rgb(40, 48, 66);
+    pub const BG_CHIP_LABEL: Color = Color::Rgb(26, 32, 44);
+
+    pub const SCROLL_TRACK: Color = Color::Rgb(42, 50, 66);
+    pub const SCROLL_THUMB: Color = Color::Rgb(110, 140, 182);
+}
+
+/// Truncate `s` to at most `max_chars` display characters, appending `'…'` when clipped.
+fn truncate_ellipsis(s: &str, max_chars: usize) -> String {
+    if max_chars == 0 {
+        return String::new();
+    }
+    let count = s.chars().count();
+    if count <= max_chars {
+        return s.to_string();
+    }
+    if max_chars == 1 {
+        return "…".to_string();
+    }
+    let mut out: String = s.chars().take(max_chars - 1).collect();
+    out.push('…');
+    out
+}
+
+/// Render a vertical right scrollbar when `total_items > viewport_len`.
+fn render_scrollbar(
+    frame: &mut ratatui::Frame<'_>,
+    area: Rect,
+    total_items: usize,
+    viewport_len: usize,
+    position: usize,
+    thumb_color: Color,
+) {
+    if total_items <= viewport_len || area.height < 3 || area.width < 3 {
+        return;
+    }
+    let max_pos = total_items.saturating_sub(viewport_len);
+    let mut state = ScrollbarState::new(max_pos.saturating_add(1)).position(position.min(max_pos));
+    let sb_area = Rect {
+        x: area.x,
+        y: area.y.saturating_add(1),
+        width: area.width,
+        height: area.height.saturating_sub(2),
+    };
+    let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
+        .begin_symbol(None)
+        .end_symbol(None)
+        .track_symbol(Some("│"))
+        .thumb_symbol("┃")
+        .track_style(Style::default().fg(theme::SCROLL_TRACK))
+        .thumb_style(Style::default().fg(thumb_color));
+    frame.render_stateful_widget(scrollbar, sb_area, &mut state);
+}
+
+/// Clear a modal region, draw its single outer rounded frame, and return the inner rect.
+fn render_modal_shell(
+    frame: &mut ratatui::Frame<'_>,
+    area: Rect,
+    title: &str,
+    border_color: Color,
+    title_color: Color,
+) -> Rect {
+    frame.render_widget(Clear, area);
+    let safe_title = truncate_ellipsis(title, area.width.saturating_sub(2) as usize);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(border_color))
+        .title(Span::styled(
+            safe_title,
+            Style::default()
+                .fg(title_color)
+                .add_modifier(Modifier::BOLD),
+        ));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    inner
+}
+
+/// Build width-aware two-tone keycap spans (` key ` + `:label `) that never clip mid-chip.
+fn build_keycap_spans(defs: &[(&str, &str)], max_width: u16) -> Vec<Span<'static>> {
+    let mut spans = Vec::with_capacity(defs.len() * 3);
+    let mut used = 0u16;
+    for &(k, l) in defs {
+        let chip_w = (k.chars().count() + l.chars().count() + 3) as u16;
+        let sep_w = if spans.is_empty() { 0 } else { 1 };
+        if used.saturating_add(sep_w + chip_w) > max_width {
+            break;
+        }
+        if sep_w > 0 {
+            spans.push(Span::raw(" "));
+            used += 1;
+        }
+        used += chip_w;
+        spans.push(Span::styled(
+            format!(" {k}"),
+            Style::default()
+                .bg(theme::BG_CHIP_KEY)
+                .fg(theme::ACCENT_PRIMARY)
+                .add_modifier(Modifier::BOLD),
+        ));
+        spans.push(Span::styled(
+            format!(":{l} "),
+            Style::default()
+                .bg(theme::BG_CHIP_LABEL)
+                .fg(theme::TEXT_SECONDARY),
+        ));
+    }
+    spans
+}
+
+/// Render a 1-row hairline rule and 1-row keycap bar inside a modal's bottom 2 rows.
+fn render_modal_footer(
+    frame: &mut ratatui::Frame<'_>,
+    rule_area: Rect,
+    bar_area: Rect,
+    chips: &[(&str, &str)],
+) {
+    let rule = Paragraph::new(Line::from(Span::styled(
+        "─".repeat(rule_area.width as usize),
+        Style::default().fg(theme::RULE_SUBTLE),
+    )));
+    frame.render_widget(rule, rule_area);
+    let bar = Paragraph::new(Line::from(build_keycap_spans(chips, bar_area.width)));
+    frame.render_widget(bar, bar_area);
+}
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{self, Write};
@@ -435,6 +596,9 @@ struct TuiClient {
     last_models_rect: Option<Rect>,
     last_tips_rect: Option<Rect>,
     last_modal_rect: Option<Rect>,
+    last_modal_list_rect: Option<Rect>,
+    last_history_list_rect: Option<Rect>,
+    last_new_chat_rect: Option<Rect>,
     header_hitboxes: Vec<(u16, u16, MouseAction)>,
     footer_hitboxes: Vec<(u16, u16, MouseAction)>,
     help_tab_hitboxes: Vec<(u16, u16, u16, usize)>,
@@ -519,6 +683,9 @@ impl TuiClient {
             last_models_rect: None,
             last_tips_rect: None,
             last_modal_rect: None,
+            last_modal_list_rect: None,
+            last_history_list_rect: None,
+            last_new_chat_rect: None,
             header_hitboxes: Vec::new(),
             footer_hitboxes: Vec::new(),
             help_tab_hitboxes: Vec::new(),
@@ -834,39 +1001,54 @@ impl TuiClient {
                         }
                     }
                     if *tab == 4 {
-                        if let Some(mr) = self.last_modal_rect {
-                            let list_top = mr.y + 4;
-                            if me.row >= list_top && me.row < list_top + 14 {
-                                *selected = (me.row - list_top) as usize;
-                                self.handle_modal_key(KeyCode::Enter);
+                        if let Some(lr) = self.last_modal_list_rect {
+                            if me.row >= lr.y && me.row < lr.y + lr.height {
+                                let rel = (me.row - lr.y) as usize;
+                                if rel < 14 {
+                                    *selected = rel;
+                                    self.handle_modal_key(KeyCode::Enter);
+                                }
                             }
                         }
                     }
                     return;
                 }
 
-                // List-based modals: click directly selects & activates item
-                if let Some(mr) = self.last_modal_rect {
-                    let list_top = mr.y + 1;
-                    let list_bot = mr.y + mr.height.saturating_sub(1);
+                // List-based modals: click directly selects & activates item (scroll-offset aware)
+                if let Some(mr) = self.last_modal_list_rect.or(self.last_modal_rect) {
+                    let (list_top, list_bot) = if self.last_modal_list_rect.is_some() {
+                        (mr.y, mr.y + mr.height)
+                    } else {
+                        (mr.y + 1, mr.y + mr.height.saturating_sub(1))
+                    };
                     if me.row >= list_top && me.row < list_bot {
                         let rel = (me.row - list_top) as usize;
                         match &mut self.modal {
                             Modal::Provider(st) => {
-                                if rel < self.snap.providers.len() {
-                                    st.select(Some(rel));
+                                let idx = st.offset() + rel;
+                                if idx < self.snap.providers.len() {
+                                    st.select(Some(idx));
                                     self.handle_modal_key(KeyCode::Enter);
                                 }
                             }
                             Modal::Model(st) => {
-                                if rel < self.snap.models.len() {
-                                    st.select(Some(rel));
+                                let idx = st.offset() + rel;
+                                if idx < self.snap.models.len() {
+                                    st.select(Some(idx));
                                     self.handle_modal_key(KeyCode::Enter);
                                 }
                             }
                             Modal::History(st) => {
-                                if rel < self.snap.history.len() {
-                                    st.select(Some(rel));
+                                let idx = st.offset() + rel;
+                                if idx < self.snap.history.len() {
+                                    st.select(Some(idx));
+                                    self.handle_modal_key(KeyCode::Enter);
+                                }
+                            }
+                            Modal::MarkdownPicker { files, list_state, .. } => {
+                                let idx = list_state.offset() + rel;
+                                if idx < files.len() {
+                                    list_state.select(Some(idx));
                                     self.handle_modal_key(KeyCode::Enter);
                                 }
                             }
@@ -875,8 +1057,9 @@ impl TuiClient {
                                 list_state,
                                 ..
                             } => {
-                                if rel < sections.len() {
-                                    list_state.select(Some(rel));
+                                let idx = list_state.offset() + rel;
+                                if idx < sections.len() {
+                                    list_state.select(Some(idx));
                                     self.handle_modal_key(KeyCode::Enter);
                                 }
                             }
@@ -1031,21 +1214,33 @@ impl TuiClient {
                     return;
                 }
 
-                // 5. Left Sidebar: Recent Chats (click away from preview dismisses preview & loads chat)
+                // 5. Left Sidebar: Recent Chats (+ New Chat pill or click chat item)
                 if let Some(lr) = self.last_left_rect {
                     if in_rect(lr) && !(self.preview_open && self.snap.preview_side == "left") {
                         self.preview_open = false;
+                        if self.last_new_chat_rect.is_some_and(in_rect) {
+                            self.focus = FocusPane::Chat;
+                            self.vim_mode = VimMode::Insert;
+                            self.auto_scroll = true;
+                            self.send_cmd(DaemonCmd::SelectConversation {
+                                conversation_id: None,
+                            });
+                            return;
+                        }
                         self.focus = FocusPane::History;
                         self.vim_mode = VimMode::Normal;
-                        if me.row > lr.y && me.row + 1 < lr.y + lr.height {
-                            let idx = ((me.row - lr.y - 1) / 2) as usize;
-                            if let Some(conv) = self.snap.history.get(idx) {
-                                let id = conv.id;
-                                self.history_state.select(Some(idx));
-                                self.auto_scroll = true;
-                                self.send_cmd(DaemonCmd::SelectConversation {
-                                    conversation_id: Some(id),
-                                });
+                        if let Some(hlr) = self.last_history_list_rect {
+                            if in_rect(hlr) {
+                                let idx =
+                                    self.history_state.offset() + ((me.row - hlr.y) / 2) as usize;
+                                if let Some(conv) = self.snap.history.get(idx) {
+                                    let id = conv.id;
+                                    self.history_state.select(Some(idx));
+                                    self.auto_scroll = true;
+                                    self.send_cmd(DaemonCmd::SelectConversation {
+                                        conversation_id: Some(id),
+                                    });
+                                }
                             }
                         }
                         return;
@@ -2464,164 +2659,327 @@ impl TuiClient {
     fn render_history_sidebar(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) {
         let focused = self.focus == FocusPane::History;
         let border_color = if focused {
-            Color::LightCyan
+            theme::BORDER_ACTIVE
         } else {
-            Color::Rgb(65, 85, 115)
+            theme::BORDER_IDLE
         };
-        let items: Vec<ListItem<'_>> = if self.snap.history.is_empty() {
-            vec![ListItem::new(Span::styled(
-                "No saved chats yet",
-                Style::default().fg(Color::DarkGray),
-            ))]
+        let spinner = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"][(self.tick / 2) % 10];
+        let live_count = self.snap.active_chat_ids.len();
+        let raw_title = if live_count > 0 {
+            format!(" Chats ({}) • {} live ", self.snap.history.len(), live_count)
         } else {
-            let spinner = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"][(self.tick / 2) % 10];
+            format!(" Chats ({}) ", self.snap.history.len())
+        };
+        let title = truncate_ellipsis(&raw_title, area.width.saturating_sub(2) as usize);
+        let outer = Block::default()
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(border_color))
+            .title(Span::styled(
+                title,
+                Style::default()
+                    .fg(if live_count > 0 {
+                        theme::ACCENT_WARM
+                    } else if focused {
+                        theme::ACCENT_PRIMARY
+                    } else {
+                        theme::TEXT_SECONDARY
+                    })
+                    .add_modifier(Modifier::BOLD),
+            ));
+        let inner = outer.inner(area);
+        frame.render_widget(outer, area);
+
+        if inner.height < 4 || inner.width < 6 {
+            return;
+        }
+
+        let show_footer = inner.height >= 10;
+        let parts = if show_footer {
+            Layout::default()
+                .direction(Direction::Vertical)
+                .constraints([
+                    Constraint::Length(1),
+                    Constraint::Length(1),
+                    Constraint::Min(2),
+                    Constraint::Length(1),
+                    Constraint::Length(1),
+                ])
+                .split(inner)
+        } else {
+            Layout::default()
+                .direction(Direction::Vertical)
+                .constraints([
+                    Constraint::Length(1),
+                    Constraint::Length(1),
+                    Constraint::Min(2),
+                ])
+                .split(inner)
+        };
+
+        // Top toolbar: clickable [+ New Chat] pill + live indicator / hint
+        let new_lbl = if parts[0].width < 22 {
+            " + New "
+        } else {
+            " + New Chat "
+        };
+        let new_w = (new_lbl.chars().count() as u16).min(parts[0].width);
+        self.last_new_chat_rect = Some(Rect {
+            x: parts[0].x,
+            y: parts[0].y,
+            width: new_w,
+            height: 1,
+        });
+        let right_hint = if live_count > 0 {
+            format!("{spinner} {live_count} running")
+        } else {
+            "Ctrl+N".to_string()
+        };
+        let hint_budget = parts[0].width.saturating_sub(new_w + 1) as usize;
+        let hint_txt = truncate_ellipsis(&right_hint, hint_budget);
+        let pad_w = (parts[0].width as usize)
+            .saturating_sub(new_w as usize + hint_txt.chars().count());
+        let top_bar = Paragraph::new(Line::from(vec![
+            Span::styled(
+                new_lbl,
+                Style::default()
+                    .bg(theme::BG_COPY_PILL)
+                    .fg(theme::ACCENT_OK)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::raw(" ".repeat(pad_w)),
+            Span::styled(
+                hint_txt,
+                Style::default().fg(if live_count > 0 {
+                    theme::ACCENT_BRAND
+                } else {
+                    theme::TEXT_MUTED
+                }),
+            ),
+        ]));
+        frame.render_widget(top_bar, parts[0]);
+
+        let top_rule = Paragraph::new(Line::from(Span::styled(
+            "─".repeat(parts[1].width as usize),
+            Style::default().fg(theme::RULE_SUBTLE),
+        )));
+        frame.render_widget(top_rule, parts[1]);
+
+        let list_area = parts[2];
+        self.last_history_list_rect = Some(list_area);
+        let title_max = list_area.width.saturating_sub(4).max(8) as usize;
+        let sub_max = list_area.width.saturating_sub(4).max(8) as usize;
+
+        if self.snap.history.is_empty() {
+            let empty = Paragraph::new(vec![
+                Line::from(""),
+                Line::from(Span::styled(
+                    "  No saved chats yet",
+                    Style::default().fg(theme::TEXT_SECONDARY),
+                )),
+                Line::from(Span::styled(
+                    "  Ask a prompt to begin",
+                    Style::default().fg(theme::TEXT_MUTED),
+                )),
+            ]);
+            frame.render_widget(empty, list_area);
+        } else {
             let pulse_color = if (self.tick / 6).is_multiple_of(2) {
-                Color::LightYellow
+                theme::ACCENT_WARM
             } else {
-                Color::LightMagenta
+                theme::ACCENT_BRAND
             };
-            self.snap
+            let items: Vec<ListItem<'_>> = self
+                .snap
                 .history
                 .iter()
                 .map(|c| {
                     let is_active = self.snap.active_conversation_id == Some(c.id);
                     let is_live = self.snap.active_chat_ids.contains(&c.id);
-                    let marker = if is_live {
-                        format!("{spinner} ")
+                    let (gutter, gutter_style) = if is_live {
+                        (
+                            format!("{spinner} "),
+                            Style::default()
+                                .fg(pulse_color)
+                                .add_modifier(Modifier::BOLD),
+                        )
                     } else if is_active {
-                        "● ".to_string()
+                        (
+                            "┃ ".to_string(),
+                            Style::default()
+                                .fg(theme::ACCENT_OK)
+                                .add_modifier(Modifier::BOLD),
+                        )
                     } else {
-                        "  ".to_string()
-                    };
-                    let marker_style = if is_live {
-                        Style::default()
-                            .fg(pulse_color)
-                            .add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::default().fg(Color::LightGreen)
+                        ("  ".to_string(), Style::default().fg(theme::TEXT_MUTED))
                     };
                     let title_style = if is_live {
                         Style::default()
-                            .fg(Color::LightYellow)
+                            .fg(theme::ACCENT_WARM)
                             .add_modifier(Modifier::BOLD)
                     } else if is_active {
                         Style::default()
-                            .fg(Color::LightGreen)
+                            .fg(theme::ACCENT_OK)
                             .add_modifier(Modifier::BOLD)
                     } else {
-                        Style::default().fg(Color::White)
+                        Style::default().fg(theme::TEXT_PRIMARY)
                     };
-                    let sub_line = if is_live {
-                        Line::from(Span::styled(
-                            format!("  {spinner} generating • {}", c.model),
-                            Style::default().fg(pulse_color),
-                        ))
+                    let title_txt = truncate_ellipsis(&c.title, title_max);
+                    let sub_raw = if is_live {
+                        format!("generating • {}", c.model)
+                    } else if is_active {
+                        format!("active • {}", c.model)
                     } else {
-                        Line::from(Span::styled(
-                            format!("  {}", c.model),
-                            Style::default().fg(Color::DarkGray),
-                        ))
+                        c.model.clone()
+                    };
+                    let sub_txt = truncate_ellipsis(&sub_raw, sub_max);
+                    let sub_style = if is_live {
+                        Style::default().fg(pulse_color)
+                    } else if is_active {
+                        Style::default().fg(theme::TEXT_SECONDARY)
+                    } else {
+                        Style::default().fg(theme::TEXT_MUTED)
                     };
                     ListItem::new(vec![
                         Line::from(vec![
-                            Span::styled(marker, marker_style),
-                            Span::styled(c.title.clone(), title_style),
+                            Span::styled(gutter.clone(), gutter_style),
+                            Span::styled(title_txt, title_style),
                         ]),
-                        sub_line,
+                        Line::from(vec![
+                            Span::styled(
+                                if is_active || is_live { "┃ " } else { "  " },
+                                gutter_style,
+                            ),
+                            Span::styled(sub_txt, sub_style),
+                        ]),
                     ])
                 })
-                .collect()
-        };
-        let title = if focused {
-            " Recent Chats (j/k:Move Enter:Load) "
-        } else {
-            " Recent Chats (Ctrl+W h) "
-        };
-        let list = List::new(items)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(Style::default().fg(border_color))
-                    .title(Span::styled(
-                        title,
-                        Style::default()
-                            .fg(if focused {
-                                Color::LightCyan
-                            } else {
-                                Color::Gray
-                            })
-                            .add_modifier(Modifier::BOLD),
-                    )),
-            )
-            .highlight_style(
+                .collect();
+
+            let list = List::new(items).highlight_style(
                 Style::default()
-                    .bg(Color::Rgb(36, 62, 102))
-                    .fg(Color::White)
+                    .bg(theme::BG_SELECT)
+                    .fg(theme::TEXT_PRIMARY)
                     .add_modifier(Modifier::BOLD),
-            )
-            .highlight_symbol("▶ ");
-        frame.render_stateful_widget(list, area, &mut self.history_state);
+            );
+            frame.render_stateful_widget(list, list_area, &mut self.history_state);
+            let viewport_items = (list_area.height / 2).max(1) as usize;
+            render_scrollbar(
+                frame,
+                area,
+                self.snap.history.len(),
+                viewport_items,
+                self.history_state.selected().unwrap_or(0),
+                if live_count > 0 {
+                    theme::ACCENT_WARM
+                } else {
+                    theme::SCROLL_THUMB
+                },
+            );
+        }
+
+        if show_footer {
+            render_modal_footer(
+                frame,
+                parts[3],
+                parts[4],
+                &[("Enter", "Open"), ("j/k", "Move"), ("Ctrl+N", "New")],
+            );
+        }
     }
 
     fn render_preview_panel(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) {
         let focused = self.focus == FocusPane::Inspector;
         let border_color = if focused {
-            Color::LightGreen
+            theme::ACCENT_OK
         } else {
-            Color::Rgb(75, 130, 100)
+            theme::BORDER_IDLE
         };
-        let chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(2), Constraint::Min(3)])
-            .split(area);
+        let art_title = self
+            .preview_artifacts
+            .get(self.preview_idx)
+            .map(|a| a.title.as_str())
+            .unwrap_or("Empty");
+        let panel_title = truncate_ellipsis(
+            &format!(
+                " Preview [{}/{}] • {} ",
+                self.preview_idx + 1,
+                self.preview_artifacts.len().max(1),
+                art_title
+            ),
+            area.width.saturating_sub(2) as usize,
+        );
+        let outer = Block::default()
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(border_color))
+            .title(Span::styled(
+                panel_title,
+                Style::default()
+                    .fg(if focused {
+                        theme::ACCENT_OK
+                    } else {
+                        theme::TEXT_SECONDARY
+                    })
+                    .add_modifier(Modifier::BOLD),
+            ));
+        let inner = outer.inner(area);
+        frame.render_widget(outer, area);
 
-        // Top Preview Bar with [Copy (y)] and [Full] (clicking bar opens full modal!)
-        let copy_lbl = " [Copy (y)] ";
-        let full_lbl = " [Full] ";
-        let hint_lbl = " p/Ctrl+E:Models  x:Close";
-        let cx0 = chunks[0].x + 1;
-        let cx1 = cx0 + copy_lbl.chars().count() as u16;
-        self.last_preview_bar_rect = Some(chunks[0]);
+        if inner.height < 3 || inner.width < 4 {
+            return;
+        }
+        let parts = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Length(1),
+                Constraint::Length(1),
+                Constraint::Min(1),
+            ])
+            .split(inner);
+
+        // Single-seam integrated toolbar row: [Copy (y)] and [Full] clickable pills
+        let copy_lbl = " Copy (y) ";
+        let full_lbl = " Full ";
+        let copy_w = copy_lbl.chars().count() as u16;
+        let full_w = full_lbl.chars().count() as u16;
+        let cx0 = parts[0].x;
+        let cx1 = (cx0 + copy_w).min(parts[0].x + parts[0].width);
+        self.last_preview_bar_rect = Some(parts[0]);
         self.preview_copy_x_range = Some((cx0, cx1));
+
+        let used_btns = copy_w + 1 + full_w + 1;
+        let hint_rem = parts[0].width.saturating_sub(used_btns) as usize;
+        let hint_txt = truncate_ellipsis("p/Ctrl+E:Models  x:Close", hint_rem);
 
         let bar = Paragraph::new(Line::from(vec![
             Span::styled(
                 copy_lbl,
                 Style::default()
-                    .bg(Color::Rgb(28, 95, 65))
-                    .fg(Color::White)
+                    .bg(theme::BG_COPY_PILL)
+                    .fg(theme::ACCENT_OK)
                     .add_modifier(Modifier::BOLD),
             ),
             Span::raw(" "),
             Span::styled(
                 full_lbl,
                 Style::default()
-                    .bg(Color::Rgb(35, 80, 135))
-                    .fg(Color::LightCyan)
+                    .bg(theme::BG_BADGE_INFO)
+                    .fg(theme::ACCENT_PRIMARY)
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(hint_lbl, Style::default().fg(Color::DarkGray)),
-        ]))
-        .block(
-            Block::default()
-                .borders(Borders::TOP | Borders::LEFT | Borders::RIGHT)
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(border_color))
-                .title(Span::styled(
-                    format!(
-                        " Preview [{}/{}] ",
-                        self.preview_idx + 1,
-                        self.preview_artifacts.len().max(1)
-                    ),
-                    Style::default()
-                        .fg(Color::LightGreen)
-                        .add_modifier(Modifier::BOLD),
-                )),
-        );
-        frame.render_widget(bar, chunks[0]);
+            Span::raw(" "),
+            Span::styled(hint_txt, Style::default().fg(theme::TEXT_MUTED)),
+        ]));
+        frame.render_widget(bar, parts[0]);
 
-        let inner_w = chunks[1].width.saturating_sub(4).max(20) as usize;
+        let divider = Paragraph::new(Line::from(Span::styled(
+            "─".repeat(parts[1].width as usize),
+            Style::default().fg(theme::RULE_SUBTLE),
+        )));
+        frame.render_widget(divider, parts[1]);
+
+        let inner_w = parts[2].width.saturating_sub(2).max(20) as usize;
         let body_lines: Vec<Line<'static>> =
             if let Some(art) = self.preview_artifacts.get(self.preview_idx) {
                 let mut out = Vec::new();
@@ -2640,28 +2998,31 @@ impl TuiClient {
             } else {
                 vec![Line::from(Span::styled(
                     "No artifact generated yet.",
-                    Style::default().fg(Color::DarkGray),
+                    Style::default().fg(theme::TEXT_MUTED),
                 ))]
             };
 
+        let body_len = body_lines.len();
         let p = Paragraph::new(body_lines)
             .wrap(Wrap { trim: false })
-            .scroll((self.preview_scroll, 0))
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(Style::default().fg(border_color)),
-            );
-        frame.render_widget(p, chunks[1]);
+            .scroll((self.preview_scroll, 0));
+        frame.render_widget(p, parts[2]);
+        render_scrollbar(
+            frame,
+            area,
+            body_len,
+            parts[2].height as usize,
+            self.preview_scroll as usize,
+            theme::ACCENT_OK,
+        );
     }
 
     fn render_inspector_panel(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect) {
         let focused = self.focus == FocusPane::Inspector;
         let border_color = if focused {
-            Color::LightYellow
+            theme::BORDER_ACTIVE
         } else {
-            Color::Rgb(85, 80, 120)
+            theme::BORDER_IDLE
         };
         let sections = Layout::default()
             .direction(Direction::Vertical)
@@ -2672,63 +3033,84 @@ impl TuiClient {
             ])
             .split(area);
 
+        let val_max = sections[0].width.saturating_sub(13).max(8) as usize;
         let (ctx_win, tier, api_proto) =
             infer_model_specs(&self.snap.model, &self.snap.provider_kind);
         let msg_count = self.snap.messages.len();
         let specs_lines = vec![
             Line::from(vec![
-                Span::styled("Provider: ", Style::default().fg(Color::DarkGray)),
+                Span::styled("Provider  ", Style::default().fg(theme::TEXT_MUTED)),
                 Span::styled(
-                    self.snap.provider_name.clone(),
+                    truncate_ellipsis(&self.snap.provider_name, val_max),
                     Style::default()
-                        .fg(Color::LightCyan)
+                        .fg(theme::ACCENT_PRIMARY)
                         .add_modifier(Modifier::BOLD),
                 ),
             ]),
             Line::from(vec![
-                Span::styled("Model:    ", Style::default().fg(Color::DarkGray)),
+                Span::styled("Model     ", Style::default().fg(theme::TEXT_MUTED)),
                 Span::styled(
-                    self.snap.model.clone(),
+                    truncate_ellipsis(&self.snap.model, val_max),
                     Style::default()
-                        .fg(Color::LightYellow)
+                        .fg(theme::ACCENT_WARM)
                         .add_modifier(Modifier::BOLD),
                 ),
             ]),
             Line::from(vec![
-                Span::styled("Context:  ", Style::default().fg(Color::DarkGray)),
-                Span::styled(ctx_win, Style::default().fg(Color::LightGreen)),
+                Span::styled("Context   ", Style::default().fg(theme::TEXT_MUTED)),
+                Span::styled(
+                    truncate_ellipsis(&ctx_win, val_max),
+                    Style::default().fg(theme::ACCENT_OK),
+                ),
             ]),
             Line::from(vec![
-                Span::styled("Tier:     ", Style::default().fg(Color::DarkGray)),
-                Span::styled(tier, Style::default().fg(Color::LightMagenta)),
+                Span::styled("Tier      ", Style::default().fg(theme::TEXT_MUTED)),
+                Span::styled(
+                    truncate_ellipsis(&tier, val_max),
+                    Style::default().fg(theme::ACCENT_SECONDARY),
+                ),
             ]),
             Line::from(vec![
-                Span::styled("API:      ", Style::default().fg(Color::DarkGray)),
-                Span::styled(api_proto, Style::default().fg(Color::White)),
+                Span::styled("API       ", Style::default().fg(theme::TEXT_MUTED)),
+                Span::styled(
+                    truncate_ellipsis(&api_proto, val_max),
+                    Style::default().fg(theme::TEXT_PRIMARY),
+                ),
             ]),
             Line::from(vec![
-                Span::styled("Auth:     ", Style::default().fg(Color::DarkGray)),
-                Span::styled(self.snap.provider_auth.clone(), Style::default().fg(Color::Gray)),
+                Span::styled("Auth      ", Style::default().fg(theme::TEXT_MUTED)),
+                Span::styled(
+                    truncate_ellipsis(&self.snap.provider_auth, val_max),
+                    Style::default().fg(theme::TEXT_SECONDARY),
+                ),
             ]),
             Line::from(vec![
-                Span::styled("Session:  ", Style::default().fg(Color::DarkGray)),
-                Span::styled(format!("{msg_count} msgs | Side:{}", self.snap.preview_side), Style::default().fg(Color::Gray)),
+                Span::styled("Session   ", Style::default().fg(theme::TEXT_MUTED)),
+                Span::styled(
+                    truncate_ellipsis(
+                        &format!("{msg_count} msgs • Side:{}", self.snap.preview_side),
+                        val_max,
+                    ),
+                    Style::default().fg(theme::TEXT_SECONDARY),
+                ),
             ]),
         ];
-        let specs_box = Paragraph::new(specs_lines)
-            .wrap(Wrap { trim: true })
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(Style::default().fg(border_color))
-                    .title(Span::styled(
-                        " Model Specs ",
-                        Style::default()
-                            .fg(Color::LightYellow)
-                            .add_modifier(Modifier::BOLD),
-                    )),
-            );
+        let specs_box = Paragraph::new(specs_lines).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(border_color))
+                .title(Span::styled(
+                    " Model Specs ",
+                    Style::default()
+                        .fg(if focused {
+                            theme::ACCENT_PRIMARY
+                        } else {
+                            theme::TEXT_SECONDARY
+                        })
+                        .add_modifier(Modifier::BOLD),
+                )),
+        );
         self.last_specs_rect = Some(sections[0]);
         self.last_tips_rect = Some(sections[2]);
         frame.render_widget(specs_box, sections[0]);
@@ -2738,10 +3120,11 @@ impl TuiClient {
             self.render_preview_panel(frame, sections[1]);
         } else {
             self.last_models_rect = Some(sections[1]);
+            let model_name_max = sections[1].width.saturating_sub(5).max(8) as usize;
             let model_items: Vec<ListItem<'_>> = if self.snap.models.is_empty() {
                 vec![ListItem::new(Span::styled(
-                    "Press r to fetch models",
-                    Style::default().fg(Color::DarkGray),
+                    " Press r to fetch models",
+                    Style::default().fg(theme::TEXT_MUTED),
                 ))]
             } else {
                 self.snap
@@ -2750,27 +3133,37 @@ impl TuiClient {
                     .map(|m| {
                         let active = m == &self.snap.model;
                         let prefix = if active { "★ " } else { "  " };
+                        let label = truncate_ellipsis(m, model_name_max);
                         ListItem::new(Line::from(vec![
-                            Span::styled(prefix, Style::default().fg(Color::LightYellow)),
                             Span::styled(
-                                m.clone(),
+                                prefix,
+                                Style::default().fg(if active {
+                                    theme::ACCENT_WARM
+                                } else {
+                                    theme::TEXT_MUTED
+                                }),
+                            ),
+                            Span::styled(
+                                label,
                                 if active {
                                     Style::default()
-                                        .fg(Color::LightYellow)
+                                        .fg(theme::ACCENT_WARM)
                                         .add_modifier(Modifier::BOLD)
                                 } else {
-                                    Style::default().fg(Color::White)
+                                    Style::default().fg(theme::TEXT_PRIMARY)
                                 },
                             ),
                         ]))
                     })
                     .collect()
             };
-            let switcher_title = if focused {
-                " Switch Model (j/k Enter | p/Ctrl+E: Preview) "
+            let switcher_raw = if focused {
+                " Models (Enter:Select | p:Preview) "
             } else {
-                " Models (p/Ctrl+E: Preview | Ctrl+W l) "
+                " Models (p:Preview) "
             };
+            let switcher_title =
+                truncate_ellipsis(switcher_raw, sections[1].width.saturating_sub(2) as usize);
             let model_list = List::new(model_items)
                 .block(
                     Block::default()
@@ -2781,65 +3174,120 @@ impl TuiClient {
                             switcher_title,
                             Style::default()
                                 .fg(if focused {
-                                    Color::LightYellow
+                                    theme::ACCENT_WARM
                                 } else {
-                                    Color::Gray
+                                    theme::TEXT_SECONDARY
                                 })
                                 .add_modifier(Modifier::BOLD),
                         )),
                 )
                 .highlight_style(
                     Style::default()
-                        .bg(Color::Rgb(85, 65, 25))
-                        .fg(Color::White)
+                        .bg(theme::BG_SELECT)
+                        .fg(theme::TEXT_PRIMARY)
                         .add_modifier(Modifier::BOLD),
-                )
-                .highlight_symbol("▶ ");
+                );
             frame.render_stateful_widget(model_list, sections[1], &mut self.inspector_model_state);
+            let model_vp = sections[1].height.saturating_sub(2).max(1) as usize;
+            render_scrollbar(
+                frame,
+                sections[1],
+                self.snap.models.len(),
+                model_vp,
+                self.inspector_model_state.selected().unwrap_or(0),
+                theme::SCROLL_THUMB,
+            );
         }
 
-        // Lower-third: Recommended TUI Tips & Help Launcher
+        // Lower-third: Concise TUI Tips & Help Launcher
         let kb = &self.snap.keybinds;
+        let tip_w = sections[2].width.saturating_sub(14).max(8) as usize;
         let tips_lines = vec![
             Line::from(vec![
-                Span::styled(" Esc/i  ", Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD)),
-                Span::styled("Normal / Insert mode", Style::default().fg(Color::Gray)),
+                Span::styled(
+                    " Esc/i    ",
+                    Style::default()
+                        .fg(theme::ACCENT_PRIMARY)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    truncate_ellipsis("Normal / Insert mode", tip_w),
+                    Style::default().fg(theme::TEXT_SECONDARY),
+                ),
             ]),
             Line::from(vec![
-                Span::styled(" Alt+1/2/3 ", Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD)),
-                Span::styled("or F6: Switch panes", Style::default().fg(Color::Gray)),
+                Span::styled(
+                    " Alt+1-3  ",
+                    Style::default()
+                        .fg(theme::ACCENT_PRIMARY)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    truncate_ellipsis("Switch panes", tip_w),
+                    Style::default().fg(theme::TEXT_SECONDARY),
+                ),
             ]),
             Line::from(vec![
-                Span::styled(format!(" {}text  ", kb.search), Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD)),
-                Span::styled("Search (n/N next/prev)", Style::default().fg(Color::Gray)),
+                Span::styled(
+                    format!(" {:<8} ", format!("{}text", kb.search)),
+                    Style::default()
+                        .fg(theme::ACCENT_WARM)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    truncate_ellipsis("Search (n/N next/prev)", tip_w),
+                    Style::default().fg(theme::TEXT_SECONDARY),
+                ),
             ]),
             Line::from(vec![
-                Span::styled(format!(" Ctrl+Y/{} ", kb.copy_section), Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD)),
-                Span::styled("Clean section copy", Style::default().fg(Color::Gray)),
+                Span::styled(
+                    format!(" {:<8} ", format!("Ctrl+Y/{}", kb.copy_section)),
+                    Style::default()
+                        .fg(theme::ACCENT_OK)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    truncate_ellipsis("Clean section copy", tip_w),
+                    Style::default().fg(theme::TEXT_SECONDARY),
+                ),
             ]),
             Line::from(vec![
-                Span::styled(format!(" {}/{}    ", kb.toggle_preview, kb.swap_side), Style::default().fg(Color::LightMagenta).add_modifier(Modifier::BOLD)),
-                Span::styled("Preview / Swap side", Style::default().fg(Color::Gray)),
+                Span::styled(
+                    format!(" {:<8} ", format!("{}/{}", kb.toggle_preview, kb.swap_side)),
+                    Style::default()
+                        .fg(theme::ACCENT_SECONDARY)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    truncate_ellipsis("Preview / Swap side", tip_w),
+                    Style::default().fg(theme::TEXT_SECONDARY),
+                ),
             ]),
             Line::from(vec![
-                Span::styled(format!(" {}/F1   ", kb.help), Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD)),
-                Span::styled("Help & Keybind Config", Style::default().fg(Color::White)),
+                Span::styled(
+                    format!(" {:<8} ", format!("{}/F1", kb.help)),
+                    Style::default()
+                        .fg(theme::ACCENT_BRAND)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    truncate_ellipsis("Help & Keybind Config", tip_w),
+                    Style::default().fg(theme::TEXT_PRIMARY),
+                ),
             ]),
         ];
-        let tips_box = Paragraph::new(tips_lines)
-            .wrap(Wrap { trim: true })
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(Style::default().fg(Color::Rgb(70, 110, 145)))
-                    .title(Span::styled(
-                        " Tips & Shortcuts (? Help) ",
-                        Style::default()
-                            .fg(Color::LightCyan)
-                            .add_modifier(Modifier::BOLD),
-                    )),
-            );
+        let tips_box = Paragraph::new(tips_lines).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(theme::BORDER_IDLE))
+                .title(Span::styled(
+                    " Shortcuts (? Help) ",
+                    Style::default()
+                        .fg(theme::TEXT_SECONDARY)
+                        .add_modifier(Modifier::BOLD),
+                )),
+        );
         frame.render_widget(tips_box, sections[2]);
     }
 
@@ -2894,6 +3342,9 @@ impl TuiClient {
         self.last_models_rect = None;
         self.last_tips_rect = None;
         self.last_modal_rect = None;
+        self.last_modal_list_rect = None;
+        self.last_history_list_rect = None;
+        self.last_new_chat_rect = None;
         self.last_preview_bar_rect = None;
         self.preview_copy_x_range = None;
         self.header_hitboxes.clear();
@@ -2920,7 +3371,7 @@ impl TuiClient {
         // Pre-wrap prompt input so the input box grows vertically instead of overflowing to the right
         let input_inner_w = center_area.width.saturating_sub(2).max(20) as usize;
         let cursor_span = if self.vim_mode == VimMode::Insert {
-            Span::styled("█", Style::default().fg(Color::LightCyan))
+            Span::styled("█", Style::default().fg(theme::ACCENT_PRIMARY))
         } else {
             Span::styled(" ", Style::default())
         };
@@ -2928,10 +3379,13 @@ impl TuiClient {
             Span::styled(
                 " ❯ ",
                 Style::default()
-                    .fg(Color::LightMagenta)
+                    .fg(theme::ACCENT_BRAND)
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(self.input.clone(), Style::default().fg(Color::White)),
+            Span::styled(
+                self.input.clone(),
+                Style::default().fg(theme::TEXT_PRIMARY),
+            ),
             cursor_span,
         ]);
         let mut wrapped_input = wrap_styled_line_preserving_prefix(raw_input_line, 1, input_inner_w);
@@ -2954,95 +3408,48 @@ impl TuiClient {
             ])
             .split(center_area);
 
-        // Colorful Antigravity-inspired header pills + Vim Mode indicator
+        // Cohesive width-adaptive header pills + Vim Mode indicator
         let spinner = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"][self.tick % 10];
-        let mode_badge = match self.vim_mode {
-            VimMode::Insert => Span::styled(
-                " INSERT ",
-                Style::default()
-                    .bg(Color::Rgb(22, 115, 70))
-                    .fg(Color::White)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            VimMode::Normal => Span::styled(
-                " NORMAL ",
-                Style::default()
-                    .bg(Color::Rgb(30, 95, 155))
-                    .fg(Color::White)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            VimMode::Search => Span::styled(
-                " SEARCH ",
-                Style::default()
-                    .bg(Color::Rgb(150, 110, 20))
-                    .fg(Color::White)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            VimMode::Command => Span::styled(
-                " CMD ",
-                Style::default()
-                    .bg(Color::Rgb(135, 50, 145))
-                    .fg(Color::White)
-                    .add_modifier(Modifier::BOLD),
-            ),
+        let (mode_text, mode_bg) = match self.vim_mode {
+            VimMode::Insert => (" INSERT ", Color::Rgb(22, 110, 68)),
+            VimMode::Normal => (" NORMAL ", Color::Rgb(30, 88, 146)),
+            VimMode::Search => (" SEARCH ", Color::Rgb(144, 102, 24)),
+            VimMode::Command => (" CMD ", Color::Rgb(120, 54, 136)),
         };
-        let linux_badge = if self.snap.linux_quick_mode {
-            Span::styled(
-                " Linux:ON ",
-                Style::default()
-                    .bg(Color::Rgb(20, 90, 75))
-                    .fg(Color::LightGreen)
-                    .add_modifier(Modifier::BOLD),
-            )
-        } else {
-            Span::styled(
-                " Linux:OFF ",
-                Style::default()
-                    .bg(Color::Rgb(50, 50, 60))
-                    .fg(Color::Gray),
-            )
-        };
-        let status_span = if self.snap.streaming {
-            Span::styled(
-                format!(" {spinner} Streaming "),
-                Style::default()
-                    .fg(Color::LightCyan)
-                    .add_modifier(Modifier::BOLD),
-            )
-        } else {
-            let msg = self
-                .local_notice
-                .as_deref()
-                .unwrap_or(self.snap.status.as_str());
-            Span::styled(format!(" {msg} "), Style::default().fg(Color::Gray))
-        };
+        let mode_badge = Span::styled(
+            mode_text,
+            Style::default()
+                .bg(mode_bg)
+                .fg(theme::TEXT_PRIMARY)
+                .add_modifier(Modifier::BOLD),
+        );
 
-        let prov_text = format!(" {} ", self.snap.provider_name);
-        let model_text = format!(" {} ", self.snap.model);
+        let brand_text = if chunks[0].width < 68 {
+            " ✦ "
+        } else {
+            " ✦ HyprPilot "
+        };
         let linux_text = if self.snap.linux_quick_mode {
             " Linux:ON "
         } else {
             " Linux:OFF "
         };
-        let mode_text = match self.vim_mode {
-            VimMode::Insert => " INSERT ",
-            VimMode::Normal => " NORMAL ",
-            VimMode::Search => " SEARCH ",
-            VimMode::Command => " CMD ",
+        let linux_badge = if self.snap.linux_quick_mode {
+            Span::styled(
+                linux_text,
+                Style::default()
+                    .bg(theme::BG_COPY_PILL)
+                    .fg(theme::ACCENT_OK)
+                    .add_modifier(Modifier::BOLD),
+            )
+        } else {
+            Span::styled(
+                linux_text,
+                Style::default()
+                    .bg(theme::BG_CHIP_LABEL)
+                    .fg(theme::TEXT_MUTED),
+            )
         };
-        let mut hx = chunks[0].x + 1;
-        let mw = mode_text.chars().count() as u16;
-        self.header_hitboxes.push((hx, hx + mw, MouseAction::ToggleMode));
-        hx += mw + 1 + " ✦ HyprPilot ".chars().count() as u16 + 1;
-        let pw = prov_text.chars().count() as u16;
-        self.header_hitboxes.push((hx, hx + pw, MouseAction::OpenProvider));
-        hx += pw + 1;
-        let mdw = model_text.chars().count() as u16;
-        self.header_hitboxes.push((hx, hx + mdw, MouseAction::OpenModel));
-        hx += mdw + 1;
-        let lw = linux_text.chars().count() as u16;
-        self.header_hitboxes.push((hx, hx + lw, MouseAction::ToggleLinux));
-        self.last_header_rect = chunks[0];
 
         let bg_active_count = self
             .snap
@@ -3050,76 +3457,180 @@ impl TuiClient {
             .iter()
             .filter(|&&id| Some(id) != self.snap.active_conversation_id)
             .count();
-        let bg_badge = if bg_active_count > 0 {
+        let bg_text = if bg_active_count > 0 {
+            format!(" {spinner} {bg_active_count} live ")
+        } else {
+            String::new()
+        };
+
+        let inner_hdr_w = chunks[0].width.saturating_sub(2) as usize;
+        let prov_budget = if chunks[0].width < 85 { 14 } else { 20 };
+        let prov_name = truncate_ellipsis(&self.snap.provider_name, prov_budget);
+        let prov_text = format!(" {prov_name} ");
+
+        let fixed_w = mode_text.chars().count()
+            + 1
+            + brand_text.chars().count()
+            + 1
+            + prov_text.chars().count()
+            + 1
+            + linux_text.chars().count()
+            + if bg_text.is_empty() {
+                0
+            } else {
+                1 + bg_text.chars().count()
+            };
+        let reserve_status = if self.snap.streaming || self.local_notice.is_some() {
+            14usize
+        } else {
+            8usize
+        };
+        let model_budget = inner_hdr_w
+            .saturating_sub(fixed_w + reserve_status + 2)
+            .clamp(8, 36);
+        let model_name = truncate_ellipsis(&self.snap.model, model_budget);
+        let model_text = format!(" {model_name} ");
+
+        self.last_header_rect = chunks[0];
+        let hdr_start = chunks[0].x + 1;
+        let hdr_end = chunks[0].x + chunks[0].width.saturating_sub(1);
+        let mut hx = hdr_start;
+        let mut push_hdr_hitbox = |width: usize, act: Option<MouseAction>| {
+            let x0 = hx;
+            let x1 = (hx.saturating_add(width as u16)).min(hdr_end);
+            if let Some(a) = act {
+                if x0 < x1 {
+                    self.header_hitboxes.push((x0, x1, a));
+                }
+            }
+            hx = x1.saturating_add(1);
+        };
+        push_hdr_hitbox(mode_text.chars().count(), Some(MouseAction::ToggleMode));
+        push_hdr_hitbox(brand_text.chars().count(), None);
+        push_hdr_hitbox(prov_text.chars().count(), Some(MouseAction::OpenProvider));
+        push_hdr_hitbox(model_text.chars().count(), Some(MouseAction::OpenModel));
+        push_hdr_hitbox(linux_text.chars().count(), Some(MouseAction::ToggleLinux));
+        if !bg_text.is_empty() {
+            push_hdr_hitbox(bg_text.chars().count(), Some(MouseAction::OpenHistory));
+        }
+
+        let rem_status_w = (hdr_end.saturating_sub(hx)) as usize;
+        let status_span = if self.snap.streaming {
             Span::styled(
-                format!(" {spinner} {bg_active_count} live "),
+                truncate_ellipsis(&format!(" {spinner} Streaming"), rem_status_w),
                 Style::default()
-                    .bg(Color::Rgb(110, 52, 24))
-                    .fg(Color::LightYellow)
+                    .fg(theme::ACCENT_PRIMARY)
                     .add_modifier(Modifier::BOLD),
             )
         } else {
-            Span::raw("")
+            let msg = self
+                .local_notice
+                .as_deref()
+                .unwrap_or(self.snap.status.as_str());
+            Span::styled(
+                truncate_ellipsis(&format!(" {msg}"), rem_status_w),
+                Style::default().fg(theme::TEXT_MUTED),
+            )
         };
 
-        let header = Paragraph::new(Line::from(vec![
+        let mut header_spans = vec![
             mode_badge,
             Span::raw(" "),
             Span::styled(
-                " ✦ HyprPilot ",
+                brand_text,
                 Style::default()
-                    .bg(Color::Rgb(105, 45, 165))
-                    .fg(Color::White)
+                    .bg(theme::ACCENT_BRAND_BG)
+                    .fg(theme::TEXT_PRIMARY)
                     .add_modifier(Modifier::BOLD),
             ),
             Span::raw(" "),
             Span::styled(
                 prov_text,
                 Style::default()
-                    .bg(Color::Rgb(24, 78, 120))
-                    .fg(Color::LightCyan)
+                    .bg(theme::BG_BADGE_INFO)
+                    .fg(theme::ACCENT_PRIMARY)
                     .add_modifier(Modifier::BOLD),
             ),
             Span::raw(" "),
             Span::styled(
                 model_text,
                 Style::default()
-                    .bg(Color::Rgb(95, 68, 22))
-                    .fg(Color::LightYellow)
+                    .bg(theme::BG_BADGE_WARM)
+                    .fg(theme::ACCENT_WARM)
                     .add_modifier(Modifier::BOLD),
             ),
             Span::raw(" "),
             linux_badge,
-            Span::raw(" "),
-            bg_badge,
-            status_span,
-        ]))
-        .block(
+        ];
+        if !bg_text.is_empty() {
+            header_spans.push(Span::raw(" "));
+            header_spans.push(Span::styled(
+                bg_text,
+                Style::default()
+                    .bg(theme::BG_BADGE_LIVE)
+                    .fg(theme::ACCENT_WARM)
+                    .add_modifier(Modifier::BOLD),
+            ));
+        }
+        header_spans.push(status_span);
+
+        let header = Paragraph::new(Line::from(header_spans)).block(
             Block::default()
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(Color::Rgb(110, 90, 190))),
+                .border_style(Style::default().fg(theme::BORDER_HEADER)),
         );
         frame.render_widget(header, chunks[0]);
 
-        // Colorful Chat Transcript (pre-wrapped so prefixes & span styles never break across lines)
+        // Chat Transcript (pre-wrapped so prefixes & span styles never break across lines)
         let inner_width = chunks[1].width.saturating_sub(2).max(24) as usize;
+        let inner_height = chunks[1].height.saturating_sub(2);
         let mut lines: Vec<Line<'static>> = Vec::new();
         self.transcript_row_artifacts.clear();
-        if self.snap.messages.is_empty() && !self.snap.streaming {
-            lines.push(Line::from(""));
+        let is_empty_chat = self.snap.messages.is_empty() && !self.snap.streaming;
+        if is_empty_chat {
+            let card_rows = 6u16;
+            let top_pad = inner_height.saturating_sub(card_rows) / 2;
+            for _ in 0..top_pad {
+                lines.push(Line::from(""));
+            }
             lines.push(Line::from(vec![
-                Span::styled("  ✦ ", Style::default().fg(Color::LightMagenta)),
                 Span::styled(
-                    "Ready with your last-used model.",
+                    "✦ ",
                     Style::default()
-                        .fg(Color::White)
+                        .fg(theme::ACCENT_BRAND)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    "HyprPilot",
+                    Style::default()
+                        .fg(theme::TEXT_PRIMARY)
                         .add_modifier(Modifier::BOLD),
                 ),
             ]));
+            lines.push(Line::from(vec![
+                Span::styled(
+                    self.snap.provider_name.clone(),
+                    Style::default()
+                        .fg(theme::ACCENT_PRIMARY)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled("  •  ", Style::default().fg(theme::TEXT_MUTED)),
+                Span::styled(
+                    truncate_ellipsis(&self.snap.model, inner_width.saturating_sub(18).max(12)),
+                    Style::default()
+                        .fg(theme::ACCENT_WARM)
+                        .add_modifier(Modifier::BOLD),
+                ),
+            ]));
+            lines.push(Line::from(""));
             lines.push(Line::from(Span::styled(
-                "    Esc: Normal mode (Vim motions, / search, : commands) | p: Preview | ?: Help",
-                Style::default().fg(Color::DarkGray),
+                "Type a prompt below and press Enter to begin.",
+                Style::default().fg(theme::TEXT_SECONDARY),
+            )));
+            lines.push(Line::from(Span::styled(
+                "Esc: Normal mode  •  p: Preview  •  Ctrl+G: Chats  •  ?: Help",
+                Style::default().fg(theme::TEXT_MUTED),
             )));
             self.transcript_row_artifacts.resize(lines.len(), None);
         } else {
@@ -3160,7 +3671,7 @@ impl TuiClient {
                                 line.spans.push(Span::styled(
                                     " [Copy]",
                                     Style::default()
-                                        .fg(Color::LightGreen)
+                                        .fg(theme::ACCENT_OK)
                                         .add_modifier(Modifier::BOLD),
                                 ));
                                 self.copy_button_hitboxes.push((
@@ -3237,7 +3748,6 @@ impl TuiClient {
             }
         }
 
-        let inner_height = chunks[1].height.saturating_sub(2);
         let total_wrapped_rows = lines.len();
         let max_scroll = u16::try_from(total_wrapped_rows)
             .unwrap_or(u16::MAX)
@@ -3250,75 +3760,149 @@ impl TuiClient {
         }
 
         let chat_focused = self.focus == FocusPane::Chat;
-        let transcript = Paragraph::new(lines)
+        let transcript_title = if !self.search_matches.is_empty() {
+            format!(
+                " Conversation [Match {}/{}] ",
+                self.search_match_idx + 1,
+                self.search_matches.len()
+            )
+        } else if !self.auto_scroll && self.snap.streaming {
+            " Conversation [Scroll Paused • G: Bottom] ".to_string()
+        } else if !self.auto_scroll && max_scroll > 0 {
+            " Conversation [G: Bottom] ".to_string()
+        } else {
+            " Conversation ".to_string()
+        };
+        let mut transcript = Paragraph::new(lines)
             .scroll((self.scroll_offset, 0))
             .block(
                 Block::default()
                     .borders(Borders::ALL)
                     .border_type(BorderType::Rounded)
                     .border_style(Style::default().fg(if chat_focused {
-                        Color::Rgb(80, 145, 205)
+                        theme::BORDER_ACTIVE
                     } else {
-                        Color::Rgb(55, 80, 110)
+                        theme::BORDER_IDLE
                     }))
                     .title(Span::styled(
-                        if !self.search_matches.is_empty() {
-                            format!(
-                                " Conversation [Match {}/{}] ",
-                                self.search_match_idx + 1,
-                                self.search_matches.len()
-                            )
-                        } else if !self.auto_scroll && self.snap.streaming {
-                            " Conversation [Paused • G: Bottom] ".to_string()
-                        } else {
-                            " Conversation ".to_string()
-                        },
+                        transcript_title,
                         Style::default()
-                            .fg(Color::LightCyan)
+                            .fg(if !self.auto_scroll && self.snap.streaming {
+                                theme::ACCENT_WARM
+                            } else if chat_focused {
+                                theme::ACCENT_PRIMARY
+                            } else {
+                                theme::TEXT_SECONDARY
+                            })
                             .add_modifier(Modifier::BOLD),
                     )),
             );
+        if is_empty_chat {
+            transcript = transcript.alignment(Alignment::Center);
+        }
         frame.render_widget(transcript, chunks[1]);
+        if !is_empty_chat {
+            render_scrollbar(
+                frame,
+                chunks[1],
+                total_wrapped_rows,
+                inner_height as usize,
+                self.scroll_offset as usize,
+                if !self.auto_scroll && self.snap.streaming {
+                    theme::ACCENT_WARM
+                } else {
+                    theme::SCROLL_THUMB
+                },
+            );
+        }
 
         // Input Box (vertically expanding, wrapped)
-        let input_title = match self.vim_mode {
-            VimMode::Insert => " Ask (Enter: Send | Esc: Normal Mode | Ctrl+Bksp: Del Word) ",
-            VimMode::Normal => " Normal Mode (i: Insert | j/k: Scroll | /: Search | :: Cmd | ?: Help) ",
-            VimMode::Search => " Search Mode (Enter: Jump | Esc: Cancel) ",
-            VimMode::Command => " Command Mode (Enter: Run | Esc: Cancel) ",
+        let narrow_input = center_area.width < 72;
+        let input_title = if self.snap.streaming {
+            if narrow_input {
+                " Streaming (Ctrl+G: Chats | :stop) "
+            } else {
+                " Streaming (Tab/Ctrl+G: Switch chat | :stop to cancel) "
+            }
+        } else {
+            match self.vim_mode {
+                VimMode::Insert => {
+                    if narrow_input {
+                        " Ask (Enter: Send | Esc: Normal) "
+                    } else {
+                        " Ask (Enter: Send | Esc: Normal | Ctrl+Bksp: Del Word) "
+                    }
+                }
+                VimMode::Normal => {
+                    if narrow_input {
+                        " Normal (i: Insert | j/k | ?: Help) "
+                    } else {
+                        " Normal (i: Insert | j/k: Scroll | /: Search | :: Cmd | ?: Help) "
+                    }
+                }
+                VimMode::Search => " Search (Enter: Jump | Esc: Cancel) ",
+                VimMode::Command => " Command (Enter: Run | Esc: Cancel) ",
+            }
+        };
+        let input_border = if self.snap.streaming {
+            theme::BORDER_WARN
+        } else if self.vim_mode == VimMode::Normal {
+            theme::BORDER_IDLE
+        } else {
+            theme::BORDER_ACTIVE
         };
         let input_box = Paragraph::new(wrapped_input)
             .scroll((input_scroll, 0))
             .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(if self.snap.streaming {
-                    Color::Yellow
-                } else if self.vim_mode == VimMode::Normal {
-                    Color::Rgb(95, 135, 195)
-                } else {
-                    Color::LightCyan
-                }))
-                .title(Span::styled(
-                    input_title,
-                    Style::default().fg(Color::LightBlue),
-                )),
-        );
+                Block::default()
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Rounded)
+                    .border_style(Style::default().fg(input_border))
+                    .title(Span::styled(
+                        input_title,
+                        Style::default().fg(if self.snap.streaming {
+                            theme::ACCENT_WARM
+                        } else if self.vim_mode == VimMode::Normal {
+                            theme::TEXT_SECONDARY
+                        } else {
+                            theme::ACCENT_PRIMARY
+                        }),
+                    )),
+            );
         self.last_input_rect = chunks[2];
         frame.render_widget(input_box, chunks[2]);
 
-        // Bottom Bar: Vim Search / Command prompt or clickable shortcut chips
+        // Bottom Bar: Vim Search / Command prompt or width-aware clickable shortcut chips
         self.last_footer_rect = chunks[3];
         let mut fx = chunks[3].x;
+        let max_fx = chunks[3].x + chunks[3].width;
         let mut build_chips = |defs: &[(&str, &str, MouseAction)]| -> Vec<Span<'static>> {
-            let mut spans = Vec::with_capacity(defs.len());
+            let mut spans = Vec::with_capacity(defs.len() * 3);
             for &(k, l, act) in defs {
-                let txt = format!(" {k}:{l} ");
-                let w = txt.chars().count() as u16;
-                self.footer_hitboxes.push((fx, fx + w, act));
-                fx += w;
-                spans.push(key_chip(k, l));
+                let chip_w = (k.chars().count() + l.chars().count() + 3) as u16;
+                let sep_w = if spans.is_empty() { 0 } else { 1 };
+                if fx.saturating_add(sep_w + chip_w) > max_fx {
+                    break;
+                }
+                if sep_w > 0 {
+                    spans.push(Span::raw(" "));
+                    fx += 1;
+                }
+                self.footer_hitboxes.push((fx, fx + chip_w, act));
+                fx += chip_w;
+                spans.push(Span::styled(
+                    format!(" {k}"),
+                    Style::default()
+                        .bg(theme::BG_CHIP_KEY)
+                        .fg(theme::ACCENT_PRIMARY)
+                        .add_modifier(Modifier::BOLD),
+                ));
+                spans.push(Span::styled(
+                    format!(":{l} "),
+                    Style::default()
+                        .bg(theme::BG_CHIP_LABEL)
+                        .fg(theme::TEXT_SECONDARY),
+                ));
             }
             spans
         };
@@ -3327,25 +3911,31 @@ impl TuiClient {
                 Span::styled(
                     " /",
                     Style::default()
-                        .fg(Color::LightYellow)
+                        .fg(theme::ACCENT_WARM)
                         .add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(self.search_query.clone(), Style::default().fg(Color::White)),
-                Span::styled("█  ", Style::default().fg(Color::LightYellow)),
+                Span::styled(
+                    self.search_query.clone(),
+                    Style::default().fg(theme::TEXT_PRIMARY),
+                ),
+                Span::styled("█  ", Style::default().fg(theme::ACCENT_WARM)),
                 Span::styled(
                     format!("({} matches)", self.search_matches.len()),
-                    Style::default().fg(Color::DarkGray),
+                    Style::default().fg(theme::TEXT_MUTED),
                 ),
             ])),
             VimMode::Command => Paragraph::new(Line::from(vec![
                 Span::styled(
                     " :",
                     Style::default()
-                        .fg(Color::LightMagenta)
+                        .fg(theme::ACCENT_SECONDARY)
                         .add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(self.command_buf.clone(), Style::default().fg(Color::White)),
-                Span::styled("█", Style::default().fg(Color::LightMagenta)),
+                Span::styled(
+                    self.command_buf.clone(),
+                    Style::default().fg(theme::TEXT_PRIMARY),
+                ),
+                Span::styled("█", Style::default().fg(theme::ACCENT_SECONDARY)),
             ])),
             VimMode::Normal => Paragraph::new(Line::from(build_chips(&[
                 ("i", "Insert", MouseAction::EnterInsert),
@@ -3361,11 +3951,11 @@ impl TuiClient {
             ]))),
             VimMode::Insert => Paragraph::new(Line::from(build_chips(&[
                 ("Esc", "Normal", MouseAction::ToggleMode),
+                ("Ctrl+G", "Chats", MouseAction::OpenHistory),
                 ("Ctrl+P", "Provider", MouseAction::OpenProvider),
                 ("Ctrl+M", "Model", MouseAction::OpenModel),
                 ("Ctrl+E", "Preview", MouseAction::TogglePreview),
                 ("Alt+Z", "Zen", MouseAction::ToggleZen),
-                ("Ctrl+G", "History", MouseAction::OpenHistory),
                 ("Ctrl+Y", "Copy", MouseAction::OpenCopy),
                 ("?", "Help", MouseAction::OpenHelp),
                 ("Ctrl+Q", "Quit", MouseAction::Quit),
@@ -3384,77 +3974,117 @@ impl TuiClient {
             } => {
                 let area = centered_rect(88, 86, frame.area());
                 self.last_modal_rect = Some(area);
-                frame.render_widget(Clear, area);
+                let inner = render_modal_shell(
+                    frame,
+                    area,
+                    " HyprPilot TUI Manual & Configurator ",
+                    theme::BORDER_ACTIVE,
+                    theme::ACCENT_PRIMARY,
+                );
+                if inner.height < 6 || inner.width < 20 {
+                    return;
+                }
                 let parts = Layout::default()
                     .direction(Direction::Vertical)
                     .constraints([
-                        Constraint::Length(3),
-                        Constraint::Min(12),
-                        Constraint::Length(2),
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                        Constraint::Min(4),
+                        Constraint::Length(1),
+                        Constraint::Length(1),
                     ])
-                    .split(area);
+                    .split(inner);
 
-                let tab_names = [
-                    "1:Overview & Modes",
-                    "2:Motions & Search",
-                    "3:Panes & Preview",
-                    "4:Commands (:ex)",
-                    "5:TUI Config (tui.toml)",
-                ];
-                let mut tab_spans = vec![Span::raw(" ")];
-                let mut tx = parts[0].x + 2;
-                let ty = parts[0].y + 1;
+                let tab_names: [&str; 5] = if parts[0].width >= 102 {
+                    [
+                        "1:Overview & Modes",
+                        "2:Motions & Search",
+                        "3:Panes & Preview",
+                        "4:Commands (:ex)",
+                        "5:TUI Config",
+                    ]
+                } else {
+                    [
+                        "1:Overview",
+                        "2:Motions",
+                        "3:Preview",
+                        "4:Commands",
+                        "5:Config",
+                    ]
+                };
+                let mut tab_spans = Vec::new();
+                let mut tx = parts[0].x;
+                let max_tx = parts[0].x + parts[0].width;
+                let ty = parts[0].y;
                 for (i, name) in tab_names.iter().enumerate() {
                     let label = format!(" {name} ");
                     let tw = label.chars().count() as u16;
+                    if tx.saturating_add(tw) > max_tx {
+                        break;
+                    }
                     self.help_tab_hitboxes.push((ty, tx, tx + tw, i));
                     tx += tw + 1;
                     if i == *tab {
                         tab_spans.push(Span::styled(
                             label,
                             Style::default()
-                                .bg(Color::Rgb(35, 90, 155))
-                                .fg(Color::White)
+                                .bg(theme::BG_SELECT)
+                                .fg(theme::ACCENT_PRIMARY)
                                 .add_modifier(Modifier::BOLD),
                         ));
                     } else {
                         tab_spans.push(Span::styled(
                             label,
-                            Style::default().fg(Color::Gray),
+                            Style::default()
+                                .bg(theme::BG_CHIP_LABEL)
+                                .fg(theme::TEXT_SECONDARY),
                         ));
                     }
-                    tab_spans.push(Span::raw(" "));
+                    if tx < max_tx {
+                        tab_spans.push(Span::raw(" "));
+                    }
                 }
-                let tab_bar = Paragraph::new(Line::from(tab_spans)).block(
-                    Block::default()
-                        .borders(Borders::ALL)
-                        .border_type(BorderType::Rounded)
-                        .border_style(Style::default().fg(Color::LightCyan))
-                        .title(Span::styled(
-                            " HyprPilot TUI Manual & Configurator (1-5 / Tab / ←→) ",
-                            Style::default()
-                                .fg(Color::LightCyan)
-                                .add_modifier(Modifier::BOLD),
-                        )),
+                frame.render_widget(Paragraph::new(Line::from(tab_spans)), parts[0]);
+                frame.render_widget(
+                    Paragraph::new(Line::from(Span::styled(
+                        "─".repeat(parts[1].width as usize),
+                        Style::default().fg(theme::RULE_SUBTLE),
+                    ))),
+                    parts[1],
                 );
-                frame.render_widget(tab_bar, parts[0]);
 
                 if *tab == 4 {
-                    let kb = &self.snap.keybinds;
+                    let body_split = Layout::default()
+                        .direction(Direction::Vertical)
+                        .constraints([Constraint::Length(1), Constraint::Min(3)])
+                        .split(parts[2]);
                     let cfg_path = tui_config_path().display().to_string();
+                    let path_line = Paragraph::new(Line::from(vec![
+                        Span::styled(" Config file: ", Style::default().fg(theme::TEXT_MUTED)),
+                        Span::styled(
+                            truncate_ellipsis(
+                                &cfg_path,
+                                body_split[0].width.saturating_sub(15) as usize,
+                            ),
+                            Style::default().fg(theme::ACCENT_OK),
+                        ),
+                    ]));
+                    frame.render_widget(path_line, body_split[0]);
+
+                    let kb = &self.snap.keybinds;
                     let rows: [(&str, String); 14] = [
                         (
                             "Zen Mode (Chat-Only Default)",
                             if self.snap.zen_mode {
-                                "ON  (Enter or :zen / Z to toggle)".into()
+                                "ON  (Enter or :zen / Z)".into()
                             } else {
-                                "OFF  (Enter or :zen / Z to toggle)".into()
+                                "OFF  (Enter or :zen / Z)".into()
                             },
                         ),
                         (
-                            "Layout Proportions (L/C/R %)",
+                            "Layout Ratios (L/C/R %)",
                             format!(
-                                "{}% / {}% / {}%  (Enter: cycle, or :layout L C R)",
+                                "{}% / {}% / {}%  (Enter: cycle)",
                                 self.snap.pane_ratios[0],
                                 self.snap.pane_ratios[1],
                                 self.snap.pane_ratios[2]
@@ -3462,7 +4092,7 @@ impl TuiClient {
                         ),
                         (
                             "Artifact Preview Side",
-                            format!("{}  (Enter: left/right)", self.snap.preview_side),
+                            format!("{}  (Enter: swap)", self.snap.preview_side),
                         ),
                         (
                             "Auto-Preview MD Artifacts",
@@ -3489,6 +4119,7 @@ impl TuiClient {
                         ("Key: Focus Right Pane", kb.focus_right.clone()),
                     ];
 
+                    let val_max = body_split[1].width.saturating_sub(34).max(10) as usize;
                     let list_items: Vec<ListItem<'_>> = rows
                         .iter()
                         .enumerate()
@@ -3497,22 +4128,29 @@ impl TuiClient {
                             let display_val = if is_sel && *awaiting_key {
                                 "Press new key (Esc to cancel)...".to_string()
                             } else {
-                                val.clone()
+                                truncate_ellipsis(val, val_max)
                             };
                             let bg = if is_sel {
-                                Color::Rgb(42, 72, 122)
+                                theme::BG_SELECT
                             } else {
                                 Color::Reset
                             };
                             ListItem::new(Line::from(vec![
                                 Span::styled(
-                                    if is_sel { " ▶ " } else { "   " },
-                                    Style::default().fg(Color::LightCyan).bg(bg),
+                                    if is_sel { " ┃ " } else { "   " },
+                                    Style::default()
+                                        .fg(theme::ACCENT_PRIMARY)
+                                        .bg(bg)
+                                        .add_modifier(Modifier::BOLD),
                                 ),
                                 Span::styled(
-                                    format!("{label:<30} "),
+                                    format!("{label:<28} "),
                                     Style::default()
-                                        .fg(Color::White)
+                                        .fg(if is_sel {
+                                            theme::TEXT_PRIMARY
+                                        } else {
+                                            theme::TEXT_SECONDARY
+                                        })
                                         .bg(bg)
                                         .add_modifier(if is_sel {
                                             Modifier::BOLD
@@ -3524,9 +4162,11 @@ impl TuiClient {
                                     display_val,
                                     Style::default()
                                         .fg(if is_sel && *awaiting_key {
-                                            Color::LightYellow
+                                            theme::ACCENT_WARM
+                                        } else if val.starts_with("OFF") {
+                                            theme::TEXT_MUTED
                                         } else {
-                                            Color::LightGreen
+                                            theme::ACCENT_OK
                                         })
                                         .bg(bg),
                                 ),
@@ -3534,19 +4174,18 @@ impl TuiClient {
                         })
                         .collect();
 
-                    let cfg_list = List::new(list_items).block(
-                        Block::default()
-                            .borders(Borders::ALL)
-                            .border_type(BorderType::Rounded)
-                            .border_style(Style::default().fg(Color::LightGreen))
-                            .title(Span::styled(
-                                format!(" TUI-Only Config: {cfg_path} (Separated from GUI config.toml) "),
-                                Style::default()
-                                    .fg(Color::LightGreen)
-                                    .add_modifier(Modifier::BOLD),
-                            )),
+                    self.last_modal_list_rect = Some(body_split[1]);
+                    let mut cfg_state = ListState::default();
+                    cfg_state.select(Some(*selected));
+                    frame.render_stateful_widget(List::new(list_items), body_split[1], &mut cfg_state);
+                    render_scrollbar(
+                        frame,
+                        area,
+                        rows.len(),
+                        body_split[1].height as usize,
+                        *selected,
+                        theme::SCROLL_THUMB,
                     );
-                    frame.render_widget(cfg_list, parts[1]);
                 } else {
                     let doc_md = match *tab {
                         0 => "# HyprPilot TUI — Overview & Modal Architecture\n\n\
@@ -3605,73 +4244,111 @@ impl TuiClient {
                               - `:edit-config`           View raw `~/.config/hyprpilot/tui.toml`\n\
                               - `:q` / `:quit`           Hide / Exit HyprPilot TUI",
                     };
-                    let doc_w = parts[1].width.saturating_sub(4).max(40) as usize;
+                    let doc_w = parts[2].width.saturating_sub(2).max(24) as usize;
                     let doc_lines = render_markdown_lines(doc_md, None, doc_w);
+                    let total_doc = doc_lines.len();
                     let doc_view = Paragraph::new(doc_lines)
                         .wrap(Wrap { trim: false })
-                        .scroll((*scroll, 0))
-                        .block(
-                            Block::default()
-                                .borders(Borders::ALL)
-                                .border_type(BorderType::Rounded)
-                                .border_style(Style::default().fg(Color::Rgb(90, 125, 175)))
-                                .title(Span::styled(
-                                    format!(" {} (j/k:Scroll | c:TUI Config | e:View tui.toml) ", tab_names[*tab]),
-                                    Style::default().fg(Color::LightYellow),
-                                )),
-                        );
-                    frame.render_widget(doc_view, parts[1]);
+                        .scroll((*scroll, 0));
+                    frame.render_widget(doc_view, parts[2]);
+                    render_scrollbar(
+                        frame,
+                        area,
+                        total_doc,
+                        parts[2].height as usize,
+                        *scroll as usize,
+                        theme::SCROLL_THUMB,
+                    );
                 }
 
-                let help_footer = Paragraph::new(Line::from(vec![
-                    key_chip("1-5/Tab", "Switch Tab"),
-                    key_chip("j/k", if *tab == 4 { "Select" } else { "Scroll" }),
-                    key_chip("Enter", if *tab == 4 { "Edit/Rebind" } else { "—" }),
-                    key_chip("e", "View tui.toml"),
-                    key_chip("R", "Reset tui.toml"),
-                    key_chip("Esc/q", "Close"),
-                ]));
-                frame.render_widget(help_footer, parts[2]);
+                render_modal_footer(
+                    frame,
+                    parts[3],
+                    parts[4],
+                    &[
+                        ("1-5/Tab", "Tabs"),
+                        ("j/k", if *tab == 4 { "Select" } else { "Scroll" }),
+                        ("Enter", if *tab == 4 { "Toggle/Bind" } else { "—" }),
+                        ("e", "tui.toml"),
+                        ("R", "Reset"),
+                        ("Esc/q", "Close"),
+                    ],
+                );
             }
             Modal::Provider(st) => {
-                self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
                 let items: Vec<ListItem<'_>> = self
                     .snap
                     .providers
                     .iter()
-                    .map(|(_, name, model)| {
+                    .map(|(id, name, model)| {
+                        let active = id == &self.snap.provider_id;
                         ListItem::new(Line::from(vec![
-                            Span::styled(name.clone(), Style::default().fg(Color::LightCyan)),
-                            Span::styled(" — ", Style::default().fg(Color::DarkGray)),
-                            Span::styled(model.clone(), Style::default().fg(Color::LightYellow)),
+                            Span::styled(
+                                if active { " ● " } else { "   " },
+                                Style::default().fg(if active {
+                                    theme::ACCENT_OK
+                                } else {
+                                    theme::TEXT_MUTED
+                                }),
+                            ),
+                            Span::styled(
+                                name.clone(),
+                                Style::default()
+                                    .fg(if active {
+                                        theme::ACCENT_OK
+                                    } else {
+                                        theme::ACCENT_PRIMARY
+                                    })
+                                    .add_modifier(Modifier::BOLD),
+                            ),
+                            Span::styled(" — ", Style::default().fg(theme::TEXT_MUTED)),
+                            Span::styled(model.clone(), Style::default().fg(theme::ACCENT_WARM)),
                         ]))
                     })
                     .collect();
-                render_modal_list(frame, " Select Provider (Enter / Esc) ", items, st);
+                self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
+                self.last_modal_list_rect =
+                    Some(render_modal_list(frame, " Select Provider ", items, st));
             }
             Modal::Model(st) => {
-                self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
                 let items: Vec<ListItem<'_>> = self
                     .snap
                     .models
                     .iter()
                     .map(|m| {
-                        let color = if m.contains("nano")
+                        let active = m == &self.snap.model;
+                        let color = if active {
+                            theme::ACCENT_WARM
+                        } else if m.contains("nano")
                             || m.contains("lite")
                             || m.contains("mini")
                             || m.ends_with(":free")
                         {
-                            Color::LightGreen
+                            theme::ACCENT_OK
                         } else {
-                            Color::White
+                            theme::TEXT_PRIMARY
                         };
-                        ListItem::new(Span::styled(m.clone(), Style::default().fg(color)))
+                        ListItem::new(Line::from(vec![
+                            Span::styled(
+                                if active { " ★ " } else { "   " },
+                                Style::default().fg(theme::ACCENT_WARM),
+                            ),
+                            Span::styled(
+                                m.clone(),
+                                Style::default().fg(color).add_modifier(if active {
+                                    Modifier::BOLD
+                                } else {
+                                    Modifier::empty()
+                                }),
+                            ),
+                        ]))
                     })
                     .collect();
-                render_modal_list(frame, " Select Model (Enter / Esc) ", items, st);
+                self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
+                self.last_modal_list_rect =
+                    Some(render_modal_list(frame, " Select Model ", items, st));
             }
             Modal::History(st) => {
-                self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
                 let spinner =
                     ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"][(self.tick / 2) % 10];
                 let items: Vec<ListItem<'_>> = self
@@ -3680,37 +4357,57 @@ impl TuiClient {
                     .iter()
                     .map(|c| {
                         let is_live = self.snap.active_chat_ids.contains(&c.id);
+                        let is_active = self.snap.active_conversation_id == Some(c.id);
                         if is_live {
                             ListItem::new(Line::from(vec![
                                 Span::styled(
-                                    format!("{spinner} "),
+                                    format!(" {spinner} "),
                                     Style::default()
-                                        .fg(Color::LightYellow)
+                                        .fg(theme::ACCENT_BRAND)
                                         .add_modifier(Modifier::BOLD),
                                 ),
                                 Span::styled(
                                     c.title.clone(),
                                     Style::default()
-                                        .fg(Color::LightYellow)
+                                        .fg(theme::ACCENT_WARM)
                                         .add_modifier(Modifier::BOLD),
                                 ),
                                 Span::styled(
-                                    format!("  [generating • {}]", c.model),
-                                    Style::default().fg(Color::LightMagenta),
+                                    format!("  • generating ({})", c.model),
+                                    Style::default().fg(theme::ACCENT_BRAND),
                                 ),
                             ]))
                         } else {
                             ListItem::new(Line::from(vec![
-                                Span::styled(c.title.clone(), Style::default().fg(Color::White)),
+                                Span::styled(
+                                    if is_active { " ● " } else { "   " },
+                                    Style::default().fg(theme::ACCENT_OK),
+                                ),
+                                Span::styled(
+                                    c.title.clone(),
+                                    Style::default()
+                                        .fg(if is_active {
+                                            theme::ACCENT_OK
+                                        } else {
+                                            theme::TEXT_PRIMARY
+                                        })
+                                        .add_modifier(if is_active {
+                                            Modifier::BOLD
+                                        } else {
+                                            Modifier::empty()
+                                        }),
+                                ),
                                 Span::styled(
                                     format!("  [{}]", c.model),
-                                    Style::default().fg(Color::LightYellow),
+                                    Style::default().fg(theme::TEXT_MUTED),
                                 ),
                             ]))
                         }
                     })
                     .collect();
-                render_modal_list(frame, " Chat History (Enter / Esc) ", items, st);
+                self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
+                self.last_modal_list_rect =
+                    Some(render_modal_list(frame, " Chat History ", items, st));
             }
             Modal::MarkdownPicker {
                 files,
@@ -3718,54 +4415,112 @@ impl TuiClient {
                 path_input,
             } => {
                 let area = centered_rect(76, 65, frame.area());
-                frame.render_widget(Clear, area);
+                self.last_modal_rect = Some(area);
+                let inner = render_modal_shell(
+                    frame,
+                    area,
+                    " Open Document (.md / .html / .pdf / .txt) ",
+                    theme::BORDER_ACTIVE,
+                    theme::ACCENT_PRIMARY,
+                );
+                if inner.height < 6 || inner.width < 20 {
+                    return;
+                }
                 let parts = Layout::default()
                     .direction(Direction::Vertical)
-                    .constraints([Constraint::Length(3), Constraint::Min(4)])
-                    .split(area);
-                let path_box = Paragraph::new(format!(" Path: {}█", path_input)).block(
-                    Block::default()
-                        .borders(Borders::ALL)
-                        .border_type(BorderType::Rounded)
-                        .border_style(Style::default().fg(Color::LightCyan))
-                        .title(" Open .md File (Type path or pick below, Enter / Esc) "),
-                );
+                    .constraints([
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                        Constraint::Min(3),
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                    ])
+                    .split(inner);
+
+                let path_box = Paragraph::new(Line::from(vec![
+                    Span::styled(
+                        " Path ",
+                        Style::default()
+                            .bg(theme::BG_BADGE_INFO)
+                            .fg(theme::ACCENT_PRIMARY)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                    Span::raw(" "),
+                    Span::styled(
+                        path_input.clone(),
+                        Style::default().fg(theme::TEXT_PRIMARY),
+                    ),
+                    Span::styled("█", Style::default().fg(theme::ACCENT_PRIMARY)),
+                ]));
                 frame.render_widget(path_box, parts[0]);
+                frame.render_widget(
+                    Paragraph::new(Line::from(Span::styled(
+                        "─".repeat(parts[1].width as usize),
+                        Style::default().fg(theme::RULE_SUBTLE),
+                    ))),
+                    parts[1],
+                );
+
                 let items: Vec<ListItem<'_>> = if files.is_empty() {
                     vec![ListItem::new(Span::styled(
-                        "No .md files in current directory — type a file path above",
-                        Style::default().fg(Color::DarkGray),
+                        "  No previewable files in working directory — type a path above",
+                        Style::default().fg(theme::TEXT_MUTED),
                     ))]
                 } else {
                     files
                         .iter()
-                        .map(|f| ListItem::new(Span::styled(f.clone(), Style::default().fg(Color::LightYellow))))
+                        .map(|f| {
+                            ListItem::new(Line::from(vec![
+                                Span::styled("   ", Style::default()),
+                                Span::styled(f.clone(), Style::default().fg(theme::ACCENT_WARM)),
+                            ]))
+                        })
                         .collect()
                 };
-                let list = List::new(items)
-                    .block(
-                        Block::default()
-                            .borders(Borders::ALL)
-                            .border_type(BorderType::Rounded)
-                            .border_style(Style::default().fg(Color::LightMagenta)),
-                    )
-                    .highlight_style(
-                        Style::default()
-                            .bg(Color::Rgb(46, 76, 130))
-                            .fg(Color::White)
-                            .add_modifier(Modifier::BOLD),
-                    )
-                    .highlight_symbol("▶ ");
-                frame.render_stateful_widget(list, parts[1], list_state);
+                self.last_modal_list_rect = Some(parts[2]);
+                let list = List::new(items).highlight_style(
+                    Style::default()
+                        .bg(theme::BG_SELECT)
+                        .fg(theme::TEXT_PRIMARY)
+                        .add_modifier(Modifier::BOLD),
+                );
+                frame.render_stateful_widget(list, parts[2], list_state);
+                render_scrollbar(
+                    frame,
+                    area,
+                    files.len(),
+                    parts[2].height as usize,
+                    list_state.selected().unwrap_or(0),
+                    theme::SCROLL_THUMB,
+                );
+                render_modal_footer(
+                    frame,
+                    parts[3],
+                    parts[4],
+                    &[("Enter", "Open"), ("j/k", "Select"), ("Esc", "Cancel")],
+                );
             }
             Modal::ModelSpecs { scroll } => {
                 let area = centered_rect(76, 76, frame.area());
                 self.last_modal_rect = Some(area);
-                frame.render_widget(Clear, area);
+                let inner = render_modal_shell(
+                    frame,
+                    area,
+                    " Model & Session Specifications ",
+                    theme::BORDER_ACTIVE,
+                    theme::ACCENT_PRIMARY,
+                );
+                if inner.height < 6 || inner.width < 24 {
+                    return;
+                }
                 let parts = Layout::default()
                     .direction(Direction::Vertical)
-                    .constraints([Constraint::Min(10), Constraint::Length(1)])
-                    .split(area);
+                    .constraints([
+                        Constraint::Min(4),
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                    ])
+                    .split(inner);
 
                 let (ctx_win, tier, api_proto) =
                     infer_model_specs(&self.snap.model, &self.snap.provider_kind);
@@ -3791,61 +4546,85 @@ impl TuiClient {
                     "—".into()
                 };
 
+                let val_max = parts[0].width.saturating_sub(23).max(10) as usize;
                 let kv = |k: &'static str, v: String, c: Color| {
                     Line::from(vec![
-                        Span::styled(format!("  {k:<18} "), Style::default().fg(Color::DarkGray)),
-                        Span::styled(v, Style::default().fg(c).add_modifier(Modifier::BOLD)),
+                        Span::styled(
+                            format!("  {k:<18} "),
+                            Style::default().fg(theme::TEXT_MUTED),
+                        ),
+                        Span::styled(
+                            truncate_ellipsis(&v, val_max),
+                            Style::default().fg(c).add_modifier(Modifier::BOLD),
+                        ),
                     ])
                 };
+                let rule_line = Line::from(Span::styled(
+                    format!("  {}", "─".repeat(parts[0].width.saturating_sub(4) as usize)),
+                    Style::default().fg(theme::RULE_SUBTLE),
+                ));
                 let spec_lines = vec![
                     Line::from(Span::styled(
                         "  Active Model & Provider",
-                        Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD),
+                        Style::default()
+                            .fg(theme::ACCENT_PRIMARY)
+                            .add_modifier(Modifier::BOLD),
                     )),
-                    Line::from(""),
-                    kv("Provider", self.snap.provider_name.clone(), Color::LightCyan),
-                    kv("Model ID", self.snap.model.clone(), Color::LightYellow),
-                    kv("Context Window", ctx_win.to_string(), Color::LightGreen),
-                    kv("Speed / Cost Tier", tier.to_string(), Color::LightMagenta),
-                    kv("API Protocol", api_proto.to_string(), Color::White),
-                    kv("Auth Mode", self.snap.provider_auth.clone(), Color::Gray),
-                    kv("Endpoint URL", self.snap.provider_base_url.clone(), Color::Gray),
-                    kv("Cached Models", format!("{} available", self.snap.models.len()), Color::LightYellow),
+                    rule_line.clone(),
+                    kv("Provider", self.snap.provider_name.clone(), theme::ACCENT_PRIMARY),
+                    kv("Model ID", self.snap.model.clone(), theme::ACCENT_WARM),
+                    kv("Context Window", ctx_win.to_string(), theme::ACCENT_OK),
+                    kv("Speed / Cost Tier", tier.to_string(), theme::ACCENT_SECONDARY),
+                    kv("API Protocol", api_proto.to_string(), theme::TEXT_PRIMARY),
+                    kv("Auth Mode", self.snap.provider_auth.clone(), theme::TEXT_SECONDARY),
+                    kv("Endpoint URL", self.snap.provider_base_url.clone(), theme::TEXT_SECONDARY),
+                    kv("Cached Models", format!("{} available", self.snap.models.len()), theme::ACCENT_WARM),
                     Line::from(""),
                     Line::from(Span::styled(
                         "  Current Session Telemetry",
-                        Style::default().fg(Color::LightGreen).add_modifier(Modifier::BOLD),
+                        Style::default()
+                            .fg(theme::ACCENT_OK)
+                            .add_modifier(Modifier::BOLD),
                     )),
-                    Line::from(""),
-                    kv("Messages", format!("{}", self.snap.messages.len()), Color::White),
-                    kv("Input Tokens", format!("{total_in}"), Color::LightCyan),
-                    kv("Output Tokens", format!("{total_out}"), Color::LightGreen),
-                    kv("Total Tokens", format!("{total_tok}"), Color::LightYellow),
-                    kv("Avg Latency", avg_s, Color::LightMagenta),
-                    kv("Linux Quick Mode", if self.snap.linux_quick_mode { "ON".into() } else { "OFF".into() }, Color::LightGreen),
+                    rule_line,
+                    kv("Messages", format!("{}", self.snap.messages.len()), theme::TEXT_PRIMARY),
+                    kv("Input Tokens", format!("{total_in}"), theme::ACCENT_PRIMARY),
+                    kv("Output Tokens", format!("{total_out}"), theme::ACCENT_OK),
+                    kv("Total Tokens", format!("{total_tok}"), theme::ACCENT_WARM),
+                    kv("Avg Latency", avg_s, theme::ACCENT_SECONDARY),
+                    kv(
+                        "Linux Quick Mode",
+                        if self.snap.linux_quick_mode { "ON".into() } else { "OFF".into() },
+                        if self.snap.linux_quick_mode {
+                            theme::ACCENT_OK
+                        } else {
+                            theme::TEXT_MUTED
+                        },
+                    ),
                 ];
 
-                let p = Paragraph::new(spec_lines)
-                    .wrap(Wrap { trim: false })
-                    .scroll((*scroll, 0))
-                    .block(
-                        Block::default()
-                            .borders(Borders::ALL)
-                            .border_type(BorderType::Rounded)
-                            .border_style(Style::default().fg(Color::LightYellow))
-                            .title(Span::styled(
-                                " Model & Session Specifications (Click outside or Esc to close) ",
-                                Style::default().fg(Color::LightYellow).add_modifier(Modifier::BOLD),
-                            )),
-                    );
+                let spec_total = spec_lines.len();
+                let p = Paragraph::new(spec_lines).scroll((*scroll, 0));
                 frame.render_widget(p, parts[0]);
-                let foot = Paragraph::new(Line::from(vec![
-                    key_chip("m", "Switch Model"),
-                    key_chip("p", "Switch Provider"),
-                    key_chip("r", "Refresh Models"),
-                    key_chip("Esc/q", "Close"),
-                ]));
-                frame.render_widget(foot, parts[1]);
+                render_scrollbar(
+                    frame,
+                    area,
+                    spec_total,
+                    parts[0].height as usize,
+                    *scroll as usize,
+                    theme::SCROLL_THUMB,
+                );
+                render_modal_footer(
+                    frame,
+                    parts[1],
+                    parts[2],
+                    &[
+                        ("m", "Switch Model"),
+                        ("p", "Provider"),
+                        ("r", "Refresh"),
+                        ("Esc/q", "Close"),
+                    ],
+                );
             }
             Modal::PreviewFull {
                 title,
@@ -3855,33 +4634,80 @@ impl TuiClient {
             } => {
                 let area = centered_rect(90, 88, frame.area());
                 self.last_modal_rect = Some(area);
-                frame.render_widget(Clear, area);
+                let inner = render_modal_shell(
+                    frame,
+                    area,
+                    &format!(" {title} — Preview "),
+                    theme::ACCENT_OK,
+                    theme::ACCENT_OK,
+                );
+                if inner.height < 6 || inner.width < 20 {
+                    return;
+                }
                 let parts = Layout::default()
                     .direction(Direction::Vertical)
-                    .constraints([Constraint::Min(8), Constraint::Length(1)])
-                    .split(area);
+                    .constraints([
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                        Constraint::Min(4),
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                    ])
+                    .split(inner);
+
+                let top_bar = Paragraph::new(Line::from(vec![
+                    Span::styled(
+                        " Copy All (y) ",
+                        Style::default()
+                            .bg(theme::BG_COPY_PILL)
+                            .fg(theme::ACCENT_OK)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                    Span::raw(" "),
+                    Span::styled(
+                        format!(" {} lines ", lines.len()),
+                        Style::default()
+                            .bg(theme::BG_BADGE_INFO)
+                            .fg(theme::ACCENT_PRIMARY),
+                    ),
+                    Span::styled(
+                        "  Use j/k or mouse wheel to scroll",
+                        Style::default().fg(theme::TEXT_MUTED),
+                    ),
+                ]));
+                frame.render_widget(top_bar, parts[0]);
+                frame.render_widget(
+                    Paragraph::new(Line::from(Span::styled(
+                        "─".repeat(parts[1].width as usize),
+                        Style::default().fg(theme::RULE_SUBTLE),
+                    ))),
+                    parts[1],
+                );
+
+                let total_pv = lines.len();
                 let viewer = Paragraph::new(lines.clone())
                     .wrap(Wrap { trim: false })
-                    .scroll((*scroll, 0))
-                    .block(
-                        Block::default()
-                            .borders(Borders::ALL)
-                            .border_type(BorderType::Rounded)
-                            .border_style(Style::default().fg(Color::LightGreen))
-                            .title(Span::styled(
-                                format!(" {title} — Complete Preview (y: Copy All | j/k: Scroll | Esc: Close) "),
-                                Style::default()
-                                    .fg(Color::LightGreen)
-                                    .add_modifier(Modifier::BOLD),
-                            )),
-                    );
-                frame.render_widget(viewer, parts[0]);
-                let pfoot = Paragraph::new(Line::from(vec![
-                    key_chip("y", "Copy All"),
-                    key_chip("j/k", "Scroll"),
-                    key_chip("Esc/q", "Close"),
-                ]));
-                frame.render_widget(pfoot, parts[1]);
+                    .scroll((*scroll, 0));
+                frame.render_widget(viewer, parts[2]);
+                render_scrollbar(
+                    frame,
+                    area,
+                    total_pv,
+                    parts[2].height as usize,
+                    *scroll as usize,
+                    theme::ACCENT_OK,
+                );
+                render_modal_footer(
+                    frame,
+                    parts[3],
+                    parts[4],
+                    &[
+                        ("y", "Copy All"),
+                        ("j/k", "Scroll"),
+                        ("PgUp/Dn", "Page"),
+                        ("Esc/q", "Close"),
+                    ],
+                );
             }
             Modal::MarkdownViewer {
                 title,
@@ -3889,23 +4715,44 @@ impl TuiClient {
                 scroll,
             } => {
                 let area = centered_rect(92, 88, frame.area());
-                frame.render_widget(Clear, area);
+                self.last_modal_rect = Some(area);
+                let inner = render_modal_shell(
+                    frame,
+                    area,
+                    &format!(" {title} "),
+                    theme::BORDER_ACTIVE,
+                    theme::ACCENT_PRIMARY,
+                );
+                if inner.height < 5 || inner.width < 20 {
+                    return;
+                }
+                let parts = Layout::default()
+                    .direction(Direction::Vertical)
+                    .constraints([
+                        Constraint::Min(3),
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                    ])
+                    .split(inner);
+                let total_mv = lines.len();
                 let viewer = Paragraph::new(lines.clone())
                     .wrap(Wrap { trim: false })
-                    .scroll((*scroll, 0))
-                    .block(
-                        Block::default()
-                            .borders(Borders::ALL)
-                            .border_type(BorderType::Rounded)
-                            .border_style(Style::default().fg(Color::LightMagenta))
-                            .title(Span::styled(
-                                title.as_str(),
-                                Style::default()
-                                    .fg(Color::LightCyan)
-                                    .add_modifier(Modifier::BOLD),
-                            )),
-                    );
-                frame.render_widget(viewer, area);
+                    .scroll((*scroll, 0));
+                frame.render_widget(viewer, parts[0]);
+                render_scrollbar(
+                    frame,
+                    area,
+                    total_mv,
+                    parts[0].height as usize,
+                    *scroll as usize,
+                    theme::SCROLL_THUMB,
+                );
+                render_modal_footer(
+                    frame,
+                    parts[1],
+                    parts[2],
+                    &[("j/k", "Scroll"), ("PgUp/Dn", "Page"), ("Esc/q", "Close")],
+                );
             }
             Modal::CopyPicker {
                 sections,
@@ -3914,55 +4761,90 @@ impl TuiClient {
             } => {
                 let area = centered_rect(88, 80, frame.area());
                 self.last_modal_rect = Some(area);
-                frame.render_widget(Clear, area);
+                let inner = render_modal_shell(
+                    frame,
+                    area,
+                    " Clean Section Copy (Zero TUI Borders) ",
+                    theme::BORDER_ACTIVE,
+                    theme::ACCENT_PRIMARY,
+                );
+                if inner.height < 8 || inner.width < 24 {
+                    return;
+                }
                 let parts = Layout::default()
                     .direction(Direction::Vertical)
-                    .constraints([Constraint::Percentage(48), Constraint::Percentage(52)])
-                    .split(area);
+                    .constraints([
+                        Constraint::Percentage(44),
+                        Constraint::Length(1),
+                        Constraint::Min(4),
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                    ])
+                    .split(inner);
 
+                let lbl_max = parts[0].width.saturating_sub(14).max(10) as usize;
                 let items: Vec<ListItem<'_>> = sections
                     .iter()
                     .enumerate()
                     .map(|(i, sec)| {
                         let badge_color = match sec.kind {
-                            "CODE" => Color::LightGreen,
-                            "HEAD" => Color::LightMagenta,
-                            "ALL" => Color::LightCyan,
-                            _ => Color::LightYellow,
+                            "CODE" => theme::ACCENT_OK,
+                            "HEAD" => theme::ACCENT_BRAND,
+                            "ALL" => theme::ACCENT_PRIMARY,
+                            _ => theme::ACCENT_WARM,
                         };
-                        let num = if i < 9 { format!("[{}] ", i + 1) } else { "    ".into() };
+                        let num = if i < 9 { format!(" {} ", i + 1) } else { "   ".into() };
                         ListItem::new(Line::from(vec![
-                            Span::styled(num, Style::default().fg(Color::DarkGray)),
+                            Span::styled(num, Style::default().fg(theme::TEXT_MUTED)),
                             Span::styled(
                                 format!("[{}] ", sec.kind),
-                                Style::default().fg(badge_color).add_modifier(Modifier::BOLD),
+                                Style::default()
+                                    .fg(badge_color)
+                                    .add_modifier(Modifier::BOLD),
                             ),
-                            Span::styled(sec.label.clone(), Style::default().fg(Color::White)),
+                            Span::styled(
+                                truncate_ellipsis(&sec.label, lbl_max),
+                                Style::default().fg(theme::TEXT_PRIMARY),
+                            ),
                         ]))
                     })
                     .collect();
 
-                let list = List::new(items)
-                    .block(
-                        Block::default()
-                            .borders(Borders::ALL)
-                            .border_type(BorderType::Rounded)
-                            .border_style(Style::default().fg(Color::LightCyan))
-                            .title(Span::styled(
-                                " Copy Clean Section (Enter/y: Copy | 1-9: Quick | v: Visual Lines | a: All) ",
-                                Style::default()
-                                    .fg(Color::LightCyan)
-                                    .add_modifier(Modifier::BOLD),
-                            )),
-                    )
-                    .highlight_style(
-                        Style::default()
-                            .bg(Color::Rgb(46, 76, 130))
-                            .fg(Color::White)
-                            .add_modifier(Modifier::BOLD),
-                    )
-                    .highlight_symbol("▶ ");
+                self.last_modal_list_rect = Some(parts[0]);
+                let list = List::new(items).highlight_style(
+                    Style::default()
+                        .bg(theme::BG_SELECT)
+                        .fg(theme::TEXT_PRIMARY)
+                        .add_modifier(Modifier::BOLD),
+                );
                 frame.render_stateful_widget(list, parts[0], list_state);
+                render_scrollbar(
+                    frame,
+                    parts[0],
+                    sections.len(),
+                    parts[0].height as usize,
+                    list_state.selected().unwrap_or(0),
+                    theme::SCROLL_THUMB,
+                );
+
+                let pv_label = " Clean Preview ";
+                let dash_rem = parts[1]
+                    .width
+                    .saturating_sub(pv_label.chars().count() as u16 + 2) as usize;
+                let sep = Paragraph::new(Line::from(vec![
+                    Span::styled("──", Style::default().fg(theme::RULE_SUBTLE)),
+                    Span::styled(
+                        pv_label,
+                        Style::default()
+                            .fg(theme::ACCENT_OK)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(
+                        "─".repeat(dash_rem),
+                        Style::default().fg(theme::RULE_SUBTLE),
+                    ),
+                ]));
+                frame.render_widget(sep, parts[1]);
 
                 let preview_text = list_state
                     .selected()
@@ -3970,18 +4852,22 @@ impl TuiClient {
                     .map(|s| s.content.as_str())
                     .unwrap_or("");
                 let preview = Paragraph::new(preview_text)
-                    .wrap(Wrap { trim: false })
-                    .block(
-                        Block::default()
-                            .borders(Borders::ALL)
-                            .border_type(BorderType::Rounded)
-                            .border_style(Style::default().fg(Color::Rgb(90, 120, 150)))
-                            .title(Span::styled(
-                                " Clean Clipboard Preview (Zero TUI Borders) ",
-                                Style::default().fg(Color::LightGreen),
-                            )),
-                    );
-                frame.render_widget(preview, parts[1]);
+                    .style(Style::default().fg(theme::TEXT_PRIMARY))
+                    .wrap(Wrap { trim: false });
+                frame.render_widget(preview, parts[2]);
+
+                render_modal_footer(
+                    frame,
+                    parts[3],
+                    parts[4],
+                    &[
+                        ("Enter/y", "Copy"),
+                        ("1-9", "Quick"),
+                        ("v", "Visual Lines"),
+                        ("a", "All"),
+                        ("Esc", "Close"),
+                    ],
+                );
             }
             Modal::CopyLines {
                 lines,
@@ -3990,12 +4876,82 @@ impl TuiClient {
                 scroll,
             } => {
                 let area = centered_rect(90, 84, frame.area());
-                frame.render_widget(Clear, area);
+                self.last_modal_rect = Some(area);
+                let is_range = anchor.is_some();
+                let inner = render_modal_shell(
+                    frame,
+                    area,
+                    if is_range {
+                        " Line Picker — Visual Range Selection "
+                    } else {
+                        " Line Picker — Cursor Selection "
+                    },
+                    if is_range {
+                        theme::ACCENT_OK
+                    } else {
+                        theme::BORDER_ACTIVE
+                    },
+                    if is_range {
+                        theme::ACCENT_OK
+                    } else {
+                        theme::ACCENT_PRIMARY
+                    },
+                );
+                if inner.height < 6 || inner.width < 20 {
+                    return;
+                }
+                let parts = Layout::default()
+                    .direction(Direction::Vertical)
+                    .constraints([
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                        Constraint::Min(3),
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                    ])
+                    .split(inner);
+
                 let (sel_lo, sel_hi) = if let Some(a) = *anchor {
                     (a.min(*cursor), a.max(*cursor))
                 } else {
                     (*cursor, *cursor)
                 };
+                let count = if is_range { sel_hi - sel_lo + 1 } else { 1 };
+                let bar = Paragraph::new(Line::from(vec![
+                    Span::styled(
+                        if is_range { " VISUAL " } else { " CURSOR " },
+                        Style::default()
+                            .bg(if is_range {
+                                theme::BG_COPY_PILL
+                            } else {
+                                theme::BG_BADGE_INFO
+                            })
+                            .fg(if is_range {
+                                theme::ACCENT_OK
+                            } else {
+                                theme::ACCENT_PRIMARY
+                            })
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(
+                        format!(
+                            "  Line {}/{}  ({} selected)",
+                            *cursor + 1,
+                            lines.len().max(1),
+                            count
+                        ),
+                        Style::default().fg(theme::TEXT_SECONDARY),
+                    ),
+                ]));
+                frame.render_widget(bar, parts[0]);
+                frame.render_widget(
+                    Paragraph::new(Line::from(Span::styled(
+                        "─".repeat(parts[1].width as usize),
+                        Style::default().fg(theme::RULE_SUBTLE),
+                    ))),
+                    parts[1],
+                );
+
                 let rendered: Vec<Line<'static>> = lines
                     .iter()
                     .enumerate()
@@ -4003,56 +4959,62 @@ impl TuiClient {
                         let in_range = i >= sel_lo && i <= sel_hi;
                         let is_cursor = i == *cursor;
                         let bg = if is_cursor {
-                            Color::Rgb(58, 92, 148)
-                        } else if in_range && anchor.is_some() {
-                            Color::Rgb(42, 62, 92)
+                            theme::BG_SELECT
+                        } else if in_range && is_range {
+                            Color::Rgb(30, 50, 74)
                         } else {
                             Color::Reset
                         };
                         Line::from(vec![
                             Span::styled(
-                                format!("{:>3} │ ", i + 1),
-                                Style::default().fg(Color::DarkGray).bg(bg),
+                                format!("{:>4} │ ", i + 1),
+                                Style::default()
+                                    .fg(if is_cursor {
+                                        theme::ACCENT_PRIMARY
+                                    } else {
+                                        theme::TEXT_MUTED
+                                    })
+                                    .bg(bg),
                             ),
                             Span::styled(
                                 text.clone(),
-                                Style::default().fg(Color::White).bg(bg),
+                                Style::default().fg(theme::TEXT_PRIMARY).bg(bg),
                             ),
                         ])
                     })
                     .collect();
 
-                let mode_hint = if anchor.is_some() {
-                    "VISUAL RANGE — j/k: Extend | Space/v: Clear | y/Enter: Copy Range"
-                } else {
-                    "CURSOR — j/k: Move | Space/v: Start Range | y/Enter: Copy Line"
-                };
-                let viewer = Paragraph::new(rendered)
-                    .scroll((*scroll, 0))
-                    .block(
-                        Block::default()
-                            .borders(Borders::ALL)
-                            .border_type(BorderType::Rounded)
-                            .border_style(Style::default().fg(Color::LightGreen))
-                            .title(Span::styled(
-                                format!(" {mode_hint} "),
-                                Style::default()
-                                    .fg(Color::LightGreen)
-                                    .add_modifier(Modifier::BOLD),
-                            )),
-                    );
-                frame.render_widget(viewer, area);
+                let total_cl = rendered.len();
+                let viewer = Paragraph::new(rendered).scroll((*scroll, 0));
+                frame.render_widget(viewer, parts[2]);
+                render_scrollbar(
+                    frame,
+                    area,
+                    total_cl,
+                    parts[2].height as usize,
+                    *scroll as usize,
+                    if is_range {
+                        theme::ACCENT_OK
+                    } else {
+                        theme::SCROLL_THUMB
+                    },
+                );
+                render_modal_footer(
+                    frame,
+                    parts[3],
+                    parts[4],
+                    &[
+                        ("j/k", "Move"),
+                        ("Space/v", if is_range { "Reset" } else { "Range" }),
+                        ("y/Enter", "Copy"),
+                        ("Esc", "Close"),
+                    ],
+                );
             }
         }
     }
 }
 
-fn key_chip(key: &str, label: &str) -> Span<'static> {
-    Span::styled(
-        format!(" {key}:{label} "),
-        Style::default().fg(Color::Rgb(160, 180, 210)),
-    )
-}
 
 fn wrap_styled_line_preserving_prefix(
     line: Line<'static>,
@@ -4186,49 +5148,56 @@ fn render_styled_message(
         out.push(Line::from(Span::styled(
             " ╭─ ❯ You ",
             Style::default()
-                .fg(Color::LightCyan)
+                .fg(theme::ACCENT_PRIMARY)
                 .add_modifier(Modifier::BOLD),
         )));
         for line in content.lines() {
             let raw = Line::from(vec![
-                Span::styled(" │ ", Style::default().fg(Color::Cyan)),
-                Span::styled(line.to_string(), Style::default().fg(Color::White)),
+                Span::styled(" │ ", Style::default().fg(theme::RAIL_USER)),
+                Span::styled(line.to_string(), Style::default().fg(theme::TEXT_PRIMARY)),
             ]);
             out.extend(wrap_styled_line_preserving_prefix(raw, 1, max_width));
         }
         if content.trim().is_empty() {
-            out.push(Line::from(Span::styled(" │ ", Style::default().fg(Color::Cyan))));
+            out.push(Line::from(Span::styled(
+                " │ ",
+                Style::default().fg(theme::RAIL_USER),
+            )));
         }
         out.push(Line::from(Span::styled(
             " ╰──",
-            Style::default().fg(Color::Cyan),
+            Style::default().fg(theme::RAIL_USER),
         )));
         out.push(Line::from(""));
         return;
     }
 
+    let model_budget = max_width.saturating_sub(32).max(12);
+    let model_lbl = truncate_ellipsis(model_name, model_budget);
     let badge = if is_streaming {
-        format!(" ╭─ ✦ HyprPilot ({model_name}) • streaming ")
+        format!(" ╭─ ✦ HyprPilot ({model_lbl}) • streaming ")
     } else {
-        format!(" ╭─ ✦ HyprPilot ({model_name}) ")
+        format!(" ╭─ ✦ HyprPilot ({model_lbl}) ")
     };
     let mut header_spans = vec![Span::styled(
         badge,
         Style::default()
-            .fg(Color::LightMagenta)
+            .fg(theme::ACCENT_BRAND)
             .add_modifier(Modifier::BOLD),
     )];
     if !is_streaming {
+        header_spans.push(Span::raw(" "));
         header_spans.push(Span::styled(
             "[Copy]",
             Style::default()
-                .fg(Color::LightGreen)
+                .bg(theme::BG_COPY_PILL)
+                .fg(theme::ACCENT_OK)
                 .add_modifier(Modifier::BOLD),
         ));
     }
     out.push(Line::from(header_spans));
 
-    let bar = Span::styled(" │ ", Style::default().fg(Color::Magenta));
+    let bar = Span::styled(" │ ", Style::default().fg(theme::RAIL_ASSISTANT));
     let md_lines = render_markdown_lines(content, Some(bar), max_width.saturating_sub(4).max(30));
     for line in md_lines {
         out.extend(wrap_styled_line_preserving_prefix(line, 1, max_width));
@@ -4236,14 +5205,14 @@ fn render_styled_message(
 
     let mut footer_spans = vec![Span::styled(
         " ╰──",
-        Style::default().fg(Color::Magenta),
+        Style::default().fg(theme::RAIL_ASSISTANT),
     )];
     if let Some(st) = stats {
         let summary = st.format_compact();
         if !summary.is_empty() {
             footer_spans.push(Span::styled(
                 format!(" {summary}"),
-                Style::default().fg(Color::DarkGray),
+                Style::default().fg(theme::TEXT_MUTED),
             ));
         }
     }
@@ -4256,30 +5225,50 @@ fn render_modal_list(
     title: &str,
     items: Vec<ListItem<'_>>,
     state: &mut ListState,
-) {
+) -> Rect {
     let area = centered_rect(72, 65, frame.area());
-    frame.render_widget(Clear, area);
-    let list = List::new(items)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(Color::LightMagenta))
-                .title(Span::styled(
-                    title,
-                    Style::default()
-                        .fg(Color::LightCyan)
-                        .add_modifier(Modifier::BOLD),
-                )),
-        )
-        .highlight_style(
-            Style::default()
-                .bg(Color::Rgb(46, 76, 130))
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD),
-        )
-        .highlight_symbol("▶ ");
-    frame.render_stateful_widget(list, area, state);
+    let total = items.len();
+    let inner = render_modal_shell(
+        frame,
+        area,
+        title,
+        theme::BORDER_ACTIVE,
+        theme::ACCENT_PRIMARY,
+    );
+    if inner.height < 4 || inner.width < 12 {
+        return inner;
+    }
+    let parts = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Min(2),
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ])
+        .split(inner);
+
+    let list = List::new(items).highlight_style(
+        Style::default()
+            .bg(theme::BG_SELECT)
+            .fg(theme::TEXT_PRIMARY)
+            .add_modifier(Modifier::BOLD),
+    );
+    frame.render_stateful_widget(list, parts[0], state);
+    render_scrollbar(
+        frame,
+        area,
+        total,
+        parts[0].height as usize,
+        state.selected().unwrap_or(0),
+        theme::SCROLL_THUMB,
+    );
+    render_modal_footer(
+        frame,
+        parts[1],
+        parts[2],
+        &[("j/k", "Navigate"), ("Enter", "Select"), ("Esc", "Cancel")],
+    );
+    parts[0]
 }
 
 fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
@@ -4684,12 +5673,12 @@ mod tests {
             40,
             None,
         );
-        // Middle lines (skip header, footer, trailing blank) must all start with " │ " in Cyan
+        // Middle lines (skip header, footer, trailing blank) must all start with " │ " in theme::RAIL_USER
         let body_lines = &lines[1..lines.len() - 2];
         assert!(body_lines.len() >= 3);
         for l in body_lines {
             assert_eq!(l.spans[0].content.as_ref(), " │ ");
-            assert_eq!(l.spans[0].style.fg, Some(Color::Cyan));
+            assert_eq!(l.spans[0].style.fg, Some(theme::RAIL_USER));
             assert!(l.width() <= 40);
         }
     }
@@ -4804,6 +5793,9 @@ mod tests {
             last_models_rect: None,
             last_tips_rect: None,
             last_modal_rect: None,
+            last_modal_list_rect: None,
+            last_history_list_rect: None,
+            last_new_chat_rect: None,
             header_hitboxes: Vec::new(),
             footer_hitboxes: Vec::new(),
             help_tab_hitboxes: Vec::new(),
@@ -4904,5 +5896,168 @@ mod tests {
                 conversation_id: None
             }
         ));
+    }
+
+    #[test]
+    fn truncate_ellipsis_handles_bounds_and_unicode() {
+        assert_eq!(truncate_ellipsis("hyprpilot", 20), "hyprpilot");
+        assert_eq!(truncate_ellipsis("claude-3-7-sonnet", 10), "claude-3-…");
+        assert_eq!(truncate_ellipsis("abcdef", 1), "…");
+        assert_eq!(truncate_ellipsis("abcdef", 0), "");
+        assert_eq!(truncate_ellipsis("✦ HyprPilot", 6), "✦ Hyp…");
+    }
+
+    #[test]
+    fn render_narrow_and_wide_panes_keep_hitboxes_within_bounds() {
+        let (mut client, _tx, _cmd_rx) = make_test_client();
+        client.snap.provider_name = "OpenRouter Very Long Provider Name".into();
+        client.snap.model = "anthropic/claude-3.7-sonnet:thinking-very-long-id".into();
+        client.snap.history = vec![WireConversation {
+            id: 1,
+            title: "Very long conversation title that must truncate cleanly in narrow sidebar"
+                .into(),
+            model: client.snap.model.clone(),
+        }];
+        client.snap.active_conversation_id = Some(1);
+        client.snap.active_chat_ids = vec![1, 2];
+        client.snap.messages = vec![
+            WireMessage {
+                role: "user".into(),
+                content: "Check layout".into(),
+                stats: None,
+            },
+            WireMessage {
+                role: "assistant".into(),
+                content: "```rust\nfn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n```".into(),
+                stats: None,
+            },
+        ];
+        client.preview_artifacts = extract_artifacts(&client.snap.messages);
+
+        // 1. Narrow Zen layout (80x24): header & footer hitboxes must stay inside rects
+        let backend_narrow = ratatui::backend::TestBackend::new(80, 24);
+        let mut term_narrow = ratatui::Terminal::new(backend_narrow).unwrap();
+        term_narrow.draw(|f| client.render(f)).unwrap();
+
+        let hdr = client.last_header_rect;
+        assert!(!client.header_hitboxes.is_empty());
+        for &(x0, x1, _) in &client.header_hitboxes {
+            assert!(x0 >= hdr.x && x1 <= hdr.x + hdr.width, "header hitbox ({x0}..{x1}) outside {:?}", hdr);
+        }
+        let ftr = client.last_footer_rect;
+        assert!(!client.footer_hitboxes.is_empty());
+        for &(x0, x1, _) in &client.footer_hitboxes {
+            assert!(x0 >= ftr.x && x1 <= ftr.x + ftr.width, "footer hitbox ({x0}..{x1}) outside {:?}", ftr);
+        }
+        assert!(!client.copy_button_hitboxes.is_empty());
+
+        // 2. Wide 3-pane layout with Preview open (160x44): preview bar sits cleanly inside right pane
+        client.snap.zen_mode = false;
+        client.preview_open = true;
+        let backend_wide = ratatui::backend::TestBackend::new(160, 44);
+        let mut term_wide = ratatui::Terminal::new(backend_wide).unwrap();
+        term_wide.draw(|f| client.render(f)).unwrap();
+
+        let rr = client.last_right_rect.expect("right inspector pane visible");
+        let pbar = client.last_preview_bar_rect.expect("preview bar rect set");
+        assert!(pbar.x >= rr.x && pbar.x + pbar.width <= rr.x + rr.width);
+        let (cx0, cx1) = client.preview_copy_x_range.expect("copy x range set");
+        assert!(cx0 >= pbar.x && cx1 <= pbar.x + pbar.width && cx0 < cx1);
+    }
+
+    #[test]
+    fn all_modals_and_history_sidebar_render_with_valid_hitboxes() {
+        let (mut client, _tx, _cmd_rx) = make_test_client();
+        client.snap.zen_mode = false;
+        client.snap.providers = vec![("p1".into(), "OpenRouter".into(), "model-a".into())];
+        client.snap.models = vec!["test-model".into(), "llama-3:free".into()];
+        client.snap.history = vec![
+            WireConversation {
+                id: 1,
+                title: "First Saved Chat With Long Name".into(),
+                model: "test-model".into(),
+            },
+            WireConversation {
+                id: 2,
+                title: "Active Generating Chat".into(),
+                model: "llama-3:free".into(),
+            },
+        ];
+        client.snap.active_conversation_id = Some(1);
+        client.snap.active_chat_ids = vec![2];
+
+        let backend = ratatui::backend::TestBackend::new(160, 44);
+        let mut term = ratatui::Terminal::new(backend).unwrap();
+
+        // Sidebar [+ New Chat] & list rects recorded on wide layout
+        term.draw(|f| client.render(f)).unwrap();
+        let lr = client.last_left_rect.expect("left sidebar visible");
+        let ncr = client.last_new_chat_rect.expect("new chat pill rect");
+        let hlr = client.last_history_list_rect.expect("history list rect");
+        assert!(ncr.y > lr.y && ncr.y < hlr.y);
+        assert!(hlr.y >= lr.y + 3 && hlr.x > lr.x);
+
+        // Help modal across all 5 tabs (plus narrow 80x24 tab strip check)
+        for tab_idx in 0..=4 {
+            client.modal = Modal::Help {
+                tab: tab_idx,
+                selected: 2,
+                scroll: 0,
+                awaiting_key: false,
+            };
+            term.draw(|f| client.render(f)).unwrap();
+            let mr = client.last_modal_rect.expect("help modal rect");
+            assert_eq!(client.help_tab_hitboxes.len(), 5);
+            for &(_, x0, x1, _) in &client.help_tab_hitboxes {
+                assert!(x0 > mr.x && x1 < mr.x + mr.width);
+            }
+            if tab_idx == 4 {
+                assert!(client.last_modal_list_rect.is_some());
+            }
+        }
+
+        // Remaining modals: Provider, Model, History, ModelSpecs, PreviewFull, MarkdownViewer, MarkdownPicker, CopyPicker, CopyLines
+        let modals = vec![
+            Modal::Provider(ListState::default()),
+            Modal::Model(ListState::default()),
+            Modal::History(ListState::default()),
+            Modal::ModelSpecs { scroll: 0 },
+            Modal::PreviewFull {
+                title: "Snippet".into(),
+                content: "fn main() {}".into(),
+                lines: vec![Line::from("fn main() {}")],
+                scroll: 0,
+            },
+            Modal::MarkdownViewer {
+                title: "README.md".into(),
+                lines: vec![Line::from("# Heading")],
+                scroll: 0,
+            },
+            Modal::MarkdownPicker {
+                files: vec!["README.md".into()],
+                list_state: ListState::default(),
+                path_input: String::new(),
+            },
+            Modal::CopyPicker {
+                sections: vec![CopySection {
+                    kind: "CODE",
+                    label: "main".into(),
+                    content: "fn main() {}".into(),
+                }],
+                list_state: ListState::default(),
+                raw_reply: "fn main() {}".into(),
+            },
+            Modal::CopyLines {
+                lines: vec!["line 1".into(), "line 2".into()],
+                cursor: 1,
+                anchor: Some(0),
+                scroll: 0,
+            },
+        ];
+        for m in modals {
+            client.modal = m;
+            term.draw(|f| client.render(f)).unwrap();
+            assert!(client.last_modal_rect.is_some());
+        }
     }
 }

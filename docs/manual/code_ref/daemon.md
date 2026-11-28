@@ -8,7 +8,7 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 | --- | ---: | ---: | ---: | ---: |
 | [`src/daemon.rs`](#file-src-daemon-rs) ([src](../../../../src/hyprpilot/daemon.rs.html)) | 1308 | 13 | 19 | 1 |
 | [`src/bin/hyprpilotd.rs`](#file-src-bin-hyprpilotd-rs) ([src](../../../../src/hyprpilotd/hyprpilotd.rs.html)) | 5 | 0 | 1 | 0 |
-| [`build.rs`](#file-build-rs) ([src](../../../../src/hyprpilot_build/build.rs.html)) | 11 | 0 | 1 | 0 |
+| [`build.rs`](#file-build-rs) ([src](../../../../src/hyprpilot_build/build.rs.html)) | 23 | 0 | 2 | 0 |
 
 <a id="file-src-daemon-rs"></a>
 
@@ -224,7 +224,7 @@ pub fn from_sender(tx: mpsc::UnboundedSender<DaemonCmd>) -> Self
 
 - **What it does**: Executes `from sender` on `DaemonHandle`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-4728)
+- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-5717)
 
 <a id="fn-src-daemon-rs-daemonhandle-send-1094"></a>
 
@@ -248,7 +248,7 @@ pub fn connect_or_spawn_daemon( role: ClientKind, ) -> Result<(DaemonHandle, mps
 
 - **What it does**: Establishes connection and initializes client state `connect or spawn daemon`; calls `daemon_socket_path`, `try_connect_matching_build`, `spawn_daemon_process`.
 - **Calls**: [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-273), [`try_connect_matching_build`](#fn-src-daemon-rs-try_connect_matching_build-1162), [`spawn_daemon_process`](#fn-src-daemon-rs-spawn_daemon_process-1197)
-- **Called by**: [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-68), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-448)
+- **Called by**: [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-68), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-612)
 
 <a id="fn-src-daemon-rs-try_connect_matching_build-1162"></a>
 
@@ -299,18 +299,30 @@ fn main() -> Result<()>
 
 <a id="file-build-rs"></a>
 
-## File: `build.rs` (11 lines) — [View Full Source](../../../../src/hyprpilot_build/build.rs.html)
+## File: `build.rs` (23 lines) — [View Full Source](../../../../src/hyprpilot_build/build.rs.html)
 
 ### Functions & Methods (with Call Graph)
 
-<a id="fn-build-rs-main-3"></a>
+<a id="fn-build-rs-fnv1a64-3"></a>
 
-#### `main` — `private` ([L3–L11](../../../../src/hyprpilot_build/build.rs.html#3))
+#### `fnv1a64` — `private` ([L3–L9](../../../../src/hyprpilot_build/build.rs.html#3))
+
+```rust,ignore
+fn fnv1a64(mut hash: u64, bytes: &[u8]) -> u64
+```
+
+- **What it does**: Executes `fnv1a64`.
+- **Calls**: *none (leaf)*
+- **Called by**: [`build.rs::main`](#fn-build-rs-main-11)
+
+<a id="fn-build-rs-main-11"></a>
+
+#### `main` — `private` ([L11–L23](../../../../src/hyprpilot_build/build.rs.html#11))
 
 ```rust,ignore
 fn main()
 ```
 
-- **What it does**: Executes `main`.
-- **Calls**: *none (leaf)*
+- **What it does**: Executes `main`; calls `fnv1a64`.
+- **Calls**: [`fnv1a64`](#fn-build-rs-fnv1a64-3)
 - **Called by**: *entry point / closure / external*
