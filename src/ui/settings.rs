@@ -25,6 +25,20 @@ const HOTKEY_PRESETS: &[&str] = &[
     "SUPER + GRAVE",
 ];
 
+thread_local! {
+    static SETTINGS_OPEN: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether the Settings dialog is currently open on the GTK main thread.
+///
+/// While it is open, the dialog's in-memory [`AppConfig`] holds edits that are only written
+/// to disk when the dialog closes. Callers that would otherwise reload `config.toml` into the
+/// shared config (e.g. on every daemon `GlobalSnapshot`) must skip that reload, or the
+/// unsaved edits are silently discarded.
+pub fn settings_dialog_open() -> bool {
+    SETTINGS_OPEN.with(Cell::get)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RecordTarget {
     None,
@@ -112,10 +126,13 @@ pub fn show_settings_dialog<F>(
             cfg.active_portal_id = disk_cfg.active_portal_id;
         }
         let _ = cfg.save();
+        SETTINGS_OPEN.with(|open| open.set(false));
         on_saved_close(&cfg);
         gtk4::glib::Propagation::Proceed
     });
+    settings_win.connect_destroy(|_| SETTINGS_OPEN.with(|open| open.set(false)));
 
+    SETTINGS_OPEN.with(|open| open.set(true));
     settings_win.present();
 }
 

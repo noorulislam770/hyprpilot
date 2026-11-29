@@ -334,6 +334,19 @@ impl TuiConfig {
         Ok(cfg)
     }
 
+    /// Loads `tui.toml`, or falls back to defaults after backing up an unreadable file.
+    ///
+    /// See [`AppConfig::load_or_recover`] for why the broken file is preserved.
+    pub fn load_or_recover() -> Self {
+        match Self::load() {
+            Ok(cfg) => cfg,
+            Err(err) => {
+                backup_unloadable_config(&tui_config_path(), &err);
+                Self::default()
+            }
+        }
+    }
+
     pub fn save(&self) -> Result<()> {
         let path = tui_config_path();
         if let Some(parent) = path.parent() {
@@ -380,6 +393,22 @@ impl AppConfig {
         Ok(cfg)
     }
 
+    /// Loads `config.toml`, or falls back to defaults after backing up an unreadable file.
+    ///
+    /// A plain `load().unwrap_or_default()` is dangerous: the next `save()` (model switch,
+    /// portal switch, quick-mode toggle) would overwrite the user's providers and API tokens
+    /// with defaults. This copies the broken file to `config.toml.broken-<unix-secs>` (mode
+    /// `0o600`) first, so nothing is lost and the user can fix and restore it.
+    pub fn load_or_recover() -> Self {
+        match Self::load() {
+            Ok(cfg) => cfg,
+            Err(err) => {
+                backup_unloadable_config(&config_path(), &err);
+                Self::default()
+            }
+        }
+    }
+
     pub fn save(&self) -> Result<()> {
         let dir = config_dir();
         fs::create_dir_all(&dir)?;
@@ -404,6 +433,42 @@ impl AppConfig {
             return Some(LINUX_QUICK_SYSTEM_PROMPT.to_string());
         }
         None
+    }
+}
+
+/// Copies a config file that failed to load to `<name>.broken-<unix-secs>` before defaults
+/// are used, so a later save cannot destroy the only copy of the user's settings.
+fn backup_unloadable_config(path: &Path, err: &anyhow::Error) {
+    if !path.exists() {
+        eprintln!("hyprpilot: could not load {}: {err:#}", path.display());
+        return;
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let mut backup = path.as_os_str().to_owned();
+    backup.push(format!(".broken-{stamp}"));
+    let backup = PathBuf::from(backup);
+    if backup.exists() {
+        // Another HyprPilot process already preserved this broken file within the same second.
+        return;
+    }
+    match fs::copy(path, &backup) {
+        Ok(_) => {
+            #[cfg(unix)]
+            let _ = fs::set_permissions(&backup, fs::Permissions::from_mode(0o600));
+            eprintln!(
+                "hyprpilot: could not load {} ({err:#}); using defaults. \
+                 The original was preserved at {}",
+                path.display(),
+                backup.display()
+            );
+        }
+        Err(copy_err) => eprintln!(
+            "hyprpilot: could not load {} ({err:#}) and failed to back it up: {copy_err}",
+            path.display()
+        ),
     }
 }
 
@@ -501,5 +566,37 @@ mod tests {
             format_hyprland_hotkey(""),
             ("ALT + SPACE".to_string(), "ALT, SPACE".to_string())
         );
+    }
+
+    #[test]
+    fn unloadable_config_is_backed_up_privately_before_defaults_are_used() {
+        let dir = std::env::temp_dir().join(format!(
+            "hyprpilot-cfg-backup-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let broken = "active_provider_id = \"mine\"\n[[providers]\nid = oops";
+        fs::write(&path, broken).unwrap();
+
+        backup_unloadable_config(&path, &anyhow::anyhow!("parse failure"));
+
+        let backups: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().starts_with("config.toml.broken-"))
+            .collect();
+        assert_eq!(backups.len(), 1, "exactly one backup should be written");
+        let backup_path = backups[0].path();
+        assert_eq!(fs::read_to_string(&backup_path).unwrap(), broken);
+        #[cfg(unix)]
+        assert_eq!(
+            fs::metadata(&backup_path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        // The original is left untouched for the caller.
+        assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

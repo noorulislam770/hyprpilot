@@ -723,8 +723,12 @@ impl NativeChatPane {
     }
 
     fn apply_global_state(&self, gs: GlobalState) {
-        if let Ok(fresh_cfg) = AppConfig::load() {
-            *self.config.borrow_mut() = fresh_cfg;
+        // The open Settings dialog owns the shared config until it closes and saves;
+        // reloading from disk now would throw away the user's unsaved edits.
+        if !super::settings::settings_dialog_open() {
+            if let Ok(fresh_cfg) = AppConfig::load() {
+                *self.config.borrow_mut() = fresh_cfg;
+            }
         }
         let labels: Vec<String> = gs.providers.iter().map(|(_, name, _)| name.clone()).collect();
         let ids: Vec<String> = gs.providers.iter().map(|(id, _, _)| id.clone()).collect();

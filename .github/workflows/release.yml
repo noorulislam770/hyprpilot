@@ -47,13 +47,13 @@ jobs:
           echo "arch=$ARCH" >> "$GITHUB_OUTPUT"
 
       - name: Run full test suite
-        run: cargo test
+        run: cargo test --locked
 
       - name: Verify maintainer docs and intra-doc links
         run: ./scripts/docs.sh check
 
       - name: Build release binaries
-        run: cargo build --release --bins
+        run: cargo build --release --locked --bins
 
       - name: Stage release bundles and SHA256 checksums
         run: |
@@ -87,8 +87,10 @@ jobs:
           text = Path("CHANGELOG.md").read_text(encoding="utf-8")
           m = re.search(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
           if m:
+              # Drop the "---" rule that separates versions in CHANGELOG.md.
+              body = re.sub(r"\n-{3,}\s*$", "", m.group(1).strip()).strip()
               print(f"## HyprPilot v{ver}\n")
-              print(m.group(1).strip())
+              print(body)
           else:
               print(f"Release v{ver}")
           PY

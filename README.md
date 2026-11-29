@@ -11,6 +11,9 @@ A lightweight, Windows Copilot-style AI assistant built specifically for **Arch 
     - GUI Preview tab renders **HTML**, **SVG**, **PDF** (page-by-page + zoom + `pdftotext` extraction), **Markdown**, **Images** (`png`, `jpg`, `webp`, `gif`), and source/text files.
     - **Claude-Style Artifact Previews**: Any `html`, `svg`, or `markdown` fenced code block in AI replies includes a **`Preview ↗`** button to render it immediately in the Preview tab.
     - Terminal CLI preview: `hyprpilot --preview <file>` (GUI), `hyprpilot-tui --preview <file>` (Kitty inline graphics / ANSI), `hyprpilot-tui --view <file>` (scrollable pager).
+- **Shared Session Daemon (`hyprpilotd`)**:
+  - GUI and TUI are thin clients of one background daemon that owns all AI streams, SQLite history, and config. Watch the same reply stream live in both at once, or run several chats in parallel; the sidebar shows activity on chats streaming in the background.
+  - Started automatically by the first client and upgraded automatically when you install a new build.
 - **Instant Hyprland Toggle (`hyprpilot-toggle`)**:
   - Defaults to `Alt + Space` (GUI) and `Alt + Shift + Space` (TUI), both configurable in Settings or `~/.config/hyprpilot/config.toml`.
   - Launches centered at **50% × 50%** of your screen on first open.
@@ -23,41 +26,78 @@ A lightweight, Windows Copilot-style AI assistant built specifically for **Arch 
 
 ---
 
-## System Dependencies (Arch Linux)
+## Install
 
-Install the required system libraries and tools:
+HyprPilot ships as **four binaries** that must sit together in the same directory on your `PATH`:
+
+| Binary | Role |
+| --- | --- |
+| `hyprpilot` | GTK4 / Libadwaita GUI |
+| `hyprpilot-tui` | Ratatui terminal client and CLI renderer |
+| `hyprpilotd` | Shared background session daemon (auto-started) |
+| `hyprpilot-toggle` | Fast Hyprland hotkey launcher |
+
+### Runtime Dependencies (Arch Linux)
 
 ```bash
 sudo pacman -S --needed \
-  rust cargo pkgconf base-devel \
   gtk4 libadwaita webkitgtk-6.0 \
-  poppler sqlite wl-clipboard hyprland
+  poppler sqlite wl-clipboard which hyprland
 ```
 
-> **Note**: If you want to build **Native Fast Chat only** (without embedded WebKitGTK portals), `webkitgtk-6.0` can be omitted by passing `--no-default-features` to Cargo.
+- `poppler` provides `pdfinfo` / `pdftoppm` / `pdftotext` for PDF previews.
+- `wl-clipboard` (`wl-copy`) is used for every copy action in the GUI and TUI.
+- The TUI toggle opens a floating terminal: **kitty** (recommended, enables inline image/PDF previews), `foot`, `alacritty`, or `wezterm`.
 
----
+### Option A: Prebuilt Binaries from GitHub Releases (x86_64)
 
-## Build & Install
+Release binaries are built on Arch Linux, so they need an up-to-date Arch (or similarly current) system.
 
 ```bash
-git clone git@github.com:noorulislam770/hyprpilot.git
+VERSION=v0.2.1   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
+curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot-${VERSION}-linux-x86_64.tar.gz"
+curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/SHA256SUMS.txt"
+sha256sum -c --ignore-missing SHA256SUMS.txt
+
+tar -xzf "hyprpilot-${VERSION}-linux-x86_64.tar.gz"
+install -Dm755 -t ~/.local/bin "hyprpilot-${VERSION}-linux-x86_64"/hyprpilot{,-tui,-toggle,d}
+```
+
+The rolling asset `hyprpilot-linux-x86_64.tar.gz` always points at the latest release. Each release also has standalone binaries (`hyprpilot-linux-x86_64`, `hyprpilotd-linux-x86_64`, ...). If you use those, **rename them** to `hyprpilot`, `hyprpilot-tui`, `hyprpilotd` and `hyprpilot-toggle`, because the clients find each other by name.
+
+### Option B: Build from Source
+
+```bash
+sudo pacman -S --needed rust cargo pkgconf base-devel   # plus the runtime deps above
+
+git clone https://github.com/noorulislam770/hyprpilot.git
 cd hyprpilot
 
-# Full build (GUI + TUI + Toggle)
-cargo build --release
+# Full build (GUI + TUI + daemon + toggle)
+cargo build --release --locked
 
-# Install binaries into ~/.local/bin (make sure ~/.local/bin is in your PATH)
-install -Dm755 target/release/hyprpilot ~/.local/bin/hyprpilot
-install -Dm755 target/release/hyprpilot-toggle ~/.local/bin/hyprpilot-toggle
-install -Dm755 target/release/hyprpilot-tui ~/.local/bin/hyprpilot-tui
+# Install all four binaries into ~/.local/bin (make sure it is on your PATH)
+install -Dm755 -t ~/.local/bin target/release/{hyprpilot,hyprpilot-tui,hyprpilotd,hyprpilot-toggle}
 ```
 
-### Optional: Native-Only Build (without `webkitgtk-6.0`)
+#### Optional: Native-Only Build (without `webkitgtk-6.0`)
+
+Drops the embedded Web Portals; Native Chat, TUI and previews still work.
 
 ```bash
-cargo build --release --no-default-features
+cargo build --release --locked --no-default-features
 ```
+
+### Verify
+
+```bash
+hyprpilot --version
+hyprpilot-tui --version
+```
+
+### Upgrading
+
+Install the new binaries over the old ones. The next GUI/TUI launch notices the build changed and restarts `hyprpilotd` automatically. Run `hyprpilot --quit` first if the GUI is running in the background.
 
 ---
 
@@ -102,6 +142,28 @@ HyprPilot gives you two ways to connect to AI models:
 
 ---
 
+## Command-Line Usage
+
+```bash
+hyprpilot                          # Show the GUI (starts it in the background if needed)
+hyprpilot --preview <file>         # Open a file in the GUI Preview tab
+hyprpilot --install-hyprland       # Write Hyprland binds/rules and reload Hyprland
+hyprpilot --quit                   # Quit the background GUI
+
+hyprpilot-tui                      # Interactive TUI (auto-starts hyprpilotd)
+hyprpilot-tui "how do I list open ports?"   # Stream one answer to stdout
+hyprpilot-tui -- -rf vs -r         # Use -- when the prompt starts with '-'
+hyprpilot-tui --render notes.md    # Render Markdown/HTML/PDF text with ANSI colors
+hyprpilot-tui --view report.pdf    # Scrollable pager
+hyprpilot-tui --quit               # Stop the background daemon
+
+hyprpilot-toggle [--tui]           # What the Hyprland hotkeys run
+```
+
+All four binaries support `--version`; `hyprpilot` and `hyprpilot-tui` also support `--help`.
+
+---
+
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
@@ -130,17 +192,28 @@ HyprPilot gives you two ways to connect to AI models:
 - **Config (mode `0600`)**: `~/.config/hyprpilot/config.toml`
 - **Chat History (SQLite)**: `~/.local/share/hyprpilot/history.db`
 - **WebKit Portal Cookies/Cache**: `~/.local/share/hyprpilot/webdata/`
-- **Window Geometry State**: `~/.local/state/hyprpilot/window.json`
+- **TUI Settings & Keybinds**: `~/.config/hyprpilot/tui.toml`
+- **Window Geometry State**: `~/.local/state/hyprpilot/window.json` (GUI), `tui-window.json` (TUI)
+- **PDF Preview Cache**: `~/.local/state/hyprpilot/pdf-preview/`
+- **Daemon & GUI Sockets**: `$XDG_RUNTIME_DIR/hyprpilotd.sock`, `$XDG_RUNTIME_DIR/hyprpilot.sock`
+
+> If `config.toml` ever fails to parse (for example after a hand edit), HyprPilot starts with defaults and first saves an untouched copy as `config.toml.broken-<timestamp>` next to it. Fix that file and move it back to restore your providers and tokens.
 
 ---
 
 ## Running Tests
 
 ```bash
-cargo test --no-default-features
-# or with webkitgtk-6.0 installed:
-cargo test
+cargo test --offline --locked
+# without webkitgtk-6.0 installed:
+cargo test --offline --locked --no-default-features
 ```
+
+---
+
+## Releasing
+
+See [`CHANGELOG.md`](CHANGELOG.md) and [`.ai/CONVENTIONS.md`](.ai/CONVENTIONS.md). In short: bump `Cargo.toml`, add a `## [X.Y.Z] - YYYY-MM-DD` changelog entry, run `./scripts/release.sh --dry-run`, then `./scripts/release.sh`. Pushing the `vX.Y.Z` tag triggers `.github/workflows/release.yml`, which builds, checksums and publishes the GitHub Release.
 
 ---
 

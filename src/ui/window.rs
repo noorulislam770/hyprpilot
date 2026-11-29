@@ -34,7 +34,7 @@ fn build_main_window_inner(
     enable_ipc: bool,
     initial_preview: Option<&str>,
 ) -> adw::ApplicationWindow {
-    let config = Rc::new(RefCell::new(AppConfig::load().unwrap_or_default()));
+    let config = Rc::new(RefCell::new(AppConfig::load_or_recover()));
     super::apply_theme_mode(&config.borrow().theme_mode);
     let runtime = Rc::new(
         tokio::runtime::Builder::new_multi_thread()
@@ -563,7 +563,7 @@ fn toggle_fullscreen(win: &adw::ApplicationWindow) {
 }
 
 pub fn run_gui_self_test(app: &adw::Application) {
-    let config = Rc::new(RefCell::new(AppConfig::load().unwrap_or_default()));
+    let config = Rc::new(RefCell::new(AppConfig::load_or_recover()));
     let runtime = Rc::new(
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()

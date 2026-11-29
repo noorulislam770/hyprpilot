@@ -22,12 +22,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run unit and integration tests
-        run: cargo test --locked || cargo test
+        run: cargo test --locked
 
       - name: Run Maintainer Docs and intra-doc link check
-        run: |
-          sed -i 's/cargo doc --offline/cargo doc/' scripts/docs.sh
-          ./scripts/docs.sh check
+        run: ./scripts/docs.sh check
 
       - name: Build release binaries
-        run: cargo build --release --bins
+        run: cargo build --release --locked --bins

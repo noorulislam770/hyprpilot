@@ -1565,7 +1565,10 @@ impl TuiClient {
                         self.focus = FocusPane::Inspector;
                         self.vim_mode = VimMode::Normal;
                         if me.row > mr.y && me.row + 1 < mr.y + mr.height {
-                            let idx = (me.row - mr.y - 1) as usize;
+                            // The list scrolls, so the clicked row is relative to the
+                            // first visible item, not to the start of the model list.
+                            let idx = self.inspector_model_state.offset()
+                                + (me.row - mr.y - 1) as usize;
                             if let Some(model) = self.snap.models.get(idx).cloned() {
                                 self.inspector_model_state.select(Some(idx));
                                 self.send_cmd(DaemonCmd::SelectModel { model });
@@ -6339,7 +6342,7 @@ fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
 }
 
 fn run_oneshot(prompt: String) -> Result<()> {
-    let config = AppConfig::load().unwrap_or_default();
+    let config = AppConfig::load_or_recover();
     let Some(provider) = config.active_provider().cloned() else {
         anyhow::bail!("No provider configured. Run hyprpilot GUI Settings to add an API key.");
     };
@@ -6558,6 +6561,42 @@ fn run_file_viewer(target: &str) -> Result<()> {
     Ok(())
 }
 
+/// Validates CLI arguments that fall through to one-shot prompt mode and returns the prompt.
+///
+/// Without this, a mistyped flag (`--verison`) or a missing file (`notes.md`) would be sent
+/// to the AI provider as a prompt and saved to history. Anything starting with `-` is
+/// rejected unless the user separates the prompt with `--`.
+fn oneshot_prompt_from_args(args: &[String]) -> std::result::Result<String, String> {
+    if args.first().map(String::as_str) == Some("--") {
+        let prompt = args[1..].join(" ");
+        if prompt.trim().is_empty() {
+            return Err("no prompt given after '--'".to_string());
+        }
+        return Ok(prompt);
+    }
+    if let Some(flag) = args.iter().find(|a| a.starts_with('-') && a.len() > 1) {
+        return Err(format!(
+            "unknown option '{flag}' (use 'hyprpilot-tui -- {}' to send it as a prompt)",
+            args.join(" ")
+        ));
+    }
+    if let [single] = args {
+        let lower = single.to_ascii_lowercase();
+        let looks_like_file = !single.contains(char::is_whitespace)
+            && [".md", ".markdown", ".html", ".htm", ".pdf", ".txt", ".svg"]
+                .iter()
+                .any(|ext| lower.ends_with(ext));
+        if looks_like_file {
+            return Err(format!("file not found: {single}"));
+        }
+    }
+    let prompt = args.join(" ");
+    if prompt.trim().is_empty() {
+        return Err("empty prompt".to_string());
+    }
+    Ok(prompt)
+}
+
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(first) = args.first() {
@@ -6600,6 +6639,7 @@ fn main() -> Result<()> {
                        hyprpilot-tui --view <file>     Open .md/.html/.pdf/.txt in scrollable TUI pager\n  \
                        hyprpilot-tui <file.md>         Render existing .md file to stdout\n  \
                        hyprpilot-tui <prompt...>       Stream a single AI answer to stdout\n  \
+                       hyprpilot-tui -- <prompt...>    Same, for prompts that start with '-'\n  \
                        hyprpilot-tui --daemon          Run background TUI session daemon\n  \
                        hyprpilot-tui --quit            Stop the background TUI daemon\n  \
                        hyprpilot-tui --version         Show version and build hash\n  \
@@ -6614,7 +6654,12 @@ fn main() -> Result<()> {
             {
                 return render_file_stdout(path);
             }
-            _ => return run_oneshot(args.join(" ")),
+            _ => {
+                let prompt = oneshot_prompt_from_args(&args).map_err(|msg| {
+                    anyhow::anyhow!("{msg}\nRun 'hyprpilot-tui --help' for usage.")
+                })?;
+                return run_oneshot(prompt);
+            }
         }
     }
 
@@ -6655,6 +6700,39 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn argv(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn oneshot_args_reject_unknown_flags_and_missing_files() {
+        assert!(oneshot_prompt_from_args(&argv(&["--verison"])).is_err());
+        assert!(oneshot_prompt_from_args(&argv(&["-v"])).is_err());
+        assert!(oneshot_prompt_from_args(&argv(&["explain", "--tui"])).is_err());
+        assert!(oneshot_prompt_from_args(&argv(&["missing-notes.md"])).is_err());
+        assert!(oneshot_prompt_from_args(&argv(&["--"])).is_err());
+    }
+
+    #[test]
+    fn oneshot_args_accept_plain_prompts_and_double_dash() {
+        assert_eq!(
+            oneshot_prompt_from_args(&argv(&["how", "do", "I", "list", "ports?"])).unwrap(),
+            "how do I list ports?"
+        );
+        assert_eq!(
+            oneshot_prompt_from_args(&argv(&["what", "is", "2-3"])).unwrap(),
+            "what is 2-3"
+        );
+        assert_eq!(
+            oneshot_prompt_from_args(&argv(&["--", "-rf", "meaning"])).unwrap(),
+            "-rf meaning"
+        );
+        assert_eq!(
+            oneshot_prompt_from_args(&argv(&["summarize README.md for me"])).unwrap(),
+            "summarize README.md for me"
+        );
+    }
 
     #[test]
     fn word_delete_removes_last_word_cleanly() {

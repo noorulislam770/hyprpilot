@@ -53,7 +53,13 @@ build_docs() {
     python3 "$ROOT_DIR/scripts/gen_code_index.py"
 
     export RUSTDOCFLAGS="--html-in-header $HEAD_HTML $extra_flags"
-    cargo doc --offline --no-deps --document-private-items
+    # Local builds stay offline (see .ai/ARCHITECTURE.md invariant 3); CI containers start
+    # with an empty cargo registry, so let cargo fetch there.
+    local offline_arg="--offline"
+    if [[ "${CI:-}" == "true" ]]; then
+        offline_arg=""
+    fi
+    cargo doc ${offline_arg} --locked --no-deps --document-private-items
 
     mkdir -p \
         "$DOC_DIR/hyprpilot/assets" \

@@ -4,6 +4,31 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.2.1` — Full-Code Review Fixes & Patch Release (2026-11-29, Claude Code)
+
+### Context
+- Antigravity committed `3285433` and created annotated tag `v0.2.0` locally, but `git push origin main v0.2.0` failed inside its sandbox (`Bad owner or permissions on /etc/ssh/ssh_config.d/20-systemd-ssh-proxy.conf`). The maintainer then pushed `v0.2.0` manually; `release.yml` run `46237324399` published **GitHub Release v0.2.0** (from `3285433`) on 2026-11-29.
+- A full read-only review of every source file (5 parallel reviewers: daemon/storage/tests, TUI ×2, GTK GUI, AI/preview/Hyprland) found no P0s; the highest-impact P1s were fixed as `v0.2.1`, and the rest went to `.ai/TASKS.md`.
+- Rule reaffirmed: never move or force-push a published tag; ship fixes as a new PATCH version.
+
+### Fixes (see `CHANGELOG.md` → `[0.2.1]`)
+- `AppConfig::load_or_recover` / `TuiConfig::load_or_recover` back up unparsable config before defaults are used (prevents token/provider wipe on next save).
+- GUI skips `GlobalSnapshot` disk reload while Settings is open (`ui::settings::settings_dialog_open`).
+- `hyprpilot-tui` one-shot `oneshot_prompt_from_args` rejects unknown flags/missing files; `--` separator for dash-prefixed prompts.
+- Inspector model-list click accounts for `ListState::offset()`.
+- `--locked` everywhere; `docs.sh` is offline locally and online when `CI=true`.
+- README rewritten for the four-binary release layout.
+
+### Verification
+- `cargo test --offline --locked`: **44 passed** (23 lib, 16 `hyprpilot-tui`, 5 integration), 0 warnings.
+- `./scripts/docs.sh check`: passed, 0 warnings / broken links.
+- E2E: `hyprpilotd` with a broken `config.toml` in an isolated XDG tree logged the parse error and wrote a `0600` `config.toml.broken-<ts>` byte-identical to the original.
+
+### Gotcha for future agents
+- Unix socket paths must be < 108 bytes (`SUN_LEN`): when sandbox-testing the daemon, put `XDG_RUNTIME_DIR` in a short temp dir.
+
+---
+
 ## `v0.2.0` — Architecture Hardening, TUI/GUI UX Cohesion & Release Pipeline (2026-11-29)
 
 ### Commits

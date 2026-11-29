@@ -56,13 +56,13 @@ if ! grep -q "^## \[${VERSION}\]" CHANGELOG.md; then
 fi
 
 echo "==> Running unit & integration test suite..."
-cargo test --offline
+cargo test --offline --locked
 
 echo "==> Running maintainer documentation & intra-doc link check..."
 ./scripts/docs.sh check
 
 echo "==> Building release binaries (${TAG})..."
-cargo build --release --offline --bins
+cargo build --release --offline --locked --bins
 
 if [[ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]]; then
     echo "==> Running GTK4 live widget self-test..."
@@ -97,7 +97,8 @@ text = Path("CHANGELOG.md").read_text(encoding="utf-8")
 m = re.search(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
 print(f"## HyprPilot v{ver}\n")
 if m:
-    print(m.group(1).strip())
+    # Drop the "---" rule that separates versions in CHANGELOG.md.
+    print(re.sub(r"\n-{3,}\s*$", "", m.group(1).strip()).strip())
 PY
 
 if [[ "$DRY_RUN" == "true" ]]; then

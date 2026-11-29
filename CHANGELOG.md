@@ -10,6 +10,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.2.1] - 2026-11-29
+
+Patch release from a full-codebase review: prevents config/token loss, keeps unsaved GUI Settings edits, hardens TUI CLI parsing, and documents the four-binary release layout. No config, database, or IPC changes; upgrading from 0.2.0 needs no migration.
+
+### Fixed
+
+- **Config data-loss guard (`src/storage/config.rs`, `src/daemon.rs`, `src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`)**: A `config.toml` / `tui.toml` that failed to parse used to fall back silently to defaults (`load().unwrap_or_default()`); the next model, provider, portal, or Quick Mode change then saved those defaults over the user's providers and API tokens. New `AppConfig::load_or_recover` / `TuiConfig::load_or_recover` first copy the unreadable file to `<name>.broken-<unix-secs>` (mode `0o600`) and log the parse error with the backup path.
+- **GUI Settings edits no longer discarded (`src/ui/native_chat.rs`, `src/ui/settings.rs`)**: Every daemon `GlobalSnapshot` re-read `config.toml` into the shared config, wiping unsaved edits (theme, default view, Esc behaviour, system prompt, providers) made in the open Settings dialog. The reload is now skipped while the dialog is open (`settings_dialog_open()`); the dialog still saves on close.
+- **TUI one-shot argument validation (`src/bin/hyprpilot-tui.rs`)**: Mistyped flags (`--verison`, `-v`) and non-existent file paths (`notes.md`) were sent to the AI provider as prompts and saved to history. They now fail with a usage hint (exit code 1); prompts beginning with `-` can be sent after `--` (`hyprpilot-tui -- -rf meaning`).
+- **TUI inspector model click (`src/bin/hyprpilot-tui.rs`)**: Clicking the scrolled Models list selected the wrong model because the list's scroll offset was ignored.
+- **Reproducible CI & release builds (`.github/workflows/*.yml`, `scripts/docs.sh`, `scripts/release.sh`)**: All builds use `--locked`; `ci.yml` no longer masks lockfile drift with `|| cargo test`; `docs.sh` drops `--offline` only when `CI=true`, replacing the `sed` patch in `ci.yml` and fixing the same latent issue in `release.yml`; release notes no longer include the trailing `---` changelog separator.
+- **README (`README.md`)**: Documented all four binaries (including `hyprpilotd`), GitHub Release download + checksum verification, runtime dependencies (`poppler`, `wl-clipboard`, supported terminals), CLI usage, upgrade behaviour, full data/config paths, config recovery, and the release process.
+
+---
+
 ## [0.2.0] - 2026-11-29
 
 Comprehensive architectural hardening, TUI/GUI visual & behavioral unification, AI multi-agent engineering workspace, semantic CLI versioning, and automated GitHub Release binary publishing.
@@ -84,3 +99,7 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Ratatui Terminal UI (`hyprpilot-tui`) featuring Neovim/Emacs modal editing (`Insert`, `Normal`, `Search`, `Command`), Zen mode + configurable 3-pane workspace, artifact preview pane, Clean Section Copy & Visual Line-Range modals, Model Specs modal, interactive 5-tab Help & Configurator, and `~/.config/hyprpilot/tui.toml`.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
+
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/noorulislam770/hyprpilot/releases/tag/v0.2.0

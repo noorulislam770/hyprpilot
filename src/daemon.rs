@@ -521,8 +521,8 @@ pub fn run_daemon() -> Result<()> {
         let _ = fs::set_permissions(&sock, fs::Permissions::from_mode(0o600));
     }
 
-    let config = AppConfig::load().unwrap_or_default();
-    let tui_config = TuiConfig::load().unwrap_or_default();
+    let config = AppConfig::load_or_recover();
+    let tui_config = TuiConfig::load_or_recover();
     let db = HistoryDb::open_default().ok();
     let runtime = Arc::new(
         tokio::runtime::Builder::new_multi_thread()
