@@ -1,0 +1,34 @@
+# Architecture Blueprint & Invariants
+
+## 1. Binary Topology
+
+| Binary | Entrypoint | Role |
+| --- | --- | --- |
+| `hyprpilot` | `src/main.rs` | Persistent GTK4 / Libadwaita + WebKitGTK 6.0 GUI with `--preview`, `--self-test`, `--install-hyprland`, `--toggle`, `--hide`, `--quit`, `--version` |
+| `hyprpilot-tui` | `src/bin/hyprpilot-tui.rs` | Modal Neovim/Emacs Ratatui client + CLI `--render`, `--preview`, `--view`, `--daemon`, `--quit`, `--version`, and one-shot stdout streaming |
+| `hyprpilot-toggle` | `src/bin/hyprpilot-toggle.rs` | Fast Hyprland shortcut launcher (`--tui` for floating Kitty TUI, default for GUI) |
+| `hyprpilotd` | `src/bin/hyprpilotd.rs` | Shared background session daemon managing concurrent SSE streams, SQLite WAL storage, model discovery, and multi-client state sync |
+
+## 2. IPC & Lockstep Handshake (`src/daemon.rs`)
+
+- **Socket & Locks** (`$XDG_RUNTIME_DIR/hyprpilotd.sock` with `0o700` dir):
+  - `hyprpilotd.daemon.lock` (PID lockfile via `O_CREAT | O_EXCL` + `LockFileGuard`) guarantees one active daemon.
+  - `hyprpilotd.spawn.lock` serializes concurrent auto-spawns from GUI/TUI clients.
+- **Build Auto-Upgrade**: `build.rs` computes FNV-1a `HYPRPILOT_BUILD_ID` across `Cargo.toml` and `src/**/*.rs`. On client connect, if `DaemonEvent::Hello { build_id }` differs from `BUILD_ID`, the client sends `DaemonCmd::QuitDaemon`, waits for socket removal, and spawns the new daemon.
+- **Lockstep Handshake**: Daemon sends **only** `DaemonEvent::Hello` on accept and waits for `DaemonCmd::Handshake { build_id, client_kind }` before streaming `GlobalSnapshot` and `ConversationSync`. Client probes read `Hello` with `read_line_unbuffered` so `BufReader` never swallows initial snapshot frames before cloning the stream.
+- **Graceful Shutdown**: `QuitDaemon` and `SIGTERM`/`SIGINT` (`tokio::signal`) set `shutdown_flag`, close active streams, broadcast `DaemonEvent::Shutdown`, checkpoint SQLite WAL (`checkpoint_wal`), unlink `hyprpilotd.sock`, and self-connect to unblock `listener.incoming()`.
+
+## 3. Storage & Configuration (`src/storage/`)
+
+- **`AppConfig`** (`~/.config/hyprpilot/config.toml`): Providers (`OpenAiCompatible`, `Anthropic`, `Gemini`), API/Bearer credentials, Web Portals, active portal ID, Hyprland toggle hotkeys, `theme_mode`, `hide_on_escape`, `linux_quick_mode`.
+- **`TuiConfig`** (`~/.config/hyprpilot/tui.toml`): `zen_mode`, `preview_side`, `pane_ratios`, `auto_preview_md`, `start_mode`, `show_tips`, `TuiKeybinds`.
+- **`HistoryDb`** (`~/.local/share/hyprpilot/history.db`): SQLite WAL database (`conversations`, `messages` with migrated `model` and `stats_json` columns).
+
+## 4. Non-Negotiable Engineering Invariants
+
+1. **Atomic `0o600` Secret Writes**: Config writes (`write_atomic_file` in `src/storage/config.rs`) MUST create temp files with mode `0o600` BEFORE writing tokens/headers, call `sync_all()`, and atomically `rename()`. Never relax permissions or rewrite on top of in-use files.
+2. **Zero Blocking I/O on GTK Main Loop**: PDF rendering (`poppler`), file reads, geometry queries (`hyprctl`), and network requests run on worker threads or the Tokio runtime with stale-generation guards (`render_gen`) in `PreviewPane` and async channels in `NativeChatPane`/`settings.rs`.
+3. **Offline Crate Independence**: Never add external dependencies not already cached in `Cargo.lock` without verifying offline builds (`cargo test --offline`). Prefer pure Rust std primitives.
+4. **Libadwaita Markup Safety**: `adw::PreferencesGroup` and `adw::ActionRow` parse Pango markup by default. Either escape `&` as `&amp;` in static group titles/descriptions or call `.set_use_markup(false)` on dynamic row data (e.g. URLs, provider/portal names).
+5. **Single Source of Truth Across Clients**: Config updates from GUI Settings trigger `DaemonCmd::ReloadConfig`; Web Portal tab changes persist via `DaemonCmd::SetActivePortal`; deleted conversations guard `spawn_stream_task` against writing orphaned assistant rows.
+6. **Clean Child Process Reaping**: Any `wl-copy` or `hyprctl` process spawned without synchronous waiting must wait on a background thread (no `<defunct>` zombie accumulation).

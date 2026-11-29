@@ -27,3 +27,4 @@ pub mod ui;
 pub const APP_ID: &str = "dev.noor.HyprPilot";
 pub const TUI_APP_ID: &str = "dev.noor.HyprPilotTui";
 pub const APP_NAME: &str = "HyprPilot";
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");

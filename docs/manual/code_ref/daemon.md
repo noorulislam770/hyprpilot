@@ -7,7 +7,7 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 | File | Lines | Types / Consts | Functions & Methods | Tests |
 | --- | ---: | ---: | ---: | ---: |
 | [`src/daemon.rs`](#file-src-daemon-rs) ([src](../../../../src/hyprpilot/daemon.rs.html)) | 1591 | 14 | 25 | 1 |
-| [`src/bin/hyprpilotd.rs`](#file-src-bin-hyprpilotd-rs) ([src](../../../../src/hyprpilotd/hyprpilotd.rs.html)) | 5 | 0 | 1 | 0 |
+| [`src/bin/hyprpilotd.rs`](#file-src-bin-hyprpilotd-rs) ([src](../../../../src/hyprpilotd/hyprpilotd.rs.html)) | 14 | 0 | 1 | 0 |
 | [`build.rs`](#file-build-rs) ([src](../../../../src/hyprpilot_build/build.rs.html)) | 46 | 0 | 3 | 0 |
 
 <a id="file-src-daemon-rs"></a>
@@ -286,7 +286,7 @@ pub fn from_sender(tx: mpsc::UnboundedSender<DaemonCmd>) -> Self
 
 - **What it does**: Executes `from sender` on `DaemonHandle`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-6767)
+- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-6777)
 
 <a id="fn-src-daemon-rs-daemonhandle-send-1331"></a>
 
@@ -355,13 +355,13 @@ fn spawn_daemon_process() -> Result<()>
 
 <a id="file-src-bin-hyprpilotd-rs"></a>
 
-## File: `src/bin/hyprpilotd.rs` (5 lines) — [View Full Source](../../../../src/hyprpilotd/hyprpilotd.rs.html)
+## File: `src/bin/hyprpilotd.rs` (14 lines) — [View Full Source](../../../../src/hyprpilotd/hyprpilotd.rs.html)
 
 ### Functions & Methods (with Call Graph)
 
 <a id="fn-src-bin-hyprpilotd-rs-main-3"></a>
 
-#### `main` — `private` ([L3–L5](../../../../src/hyprpilotd/hyprpilotd.rs.html#3))
+#### `main` — `private` ([L3–L14](../../../../src/hyprpilotd/hyprpilotd.rs.html#3))
 
 ```rust,ignore
 fn main() -> Result<()>

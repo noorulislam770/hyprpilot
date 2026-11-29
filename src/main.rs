@@ -4,7 +4,8 @@ use libadwaita as adw;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use hyprpilot::APP_ID;
+use hyprpilot::{APP_ID, APP_VERSION};
+use hyprpilot::daemon::BUILD_ID;
 use hyprpilot::hyprland::{
     hide_window, restore_geometry_when_mapped, send_ipc_command, sync_hyprland_config,
     toggle_or_launch,
@@ -57,16 +58,21 @@ fn main() -> Result<()> {
             let _ = send_ipc_command("QUIT");
             return Ok(());
         }
+        Some("--version") | Some("-V") => {
+            println!("hyprpilot {APP_VERSION} (build {BUILD_ID})");
+            return Ok(());
+        }
         Some("--help") | Some("-h") => {
             println!(
-                "HyprPilot — Lightweight Copilot-style AI Assistant for Arch & Hyprland\n\n\
+                "HyprPilot v{APP_VERSION} — Lightweight Copilot-style AI Assistant for Arch & Hyprland\n\n\
                  USAGE:\n  \
                    hyprpilot                     Launch or show the GUI window\n  \
                    hyprpilot --preview <file>    Open HTML/PDF/SVG/MD/Image/Code in Preview tab\n  \
                    hyprpilot-toggle              Toggle show/hide on Hyprland (bind to hotkey)\n  \
                    hyprpilot --install-hyprland  Write ~/.config/hypr/hyprpilot.lua & .conf and reload\n  \
                    hyprpilot --hide              Hide window to background\n  \
-                   hyprpilot --quit              Exit the background HyprPilot process"
+                   hyprpilot --quit              Exit the background HyprPilot process\n  \
+                   hyprpilot --version           Show version and build hash"
             );
             return Ok(());
         }

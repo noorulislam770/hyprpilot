@@ -6,17 +6,17 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 
 | File | Lines | Types / Consts | Functions & Methods | Tests |
 | --- | ---: | ---: | ---: | ---: |
-| [`src/lib.rs`](#file-src-lib-rs) ([src](../../../../src/hyprpilot/lib.rs.html)) | 29 | 3 | 0 | 0 |
+| [`src/lib.rs`](#file-src-lib-rs) ([src](../../../../src/hyprpilot/lib.rs.html)) | 30 | 4 | 0 | 0 |
 | [`src/storage/mod.rs`](#file-src-storage-mod-rs) ([src](../../../../src/hyprpilot/storage/mod.rs.html)) | 4 | 0 | 0 | 0 |
 | [`src/storage/config.rs`](#file-src-storage-config-rs) ([src](../../../../src/hyprpilot/storage/config.rs.html)) | 505 | 10 | 22 | 1 |
 | [`src/storage/db.rs`](#file-src-storage-db-rs) ([src](../../../../src/hyprpilot/storage/db.rs.html)) | 336 | 3 | 17 | 1 |
 | [`src/hyprland/mod.rs`](#file-src-hyprland-mod-rs) ([src](../../../../src/hyprpilot/hyprland/mod.rs.html)) | 777 | 5 | 40 | 4 |
-| [`src/bin/hyprpilot-toggle.rs`](#file-src-bin-hyprpilot-toggle-rs) ([src](../../../../src/hyprpilot_toggle/hyprpilot-toggle.rs.html)) | 10 | 0 | 1 | 0 |
+| [`src/bin/hyprpilot-toggle.rs`](#file-src-bin-hyprpilot-toggle-rs) ([src](../../../../src/hyprpilot_toggle/hyprpilot-toggle.rs.html)) | 15 | 0 | 1 | 0 |
 | [`tests/behavior_integration.rs`](#file-tests-behavior_integration-rs) ([src](../../../../src/hyprpilot_tests/behavior_integration.rs.html)) | 307 | 0 | 2 | 5 |
 
 <a id="file-src-lib-rs"></a>
 
-## File: `src/lib.rs` (29 lines) — [View Full Source](../../../../src/hyprpilot/lib.rs.html)
+## File: `src/lib.rs` (30 lines) — [View Full Source](../../../../src/hyprpilot/lib.rs.html)
 
 > # HyprPilot (`hyprpilot`) A dual-frontend (GTK4/Libadwaita GUI + Ratatui TUI) AI assistant and multi-format preview engine built for Arch Linux and Hyprland around a shared multi-chat session daemon (`daemon`). - **Start with the Maintainer Manual**: see `manual` (compiled from `docs/manual/*.md`) for C4 architecture diagrams, sequence diagrams, ADRs, wire protocol schemas, and runbooks. - **Core Subsystems**: - `daemon`: Unified background session hub (`hyprpilotd`), concurrent per-chat streams, `BUILD_ID` handshake - `ai`: OpenAI-compatible, Anthropic, and Gemini SSE streaming clients + token/latency telemetry - `storage`: SQLite WAL chat persistence (`HistoryDb`) and XDG config (`AppConfig`, `TuiConfig`) - `hyprland`: Hyprland Lua/`.conf` sync, multi-monitor geometry clamping, Kitty font-zoom preservation - `ui`: GTK4/Libadwaita window shell, `NativeChatPane`, `PreviewPane`, `WebPortalPane`, `settings` - `preview` & `markdown`: Format detection, Poppler PDF helpers, HTML/SVG helpers, Ratatui/ANSI Markdown
 
@@ -25,6 +25,7 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 - **`const APP_ID`** (`pub`, [L27–L27](../../../../src/hyprpilot/lib.rs.html#27))
 - **`const TUI_APP_ID`** (`pub`, [L28–L28](../../../../src/hyprpilot/lib.rs.html#28))
 - **`const APP_NAME`** (`pub`, [L29–L29](../../../../src/hyprpilot/lib.rs.html#29))
+- **`const APP_VERSION`** (`pub`, [L30–L30](../../../../src/hyprpilot/lib.rs.html#30))
 
 <a id="file-src-storage-mod-rs"></a>
 
@@ -248,7 +249,7 @@ pub fn load() -> Result<Self>
 
 - **What it does**: Loads persisted data for `load` on `AppConfig`; calls `AppConfig::save`, `config_path`, `default_providers`, `default_portals`.
 - **Calls**: [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-383), [`config_path`](#fn-src-storage-config-rs-config_path-279), [`default_providers`](#fn-src-storage-config-rs-default_providers-128), [`default_portals`](#fn-src-storage-config-rs-default_portals-213)
-- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-500), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-725), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-990), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1119), [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-18), [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-32), [`run_gui_self_test`](../gui/index.html#fn-src-ui-window-rs-run_gui_self_test-565), [`NativeChatPane::apply_global_state`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-725), [`show_settings_dialog`](../gui/index.html#fn-src-ui-settings-rs-show_settings_dialog-35), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6341), [`TuiConfig::load`](#fn-src-storage-config-rs-tuiconfig-load-314)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-500), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-725), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-990), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1119), [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-19), [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-32), [`run_gui_self_test`](../gui/index.html#fn-src-ui-window-rs-run_gui_self_test-565), [`NativeChatPane::apply_global_state`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-725), [`show_settings_dialog`](../gui/index.html#fn-src-ui-settings-rs-show_settings_dialog-35), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6341), [`TuiConfig::load`](#fn-src-storage-config-rs-tuiconfig-load-314)
 
 <a id="fn-src-storage-config-rs-appconfig-save-383"></a>
 
@@ -774,7 +775,7 @@ pub fn send_ipc_command(cmd: &str) -> bool
 
 - **What it does**: Serializes and transmits `send ipc command`; calls `socket_path`.
 - **Calls**: [`socket_path`](#fn-src-storage-config-rs-socket_path-261)
-- **Called by**: [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-18), [`hide_window`](#fn-src-hyprland-mod-rs-hide_window-283), [`toggle_or_launch`](#fn-src-hyprland-mod-rs-toggle_or_launch-348)
+- **Called by**: [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-19), [`hide_window`](#fn-src-hyprland-mod-rs-hide_window-283), [`toggle_or_launch`](#fn-src-hyprland-mod-rs-toggle_or_launch-348)
 
 <a id="fn-src-hyprland-mod-rs-snapshot_and_save_geometry-266"></a>
 
@@ -798,7 +799,7 @@ pub fn hide_window() -> Result<()>
 
 - **What it does**: Executes `hide window`; calls `snapshot_and_save_geometry`, `send_ipc_command`.
 - **Calls**: [`snapshot_and_save_geometry`](#fn-src-hyprland-mod-rs-snapshot_and_save_geometry-266), [`send_ipc_command`](#fn-src-hyprland-mod-rs-send_ipc_command-257)
-- **Called by**: [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-18)
+- **Called by**: [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-19)
 
 <a id="fn-src-hyprland-mod-rs-restore_geometry_when_mapped-291"></a>
 
@@ -810,7 +811,7 @@ pub fn restore_geometry_when_mapped()
 
 - **What it does**: Executes `restore geometry when mapped`; calls `restore_geometry_for`.
 - **Calls**: [`restore_geometry_for`](#fn-src-hyprland-mod-rs-restore_geometry_for-314)
-- **Called by**: [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-18), [`toggle_or_launch`](#fn-src-hyprland-mod-rs-toggle_or_launch-348)
+- **Called by**: [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-19), [`toggle_or_launch`](#fn-src-hyprland-mod-rs-toggle_or_launch-348)
 
 <a id="fn-src-hyprland-mod-rs-fetch_active_workspace_id-295"></a>
 
@@ -858,7 +859,7 @@ pub fn toggle_or_launch() -> Result<()>
 
 - **What it does**: Toggles state for `toggle or launch`; calls `find_hyprpilot_client`, `snapshot_and_save_geometry`, `send_ipc_command`, `launch_hyprpilot_detached`.
 - **Calls**: [`find_hyprpilot_client`](#fn-src-hyprland-mod-rs-find_hyprpilot_client-153), [`snapshot_and_save_geometry`](#fn-src-hyprland-mod-rs-snapshot_and_save_geometry-266), [`send_ipc_command`](#fn-src-hyprland-mod-rs-send_ipc_command-257), [`launch_hyprpilot_detached`](#fn-src-hyprland-mod-rs-launch_hyprpilot_detached-487), [`restore_geometry_when_mapped`](#fn-src-hyprland-mod-rs-restore_geometry_when_mapped-291)
-- **Called by**: [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-18)
+- **Called by**: [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-19)
 
 <a id="fn-src-hyprland-mod-rs-toggle_tui_or_launch-364"></a>
 
@@ -1026,7 +1027,7 @@ pub fn sync_hyprland_config(cfg: &AppConfig, reload_hyprland: bool) -> Result<Pa
 
 - **What it does**: Writes ~/.config/hypr/hyprpilot.lua & hyprpilot.conf, ensures ML4W custom.lua (or hyprland.conf fallback) sources it, and optionally reloads Hyprland.
 - **Calls**: [`hypr_config_dir`](#fn-src-hyprland-mod-rs-hypr_config_dir-564), [`resolve_toggle_command`](#fn-src-hyprland-mod-rs-resolve_toggle_command-610), [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-570), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-594), [`ensure_line_in_file`](#fn-src-hyprland-mod-rs-ensure_line_in_file-696), [`run_hyprctl`](#fn-src-hyprland-mod-rs-run_hyprctl-82), [`install_desktop_entries`](#fn-src-hyprland-mod-rs-install_desktop_entries-659)
-- **Called by**: [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-18), [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-124)
+- **Called by**: [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-19), [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-124)
 
 <a id="fn-src-hyprland-mod-rs-install_desktop_entries-659"></a>
 
@@ -1065,13 +1066,13 @@ fn ensure_line_in_file(path: &Path, line: &str) -> Result<()>
 
 <a id="file-src-bin-hyprpilot-toggle-rs"></a>
 
-## File: `src/bin/hyprpilot-toggle.rs` (10 lines) — [View Full Source](../../../../src/hyprpilot_toggle/hyprpilot-toggle.rs.html)
+## File: `src/bin/hyprpilot-toggle.rs` (15 lines) — [View Full Source](../../../../src/hyprpilot_toggle/hyprpilot-toggle.rs.html)
 
 ### Functions & Methods (with Call Graph)
 
 <a id="fn-src-bin-hyprpilot-toggle-rs-main-3"></a>
 
-#### `main` — `private` ([L3–L10](../../../../src/hyprpilot_toggle/hyprpilot-toggle.rs.html#3))
+#### `main` — `private` ([L3–L15](../../../../src/hyprpilot_toggle/hyprpilot-toggle.rs.html#3))
 
 ```rust,ignore
 fn main() -> Result<()>

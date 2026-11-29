@@ -1,0 +1,86 @@
+# Changelog
+
+All notable changes to **HyprPilot** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [Unreleased]
+
+---
+
+## [0.2.0] - 2026-11-29
+
+Comprehensive architectural hardening, TUI/GUI visual & behavioral unification, AI multi-agent engineering workspace, semantic CLI versioning, and automated GitHub Release binary publishing.
+
+### Added
+
+- **AI Multi-Agent Workspace (`.ai/`) & Root Entry (`AGENTS.md`)**:
+  - `.ai/README.md`, `.ai/ARCHITECTURE.md`, `.ai/DESIGN_SYSTEM.md`, `.ai/CONVENTIONS.md`, `.ai/TASKS.md`, `.ai/history/SESSION_LOG.md`, and reusable specialist prompts in `.ai/prompts/` (`architecture-audit.md`, `qa-verification.md`, `ui-ux-cohesion.md`) so any AI model or engineer can immediately inspect invariants, color tokens, design rules, and session history.
+  - Updated `CONTEXT.md` to match `v0.2.0` daemon/UI architecture.
+- **Semantic Versioning & `--version` CLI Support (`src/lib.rs`, all 4 binaries)**:
+  - Exported `hyprpilot::APP_VERSION` (`env!("CARGO_PKG_VERSION")`).
+  - Added `--version` / `-V` flags across `hyprpilot`, `hyprpilot-tui`, `hyprpilotd`, and `hyprpilot-toggle`, including `HYPRPILOT_BUILD_ID` output where applicable, plus version branding in Help/Manual UI headers.
+- **Release & CI Automation (`.github/workflows/`, `scripts/release.sh`, `CHANGELOG.md`)**:
+  - Added `CHANGELOG.md` with complete itemized version history.
+  - Added `.github/workflows/ci.yml` (offline-clean Arch Linux test, doc, and release build verification).
+  - Added `.github/workflows/release.yml` (triggers on `v*.*.*` tags or manual dispatch, extracts matching `CHANGELOG.md` notes, runs `cargo test` + `./scripts/docs.sh check`, builds optimized release binaries, generates SHA-256 checksums, publishes `hyprpilot-vX.Y.Z-linux-x86_64.tar.gz` + stable rolling `hyprpilot-linux-x86_64.tar.gz`, and marks the release as GitHub `Latest`).
+  - Added `scripts/release.sh` with `--dry-run`, `--skip-push`, and `--upload-gh` modes for local validation, packaging into `dist/v<VERSION>/`, binary installation into `~/.local/bin/`, and git tag creation.
+- **Maintainer Documentation Portal (`docs/manual/`, `scripts/gen_code_index.py`, `scripts/docs.sh`)**:
+  - Full architectural manual with SVG diagrams (`docs/assets/*.svg`), automated complete codebase symbol & call-graph indexing across 26 files (`08_code_index.md`, `code_ref/*.md`), HTML source viewer pages, and strict `./scripts/docs.sh check` / `serve` workflows.
+- **TUI Editing, Search & Preview Controls (`src/bin/hyprpilot-tui.rs`)**:
+  - Added char-indexed `input_cursor` with `Left`/`Right`/`Home`/`End`/`Delete`/`Ctrl+A`/`Alt+E`, multi-line `Shift+Enter`/`Alt+Enter` newlines, `Alt+Up`/`Down` prompt history recall, muted composer placeholder, `pending_send` guard, and clickable `[■ Stop (Ctrl+X)]` button during streaming.
+  - Added live `/` filtering inside Provider, Model, and History modals (`q` to close, `r` to fetch models, `d` to delete chats in History modal, and helpful empty-state rows).
+  - Added Preview toolbar navigation (`[◀]`, `[▶]`, `[Copy (y)]`, `[Full]`, `[×]`), `Copy All (y)` click hitbox in `Modal::PreviewFull`, and expanded Help Tab 5 configurator to all 16 settings/keybinds (adding `help` and `new_chat` bindings).
+- **GUI UX Enhancements (`src/ui/`)**:
+  - Added composer placeholder overlay, automatic empty/offline `send_btn` disabling, `pending_send` debounce, uniform 2x2 welcome suggestion chips (`set_homogeneous(true)`), live welcome model badge sync, `.hypr-empty-state` sidebar hints, and `adw::AlertDialog` conversation deletion confirmation.
+  - Added `ProviderKind` selector (`OpenAiCompatible`, `Anthropic`, `Gemini`), unique provider/portal ID deduplication, live provider selector refresh, profile deletion (`Delete Profile`), active Web Portal tab persistence (`SetActivePortal`), portal load spinner, click-to-copy URL pill, and non-clobbering model fetches in Settings.
+
+### Changed
+
+- **TUI & Markdown Visual Cohesion (`src/bin/hyprpilot-tui.rs`, `src/markdown.rs`)**:
+  - Calibrated all terminal colors to the shared Obsidian Slate + Sky Focus (`#69BEE1`) + Terracotta (`#D97757`) + Emerald (`#76D098`) palette, eliminating unreadable raw `Color::DarkGray`/`Color::White`.
+  - Quieted header badge noise (solid fill strictly on `Mode` and active `Live` badges), added active conversation title to the transcript border, and added a `+?:?` overflow indicator in narrow footers.
+  - Redesigned chat history sidebar rows into 2-line cards with top/bottom breathing margins and 1-row card separation.
+  - Preserved blockquote (`"▎ "`) and code gutter (`"▍ "`) prefixes across wrapped lines and rendered `"error"` responses as structured callout cards.
+- **GTK4 Theme & Stylesheets (`assets/style.css`, `assets/style_light.css`, `src/ui/markdown_gtk.rs`)**:
+  - Rebuilt dark and light GTK stylesheets to match the Obsidian Slate palette with distinct `.hypr-preview-info`, `.hypr-preview-error`, `.hypr-success-banner`, `.hypr-error-banner`, and `.hypr-composer-placeholder` classes.
+  - Made inline `<code>` spans theme-aware via `adw::StyleManager::is_dark()` and auto-reset `Copy` / `Copy All` button labels back after `1.4s`.
+
+### Fixed
+
+- **Daemon Lockstep Handshake, Concurrency & Crash Resistance (`src/daemon.rs`, `build.rs`, `Cargo.toml`)**:
+  - Hashed all `src/**/*.rs` + `Cargo.toml` in `build.rs` so client/daemon `BUILD_ID` mismatch upgrades always trigger on source changes.
+  - Enforced lockstep `DaemonEvent::Hello` -> `DaemonCmd::Handshake` startup with `read_line_unbuffered` so initial `GlobalSnapshot`/`ConversationSync` frames are never dropped in `BufReader`.
+  - Added `hyprpilotd.daemon.lock` and `hyprpilotd.spawn.lock` PID lockfiles with `0o700` runtime directory permissions to eliminate competing daemon races.
+  - Added `tokio` `"signal"` graceful shutdown (`SIGTERM`/`SIGINT`/`QuitDaemon`) with SQLite WAL checkpointing (`checkpoint_wal`) replacing abrupt `std::process::exit(0)`.
+  - Stopped volatile `message_stats_cache` loss by migrating SQLite `messages` (`model`, `stats_json`); guarded `spawn_stream_task` against zombie writes after `DeleteConversation`; preserved prior replies in `RegenerateLast` until replacement succeeds; preserved `local_notice` across `GlobalSnapshot`; prevented valid active model overrides in `spawn_daemon_fetch`; fixed false auto-preview opens when switching chats.
+- **Security & Atomicity (`src/storage/config.rs`, `src/ui/mod.rs`)**:
+  - Implemented `write_atomic_file` creating temp files with `0o600` permissions *before* writing API keys/headers (`fsync` + atomic `rename`); removed hardcoded Gemini model string rewrites.
+  - Spawned a reaper thread (`child.wait()`) for `wl-copy` in both GUI and TUI to prevent `<defunct>` zombie processes.
+- **AI SSE & Preview Fixes (`src/ai/*`, `src/preview.rs`)**:
+  - Switched SSE reader to raw byte buffering (`Vec<u8>`) before UTF-8 decoding (fixes split multi-byte characters and parses trailing EOF data lines without trailing `\n`) with explicit HTTP connect/read timeouts (`15s`/`90s`).
+  - Coalesced consecutive same-role turns for Anthropic and Gemini, concatenated all Gemini `parts`, and added OpenAI HTTP 400 fallback without `stream_options`.
+  - Hash-keyed rendered PDF PNG cache filenames by `(canonical_path, mtime)` with a 24-file LRU cap and skipped HTML comments/`<script>`/`<style>` blocks cleanly.
+- **TUI Scrollbars, Keybinds, Search & Hitboxes (`src/bin/hyprpilot-tui.rs`)**:
+  - Introduced `render_inner_scrollbar` so inner modal/sidebar scrollbars never overwrite headers, tabs, or footers.
+  - Fixed `start_mode = "normal"`, `show_tips = false`, dynamic custom `keybinds` dispatch, `1:1` `[Copy]` block alignment via `extract_fenced_blocks`, transcript `Search` jumping cleanly to match `1/N` (instead of skipping to `2/N`), exact substring/drag column highlighting, left-side preview focus click, `Ctrl+W` invalid follow-up fallthrough, `PreviewFull` kind-aware width rendering, and `CopyPicker`/`CopyLines` scrolling.
+- **GUI Async I/O, IPC & Libadwaita Markup (`src/main.rs`, `src/ui/*`)**:
+  - Eliminated GUI single-instance socket unlink race in `src/main.rs` and offloaded `snapshot_and_save_geometry()` off the GTK main thread.
+  - Moved PDF inspection/rendering/text extraction and file reads in `PreviewPane` to worker threads with `render_gen` stale guards; encoded `file://` URIs via `gio::File::uri()`.
+  - Fixed Web Portal deleted-`WebView` leakage in `WebPortalPane::rebuild_tabs`, restored active chat title on view switches, fixed table Pango tag leaks in `markdown_gtk.rs`, and escaped Libadwaita Pango markup strings cleanly (`--self-test` zero warnings).
+
+---
+
+## [0.1.0] - 2026-11-28
+
+Initial public implementation and multi-client daemon unification of HyprPilot.
+
+### Added
+- Native GTK4 + Libadwaita GUI (`hyprpilot`) with Claude-inspired layout, WebKitGTK 6.0 persistent web portals (`ChatGPT`, `Claude`, `Copilot`, `Gemini`, `DeepSeek`), inline Pango Markdown cards, code syntax cards, Stop/Regenerate controls, Dark/Light themes, and graphical Settings with Hyprland shortcut recorder.
+- Fast Hyprland keybind toggle (`hyprpilot-toggle`) supporting floating 50% centered launch, saved workspace/monitor-clamped geometry restoration, Kitty font zoom preservation, and Lua/`.conf` Hyprland rule generation (`--install-hyprland`).
+- Multi-format built-in preview engine (`HTML`, `SVG`, `PDF` via Poppler, `Markdown`, `Images`, plain/code files) accessible in-chat via `Preview ↗` or CLI (`--preview`, `--render`, `--view`).
+- Ratatui Terminal UI (`hyprpilot-tui`) featuring Neovim/Emacs modal editing (`Insert`, `Normal`, `Search`, `Command`), Zen mode + configurable 3-pane workspace, artifact preview pane, Clean Section Copy & Visual Line-Range modals, Model Specs modal, interactive 5-tab Help & Configurator, and `~/.config/hyprpilot/tui.toml`.
+- Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
+- Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.

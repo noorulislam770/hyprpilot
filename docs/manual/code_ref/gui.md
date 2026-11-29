@@ -6,7 +6,7 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 
 | File | Lines | Types / Consts | Functions & Methods | Tests |
 | --- | ---: | ---: | ---: | ---: |
-| [`src/main.rs`](#file-src-main-rs) ([src](../../../../src/hyprpilot_bin/main.rs.html)) | 110 | 0 | 1 | 0 |
+| [`src/main.rs`](#file-src-main-rs) ([src](../../../../src/hyprpilot_bin/main.rs.html)) | 116 | 0 | 1 | 0 |
 | [`src/ui/mod.rs`](#file-src-ui-mod-rs) ([src](../../../../src/hyprpilot/ui/mod.rs.html)) | 68 | 2 | 3 | 0 |
 | [`src/ui/window.rs`](#file-src-ui-window-rs) ([src](../../../../src/hyprpilot/ui/window.rs.html)) | 609 | 0 | 8 | 0 |
 | [`src/ui/native_chat.rs`](#file-src-ui-native_chat-rs) ([src](../../../../src/hyprpilot/ui/native_chat.rs.html)) | 1473 | 3 | 37 | 0 |
@@ -17,13 +17,13 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 
 <a id="file-src-main-rs"></a>
 
-## File: `src/main.rs` (110 lines) — [View Full Source](../../../../src/hyprpilot_bin/main.rs.html)
+## File: `src/main.rs` (116 lines) — [View Full Source](../../../../src/hyprpilot_bin/main.rs.html)
 
 ### Functions & Methods (with Call Graph)
 
-<a id="fn-src-main-rs-main-18"></a>
+<a id="fn-src-main-rs-main-19"></a>
 
-#### `main` — `private` ([L18–L110](../../../../src/hyprpilot_bin/main.rs.html#18))
+#### `main` — `private` ([L19–L116](../../../../src/hyprpilot_bin/main.rs.html#19))
 
 ```rust,ignore
 fn main() -> Result<()>
@@ -68,7 +68,7 @@ pub fn load_css()
 
 - **What it does**: Loads persisted data for `load css`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`src/main.rs::main`](#fn-src-main-rs-main-18)
+- **Called by**: [`src/main.rs::main`](#fn-src-main-rs-main-19)
 
 <a id="fn-src-ui-mod-rs-copy_to_clipboard-48"></a>
 
@@ -110,7 +110,7 @@ pub fn build_main_window_with_preview( app: &adw::Application, initial_preview: 
 
 - **What it does**: Constructs and wires `build main window with preview`; calls `build_main_window_inner`.
 - **Calls**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
-- **Called by**: [`src/main.rs::main`](#fn-src-main-rs-main-18)
+- **Called by**: [`src/main.rs::main`](#fn-src-main-rs-main-19)
 
 <a id="fn-src-ui-window-rs-build_main_window_inner-32"></a>
 
@@ -182,7 +182,7 @@ pub fn run_gui_self_test(app: &adw::Application)
 
 - **What it does**: Executes `run gui self test`; calls `PreviewPane::self_test_preview`, `NativeChatPane::self_test_render_and_reset`, `NativeChatPane::sync_providers_from_config`, `WebPortalPane::rebuild_tabs`.
 - **Calls**: [`PreviewPane::self_test_preview`](#fn-src-ui-preview-rs-previewpane-self_test_preview-708), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-1436), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-654), [`WebPortalPane::rebuild_tabs`](#fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-235), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-348), [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`PreviewPane::new`](#fn-src-ui-preview-rs-previewpane-new-49), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-74), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-33), [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-35)
-- **Called by**: [`src/main.rs::main`](#fn-src-main-rs-main-18)
+- **Called by**: [`src/main.rs::main`](#fn-src-main-rs-main-19)
 
 <a id="file-src-ui-native_chat-rs"></a>
 

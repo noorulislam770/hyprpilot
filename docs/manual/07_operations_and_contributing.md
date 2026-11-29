@@ -30,6 +30,14 @@ install -m 755 target/release/{hyprpilot,hyprpilotd,hyprpilot-tui,hyprpilot-togg
 hyprpilot --quit || true
 ```
 
+## Versioning & GitHub Release Pipeline
+
+HyprPilot follows **Semantic Versioning (`Cargo.toml`)** paired with **`CHANGELOG.md`**:
+- Every binary (`hyprpilot`, `hyprpilot-tui`, `hyprpilotd`, `hyprpilot-toggle`) supports `--version` / `-V`.
+- `.github/workflows/ci.yml` verifies tests, docs, and release compilation on pushes/PRs.
+- `.github/workflows/release.yml` runs on every pushed `v*.*.*` tag, verifies `Cargo.toml` matches the tag, validates tests & `./scripts/docs.sh check`, builds release binaries, generates `SHA256SUMS.txt`, and publishes both versioned (`hyprpilot-vX.Y.Z-linux-x86_64.tar.gz`) and rolling latest (`hyprpilot-linux-x86_64.tar.gz`) assets marked **Latest** on GitHub Releases.
+- Run `./scripts/release.sh --dry-run` locally to test packaging under `dist/`, or `./scripts/release.sh` to tag and trigger a GitHub release.
+
 ## Troubleshooting Runbook
 
 - **GUI or TUI won't sync after an upgrade**: Check running processes (`ps -ef | grep hyprpilot`). While `hyprpilotd` auto-upgrades via `BUILD_ID` on new client connections, a long-lived background `hyprpilot` GUI process must be restarted (`hyprpilot --quit`) so it loads the new client code.

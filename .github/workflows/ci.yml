@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check-and-test:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Install Arch Linux toolchain and system dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git rust cargo pkgconf base-devel \
+            gtk4 libadwaita webkitgtk-6.0 poppler sqlite wl-clipboard python
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run unit and integration tests
+        run: cargo test --locked || cargo test
+
+      - name: Run Maintainer Docs and intra-doc link check
+        run: |
+          sed -i 's/cargo doc --offline/cargo doc/' scripts/docs.sh
+          ./scripts/docs.sh check
+
+      - name: Build release binaries
+        run: cargo build --release --bins

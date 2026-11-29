@@ -4766,7 +4766,7 @@ impl TuiClient {
                 let inner = render_modal_shell(
                     frame,
                     area,
-                    " HyprPilot TUI Manual & Configurator ",
+                    concat!(" HyprPilot TUI v", env!("CARGO_PKG_VERSION"), " Manual & Configurator "),
                     theme::BORDER_ACTIVE,
                     theme::ACCENT_PRIMARY,
                 );
@@ -6582,9 +6582,17 @@ fn main() -> Result<()> {
                 let target = args.get(1).context("usage: hyprpilot-tui --view <file | ->")?;
                 return run_file_viewer(target);
             }
+            "--version" | "-V" => {
+                println!(
+                    "hyprpilot-tui {} (build {})",
+                    hyprpilot::APP_VERSION,
+                    hyprpilot::daemon::BUILD_ID
+                );
+                return Ok(());
+            }
             "--help" | "-h" => {
                 println!(
-                    "HyprPilot TUI — Persistent Background Terminal AI Assistant & Preview Engine\n\n\
+                    "HyprPilot TUI v{} — Persistent Background Terminal AI Assistant & Preview Engine\n\n\
                      USAGE:\n  \
                        hyprpilot-tui                   Attach to persistent TUI session (auto-starts daemon)\n  \
                        hyprpilot-tui --render <file>   Render Markdown/HTML/PDF text with ANSI colors to stdout\n  \
@@ -6594,7 +6602,9 @@ fn main() -> Result<()> {
                        hyprpilot-tui <prompt...>       Stream a single AI answer to stdout\n  \
                        hyprpilot-tui --daemon          Run background TUI session daemon\n  \
                        hyprpilot-tui --quit            Stop the background TUI daemon\n  \
-                       hyprpilot-toggle --tui          Toggle floating TUI window on Hyprland"
+                       hyprpilot-tui --version         Show version and build hash\n  \
+                       hyprpilot-toggle --tui          Toggle floating TUI window on Hyprland",
+                    hyprpilot::APP_VERSION
                 );
                 return Ok(());
             }

@@ -1,0 +1,31 @@
+# Cross-Surface Design System (GTK4 + Ratatui TUI)
+
+Both **HyprPilot GUI** (`assets/style.css`, `assets/style_light.css`) and **HyprPilot TUI** (`src/bin/hyprpilot-tui.rs::theme`, `src/markdown.rs`) share one visual language: **Obsidian Slate + Sky Focus + Terracotta**.
+
+## 1. Semantic Palette
+
+| Role | Dark Hex / RGB | Light Hex | Usage |
+| --- | --- | --- | --- |
+| **Brand / Terracotta** | `#D97757` (`Rgb(217, 119, 87)`) | `#C45A38` | Brand spark `✦`, active send pill, live streaming dot, error accent |
+| **Primary / Sky Focus** | `#69BEE1` (`Rgb(105, 190, 225)`) | `#1B5D8C` | Active pane borders, focus rings, keycap accents, active portal tabs |
+| **Warm / Amber** | `#E8BA62` (`Rgb(232, 186, 98)`) | `#9E4725` | Model IDs, inline code highlight, live status badges |
+| **Ok / Emerald** | `#76D098` (`Rgb(118, 208, 152)`) | `#165D41` | Copy confirmations, `[Copy]` pills, connected/active indicators |
+| **Secondary / Orchid** | `#C494E8` (`Rgb(196, 148, 232)`) | `#7A42A8` | Tier badges, `:command` prompt accent |
+| **Text Primary** | `#ECF0F6` (`Rgb(236, 240, 246)`) | `#182030` | Primary body copy, titles |
+| **Text Secondary** | `#A8B4C6` (`Rgb(168, 180, 198)`) | `#46546D` | Subtitles, non-active headers, hints |
+| **Text Muted** | `#6C788E` (`Rgb(108, 120, 142)`) | `#5B677E` | Placeholders, rule chrome, subtle stats |
+
+## 2. TUI Design Rules (`src/bin/hyprpilot-tui.rs` & `src/markdown.rs`)
+
+- **Quiet Chrome**: Reserve solid saturated badge fills strictly for the active Vim `Mode` pill and live background stream count; use subtle dark surfaces for provider/model header pills.
+- **Line-Wrap & Block Continuity**: Wrapped lines in both the transcript and composer preserve gutter borders (`" ┃ "`, `"▎ "`, `"▍ "`). Never clip mid-word or leak raw borders into clean copy/selection.
+- **Scrollbars**: Use `render_inner_scrollbar` directly on scrollable content rects and `render_scrollbar` only on outer `Block` borders so tracks never paint over modal headers, tabs, or footers.
+- **Modal Consistency**: Every modal uses `render_modal_shell` (single rounded outer frame) + top bar + hairline rule + scrollable body + bottom `render_modal_footer` keycap chips.
+- **Truecolor Contrast**: Never use raw `Color::DarkGray` or `Color::White` inside Markdown or TUI chrome; always use calibrated RGB values from `theme::` or explicit accessible RGBs.
+
+## 3. GTK4 / Libadwaita Rules (`assets/style*.css`, `src/ui/`)
+
+- **Consistent Layout Rhythm**: `265–290px` collapsible `OverlaySplitView` sidebar (`New chat`, `Search`, `RECENTS`, `Settings`), centered `760px` thread & floating composer clamps, optional right-hand `gtk4::Paned` Preview split.
+- **Status vs Error Distinction**: Always use `.hypr-preview-info` / `.hypr-success-banner` for progress/confirmations and `.hypr-preview-error` / `.hypr-error-banner` for failures.
+- **Theme-Aware Pango**: Inline code spans in `markdown_gtk.rs` branch on `adw::StyleManager::default().is_dark()` (guarding headless unit tests with `gtk4::is_initialized()`).
+- **Empty & Disabled Affordances**: Empty sidebars/modals display centered helpful states (`.hypr-empty-state`); the Send button stays disabled while the composer is empty, offline, or waiting on `pending_send`.
