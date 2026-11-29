@@ -1,5 +1,7 @@
-//! GTK4 / Libadwaita desktop GUI visual engine, Markdown widgets, Preview split pane, and WebKit portals.
+//! GTK4 / Libadwaita desktop GUI visual engine: chat surface, Markdown widgets with inline
+//! artifacts, the in-chat preview viewer, bundled icons, and WebKit portals.
 
+pub mod icons;
 pub mod markdown_gtk;
 pub mod native_chat;
 pub mod preview;
@@ -26,6 +28,7 @@ pub fn apply_theme_mode(mode: &str) {
 }
 
 pub fn load_css() {
+    icons::install();
     let provider = gtk4::CssProvider::new();
     let style_mgr = adw::StyleManager::default();
     let apply_palette = |prov: &gtk4::CssProvider, is_dark: bool| {

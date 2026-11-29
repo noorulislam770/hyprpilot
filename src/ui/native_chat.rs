@@ -7,8 +7,9 @@ use std::rc::Rc;
 use std::time::Duration;
 use tokio::runtime::Runtime;
 
-use super::copy_to_clipboard;
-use super::markdown_gtk::{PreviewCallback, render_markdown_widgets_with_preview};
+use super::markdown_gtk::{
+    PreviewCallback, copy_button, icon_action_button, render_markdown_widgets_with_preview,
+};
 use crate::ai::ResponseStats;
 use crate::daemon::{
     ActiveStreamSummary, ClientKind, ConversationView, DaemonCmd, DaemonEvent, DaemonHandle,
@@ -72,6 +73,16 @@ fn short_timestamp(updated_at: &str, today: chrono::NaiveDate) -> Option<String>
     })
 }
 
+/// Time-of-day greeting shown on the new-chat page.
+fn greeting_for_hour(hour: u32) -> &'static str {
+    match hour {
+        5..=11 => "Good morning",
+        12..=16 => "Good afternoon",
+        17..=22 => "Good evening",
+        _ => "Burning the midnight oil?",
+    }
+}
+
 const QUICK_SUGGESTIONS: &[(&str, &str)] = &[
     ("Find a directory", "How to find a directory inside Linux by name?"),
     ("Explain a command", "Explain `tar -xzvf archive.tar.gz -C /target` simply"),
@@ -102,6 +113,8 @@ struct ChatState {
     pending_send: bool,
     live_text: String,
     live_label: Option<gtk4::Label>,
+    /// A throttled live Markdown render of the streaming reply is already scheduled.
+    live_render_pending: bool,
     syncing: bool,
     w_badge: gtk4::Label,
     history_list: gtk4::ListBox,
@@ -197,61 +210,59 @@ impl NativeChatPane {
         sidebar.append(&hist_scroll);
 
         // ------------------------------------------------------------------
-        // Main Claude-style Centered Reading Column
+        // Main chat column
+        //   * New chat: greeting + centered composer + suggestions (ChatGPT / Claude / Kimi)
+        //   * Thread: centered reading column, composer docked at the bottom, floating
+        //     "jump to latest" button (ChatGPT)
         // ------------------------------------------------------------------
         let root = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         root.set_vexpand(true);
         root.set_hexpand(true);
+        root.add_css_class("hypr-chat-root");
 
         let content_stack = gtk4::Stack::new();
         content_stack.set_vexpand(true);
         content_stack.set_hexpand(true);
         content_stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
-        content_stack.set_transition_duration(150);
+        content_stack.set_transition_duration(160);
 
-        // Welcome Hero Page
+        // Welcome page
         let welcome_clamp = adw::Clamp::new();
-        welcome_clamp.set_maximum_size(680);
-        welcome_clamp.set_tightening_threshold(520);
+        welcome_clamp.set_maximum_size(760);
+        welcome_clamp.set_tightening_threshold(560);
 
-        let welcome_box = gtk4::Box::new(gtk4::Orientation::Vertical, 14);
+        let welcome_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        welcome_box.add_css_class("hypr-welcome");
         welcome_box.set_valign(gtk4::Align::Center);
-        welcome_box.set_halign(gtk4::Align::Center);
         welcome_box.set_vexpand(true);
-        welcome_box.set_margin_start(20);
-        welcome_box.set_margin_end(20);
 
+        let greet_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+        greet_row.set_halign(gtk4::Align::Center);
         let w_spark = gtk4::Label::new(Some("✦"));
-        w_spark.add_css_class("claude-welcome-spark");
-        let w_title = gtk4::Label::new(Some("How can I help you today?"));
-        w_title.add_css_class("claude-welcome-title");
-        w_title.set_wrap(true);
-        w_title.set_justify(gtk4::Justification::Center);
+        w_spark.add_css_class("hypr-welcome-spark");
+        let w_title = gtk4::Label::new(Some(greeting_for_hour(chrono::Timelike::hour(
+            &chrono::Local::now(),
+        ))));
+        w_title.add_css_class("hypr-welcome-title");
+        greet_row.append(&w_spark);
+        greet_row.append(&w_title);
 
-        let w_model_pill = config
-            .borrow()
-            .active_provider()
-            .map(|p| format!("{}  •  {}", p.name, p.model))
-            .unwrap_or_else(|| "Configure an AI provider in Settings".to_string());
-        let w_badge = gtk4::Label::new(Some(&w_model_pill));
-        w_badge.add_css_class("hypr-welcome-model-pill");
+        let w_sub = gtk4::Label::new(Some("What can I help you with?"));
+        w_sub.add_css_class("hypr-welcome-sub");
 
-        let w_sub = gtk4::Label::new(Some(
-            "Ask quick Linux & dev questions, or switch to Web Portals for ChatGPT / Claude web.",
-        ));
-        w_sub.add_css_class("claude-welcome-sub");
-        w_sub.set_wrap(true);
-        w_sub.set_justify(gtk4::Justification::Center);
+        // The composer is re-parented here while the chat is empty.
+        let welcome_composer_slot = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        welcome_composer_slot.add_css_class("hypr-welcome-composer-slot");
 
         let chips_flow = gtk4::FlowBox::new();
         chips_flow.set_selection_mode(gtk4::SelectionMode::None);
-        chips_flow.set_homogeneous(true);
-        chips_flow.set_max_children_per_line(2);
-        chips_flow.set_min_children_per_line(1);
-        chips_flow.set_row_spacing(10);
-        chips_flow.set_column_spacing(10);
+        chips_flow.set_homogeneous(false);
+        chips_flow.set_max_children_per_line(4);
+        chips_flow.set_min_children_per_line(2);
+        chips_flow.set_row_spacing(8);
+        chips_flow.set_column_spacing(8);
         chips_flow.set_halign(gtk4::Align::Center);
-        chips_flow.set_margin_top(6);
+        chips_flow.add_css_class("hypr-suggestions");
 
         let mut chip_buttons: Vec<(gtk4::Button, &'static str)> = Vec::new();
         for (title, prompt) in QUICK_SUGGESTIONS {
@@ -262,23 +273,19 @@ impl NativeChatPane {
             chip_buttons.push((btn, *prompt));
         }
 
-        welcome_box.append(&w_spark);
-        welcome_box.append(&w_title);
-        welcome_box.append(&w_badge);
+        welcome_box.append(&greet_row);
         welcome_box.append(&w_sub);
+        welcome_box.append(&welcome_composer_slot);
         welcome_box.append(&chips_flow);
         welcome_clamp.set_child(Some(&welcome_box));
 
-        // Active Thread Scrollable Column
-        let msg_box = gtk4::Box::new(gtk4::Orientation::Vertical, 14);
-        msg_box.set_margin_top(14);
-        msg_box.set_margin_bottom(14);
-        msg_box.set_margin_start(16);
-        msg_box.set_margin_end(16);
+        // Thread page
+        let msg_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        msg_box.add_css_class("hypr-thread");
 
         let thread_clamp = adw::Clamp::new();
-        thread_clamp.set_maximum_size(760);
-        thread_clamp.set_tightening_threshold(580);
+        thread_clamp.set_maximum_size(780);
+        thread_clamp.set_tightening_threshold(600);
         thread_clamp.set_child(Some(&msg_box));
 
         let scrolled = gtk4::ScrolledWindow::new();
@@ -287,28 +294,59 @@ impl NativeChatPane {
         scrolled.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         scrolled.set_child(Some(&thread_clamp));
 
+        let jump_btn = gtk4::Button::from_icon_name("hp-arrow-down-symbolic");
+        jump_btn.add_css_class("hypr-jump-latest");
+        jump_btn.add_css_class("circular");
+        jump_btn.set_tooltip_text(Some("Jump to latest"));
+        jump_btn.update_property(&[gtk4::accessible::Property::Label("Jump to latest message")]);
+        jump_btn.set_halign(gtk4::Align::Center);
+        jump_btn.set_valign(gtk4::Align::End);
+        jump_btn.set_margin_bottom(14);
+        jump_btn.set_visible(false);
+
+        let thread_overlay = gtk4::Overlay::new();
+        thread_overlay.set_child(Some(&scrolled));
+        thread_overlay.add_overlay(&jump_btn);
+
+        {
+            let adj = scrolled.vadjustment();
+            let jb = jump_btn.clone();
+            let update = move |a: &gtk4::Adjustment| {
+                let far = a.upper() - (a.value() + a.page_size()) > 160.0;
+                if jb.is_visible() != far {
+                    jb.set_visible(far);
+                }
+            };
+            let u1 = update.clone();
+            adj.connect_value_changed(move |a| u1(a));
+            adj.connect_changed(move |a| update(a));
+        }
+        {
+            let sc = scrolled.clone();
+            jump_btn.connect_clicked(move |_| {
+                let adj = sc.vadjustment();
+                adj.set_value(adj.upper() - adj.page_size());
+            });
+        }
+
         content_stack.add_named(&welcome_clamp, Some("welcome"));
-        content_stack.add_named(&scrolled, Some("thread"));
+        content_stack.add_named(&thread_overlay, Some("thread"));
         content_stack.set_visible_child_name("welcome");
 
-        // Floating Claude-style Composer Card
+        // Composer card
         let composer_clamp = adw::Clamp::new();
-        composer_clamp.set_maximum_size(760);
-        composer_clamp.set_tightening_threshold(580);
+        composer_clamp.set_maximum_size(780);
+        composer_clamp.set_tightening_threshold(600);
 
         let composer_outer = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-        composer_outer.set_margin_start(14);
-        composer_outer.set_margin_end(14);
-        composer_outer.set_margin_bottom(14);
-        composer_outer.set_margin_top(4);
+        composer_outer.add_css_class("hypr-composer-outer");
 
         let status_lbl = gtk4::Label::new(None);
-        status_lbl.add_css_class("dim-label");
+        status_lbl.add_css_class("hypr-composer-status");
         status_lbl.set_halign(gtk4::Align::Start);
-        status_lbl.set_margin_start(8);
         status_lbl.set_visible(false);
 
-        let composer_card = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        let composer_card = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         composer_card.add_css_class("composer-card");
 
         let composer = gtk4::TextView::new();
@@ -316,23 +354,20 @@ impl NativeChatPane {
         composer.set_wrap_mode(gtk4::WrapMode::WordChar);
         composer.set_hexpand(true);
         composer.set_accepts_tab(false);
+        composer.update_property(&[gtk4::accessible::Property::Label("Message HyprPilot")]);
 
         let comp_scroll = gtk4::ScrolledWindow::new();
         comp_scroll.set_hexpand(true);
-        comp_scroll.set_min_content_height(44);
-        comp_scroll.set_max_content_height(150);
+        comp_scroll.set_min_content_height(48);
+        comp_scroll.set_max_content_height(220);
         comp_scroll.set_propagate_natural_height(true);
         comp_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         comp_scroll.set_child(Some(&composer));
 
-        let placeholder_lbl = gtk4::Label::new(Some(
-            "Ask anything… (Enter to send, Shift+Enter for newline)",
-        ));
+        let placeholder_lbl = gtk4::Label::new(Some("Message HyprPilot"));
         placeholder_lbl.add_css_class("hypr-composer-placeholder");
         placeholder_lbl.set_halign(gtk4::Align::Start);
         placeholder_lbl.set_valign(gtk4::Align::Start);
-        placeholder_lbl.set_margin_start(4);
-        placeholder_lbl.set_margin_top(6);
         placeholder_lbl.set_can_target(false);
 
         let composer_overlay = gtk4::Overlay::new();
@@ -340,49 +375,109 @@ impl NativeChatPane {
         composer_overlay.set_child(Some(&comp_scroll));
         composer_overlay.add_overlay(&placeholder_lbl);
 
-        let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
         controls.add_css_class("composer-controls");
 
         let provider_dropdown = gtk4::DropDown::from_strings(&[]);
+        provider_dropdown.add_css_class("hypr-composer-picker");
+        provider_dropdown.set_tooltip_text(Some("Provider"));
         let model_dropdown = gtk4::DropDown::from_strings(&[]);
-        model_dropdown.set_hexpand(true);
+        model_dropdown.add_css_class("hypr-composer-picker");
+        model_dropdown.set_tooltip_text(Some("Model"));
+        model_dropdown.set_enable_search(true);
 
-        let fetch_models_btn = gtk4::Button::from_icon_name("view-refresh-symbolic");
-        fetch_models_btn.set_tooltip_text(Some(
-            "Fetch available models & pick lightweight model",
-        ));
+        let fetch_models_btn = gtk4::Button::from_icon_name("hp-retry-symbolic");
+        fetch_models_btn.set_tooltip_text(Some("Refresh model list"));
         fetch_models_btn.add_css_class("flat");
+        fetch_models_btn.add_css_class("hypr-icon-action");
 
         let linux_btn = gtk4::ToggleButton::with_label("Linux Quick");
-        linux_btn.add_css_class("claude-pill-toggle");
-        linux_btn.set_tooltip_text(Some("Concise Arch/Linux CLI answers"));
+        linux_btn.add_css_class("hypr-mode-chip");
+        linux_btn.set_tooltip_text(Some("Concise Arch / Linux answers with copyable commands"));
         linux_btn.set_active(config.borrow().linux_quick_mode);
 
-        let stop_btn = gtk4::Button::with_label("■ Stop");
-        stop_btn.add_css_class("claude-stop-btn");
+        let controls_spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+        controls_spacer.set_hexpand(true);
+
+        let stop_btn = gtk4::Button::from_icon_name("hp-stop-symbolic");
+        stop_btn.add_css_class("hypr-stop-btn");
+        stop_btn.add_css_class("circular");
+        stop_btn.set_tooltip_text(Some("Stop generating"));
         stop_btn.set_visible(false);
 
-        let send_btn = gtk4::Button::with_label("↑");
-        send_btn.add_css_class("claude-send-btn");
+        let send_btn = gtk4::Button::from_icon_name("hp-send-symbolic");
+        send_btn.add_css_class("hypr-send-btn");
+        send_btn.add_css_class("circular");
         send_btn.set_tooltip_text(Some("Send (Enter)"));
+        send_btn.update_property(&[gtk4::accessible::Property::Label("Send message")]);
         send_btn.set_sensitive(false);
 
+        controls.append(&linux_btn);
+        controls.append(&controls_spacer);
         controls.append(&provider_dropdown);
         controls.append(&model_dropdown);
         controls.append(&fetch_models_btn);
-        controls.append(&linux_btn);
         controls.append(&stop_btn);
         controls.append(&send_btn);
 
         composer_card.append(&composer_overlay);
         composer_card.append(&controls);
 
+        // Hint line under the composer (ChatGPT): active model + key hints.
+        let w_model_pill = config
+            .borrow()
+            .active_provider()
+            .map(|p| format!("{} · {}", p.name, p.model))
+            .unwrap_or_else(|| "No provider configured — open Settings".to_string());
+        let w_badge = gtk4::Label::new(Some(&w_model_pill));
+        w_badge.add_css_class("hypr-composer-hint-model");
+        w_badge.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
+        let hint_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        hint_row.add_css_class("hypr-composer-hint");
+        hint_row.set_halign(gtk4::Align::Center);
+        let hint_keys = gtk4::Label::new(Some("Enter to send · Shift+Enter for a new line"));
+        hint_row.append(&w_badge);
+        hint_row.append(&gtk4::Label::new(Some("·")));
+        hint_row.append(&hint_keys);
+
         composer_outer.append(&status_lbl);
         composer_outer.append(&composer_card);
+        composer_outer.append(&hint_row);
         composer_clamp.set_child(Some(&composer_outer));
 
+        // Bottom dock used once a conversation is open.
+        let composer_dock = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        composer_dock.add_css_class("hypr-composer-dock");
+
         root.append(&content_stack);
-        root.append(&composer_clamp);
+        root.append(&composer_dock);
+
+        // Move the composer between the welcome page (centered) and the bottom dock.
+        {
+            let place: Rc<dyn Fn(&gtk4::Stack)> = {
+                let composer_clamp = composer_clamp.clone();
+                let slot = welcome_composer_slot.clone();
+                let dock = composer_dock.clone();
+                Rc::new(move |stack: &gtk4::Stack| {
+                    let target = if stack.visible_child_name().as_deref() == Some("welcome") {
+                        &slot
+                    } else {
+                        &dock
+                    };
+                    let current = composer_clamp.parent();
+                    if current.as_ref() == Some(target.upcast_ref::<gtk4::Widget>()) {
+                        return;
+                    }
+                    if let Some(parent) = current.and_then(|p| p.downcast::<gtk4::Box>().ok()) {
+                        parent.remove(&composer_clamp);
+                    }
+                    target.append(&composer_clamp);
+                    dock.set_visible(target == &dock);
+                })
+            };
+            place(&content_stack);
+            content_stack.connect_visible_child_name_notify(move |st| place(st));
+        }
 
         let (daemon_handle, daemon_rx, db_search) = if enable_daemon {
             let db = HistoryDb::open_default().ok();
@@ -405,6 +500,7 @@ impl NativeChatPane {
             pending_send: false,
             live_text: String::new(),
             live_label: None,
+            live_render_pending: false,
             syncing: false,
             w_badge,
             history_list: history_list.clone(),
@@ -866,13 +962,23 @@ impl NativeChatPane {
             dropdown.set_selected(active_idx as u32);
         }
         linux_btn.set_active(gs.linux_quick_mode);
-        w_badge.set_text(&format!("{}  •  {}", gs.provider_name, gs.model));
+        w_badge.set_text(&format!("{} · {}", gs.provider_name, gs.model));
         fetch_btn.set_sensitive(true);
         if !current_streaming {
-            if gs.status.contains("Fetching")
-                || gs.status.contains("failed")
-                || gs.status.contains("error")
-                || gs.status.contains("Error")
+            // A failed reply is already shown as an error card in the thread; repeating it in
+            // the status line above the composer is noise.
+            let shown_in_thread = gs.status.starts_with("Request failed")
+                && self
+                    .state
+                    .borrow()
+                    .msg_box
+                    .last_child()
+                    .is_some_and(|w| w.has_css_class("hypr-error-card"));
+            if !shown_in_thread
+                && (gs.status.contains("Fetching")
+                    || gs.status.contains("failed")
+                    || gs.status.contains("error")
+                    || gs.status.contains("Error"))
             {
                 status_lbl.set_text(&gs.status);
                 status_lbl.set_visible(true);
@@ -1251,15 +1357,18 @@ impl NativeChatPane {
         if cv.streaming {
             let model_name = cv.streaming_model.as_deref().unwrap_or("...");
             let live_lbl = self.append_streaming_placeholder("HyprPilot", model_name);
-            if !cv.streaming_reply.is_empty() {
-                live_lbl.set_text(&cv.streaming_reply);
+            let has_partial = !cv.streaming_reply.is_empty();
+            {
+                let mut st = self.state.borrow_mut();
+                st.live_label = Some(live_lbl);
+                st.send_btn.set_visible(false);
+                st.stop_btn.set_visible(true);
+                st.status_lbl.set_text(&format!("Streaming ({model_name})..."));
+                st.status_lbl.set_visible(true);
             }
-            let mut st = self.state.borrow_mut();
-            st.live_label = Some(live_lbl);
-            st.send_btn.set_visible(false);
-            st.stop_btn.set_visible(true);
-            st.status_lbl.set_text(&format!("Streaming ({model_name})..."));
-            st.status_lbl.set_visible(true);
+            if has_partial {
+                self.render_live_now();
+            }
         } else if cv.conversation_id.is_some() {
             let st = self.state.borrow();
             st.stop_btn.set_visible(false);
@@ -1363,9 +1472,8 @@ impl NativeChatPane {
                         None
                     }
                 };
-                if let Some((lbl, full)) = live_update {
-                    lbl.set_text(&full);
-                    self.scroll_to_bottom_if_following();
+                if live_update.is_some() {
+                    self.schedule_live_render();
                 }
             }
             DaemonEvent::StreamFinished {
@@ -1431,46 +1539,125 @@ impl NativeChatPane {
         }
     }
 
-    fn append_streaming_placeholder(&self, provider_name: &str, model: &str) -> gtk4::Label {
-        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-        card.add_css_class("chat-reply-claude");
-
+    /// Avatar + name + model chip row shown above every assistant reply.
+    fn assistant_header(model: Option<&str>) -> gtk4::Box {
         let header = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        let spark = gtk4::Label::new(Some("✦"));
-        spark.add_css_class("claude-brand-spark");
-        let role = gtk4::Label::new(Some(provider_name));
-        role.add_css_class("role-label-claude");
-        let badge = gtk4::Label::new(Some(model));
-        badge.add_css_class("model-badge");
-        let spinner = gtk4::Spinner::new();
-        spinner.set_size_request(12, 12);
-        spinner.add_css_class("claude-history-spinner");
-        spinner.start();
-        header.append(&spark);
-        header.append(&role);
-        header.append(&badge);
-        header.append(&spinner);
+        header.add_css_class("hypr-reply-header");
+        let avatar = gtk4::Label::new(Some("✦"));
+        avatar.add_css_class("hypr-avatar");
+        avatar.set_valign(gtk4::Align::Center);
+        let name = gtk4::Label::new(Some("HyprPilot"));
+        name.add_css_class("hypr-reply-name");
+        header.append(&avatar);
+        header.append(&name);
+        if let Some(m) = model.filter(|m| !m.trim().is_empty()) {
+            let chip = gtk4::Label::new(Some(m));
+            chip.add_css_class("hypr-model-chip");
+            chip.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
+            chip.set_max_width_chars(36);
+            header.append(&chip);
+        }
+        header
+    }
 
-        let body = gtk4::Label::new(Some("Thinking..."));
-        body.set_wrap(true);
-        body.set_selectable(true);
-        body.set_xalign(0.0);
-        body.add_css_class("md-paragraph");
+    fn append_streaming_placeholder(&self, _provider_name: &str, model: &str) -> gtk4::Label {
+        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        card.add_css_class("hypr-reply");
+        card.add_css_class("hypr-reply-streaming");
+        card.append(&Self::assistant_header(Some(model)));
 
-        card.append(&header);
-        card.append(&body);
+        // DeepSeek-style animated "Thinking" indicator until the first token arrives.
+        let thinking = gtk4::Box::new(gtk4::Orientation::Horizontal, 3);
+        thinking.add_css_class("hypr-thinking");
+        let t_lbl = gtk4::Label::new(Some("Thinking"));
+        thinking.append(&t_lbl);
+        for i in 0..3 {
+            let dot = gtk4::Label::new(Some("•"));
+            dot.add_css_class("hypr-thinking-dot");
+            dot.add_css_class(&format!("hypr-thinking-dot-{i}"));
+            thinking.append(&dot);
+        }
+
+        // Hidden anchor label: StreamFinished locates (and removes) this card through it.
+        let anchor = gtk4::Label::new(None);
+        anchor.set_visible(false);
+        // Markdown is rendered live into this box as tokens arrive (throttled).
+        let live_md = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        live_md.add_css_class("hypr-reply-body");
+        live_md.set_visible(false);
+
+        card.append(&thinking);
+        card.append(&anchor);
+        card.append(&live_md);
         self.state.borrow().msg_box.append(&card);
-        body
+        anchor
+    }
+
+    /// Schedules a throttled live Markdown render of the streaming reply.
+    fn schedule_live_render(&self) {
+        let delay_ms = {
+            let mut st = self.state.borrow_mut();
+            if st.live_render_pending {
+                return;
+            }
+            st.live_render_pending = true;
+            // Re-rendering is O(length); slow down for very long replies.
+            if st.live_text.len() > 12_000 { 300 } else { 90 }
+        };
+        let pane = self.clone();
+        gtk4::glib::timeout_add_local_once(Duration::from_millis(delay_ms), move || {
+            pane.render_live_now();
+        });
+    }
+
+    fn render_live_now(&self) {
+        let (anchor, text) = {
+            let mut st = self.state.borrow_mut();
+            st.live_render_pending = false;
+            (st.live_label.clone(), st.live_text.clone())
+        };
+        let Some(anchor) = anchor else { return };
+        if let Some(thinking) = anchor.prev_sibling() {
+            if thinking.is_visible() && !text.is_empty() {
+                thinking.set_visible(false);
+            }
+        }
+        let Some(live_md) = anchor
+            .next_sibling()
+            .and_then(|w| w.downcast::<gtk4::Box>().ok())
+        else {
+            return;
+        };
+        while let Some(child) = live_md.first_child() {
+            live_md.remove(&child);
+        }
+        // Artifacts stay as plain code cards until the reply is complete.
+        render_markdown_widgets_with_preview(&live_md, &text, None, false);
+        live_md.set_visible(!text.is_empty());
+        self.scroll_to_bottom_if_following();
     }
 
     fn append_error_bubble(&self, msg: &str) {
-        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
-        card.add_css_class("chat-bubble-error");
+        let card = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
+        card.add_css_class("hypr-error-card");
+        let icon = gtk4::Label::new(Some("!"));
+        icon.add_css_class("hypr-error-icon");
+        icon.set_valign(gtk4::Align::Start);
+        let col = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+        col.set_hexpand(true);
+        let title = gtk4::Label::new(Some("The request failed"));
+        title.add_css_class("hypr-error-title");
+        title.set_xalign(0.0);
         let lbl = gtk4::Label::new(Some(msg));
         lbl.set_wrap(true);
+        lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         lbl.set_selectable(true);
         lbl.set_xalign(0.0);
-        card.append(&lbl);
+        lbl.add_css_class("hypr-error-body");
+        col.append(&title);
+        col.append(&lbl);
+        card.append(&icon);
+        card.append(&col);
         self.state.borrow().msg_box.append(&card);
     }
 
@@ -1480,96 +1667,119 @@ impl NativeChatPane {
         content: &str,
         model_badge: Option<&str>,
         stats: Option<&ResponseStats>,
-        allow_regenerate: bool,
+        is_latest_reply: bool,
     ) {
         if role == "error" {
             self.append_error_bubble(content);
             return;
         }
         if role == "user" {
-            let card = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-            card.add_css_class("chat-bubble-user");
-            card.set_hexpand(true);
+            // Right-aligned bubble with hover actions (ChatGPT / Claude / DeepSeek / Kimi).
+            let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+            outer.add_css_class("hypr-user-turn");
+            outer.set_halign(gtk4::Align::End);
 
-            let chevron = gtk4::Label::new(Some("❯"));
-            chevron.add_css_class("hypr-user-chevron");
-            chevron.set_valign(gtk4::Align::Start);
-
+            let bubble = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            bubble.add_css_class("hypr-user-bubble");
+            bubble.set_halign(gtk4::Align::End);
             let lbl = gtk4::Label::new(Some(content));
             lbl.set_wrap(true);
+            lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+            lbl.set_max_width_chars(62);
             lbl.set_selectable(true);
             lbl.set_xalign(0.0);
-            lbl.set_hexpand(true);
-            card.append(&chevron);
-            card.append(&lbl);
-            self.state.borrow().msg_box.append(&card);
+            bubble.append(&lbl);
+
+            let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
+            actions.add_css_class("hypr-msg-actions");
+            actions.set_halign(gtk4::Align::End);
+            actions.append(&copy_button(content, "Copy message", false));
+            let edit = icon_action_button("hp-edit-symbolic", "Edit in composer");
+            {
+                let pane = self.clone();
+                let text = content.to_string();
+                edit.connect_clicked(move |_| pane.load_into_composer(&text));
+            }
+            actions.append(&edit);
+
+            outer.append(&bubble);
+            outer.append(&actions);
+            self.state.borrow().msg_box.append(&outer);
             return;
         }
 
+        // Assistant reply: unboxed, full-width reading text (Claude), action bar (ChatGPT).
+        if is_latest_reply {
+            self.demote_previous_latest_reply();
+        }
         let card = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-        card.add_css_class("chat-reply-claude");
-
-        let header = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        let spark = gtk4::Label::new(Some("✦"));
-        spark.add_css_class("claude-brand-spark");
-        let role_lbl = gtk4::Label::new(Some("HyprPilot"));
-        role_lbl.add_css_class("role-label-claude");
-        header.append(&spark);
-        header.append(&role_lbl);
-
-        if let Some(m) = model_badge {
-            let badge = gtk4::Label::new(Some(m));
-            badge.add_css_class("model-badge");
-            header.append(&badge);
+        card.add_css_class("hypr-reply");
+        if is_latest_reply {
+            card.add_css_class("hypr-reply-latest");
         }
+        card.append(&Self::assistant_header(model_badge));
 
-        let spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-        spacer.set_hexpand(true);
-        header.append(&spacer);
-
-        let copy_all = gtk4::Button::from_icon_name("edit-copy-symbolic");
-        copy_all.add_css_class("flat");
-        copy_all.add_css_class("hypr-action-pill");
-        copy_all.set_tooltip_text(Some("Copy full reply"));
-        let full_text = content.to_string();
-        copy_all.connect_clicked(move |btn| {
-            copy_to_clipboard(&full_text);
-            btn.set_icon_name("object-select-symbolic");
-            let btn_reset = btn.clone();
-            gtk4::glib::timeout_add_local_once(Duration::from_millis(1400), move || {
-                btn_reset.set_icon_name("edit-copy-symbolic");
-            });
-        });
-        header.append(&copy_all);
-
-        if allow_regenerate {
-            let regen = gtk4::Button::from_icon_name("view-refresh-symbolic");
-            regen.add_css_class("flat");
-            regen.add_css_class("hypr-action-pill");
-            regen.set_tooltip_text(Some("Regenerate reply"));
-            let pane_regen = self.clone();
-            regen.connect_clicked(move |_| pane_regen.regenerate_last());
-            header.append(&regen);
-        }
-
-        card.append(&header);
-
-        let body_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        let body_box = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        body_box.add_css_class("hypr-reply-body");
         let preview_cb = self.on_preview.borrow().clone();
-        render_markdown_widgets_with_preview(&body_box, content, preview_cb);
+        render_markdown_widgets_with_preview(&body_box, content, preview_cb, is_latest_reply);
         card.append(&body_box);
 
+        let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
+        actions.add_css_class("hypr-msg-actions");
+        actions.append(&copy_button(content, "Copy reply", false));
+        if is_latest_reply {
+            let regen = icon_action_button("hp-retry-symbolic", "Regenerate reply");
+            regen.add_css_class("hypr-regen-btn");
+            let pane_regen = self.clone();
+            regen.connect_clicked(move |_| pane_regen.regenerate_last());
+            actions.append(&regen);
+        }
         if let Some(st) = stats {
             let compact = st.format_compact();
             if !compact.is_empty() {
-                let stats_lbl = gtk4::Label::new(Some(&format!("· {compact}")));
-                stats_lbl.add_css_class("claude-history-subtitle");
-                stats_lbl.set_xalign(0.0);
-                card.append(&stats_lbl);
+                let stats_lbl = gtk4::Label::new(Some(&compact));
+                stats_lbl.add_css_class("hypr-msg-stats");
+                stats_lbl.set_margin_start(6);
+                stats_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+                actions.append(&stats_lbl);
             }
         }
+        card.append(&actions);
 
         self.state.borrow().msg_box.append(&card);
+    }
+
+    /// Only the newest reply keeps its Regenerate button and always-visible action bar.
+    fn demote_previous_latest_reply(&self) {
+        let msg_box = self.state.borrow().msg_box.clone();
+        let mut child = msg_box.first_child();
+        while let Some(w) = child {
+            if w.has_css_class("hypr-reply-latest") {
+                w.remove_css_class("hypr-reply-latest");
+                let mut stack = vec![w.clone()];
+                while let Some(node) = stack.pop() {
+                    if node.has_css_class("hypr-regen-btn") {
+                        node.set_visible(false);
+                    }
+                    let mut c = node.first_child();
+                    while let Some(cc) = c {
+                        stack.push(cc.clone());
+                        c = cc.next_sibling();
+                    }
+                }
+            }
+            child = w.next_sibling();
+        }
+    }
+
+    /// Puts an earlier prompt back into the composer so it can be edited and re-sent.
+    fn load_into_composer(&self, text: &str) {
+        let composer = self.state.borrow().composer.clone();
+        let buf = composer.buffer();
+        buf.set_text(text);
+        buf.place_cursor(&buf.end_iter());
+        composer.grab_focus();
     }
 
     pub fn scroll_to_bottom(&self) {

@@ -277,70 +277,9 @@
     color: #93A0B8;
 }
 
-.hypr-welcome-model-pill {
-    background-color: #1A2232;
-    border: 1px solid rgba(105, 190, 225, 0.25);
-    border-radius: 999px;
-    padding: 4px 12px;
-    font-size: 11.5px;
-    font-weight: 600;
-    color: #69BEE1;
-}
-
-.suggestion-chip {
-    background-color: #1A2130;
-    border: 1px solid rgba(148, 175, 220, 0.14);
-    border-radius: 12px;
-    padding: 9px 14px;
-    color: #DCE3EE;
-    font-size: 12.5px;
-    font-weight: 500;
-}
-
-.suggestion-chip:hover {
-    background-color: #222B3E;
-    border-color: rgba(105, 190, 225, 0.48);
-    color: #FFFFFF;
-}
-
 /* User Callout Card (mirrors TUI ┃ ❯ editorial prompt gutter) */
-.chat-bubble-user {
-    background-color: #1A2232;
-    border: 1px solid rgba(105, 190, 225, 0.20);
-    border-left: 3px solid #69BEE1;
-    border-radius: 12px;
-    padding: 10px 14px;
-    color: #ECF0F6;
-}
-
-.hypr-user-chevron {
-    color: #D97757;
-    font-weight: 800;
-    font-size: 13.5px;
-}
 
 /* Assistant Editorial Turn (no outer box) */
-.chat-reply-claude {
-    background-color: transparent;
-    padding: 4px 2px 10px 2px;
-    border-bottom: 1px solid rgba(148, 175, 220, 0.08);
-    color: #ECF0F6;
-}
-
-.chat-bubble-error {
-    background-color: rgba(185, 74, 62, 0.16);
-    border: 1px solid rgba(217, 119, 87, 0.55);
-    border-left: 3px solid #D97757;
-    border-radius: 12px;
-    padding: 10px 14px;
-    color: #F6C5BE;
-}
-
-.role-label-claude {
-    font-size: 12.5px;
-    font-weight: 700;
-    color: #ECF0F6;
-}
 
 .model-badge {
     background-color: #1C2434;
@@ -365,74 +304,6 @@
 }
 
 /* --------------------------------------------------------------------------
- * Markdown Prose, Code Pills & Artifacts
- * -------------------------------------------------------------------------- */
-.md-h1 {
-    font-size: 18px;
-    font-weight: 700;
-    color: #F5F7FB;
-    margin-top: 8px;
-    margin-bottom: 2px;
-}
-
-.md-h2 {
-    font-size: 15.5px;
-    font-weight: 700;
-    color: #69BEE1;
-    margin-top: 6px;
-    margin-bottom: 2px;
-}
-
-.md-h3 {
-    font-size: 14px;
-    font-weight: 700;
-    color: #E8BA62;
-    margin-top: 4px;
-}
-
-.md-paragraph {
-    font-size: 13.5px;
-    color: #E2E7F0;
-}
-
-.md-bullet {
-    color: #D97757;
-    font-weight: 700;
-}
-
-.md-blockquote {
-    border-left: 3px solid #D97757;
-    background-color: rgba(217, 119, 87, 0.06);
-    border-radius: 0 8px 8px 0;
-    padding: 6px 12px;
-    color: #B4C0D4;
-    font-style: italic;
-}
-
-.code-card {
-    background-color: #0D1119;
-    border: 1px solid rgba(148, 175, 220, 0.14);
-    border-left: 3px solid #4B73A5;
-    border-radius: 10px;
-    margin-top: 6px;
-    margin-bottom: 6px;
-}
-
-.code-card-header {
-    background-color: #141B27;
-    border-bottom: 1px solid rgba(148, 175, 220, 0.10);
-    border-top-right-radius: 10px;
-    padding: 5px 10px;
-}
-
-.code-card-lang {
-    background-color: #222E42;
-    color: #82C3F0;
-    border-radius: 6px;
-    padding: 2px 8px;
-    font-size: 10.5px;
-    font-weight: 700;
-}
 
 .code-copy-btn {
     font-size: 11px;
@@ -461,78 +332,7 @@
     background-color: rgba(105, 190, 225, 0.25);
 }
 
-.code-card-text {
-    font-family: monospace;
-    font-size: 12.5px;
-    color: #DCE3EE;
-    padding: 10px 12px;
-}
-
-.md-table-card {
-    background-color: #10151F;
-    border: 1px solid rgba(148, 175, 220, 0.14);
-    border-radius: 10px;
-}
-
-.md-table-header {
-    font-weight: 700;
-    color: #69BEE1;
-}
-
 /* --------------------------------------------------------------------------
- * Floating Composer Card
- * -------------------------------------------------------------------------- */
-.composer-card {
-    background-color: #1B2130;
-    border: 1px solid rgba(148, 175, 220, 0.16);
-    border-radius: 16px;
-    padding: 10px 14px 8px 14px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-}
-
-.composer-card:focus-within {
-    border-color: rgba(105, 190, 225, 0.65);
-}
-
-.composer-textview {
-    background: transparent;
-    color: #ECF0F6;
-    font-size: 13.5px;
-}
-
-.composer-controls {
-    border-top: 1px solid rgba(148, 175, 220, 0.10);
-    padding-top: 7px;
-}
-
-.claude-send-btn {
-    background-color: #D97757;
-    color: #FFFFFF;
-    border-radius: 999px;
-    min-width: 34px;
-    min-height: 34px;
-    padding: 0 12px;
-    font-weight: 700;
-}
-
-.claude-send-btn:hover {
-    background-color: #E58667;
-}
-
-.claude-send-btn:disabled {
-    background-color: rgba(217, 119, 87, 0.30);
-    color: rgba(255, 255, 255, 0.45);
-}
-
-.claude-stop-btn {
-    background-color: #B94A3E;
-    color: #FFFFFF;
-    border-radius: 999px;
-    min-width: 34px;
-    min-height: 34px;
-    padding: 0 12px;
-    font-weight: 700;
-}
 
 .claude-pill-toggle {
     border-radius: 8px;
@@ -622,11 +422,6 @@
     font-weight: 600;
 }
 
-.hypr-composer-placeholder {
-    color: #6C788E;
-    font-size: 13px;
-}
-
 .hypr-portal-tab {
     border-radius: 8px;
     padding: 4px 11px;
@@ -680,7 +475,6 @@
     100% { opacity: 0.35; }
 }
 
-
 /* Per-response stats line under assistant messages (class name kept for compatibility). */
 .claude-history-subtitle {
     font-size: 10.5px;
@@ -692,8 +486,6 @@
     margin-right: 2px;
 }
 
-
-
 .claude-bg-activity-pill {
     background-color: rgba(116, 56, 30, 0.65);
     border: 1px solid rgba(232, 186, 98, 0.50);
@@ -703,4 +495,544 @@
     font-weight: 700;
     color: #E8BA62;
     animation: hyprpilot-row-pulse 1.5s ease-in-out infinite;
+}
+
+/* ==========================================================================
+ * Chat surface (v0.4): centered reading column, right-aligned user bubbles,
+ * unboxed assistant replies, inline artifacts, docked/centered composer.
+ * ========================================================================== */
+
+/* ---- Welcome (new chat) -------------------------------------------------- */
+.hypr-welcome {
+    padding: 0 20px 48px 20px;
+}
+
+.hypr-welcome-spark {
+    color: #D97757;
+    font-size: 30px;
+    font-weight: 700;
+}
+
+.hypr-welcome-title {
+    font-size: 30px;
+    font-weight: 600;
+    letter-spacing: -0.3px;
+    color: #ECF0F6;
+}
+
+.hypr-welcome-sub {
+    font-size: 15px;
+    color: #8C98AE;
+    margin-top: 6px;
+    margin-bottom: 22px;
+}
+
+.hypr-welcome-composer-slot {
+    margin-bottom: 14px;
+}
+
+.suggestion-chip {
+    background-color: transparent;
+    border: 1px solid rgba(148, 175, 220, 0.16);
+    border-radius: 999px;
+    padding: 6px 14px;
+    color: #A8B4C6;
+    font-size: 12.5px;
+    font-weight: 500;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.suggestion-chip:hover {
+    background-color: rgba(148, 175, 220, 0.07);
+    border-color: rgba(105, 190, 225, 0.45);
+    color: #ECF0F6;
+}
+
+/* ---- Thread ---------------------------------------------------------------- */
+.hypr-thread {
+    padding: 24px 20px 28px 20px;
+}
+
+.hypr-user-turn {
+    margin-top: 18px;
+    margin-bottom: 6px;
+    margin-left: 64px;
+}
+
+.hypr-user-bubble {
+    background-color: #222A3A;
+    border: 1px solid rgba(148, 175, 220, 0.10);
+    border-radius: 18px 18px 6px 18px;
+    padding: 10px 16px;
+    color: #ECF0F6;
+    font-size: 14px;
+}
+
+.hypr-reply {
+    margin-top: 14px;
+    margin-bottom: 4px;
+}
+
+.hypr-reply-header {
+    margin-bottom: 2px;
+}
+
+.hypr-avatar {
+    min-width: 26px;
+    min-height: 26px;
+    border-radius: 999px;
+    background-color: rgba(217, 119, 87, 0.14);
+    border: 1px solid rgba(217, 119, 87, 0.35);
+    color: #D97757;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.hypr-reply-name {
+    font-weight: 650;
+    font-size: 13.5px;
+    color: #ECF0F6;
+}
+
+.hypr-model-chip {
+    font-size: 11px;
+    color: #8C98AE;
+    background-color: rgba(148, 175, 220, 0.07);
+    border-radius: 6px;
+    padding: 1px 7px;
+}
+
+.hypr-reply-body {
+    margin-left: 34px;
+}
+
+.hypr-reply-streaming .hypr-live-text {
+    margin-left: 34px;
+}
+
+/* Animated "Thinking" indicator (DeepSeek-style) */
+.hypr-thinking {
+    margin-left: 34px;
+    color: #8C98AE;
+    font-size: 13px;
+}
+
+@keyframes hypr-thinking-bounce {
+    0% { opacity: 0.2; }
+    40% { opacity: 1.0; }
+    80% { opacity: 0.2; }
+    100% { opacity: 0.2; }
+}
+
+.hypr-thinking-dot {
+    color: #D97757;
+    font-weight: 700;
+    animation: hypr-thinking-bounce 1.2s ease-in-out infinite;
+}
+
+.hypr-thinking-dot-1 { animation-delay: 150ms; }
+.hypr-thinking-dot-2 { animation-delay: 300ms; }
+
+/* Message action bars: visible on hover / focus, always on the newest reply */
+.hypr-msg-actions {
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+
+.hypr-reply .hypr-msg-actions {
+    margin-left: 28px;
+}
+
+.hypr-user-turn:hover .hypr-msg-actions,
+.hypr-reply:hover .hypr-msg-actions,
+.hypr-msg-actions:focus-within,
+.hypr-reply-latest .hypr-msg-actions {
+    opacity: 1;
+}
+
+.hypr-icon-action {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0 6px;
+    border-radius: 7px;
+    color: #8C98AE;
+}
+
+.hypr-icon-action:hover {
+    background-color: rgba(148, 175, 220, 0.10);
+    color: #ECF0F6;
+}
+
+.hypr-msg-stats {
+    font-size: 11px;
+    color: #6C788E;
+}
+
+/* Error card */
+.hypr-error-card {
+    margin-top: 12px;
+    margin-left: 34px;
+    background-color: rgba(217, 119, 87, 0.08);
+    border: 1px solid rgba(217, 119, 87, 0.35);
+    border-radius: 12px;
+    padding: 10px 14px;
+}
+
+.hypr-error-icon {
+    min-width: 20px;
+    min-height: 20px;
+    border-radius: 999px;
+    background-color: #D97757;
+    color: #141822;
+    font-weight: 800;
+    font-size: 12px;
+}
+
+.hypr-error-title {
+    font-weight: 650;
+    color: #F4A88E;
+}
+
+.hypr-error-body {
+    color: #D6DCE6;
+    font-size: 13px;
+}
+
+/* ---- Markdown typography ------------------------------------------------- */
+.md-paragraph {
+    font-size: 14px;
+    line-height: 1.55;
+    color: #E2E7F0;
+}
+
+.md-h1 {
+    font-size: 19px;
+    font-weight: 700;
+    color: #F5F7FB;
+    margin-top: 10px;
+}
+
+.md-h2 {
+    font-size: 16.5px;
+    font-weight: 650;
+    color: #F5F7FB;
+    margin-top: 10px;
+}
+
+.md-h3 {
+    font-size: 14.5px;
+    font-weight: 650;
+    color: #E8EDF5;
+    margin-top: 6px;
+}
+
+.md-bullet {
+    color: #8C98AE;
+    font-weight: 700;
+    min-width: 14px;
+}
+
+.md-blockquote {
+    border-left: 3px solid rgba(148, 175, 220, 0.35);
+    padding: 2px 14px;
+    color: #B4C0D4;
+}
+
+.md-table-card {
+    background-color: transparent;
+    border: 1px solid rgba(148, 175, 220, 0.16);
+    border-radius: 10px;
+}
+
+.md-table-header {
+    font-weight: 650;
+    color: #ECF0F6;
+}
+
+/* ---- Code cards ------------------------------------------------------------ */
+.code-card {
+    background-color: #0D1119;
+    border: 1px solid rgba(148, 175, 220, 0.13);
+    border-radius: 12px;
+    margin-top: 4px;
+    margin-bottom: 4px;
+}
+
+.code-card-header {
+    background-color: rgba(148, 175, 220, 0.05);
+    border-bottom: 1px solid rgba(148, 175, 220, 0.09);
+    border-radius: 12px 12px 0 0;
+    padding: 3px 6px 3px 12px;
+}
+
+.code-card-lang {
+    color: #8C98AE;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.code-card-text {
+    font-family: monospace;
+    font-size: 12.5px;
+    color: #DCE3EE;
+    padding: 12px 14px;
+}
+
+/* ---- Inline artifacts (Claude-style) -------------------------------------- */
+.artifact-card {
+    background-color: #161B27;
+    border: 1px solid rgba(148, 175, 220, 0.16);
+    border-radius: 14px;
+    margin-top: 6px;
+    margin-bottom: 6px;
+}
+
+.artifact-header {
+    padding: 8px 8px 8px 12px;
+    border-bottom: 1px solid rgba(148, 175, 220, 0.10);
+}
+
+.artifact-kind-icon {
+    color: #69BEE1;
+    background-color: rgba(105, 190, 225, 0.12);
+    border-radius: 8px;
+    min-width: 30px;
+    min-height: 30px;
+}
+
+.artifact-title {
+    font-weight: 650;
+    font-size: 13px;
+    color: #ECF0F6;
+}
+
+.artifact-meta {
+    font-size: 11px;
+    color: #8C98AE;
+}
+
+.artifact-segmented {
+    background-color: rgba(148, 175, 220, 0.07);
+    border-radius: 8px;
+    padding: 2px;
+}
+
+.artifact-segmented > button {
+    min-height: 24px;
+    padding: 0 10px;
+    border-radius: 6px;
+    background: transparent;
+    color: #A8B4C6;
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: none;
+}
+
+.artifact-segmented > button:checked {
+    background-color: #2A3448;
+    color: #ECF0F6;
+}
+
+.artifact-card .code-card-body {
+    background-color: #0D1119;
+    border-radius: 0 0 14px 14px;
+}
+
+.artifact-preview-canvas {
+    background-color: #FFFFFF;
+    border-radius: 0 0 14px 14px;
+}
+
+.artifact-preview-doc {
+    padding: 14px 18px;
+}
+
+/* ---- Composer ------------------------------------------------------------- */
+.hypr-composer-dock {
+    padding-top: 2px;
+}
+
+.hypr-composer-outer {
+    padding: 0 16px 10px 16px;
+}
+
+.hypr-composer-status {
+    color: #8C98AE;
+    font-size: 12px;
+    margin-left: 10px;
+}
+
+.composer-card {
+    background-color: #1B2130;
+    border: 1px solid rgba(148, 175, 220, 0.16);
+    border-radius: 22px;
+    padding: 10px 10px 8px 16px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+    transition: border-color 120ms ease;
+}
+
+.composer-card:focus-within {
+    border-color: rgba(105, 190, 225, 0.55);
+}
+
+.composer-textview,
+.composer-textview text {
+    background: transparent;
+    color: #ECF0F6;
+    font-size: 14.5px;
+}
+
+.hypr-composer-placeholder {
+    color: #6C788E;
+    font-size: 14.5px;
+    margin-top: 1px;
+}
+
+.composer-controls {
+    padding-top: 2px;
+}
+
+.hypr-mode-chip {
+    border-radius: 999px;
+    padding: 3px 12px;
+    min-height: 26px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #A8B4C6;
+    background-color: transparent;
+    border: 1px solid rgba(148, 175, 220, 0.18);
+}
+
+.hypr-mode-chip:hover {
+    background-color: rgba(148, 175, 220, 0.07);
+    color: #ECF0F6;
+}
+
+.hypr-mode-chip:checked {
+    background-color: rgba(105, 190, 225, 0.15);
+    border-color: rgba(105, 190, 225, 0.50);
+    color: #69BEE1;
+}
+
+.hypr-composer-picker > button {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: 8px;
+    padding: 2px 8px;
+    min-height: 28px;
+    color: #A8B4C6;
+    font-size: 12.5px;
+}
+
+.hypr-composer-picker > button:hover {
+    background-color: rgba(148, 175, 220, 0.09);
+    color: #ECF0F6;
+}
+
+.hypr-send-btn,
+.hypr-stop-btn {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    margin-left: 4px;
+}
+
+.hypr-send-btn {
+    background-color: #D97757;
+    color: #FFFFFF;
+}
+
+.hypr-send-btn:hover {
+    background-color: #E5876A;
+}
+
+.hypr-send-btn:disabled {
+    background-color: rgba(148, 175, 220, 0.12);
+    color: rgba(236, 240, 246, 0.35);
+}
+
+.hypr-stop-btn {
+    background-color: #ECF0F6;
+    color: #141822;
+}
+
+.hypr-stop-btn:hover {
+    background-color: #FFFFFF;
+}
+
+.hypr-composer-hint {
+    font-size: 11px;
+    color: #6C788E;
+    margin-top: 2px;
+}
+
+.hypr-composer-hint-model {
+    color: #8C98AE;
+}
+
+.hypr-jump-latest {
+    min-width: 34px;
+    min-height: 34px;
+    background-color: #222A3A;
+    color: #ECF0F6;
+    border: 1px solid rgba(148, 175, 220, 0.18);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.hypr-jump-latest:hover {
+    background-color: #2A3448;
+}
+
+/* ---- In-chat preview viewer sheet ----------------------------------------- */
+.hypr-preview-sheet {
+    background-color: #141822;
+    border: 1px solid rgba(148, 175, 220, 0.16);
+    border-radius: 14px;
+    margin: 10px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+/* Lists: tight rhythm so items read as one list, not separate paragraphs */
+.md-list-row {
+    margin-top: -4px;
+}
+
+.md-list-row .md-paragraph {
+    line-height: 1.45;
+}
+
+.md-bullet {
+    margin-top: 1px;
+}
+
+/* Header overflow menu */
+.hypr-menu {
+    padding: 4px;
+    min-width: 230px;
+}
+
+.hypr-menu-row {
+    border-radius: 7px;
+    padding: 6px 8px;
+    color: #ECF0F6;
+    font-weight: 500;
+}
+
+.hypr-menu-row:hover {
+    background-color: rgba(148, 175, 220, 0.10);
+}
+
+.hypr-menu-row-danger {
+    color: #F4A88E;
+}
+
+.artifact-preview-image {
+    background-color: rgba(148, 175, 220, 0.05);
+    border-radius: 0 0 14px 14px;
+    padding: 16px;
+}
+
+.hypr-preview-backdrop {
+    background-color: #141822;
 }

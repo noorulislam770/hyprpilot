@@ -1,6 +1,6 @@
 # Active Tasks & Roadmap
 
-## Current Status (`v0.3.0`)
+## Current Status (`v0.4.0`)
 - [x] **Cycle 1–3 Fixes** committed (`5cc8e28`) across backend daemon, TUI, Markdown, and GTK4 GUI
 - [x] **41/41 tests passing** (`cargo test --offline`) with zero compiler warnings
 - [x] **Maintainer Docs** verified (`./scripts/docs.sh check`, 26 files indexed)
@@ -12,7 +12,7 @@
 ## Next / Future Backlog (P2 Polish & Enhancements)
 - [x] **`v0.2.1` published** (GitHub Release, Latest at the time)
 - [x] **`v0.3.0`**: GUI Recents redesign + recent-chat open fix (3 root causes)
-- [ ] **Main chat window redesign + inline preview engine** (in progress after `v0.3.0`)
+- [x] **Main chat window redesign + in-chat preview engine** (`v0.4.0`)
 
 ## Known Issues Backlog (from 2026-11-29 full-code review, target `v0.3.0`)
 ### P1

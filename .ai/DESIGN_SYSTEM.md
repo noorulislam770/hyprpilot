@@ -25,8 +25,15 @@ Both **HyprPilot GUI** (`assets/style.css`, `assets/style_light.css`) and **Hypr
 
 ## 3. GTK4 / Libadwaita Rules (`assets/style*.css`, `src/ui/`)
 
-- **Consistent Layout Rhythm**: `265–290px` collapsible `OverlaySplitView` sidebar (`New chat`, `Search`, `RECENTS`, `Settings`), centered `760px` thread & floating composer clamps, optional right-hand `gtk4::Paned` Preview split.
+- **Consistent Layout Rhythm**: `265–290px` collapsible `OverlaySplitView` sidebar (`New chat`, `Search`, `RECENTS`, `Settings`), centered `780px` thread & composer clamps, previews inline in messages plus a full-area viewer sheet over the chat (no side panel).
 - **Status vs Error Distinction**: Always use `.hypr-preview-info` / `.hypr-success-banner` for progress/confirmations and `.hypr-preview-error` / `.hypr-error-banner` for failures.
 - **Theme-Aware Pango**: Inline code spans in `markdown_gtk.rs` branch on `adw::StyleManager::default().is_dark()` (guarding headless unit tests with `gtk4::is_initialized()`).
 - **Recents Sidebar (`hypr-recents`)**: Flat single-line rows (34px, 8px radius, no borders), grouped under sentence-case recency headers (Today, Yesterday, Previous 7 days, Previous 30 days, Older). Hover = faint neutral tint. The open chat gets a Sky Focus tint + `inset 2px 0` accent bar + 600 weight. A streaming chat gets a pulsing Terracotta dot. Destructive row actions are hidden until hover, `:focus-within`, or active. Secondary metadata (model, time) goes in tooltips, not extra lines. Rows are `ListBoxRow` activations (never buttons nested in rows) so keyboard navigation works.
+- **Chat Surface**:
+  - User turns are right-aligned bubbles (18px radius with a 6px tail corner). Assistant turns are unboxed text, indented 34px under an avatar + name + model-chip row.
+  - Action bars (Copy, Regenerate, stats) show on hover or focus, and always on the newest reply.
+  - The composer is a 22px-radius card: mode chips on the left; provider/model pickers and a round Terracotta Send (or neutral Stop) on the right; a muted model + key-hint line under it.
+  - On an empty chat the composer sits centered under a time-of-day greeting.
+- **Artifacts**: 14px-radius cards with an icon tile, title + meta line, a Preview / Code segmented control, Copy, and Expand. HTML previews sit on a white canvas, SVGs are never upscaled, and Markdown renders inline.
+- **Icons**: use only bundled `hp-*-symbolic` icons (`src/ui/icons.rs`; fill-only, 16px) for anything new. Theme icon names can render as broken images under non-Adwaita themes such as Breeze.
 - **Empty & Disabled Affordances**: Empty sidebars/modals display centered helpful states (`.hypr-empty-state`); the Send button stays disabled while the composer is empty, offline, or waiting on `pending_send`.

@@ -6,6 +6,9 @@ use super::copy_to_clipboard;
 use crate::preview::PreviewKind;
 use std::rc::Rc;
 
+/// Fixed height of a live inline artifact preview (HTML / SVG / Markdown) inside a message.
+const INLINE_PREVIEW_HEIGHT: i32 = 360;
+
 pub type PreviewCallback = Rc<dyn Fn(PreviewKind, String, String)>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -373,13 +376,21 @@ pub fn parse_markdown_blocks(input: &str) -> Vec<MdBlock> {
 }
 
 pub fn render_markdown_widgets(container: &gtk4::Box, content: &str) {
-    render_markdown_widgets_with_preview(container, content, None);
+    render_markdown_widgets_with_preview(container, content, None, false);
 }
 
+/// Renders Markdown into GTK widgets.
+///
+/// With `on_expand`, fenced `html`, `svg` and `markdown` blocks become inline **artifact cards**
+/// with Preview / Code tabs and an Expand button that opens the full preview viewer.
+/// `live_artifacts` makes those cards open on the Preview tab immediately (used for the newest
+/// reply); older replies start on the Code tab so long histories do not spawn a web view per
+/// artifact until the user asks for one.
 pub fn render_markdown_widgets_with_preview(
     container: &gtk4::Box,
     content: &str,
-    on_preview: Option<PreviewCallback>,
+    on_expand: Option<PreviewCallback>,
+    live_artifacts: bool,
 ) {
     for block in parse_markdown_blocks(content) {
         match block {
@@ -411,7 +422,8 @@ pub fn render_markdown_widgets_with_preview(
                 pango,
             } => {
                 let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-                row.set_margin_start((indent as i32) * 18);
+                row.add_css_class("md-list-row");
+                row.set_margin_start((indent as i32) * 20);
                 let b_lbl = gtk4::Label::new(Some(&bullet));
                 b_lbl.set_valign(gtk4::Align::Start);
                 b_lbl.add_css_class("md-bullet");
@@ -439,7 +451,16 @@ pub fn render_markdown_widgets_with_preview(
                 container.append(&row);
             }
             MdBlock::Code { lang, code } => {
-                container.append(&build_code_card(&lang, &code, on_preview.clone()));
+                match (preview_kind_for_lang(&lang), on_expand.clone()) {
+                    (Some(kind), Some(cb)) => container.append(&build_artifact_card(
+                        kind,
+                        &lang,
+                        &code,
+                        cb,
+                        live_artifacts,
+                    )),
+                    _ => container.append(&build_code_card(&lang, &code)),
+                }
             }
             MdBlock::Table { headers, rows } => {
                 container.append(&build_table_card(&headers, &rows));
@@ -463,57 +484,258 @@ fn preview_kind_for_lang(lang: &str) -> Option<PreviewKind> {
     }
 }
 
-fn build_code_card(lang: &str, code: &str, on_preview: Option<PreviewCallback>) -> gtk4::Box {
+/// Small flat icon button with a tooltip, used in message and code-card toolbars.
+pub fn icon_action_button(icon: &str, tooltip: &str) -> gtk4::Button {
+    let btn = gtk4::Button::from_icon_name(icon);
+    btn.add_css_class("flat");
+    btn.add_css_class("hypr-icon-action");
+    btn.set_tooltip_text(Some(tooltip));
+    btn.update_property(&[gtk4::accessible::Property::Label(tooltip)]);
+    btn.set_valign(gtk4::Align::Center);
+    btn
+}
+
+/// Copy button that shows a check mark for a moment after copying `text`.
+pub fn copy_button(text: &str, tooltip: &str, with_label: bool) -> gtk4::Button {
+    let btn = icon_action_button("hp-copy-symbolic", tooltip);
+    let content = gtk4::Box::new(gtk4::Orientation::Horizontal, 5);
+    let img = gtk4::Image::from_icon_name("hp-copy-symbolic");
+    content.append(&img);
+    let lbl = gtk4::Label::new(Some("Copy"));
+    if with_label {
+        content.append(&lbl);
+    }
+    btn.set_child(Some(&content));
+    let owned = text.to_string();
+    btn.connect_clicked(move |_| {
+        copy_to_clipboard(&owned);
+        img.set_icon_name(Some("hp-check-symbolic"));
+        lbl.set_text("Copied");
+        let (img_r, lbl_r) = (img.clone(), lbl.clone());
+        gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(1400), move || {
+            img_r.set_icon_name(Some("hp-copy-symbolic"));
+            lbl_r.set_text("Copy");
+        });
+    });
+    btn
+}
+
+fn code_scroller(code: &str) -> gtk4::ScrolledWindow {
+    let scroller = gtk4::ScrolledWindow::new();
+    scroller.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Never);
+    scroller.add_css_class("code-card-body");
+    let code_lbl = gtk4::Label::new(Some(code));
+    code_lbl.add_css_class("code-card-text");
+    code_lbl.set_selectable(true);
+    code_lbl.set_xalign(0.0);
+    code_lbl.set_valign(gtk4::Align::Start);
+    scroller.set_child(Some(&code_lbl));
+    scroller
+}
+
+fn build_code_card(lang: &str, code: &str) -> gtk4::Box {
     let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     card.add_css_class("code-card");
 
     let header = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     header.add_css_class("code-card-header");
-    let lang_lbl = gtk4::Label::new(Some(if lang.is_empty() { "code" } else { lang }));
+    let lang_lbl = gtk4::Label::new(Some(if lang.is_empty() { "text" } else { lang }));
     lang_lbl.add_css_class("code-card-lang");
     lang_lbl.set_hexpand(true);
     lang_lbl.set_halign(gtk4::Align::Start);
-
     header.append(&lang_lbl);
-
-    if let (Some(kind), Some(cb)) = (preview_kind_for_lang(lang), on_preview) {
-        let preview_btn = gtk4::Button::with_label("Preview ↗");
-        preview_btn.add_css_class("flat");
-        preview_btn.add_css_class("code-preview-btn");
-        let code_clone = code.to_string();
-        let title = format!("artifact.{lang}");
-        preview_btn.connect_clicked(move |_| {
-            cb(kind, title.clone(), code_clone.clone());
-        });
-        header.append(&preview_btn);
-    }
-
-    let copy_btn = gtk4::Button::with_label("Copy");
-    copy_btn.add_css_class("flat");
-    copy_btn.add_css_class("code-copy-btn");
-    let code_owned = code.to_string();
-    copy_btn.connect_clicked(move |btn| {
-        copy_to_clipboard(&code_owned);
-        btn.set_label("Copied ✓");
-        let btn_reset = btn.clone();
-        gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(1400), move || {
-            btn_reset.set_label("Copy");
-        });
-    });
-
-    header.append(&copy_btn);
-
-    let scroller = gtk4::ScrolledWindow::new();
-    scroller.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Never);
-    let code_lbl = gtk4::Label::new(Some(code));
-    code_lbl.add_css_class("code-card-text");
-    code_lbl.set_selectable(true);
-    code_lbl.set_xalign(0.0);
-    scroller.set_child(Some(&code_lbl));
+    header.append(&copy_button(code, "Copy code", true));
 
     card.append(&header);
-    card.append(&scroller);
+    card.append(&code_scroller(code));
     card
+}
+
+fn artifact_title(kind: PreviewKind) -> (&'static str, &'static str) {
+    match kind {
+        PreviewKind::Html => ("Web page", "HTML"),
+        PreviewKind::Svg => ("Vector image", "SVG"),
+        PreviewKind::Markdown => ("Document", "Markdown"),
+        PreviewKind::Pdf => ("PDF document", "PDF"),
+        PreviewKind::Image => ("Image", "Image"),
+        PreviewKind::CodeOrText => ("Text", "Text"),
+    }
+}
+
+/// Claude-style inline artifact: a live preview of HTML / SVG / Markdown inside the message,
+/// with Preview / Code tabs, Copy, and Expand (opens the full in-window preview viewer).
+fn build_artifact_card(
+    kind: PreviewKind,
+    lang: &str,
+    code: &str,
+    on_expand: PreviewCallback,
+    live: bool,
+) -> gtk4::Box {
+    let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    card.add_css_class("artifact-card");
+
+    let (title, badge) = artifact_title(kind);
+    let header = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    header.add_css_class("artifact-header");
+
+    let kind_icon = gtk4::Image::from_icon_name(if kind == PreviewKind::Markdown {
+        "hp-file-symbolic"
+    } else {
+        "hp-code-symbolic"
+    });
+    kind_icon.add_css_class("artifact-kind-icon");
+    let title_col = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    title_col.set_hexpand(true);
+    let title_lbl = gtk4::Label::new(Some(title));
+    title_lbl.add_css_class("artifact-title");
+    title_lbl.set_xalign(0.0);
+    let lines = code.lines().count().max(1);
+    let meta_lbl = gtk4::Label::new(Some(&format!(
+        "{badge} · {lines} line{}",
+        if lines == 1 { "" } else { "s" }
+    )));
+    meta_lbl.add_css_class("artifact-meta");
+    meta_lbl.set_xalign(0.0);
+    title_col.append(&title_lbl);
+    title_col.append(&meta_lbl);
+
+    // Segmented Preview / Code switch
+    let seg = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    seg.add_css_class("artifact-segmented");
+    let preview_tab = gtk4::ToggleButton::with_label("Preview");
+    let code_tab = gtk4::ToggleButton::with_label("Code");
+    code_tab.set_group(Some(&preview_tab));
+    seg.append(&preview_tab);
+    seg.append(&code_tab);
+
+    let expand_btn = icon_action_button("hp-expand-symbolic", "Open in full viewer");
+    {
+        let code_owned = code.to_string();
+        let file_title = format!("artifact.{}", if lang.is_empty() { "txt" } else { lang });
+        expand_btn.connect_clicked(move |_| on_expand(kind, file_title.clone(), code_owned.clone()));
+    }
+
+    header.append(&kind_icon);
+    header.append(&title_col);
+    header.append(&seg);
+    header.append(&copy_button(code, "Copy source", false));
+    header.append(&expand_btn);
+
+    let stack = gtk4::Stack::new();
+    stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
+    stack.set_transition_duration(120);
+    stack.set_vhomogeneous(false);
+    stack.set_interpolate_size(true);
+    stack.add_named(&code_scroller(code), Some("code"));
+
+    // The preview page is built lazily so older replies don't each spawn a web view.
+    let built = Rc::new(std::cell::Cell::new(false));
+    let show_preview: Rc<dyn Fn()> = {
+        let stack = stack.clone();
+        let built = built.clone();
+        let code = code.to_string();
+        Rc::new(move || {
+            if !built.get() {
+                built.set(true);
+                stack.add_named(&build_inline_preview(kind, &code), Some("preview"));
+            }
+            stack.set_visible_child_name("preview");
+        })
+    };
+    {
+        let show = show_preview.clone();
+        preview_tab.connect_toggled(move |b| {
+            if b.is_active() {
+                show();
+            }
+        });
+    }
+    {
+        let stack = stack.clone();
+        code_tab.connect_toggled(move |b| {
+            if b.is_active() {
+                stack.set_visible_child_name("code");
+            }
+        });
+    }
+    if live {
+        preview_tab.set_active(true);
+    } else {
+        code_tab.set_active(true);
+        stack.set_visible_child_name("code");
+    }
+
+    card.append(&header);
+    card.append(&stack);
+    card
+}
+
+/// Builds the live preview body of an artifact card.
+fn build_inline_preview(kind: PreviewKind, code: &str) -> gtk4::Widget {
+    match kind {
+        PreviewKind::Svg => {
+            let bytes = gtk4::glib::Bytes::from(code.as_bytes());
+            match gtk4::gdk::Texture::from_bytes(&bytes) {
+                Ok(texture) => {
+                    // Never upscale: an SVG rasterized at its intrinsic size and stretched
+                    // looks blurry. Show it at natural size (shrinking only if too wide).
+                    let pic = gtk4::Picture::for_paintable(&texture);
+                    pic.set_content_fit(gtk4::ContentFit::ScaleDown);
+                    pic.set_can_shrink(true);
+                    pic.set_halign(gtk4::Align::Center);
+                    pic.set_valign(gtk4::Align::Center);
+                    let canvas = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                    canvas.add_css_class("artifact-preview-image");
+                    canvas.set_size_request(-1, texture.height().clamp(120, INLINE_PREVIEW_HEIGHT) + 32);
+                    canvas.append(&pic);
+                    pic.set_vexpand(true);
+                    canvas.upcast()
+                }
+                Err(_) => inline_web_preview(&crate::preview::wrap_svg_as_html(code)),
+            }
+        }
+        PreviewKind::Markdown => {
+            // Rendered inline at full height; the thread itself scrolls. Expand opens the
+            // full viewer for long documents.
+            let body = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+            body.add_css_class("artifact-preview-doc");
+            render_markdown_widgets(&body, code);
+            body.upcast()
+        }
+        _ => inline_web_preview(code),
+    }
+}
+
+#[cfg(feature = "web-portal")]
+fn inline_web_preview(html: &str) -> gtk4::Widget {
+    use webkit6::prelude::*;
+    // Model-generated pages run in an ephemeral session: no cookies, storage, or cache shared
+    // with Web Portals or other previews.
+    let session = webkit6::NetworkSession::new_ephemeral();
+    let settings = webkit6::Settings::new();
+    settings.set_enable_javascript(true);
+    settings.set_enable_webgl(true);
+    let wv = webkit6::WebView::builder()
+        .network_session(&session)
+        .settings(&settings)
+        .build();
+    wv.set_size_request(-1, INLINE_PREVIEW_HEIGHT);
+    wv.set_hexpand(true);
+    wv.add_css_class("artifact-preview-canvas");
+    wv.load_html(html, None);
+    wv.upcast()
+}
+
+#[cfg(not(feature = "web-portal"))]
+fn inline_web_preview(html: &str) -> gtk4::Widget {
+    let _ = html;
+    let lbl = gtk4::Label::new(Some(
+        "Live HTML preview needs the web-portal (WebKitGTK) build. Use the Code tab.",
+    ));
+    lbl.add_css_class("artifact-meta");
+    lbl.set_margin_top(24);
+    lbl.set_margin_bottom(24);
+    lbl.upcast()
 }
 
 fn build_table_card(headers: &[String], rows: &[Vec<String>]) -> gtk4::Frame {

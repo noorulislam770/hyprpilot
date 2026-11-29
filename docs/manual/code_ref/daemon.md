@@ -70,7 +70,7 @@ pub fn wire_messages_from_db(msgs: Vec<ChatMessage>) -> Vec<WireMessage>
 
 - **What it does**: Converts stored messages into wire messages, decoding per-response stats.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-336), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-1115)
+- **Called by**: [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-336), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-1221)
 
 <a id="fn-src-daemon-rs-daemoncore-new-241"></a>
 
@@ -334,7 +334,7 @@ pub fn connect_or_spawn_daemon( role: ClientKind, ) -> Result<(DaemonHandle, mps
 
 - **What it does**: Establishes connection and initializes client state `connect or spawn daemon`; calls `daemon_socket_path`, `ensure_private_dir`, `try_connect_matching_build`, `try_acquire_pid_lock`.
 - **Calls**: [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-273), [`ensure_private_dir`](#fn-src-daemon-rs-ensure_private_dir-476), [`try_connect_matching_build`](#fn-src-daemon-rs-try_connect_matching_build-1460), [`try_acquire_pid_lock`](#fn-src-daemon-rs-try_acquire_pid_lock-442), [`spawn_daemon_process`](#fn-src-daemon-rs-spawn_daemon_process-1492)
-- **Called by**: [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-133), [`NativeChatPane::schedule_daemon_reconnect`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-schedule_daemon_reconnect-504), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-695), [`TuiClient::poll_server`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-823)
+- **Called by**: [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-146), [`NativeChatPane::schedule_daemon_reconnect`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-schedule_daemon_reconnect-600), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-695), [`TuiClient::poll_server`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-823)
 
 <a id="fn-src-daemon-rs-read_line_unbuffered-1440"></a>
 

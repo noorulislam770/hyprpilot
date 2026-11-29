@@ -4,6 +4,23 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.4.0` — GUI Chat Window Redesign + In-Chat Preview Engine (2026-11-29, Claude Code)
+
+- **Brief**: redesign the main chat window by combining the best of Claude, ChatGPT, DeepSeek, and Kimi, and move the preview engine *into* the chat window instead of a side panel. See `CHANGELOG.md` → Unreleased for the feature list.
+- **Key decisions**:
+  - **Previews**: artifacts are inline cards. The full `PreviewPane` became a `Revealer` sheet over the chat (`gtk4::Overlay`) with an opaque backdrop, since inline WebViews otherwise show through the sheet margin.
+  - **Lazy web views**: they are built only when the Preview tab is first shown, and only the newest reply auto-opens Preview.
+  - **Isolation**: every model-content WebView uses `webkit6::NetworkSession::new_ephemeral()`.
+  - **Live Markdown while streaming**: a hidden anchor `Label` stays the `live_label` (`StreamFinished` removes `anchor.parent()`), and the Markdown box is its next sibling.
+  - **Icons**: bundled `hp-*` icons, because the user runs **Breeze** and GTK doesn't fall back to Adwaita.
+- **Visual verification harness**: a temporary `examples/ui_shot.rs` (git-excluded, deleted before release; recreate from this description if needed) builds the real main window in an isolated environment (own D-Bus session, XDG dirs, copied `history.db`, runtime dir under 108 bytes), optionally:
+  - opens a chat (`SHOT_ROW`), scrolls (`SHOT_SCROLL`), or clicks Expand (`SHOT_EXPAND`);
+  - sends a prompt (`SHOT_PROMPT`) against a slow local mock OpenAI SSE server, to capture Thinking, streaming, and done states.
+  - Captures use `grim`. Mock provider TOML must use snake_case enums (`kind = "open_ai_compatible"`, `auth_mode = "none"`). A wrong value triggered the v0.2.1 config backup as designed.
+- **Verification**: `cargo test --offline --locked` 48 passed (adds the bundled-icon test); docs check clean; `--self-test` OK. Dark and light themes, a 760px-narrow window, the artifact Preview / Code / Expand flow, and live streaming were all checked visually.
+
+---
+
 ## `v0.3.0` — GUI Recents Redesign & Chat-Open Fix (2026-11-29, Claude Code)
 
 - **Bug (user report: "clicking recent chats doesn't change the main window")** had three independent causes, all fixed in `src/ui/native_chat.rs` / `src/ui/window.rs`:

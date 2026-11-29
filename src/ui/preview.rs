@@ -74,11 +74,11 @@ impl PreviewPane {
         go_btn.add_css_class("hypr-header-action");
         go_btn.set_tooltip_text(Some("Load path"));
 
-        let close_btn = gtk4::Button::from_icon_name("window-close-symbolic");
+        let close_btn = gtk4::Button::from_icon_name("hp-close-symbolic");
         close_btn.add_css_class("flat");
         close_btn.add_css_class("hypr-header-action");
         close_btn.add_css_class("hypr-header-close");
-        close_btn.set_tooltip_text(Some("Close Preview Panel (Esc / Ctrl+3)"));
+        close_btn.set_tooltip_text(Some("Close viewer (Esc)"));
 
         top_bar.append(&open_btn);
         top_bar.append(&path_entry);
@@ -668,7 +668,13 @@ impl PreviewPane {
         let settings = webkit6::Settings::new();
         settings.set_enable_javascript(true);
         settings.set_enable_webgl(true);
-        let wv = webkit6::WebView::builder().settings(&settings).build();
+        // Previewed pages (often model-generated) never share cookies or storage with the
+        // signed-in Web Portals session.
+        let session = webkit6::NetworkSession::new_ephemeral();
+        let wv = webkit6::WebView::builder()
+            .network_session(&session)
+            .settings(&settings)
+            .build();
         wv.set_vexpand(true);
         wv.set_hexpand(true);
         let mut st = self.state.borrow_mut();

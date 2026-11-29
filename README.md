@@ -7,9 +7,10 @@ A lightweight, Windows Copilot-style AI assistant built specifically for **Arch 
 - **Dual UI Modes (GUI + TUI)**:
   - **Lightweight Native GUI (`hyprpilot`)**: `Alt + Space` (configurable) toggles a GTK4/Libadwaita window with Native Chat and persistent WebKitGTK portals.
   - **Terminal TUI (`hyprpilot-tui`)**: `Alt + Shift + Space` (configurable) pops open a floating terminal running the fast Ratatui TUI, automatically selecting your last-used provider & model and sharing SQLite history.
-  - **Built-in Preview Engine (`Ctrl+3`)**:
-    - GUI Preview tab renders **HTML**, **SVG**, **PDF** (page-by-page + zoom + `pdftotext` extraction), **Markdown**, **Images** (`png`, `jpg`, `webp`, `gif`), and source/text files.
-    - **Claude-Style Artifact Previews**: Any `html`, `svg`, or `markdown` fenced code block in AI replies includes a **`Preview ↗`** button to render it immediately in the Preview tab.
+  - **Modern chat surface**: centered composer and greeting on a new chat, right-aligned user bubbles, unboxed assistant replies with Copy / Regenerate / stats, Markdown rendered live while streaming, and a jump-to-latest button.
+  - **Built-in Preview Engine, inside the chat**:
+    - **Inline artifacts**: `html`, `svg`, and `markdown` code blocks in replies render as live previews right in the conversation, with Preview / Code tabs, Copy, and Expand.
+    - **Viewer sheet** (`Ctrl+P`, or Expand): a full in-window viewer for **HTML**, **SVG**, **PDF** (page-by-page, zoom, `pdftotext` extraction), **Markdown**, **Images** (`png`, `jpg`, `webp`, `gif`), and source/text files. Previewed pages run in an isolated web session.
     - Terminal CLI preview: `hyprpilot --preview <file>` (GUI), `hyprpilot-tui --preview <file>` (Kitty inline graphics / ANSI), `hyprpilot-tui --view <file>` (scrollable pager).
 - **Shared Session Daemon (`hyprpilotd`)**:
   - GUI and TUI are thin clients of one background daemon that owns all AI streams, SQLite history, and config. Watch the same reply stream live in both at once, or run several chats in parallel; the sidebar shows activity on chats streaming in the background.
@@ -54,7 +55,7 @@ sudo pacman -S --needed \
 Release binaries are built on Arch Linux, so they need an up-to-date Arch (or similarly current) system.
 
 ```bash
-VERSION=v0.3.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
+VERSION=v0.4.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
 curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot-${VERSION}-linux-x86_64.tar.gz"
 curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/SHA256SUMS.txt"
 sha256sum -c --ignore-missing SHA256SUMS.txt
@@ -146,7 +147,7 @@ HyprPilot gives you two ways to connect to AI models:
 
 ```bash
 hyprpilot                          # Show the GUI (starts it in the background if needed)
-hyprpilot --preview <file>         # Open a file in the GUI Preview tab
+hyprpilot --preview <file>         # Open a file in the GUI preview viewer
 hyprpilot --install-hyprland       # Write Hyprland binds/rules and reload Hyprland
 hyprpilot --quit                   # Quit the background GUI
 
@@ -172,7 +173,8 @@ All four binaries support `--version`; `hyprpilot` and `hyprpilot-tui` also supp
 | `Alt + Shift + Space` *(default, configurable)* | Toggle HyprPilot TUI terminal (`hyprpilot-toggle --tui`) |
 | `F11` | Toggle Fullscreen |
 | `Esc` | Hide window (configurable in Settings) |
-| `Ctrl + 1` / `Ctrl + 2` / `Ctrl + 3` | Switch between Native Chat, Web Portals & Preview Engine |
+| `Ctrl + 1` / `Ctrl + 2` | Switch between Native Chat and Web Portals |
+| `Ctrl + P` / `Ctrl + 3` | Open / close the preview viewer |
 | `Ctrl + B` or `Ctrl + \` | Toggle Claude-style Recents sidebar |
 | `Ctrl + K` | Open sidebar & search chats |
 | `Ctrl + N` | Start a new chat |

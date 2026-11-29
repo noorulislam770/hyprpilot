@@ -10,6 +10,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.4.0] - 2026-11-29
+
+Redesigned GUI chat window and the preview engine moved into the conversation.
+
+### Changed
+
+- **GUI chat window redesign (`src/ui/native_chat.rs`, `src/ui/markdown_gtk.rs`, `src/ui/window.rs`, `assets/style*.css`)**. It combines the strongest patterns from Claude, ChatGPT, DeepSeek, and Kimi:
+  - **New chat**: a time-of-day greeting with the composer **centered** under it and suggestion chips below. The composer docks to the bottom once a conversation starts.
+  - **Messages**: right-aligned user bubbles with hover Copy and **Edit in composer**. Assistant replies are unboxed reading text under an avatar, name, and model chip, with an action bar (Copy, Regenerate on the newest reply only, response stats).
+  - **Streaming**: an animated "Thinking" indicator until the first token, then **Markdown rendered live** as tokens arrive (throttled) instead of raw text.
+  - **Code blocks**: cleaner cards with a language label and an icon Copy button that confirms with a check mark.
+  - **Composer**: a rounded card with a Linux Quick mode chip, compact provider and model pickers, refresh, and a round **Send / Stop** button. A muted model and key-hint line sits below it.
+  - **Jump to latest**: a floating button appears when you scroll up.
+  - **Header**: sidebar toggle, title, Chat / Web Portals switcher, a file-preview button, and one **overflow menu** (Settings, Fullscreen, Hide, Quit). This replaces a row of ambiguous icons.
+- **Preview engine moved into the chat (`src/ui/markdown_gtk.rs`, `src/ui/window.rs`, `src/ui/preview.rs`)**: The right-hand preview side panel is gone.
+  - `html`, `svg`, and `markdown` code blocks in replies render as **inline artifacts**: live previews inside the message with Preview / Code tabs, Copy, and Expand.
+  - Expand, `Ctrl+P` / `Ctrl+3`, the header file button, and `--preview` open the full viewer as a **sheet over the conversation** in the same window. `Esc` closes it.
+  - Only the newest reply opens artifacts on the Preview tab; older replies start on Code, so long histories don't spawn a web view per artifact.
+
+### Added
+
+- **Bundled icon set (`src/ui/icons.rs`)**: `hp-*-symbolic` icons installed to `~/.cache/hyprpilot/icons/`, so the UI renders the same under any icon theme.
+
+### Fixed
+
+- **Broken icons under non-Adwaita themes**: under Breeze and similar themes, the Chat / Web Portals tabs and other controls showed "missing image" glyphs, because GTK falls back only to `hicolor`.
+- **Duplicate error text**: a failed reply is no longer repeated in the status line above the composer when the thread already shows the new error card.
+
+### Security
+
+- **Isolated previews**: model-generated HTML and SVG previews, inline and in the viewer, now run in an **ephemeral WebKit network session**. They no longer share cookies or storage with signed-in Web Portals.
+
+---
+
 ## [0.3.0] - 2026-11-29
 
 Redesigned GUI Recents sidebar and a fix for recent chats not opening in the main window.
@@ -118,7 +152,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/noorulislam770/hyprpilot/releases/tag/v0.2.0

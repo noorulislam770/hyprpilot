@@ -57,21 +57,29 @@ fn build_main_window_inner(
     let preview_pane = Rc::new(PreviewPane::new(Some(window.clone().upcast())));
     preview_pane.root.set_visible(false);
 
-    // Claude Artifacts-style split pane inside the Chat view
-    let chat_paned = gtk4::Paned::new(gtk4::Orientation::Horizontal);
-    chat_paned.set_wide_handle(true);
-    chat_paned.set_start_child(Some(&native_pane.root));
-    chat_paned.set_resize_start_child(true);
-    chat_paned.set_shrink_start_child(true);
-    chat_paned.set_end_child(Some(&preview_pane.root));
-    chat_paned.set_resize_end_child(true);
-    chat_paned.set_shrink_end_child(true);
+    // The preview engine lives inside the chat area: artifacts render inline in messages, and
+    // the full viewer (Expand / opened files) slides in as a sheet over the conversation
+    // instead of a side panel.
+    preview_pane.root.add_css_class("hypr-preview-sheet");
+    let preview_revealer = gtk4::Revealer::new();
+    preview_revealer.set_transition_type(gtk4::RevealerTransitionType::Crossfade);
+    preview_revealer.set_transition_duration(160);
+    // Opaque backdrop so live web previews in the thread never show through around the sheet.
+    let preview_backdrop = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    preview_backdrop.add_css_class("hypr-preview-backdrop");
+    preview_backdrop.append(&preview_pane.root);
+    preview_revealer.set_child(Some(&preview_backdrop));
+    preview_revealer.set_reveal_child(false);
+    preview_revealer.set_can_target(false);
+    let chat_area = gtk4::Overlay::new();
+    chat_area.set_child(Some(&native_pane.root));
+    chat_area.add_overlay(&preview_revealer);
 
     let view_stack = adw::ViewStack::new();
-    let native_page = view_stack.add_titled(&chat_paned, Some("native"), "Chat");
-    native_page.set_icon_name(Some("chat-message-new-symbolic"));
+    let native_page = view_stack.add_titled(&chat_area, Some("native"), "Chat");
+    native_page.set_icon_name(Some("hp-chat-symbolic"));
     let portal_page = view_stack.add_titled(&portal_pane.root, Some("portal"), "Web Portals");
-    portal_page.set_icon_name(Some("web-browser-symbolic"));
+    portal_page.set_icon_name(Some("hp-globe-symbolic"));
 
     // Claude-style OverlaySplitView: collapsible sidebar on left, view_stack on right
     let split = adw::OverlaySplitView::new();
@@ -103,7 +111,7 @@ fn build_main_window_inner(
 
     // Cohesive top headerbar
     let sidebar_btn = gtk4::ToggleButton::new();
-    sidebar_btn.set_icon_name("sidebar-show-symbolic");
+    sidebar_btn.set_icon_name("hp-sidebar-symbolic");
     sidebar_btn.set_tooltip_text(Some("Toggle Sidebar (Ctrl+B)"));
     sidebar_btn.add_css_class("flat");
     sidebar_btn.add_css_class("hypr-header-action");
@@ -119,32 +127,50 @@ fn build_main_window_inner(
     switcher.set_policy(adw::ViewSwitcherPolicy::Wide);
 
     let preview_toggle_btn = gtk4::ToggleButton::new();
-    preview_toggle_btn.set_icon_name("view-dual-symbolic");
-    preview_toggle_btn.set_tooltip_text(Some("Toggle Artifact Preview Panel (Ctrl+3 / Ctrl+P)"));
+    preview_toggle_btn.set_icon_name("hp-file-symbolic");
+    preview_toggle_btn.set_tooltip_text(Some("Preview a file (Ctrl+P)"));
     preview_toggle_btn.add_css_class("flat");
     preview_toggle_btn.add_css_class("hypr-header-action");
     preview_toggle_btn.set_active(false);
 
-    let fs_btn = gtk4::Button::from_icon_name("view-fullscreen-symbolic");
-    fs_btn.set_tooltip_text(Some("Toggle Fullscreen (F11)"));
-    fs_btn.add_css_class("flat");
-    fs_btn.add_css_class("hypr-header-action");
+    // Secondary window actions live in one overflow menu instead of a row of ambiguous icons.
+    let menu_box = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+    menu_box.add_css_class("hypr-menu");
+    let menu_popover = gtk4::Popover::new();
+    menu_popover.set_child(Some(&menu_box));
+    menu_popover.set_has_arrow(false);
+    let menu_row = |icon: &str, label: &str, accel: &str| -> gtk4::Button {
+        let btn = gtk4::Button::new();
+        btn.add_css_class("flat");
+        btn.add_css_class("hypr-menu-row");
+        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
+        row.append(&gtk4::Image::from_icon_name(icon));
+        let lbl = gtk4::Label::new(Some(label));
+        lbl.set_hexpand(true);
+        lbl.set_xalign(0.0);
+        row.append(&lbl);
+        let key = gtk4::Label::new(Some(accel));
+        key.add_css_class("hypr-keycap");
+        row.append(&key);
+        btn.set_child(Some(&row));
+        let pop = menu_popover.clone();
+        btn.connect_clicked(move |_| pop.popdown());
+        menu_box.append(&btn);
+        btn
+    };
+    let settings_btn = menu_row("emblem-system-symbolic", "Settings", "Ctrl ,");
+    let fs_btn = menu_row("hp-expand-symbolic", "Fullscreen", "F11");
+    menu_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+    let hide_btn = menu_row("hp-hide-symbolic", "Hide to background", "Esc");
+    let quit_btn = menu_row("hp-power-symbolic", "Quit HyprPilot", "Ctrl Q");
+    quit_btn.add_css_class("hypr-menu-row-danger");
 
-    let hide_btn = gtk4::Button::from_icon_name("window-minimize-symbolic");
-    hide_btn.set_tooltip_text(Some("Hide to Background (Esc)"));
-    hide_btn.add_css_class("flat");
-    hide_btn.add_css_class("hypr-header-action");
-
-    let quit_btn = gtk4::Button::from_icon_name("application-exit-symbolic");
-    quit_btn.set_tooltip_text(Some("Quit HyprPilot Completely (Ctrl+Q)"));
-    quit_btn.add_css_class("flat");
-    quit_btn.add_css_class("hypr-header-action");
-    quit_btn.add_css_class("hypr-header-close");
-
-    let settings_btn = gtk4::Button::from_icon_name("emblem-system-symbolic");
-    settings_btn.set_tooltip_text(Some("Settings (Ctrl+,)"));
-    settings_btn.add_css_class("flat");
-    settings_btn.add_css_class("hypr-header-action");
+    let menu_btn = gtk4::MenuButton::new();
+    menu_btn.set_icon_name("hp-menu-symbolic");
+    menu_btn.set_tooltip_text(Some("More"));
+    menu_btn.add_css_class("flat");
+    menu_btn.add_css_class("hypr-header-action");
+    menu_btn.set_popover(Some(&menu_popover));
 
     let bg_activity_btn = gtk4::Button::new();
     bg_activity_btn.add_css_class("flat");
@@ -169,10 +195,7 @@ fn build_main_window_inner(
     header.add_css_class("claude-header");
     header.pack_start(&left_box);
     header.set_title_widget(Some(&switcher));
-    header.pack_end(&quit_btn);
-    header.pack_end(&hide_btn);
-    header.pack_end(&fs_btn);
-    header.pack_end(&settings_btn);
+    header.pack_end(&menu_btn);
     header.pack_end(&preview_toggle_btn);
 
     let main_toolbar = adw::ToolbarView::new();
@@ -184,18 +207,16 @@ fn build_main_window_inner(
     let set_preview_open: Rc<dyn Fn(bool)> = Rc::new({
         let pp = preview_pane.clone();
         let vs = view_stack.clone();
-        let paned = chat_paned.clone();
-        let win = window.clone();
+        let rev = preview_revealer.clone();
         let ptb = preview_toggle_btn.clone();
         move |open: bool| {
             if open {
                 vs.set_visible_child_name("native");
-                if !pp.root.is_visible() {
-                    let w = win.width().max(980);
-                    paned.set_position((w * 52) / 100);
-                }
             }
             pp.root.set_visible(open);
+            rev.set_reveal_child(open);
+            // Let clicks reach the chat underneath while the sheet is hidden.
+            rev.set_can_target(open);
             if ptb.is_active() != open {
                 ptb.set_active(open);
             }

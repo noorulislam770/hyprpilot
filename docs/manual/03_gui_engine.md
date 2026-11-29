@@ -6,13 +6,15 @@ The desktop GUI (`hyprpilot`, built from `src/main.rs` and [`crate::ui`]) is a p
 
 - **Root Container**: `adw::ApplicationWindow` (`default_width: 980`, `default_height: 640`, CSS class `.hyprpilot-window`) containing an `adw::OverlaySplitView` (`split`) with a collapsible left sidebar (`235..290 px`, initially collapsed).
 - **View Switcher (`adw::ViewStack`)**:
-  - `"native"` (`Ctrl+1`): `gtk4::Paned` splitting [`NativeChatPane`](crate::ui::native_chat::NativeChatPane) on the left and [`PreviewPane`](crate::ui::preview::PreviewPane) on the right (hidden until `Ctrl+3`, `Ctrl+P`, `--preview`, or a `Preview ↗` artifact click).
+  - `"native"` (`Ctrl+1`): a `gtk4::Overlay` (`chat_area`) holding [`NativeChatPane`](crate::ui::native_chat::NativeChatPane), with [`PreviewPane`](crate::ui::preview::PreviewPane) as a full-area **viewer sheet** (`gtk4::Revealer` + opaque `.hypr-preview-backdrop`) shown by an artifact's Expand button, `Ctrl+P` / `Ctrl+3`, the header file button, or `--preview`. There is no side panel; `Esc` closes the sheet.
   - `"portal"` (`Ctrl+2`): [`WebPortalPane`](crate::ui::web_portal::WebPortalPane), lazy-loaded only when first opened.
+- **Header**: sidebar toggle, chat title, `Chat` / `Web Portals` switcher, a file-preview button, and one overflow menu (`hp-menu-symbolic`) holding Settings, Fullscreen, Hide to background, and Quit.
+- **Bundled icons ([`crate::ui::icons`])**: `hp-*-symbolic` fill-only SVGs installed to `~/.cache/hyprpilot/icons/` and added to the icon search path, so the UI renders identically under any icon theme (GTK falls back only to `hicolor`, not Adwaita).
 - **Headerbar Activity Pill**: When `active_streams` contains conversations other than `active_conversation_id`, `bg_activity_btn` (`.claude-bg-activity-pill` with a spinning `gtk4::Spinner` and `"N live"` label) becomes visible next to the sidebar toggle button; clicking it opens the sidebar.
 - **GUI Control IPC (`hyprpilot.sock`)**: `start_ipc_server` listens for single-line commands:
   - `SHOW` -> reveals & presents the window
   - `HIDE` -> saves geometry via [`snapshot_and_save_geometry`](crate::hyprland::snapshot_and_save_geometry) and hides window
-  - `PREVIEW:<path>` -> opens file in `PreviewPane`, expands split pane, and presents window
+  - `PREVIEW:<path>` -> opens file in `PreviewPane`, reveals the viewer sheet, and presents window
   - `QUIT` -> removes `hyprpilot.sock` and quits `adw::Application`
 
 ## Native Chat Engine ([`crate::ui::native_chat`])
@@ -22,6 +24,13 @@ The desktop GUI (`hyprpilot`, built from `src/main.rs` and [`crate::ui`]) is a p
 - **Sidebar History & Live Animations (`refresh_history`)**:
   - Uses `state.history` for default listing and falls back to read-only `db_search` (`HistoryDb::list_conversations`) when the search box (`Ctrl+K`) is non-empty so full-text message search stays fast.
   - Any conversation present in `active_streams` receives `.claude-history-row-streaming`, a pulsing `●` indicator (`.claude-history-live-dot`), `"Generating… • <model>"` subtitle (`.claude-history-subtitle-live`), and an active `gtk4::Spinner` (`.claude-history-spinner`).
+- **Chat Surface Layout**:
+  - New chat: time-of-day greeting, the composer re-parented into the centered welcome slot, and suggestion chips. Once a thread is shown, `connect_visible_child_name_notify` moves the composer to the bottom dock.
+  - User turns: right-aligned bubbles (`.hypr-user-bubble`) with hover actions (Copy, Edit in composer via `load_into_composer`).
+  - Assistant turns: unboxed reading text under an avatar + name + model chip row, with an action bar (Copy, Regenerate on the newest reply only, response stats). `demote_previous_latest_reply` hides older Regenerate buttons.
+  - Streaming: animated "Thinking" dots until the first token. Markdown is then re-rendered live into the reply (`schedule_live_render`, throttled to ~90 ms, 300 ms past 12k chars); a hidden anchor label marks the card for `StreamFinished`.
+  - A floating "jump to latest" button appears when scrolled more than 160 px above the bottom.
+  - A `Request failed` status is not repeated above the composer when the thread already shows the error card.
 - **Scroll-Follow Guard (`scroll_to_bottom_if_following`)**:
   - During `StreamDelta`, auto-scrolls only when `adj.value() + adj.page_size() >= adj.upper() - 48.0`, preventing the viewport from fighting the user if they scroll up to read earlier output.
 - **Config Sync**:
@@ -32,11 +41,14 @@ The desktop GUI (`hyprpilot`, built from `src/main.rs` and [`crate::ui`]) is a p
 
 [`parse_markdown_blocks`](crate::ui::markdown_gtk::parse_markdown_blocks) converts `pulldown-cmark` events into structured [`MdBlock`](crate::ui::markdown_gtk::MdBlock) items (`Heading`, `Paragraph`, `ListItem`, `Quote`, `Code`, `Table`, `Rule`):
 - Inline spans (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `[links](url)`) are escaped for Pango markup (`escape_pango`).
-- Code blocks render inside `.code-card` containers with a language label, one-click `Copy` button (`wl-copy` + GDK clipboard), and a **`Preview ↗`** button whenever the fence language is `html`, `htm`, `svg`, `md`, `markdown`, or `mermaid`.
+- Code blocks render inside `.code-card` containers with a language label and a Copy button (`wl-copy` + GDK clipboard) that briefly shows a check mark.
+- Fences in `html`, `htm`, `svg`, `md`, or `markdown` become **inline artifact cards** (`build_artifact_card`) when an expand callback is supplied. Each card has a Preview / Code segmented switch, Copy, and Expand (opens the viewer sheet).
+  - Previews are built lazily: HTML in a `webkit6::WebView` on an **ephemeral `NetworkSession`** (no cookies or storage shared with Web Portals), SVG as a scale-down-only `gdk::Texture`, and Markdown as rendered widgets.
+  - Only the newest reply (`live_artifacts = true`) opens on Preview; older replies start on Code, so long histories don't spawn a web view per artifact.
 
 ## Preview Pane & Web Portals
 
-- **[`PreviewPane`](crate::ui::preview::PreviewPane)**: Renders `PreviewKind::Html` / `Svg` (via `wrap_svg_as_html`) in a dedicated `webkit6::WebView` (with source fallback when compiled without `web-portal`), `PreviewKind::Pdf` via Poppler (`inspect_pdf` + `render_pdf_page_png` + `extract_pdf_text` toggle + zoom controls), `PreviewKind::Markdown` via `render_markdown_widgets`, `PreviewKind::Image` via `gtk4::Picture`, and `PreviewKind::CodeOrText` in a monospace `gtk4::TextView`.
+- **[`PreviewPane`](crate::ui::preview::PreviewPane)** (the in-chat viewer sheet; its web view also uses an ephemeral session): Renders `PreviewKind::Html` / `Svg` (via `wrap_svg_as_html`) in a dedicated `webkit6::WebView` (with source fallback when compiled without `web-portal`), `PreviewKind::Pdf` via Poppler (`inspect_pdf` + `render_pdf_page_png` + `extract_pdf_text` toggle + zoom controls), `PreviewKind::Markdown` via `render_markdown_widgets`, `PreviewKind::Image` via `gtk4::Picture`, and `PreviewKind::CodeOrText` in a monospace `gtk4::TextView`.
 - **[`WebPortalPane`](crate::ui::web_portal::WebPortalPane)**: Shares a persistent `webkit6::NetworkSession` backed by `~/.local/share/hyprpilot/webdata/` so cookies and logins for ChatGPT, Claude, Copilot, Gemini, and DeepSeek persist across restarts.
 
 ## Theme System ([`crate::ui::load_css`])
