@@ -50,11 +50,12 @@ pub fn show_settings_dialog<F>(
     settings_win.set_application(parent.application().as_ref());
     settings_win.add_css_class("hypr-settings-window");
 
+    let on_saved: Rc<dyn Fn(&AppConfig)> = Rc::new(on_saved);
     let recording = Rc::new(Cell::new(RecordTarget::None));
     let (general_page, apply_recorded) =
         build_general_page(config.clone(), recording.clone());
-    let providers_page = build_providers_page(config.clone(), runtime);
-    let portals_page = build_portals_page(config.clone());
+    let providers_page = build_providers_page(config.clone(), runtime, on_saved.clone());
+    let portals_page = build_portals_page(config.clone(), on_saved.clone());
 
     let view_stack = adw::ViewStack::new();
     let p1 = view_stack.add_titled(&general_page, Some("general"), "General & Hyprland");
@@ -103,12 +104,15 @@ pub fn show_settings_dialog<F>(
     });
     settings_win.add_controller(key_ctrl);
 
-    let on_saved = Rc::new(on_saved);
     let cfg_close = config.clone();
+    let on_saved_close = on_saved.clone();
     settings_win.connect_close_request(move |_| {
-        let cfg = cfg_close.borrow().clone();
+        let mut cfg = cfg_close.borrow().clone();
+        if let Ok(disk_cfg) = AppConfig::load() {
+            cfg.active_portal_id = disk_cfg.active_portal_id;
+        }
         let _ = cfg.save();
-        on_saved(&cfg);
+        on_saved_close(&cfg);
         gtk4::glib::Propagation::Proceed
     });
 
@@ -218,6 +222,8 @@ fn build_general_page(
             let snapshot = cfg.borrow().clone();
             match sync_hyprland_config(&snapshot, true) {
                 Ok(path) => {
+                    st_ref.remove_css_class("hypr-error-banner");
+                    st_ref.add_css_class("hypr-success-banner");
                     let note = if swapped {
                         format!(
                             "Swapped hotkeys (GUI: {}, TUI: {}) -> {}",
@@ -235,7 +241,11 @@ fn build_general_page(
                     };
                     st_ref.set_text(&note);
                 }
-                Err(e) => st_ref.set_text(&format!("Error: {e:#}")),
+                Err(e) => {
+                    st_ref.remove_css_class("hypr-success-banner");
+                    st_ref.add_css_class("hypr-error-banner");
+                    st_ref.set_text(&format!("Error: {e:#}"));
+                }
             }
         }
     };
@@ -453,7 +463,11 @@ fn build_general_page(
     (page, recorded_cb)
 }
 
-fn build_providers_page(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) -> adw::PreferencesPage {
+fn build_providers_page(
+    config: Rc<RefCell<AppConfig>>,
+    runtime: Rc<Runtime>,
+    on_saved: Rc<dyn Fn(&AppConfig)>,
+) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     page.set_title("Native AI & Tokens");
     page.set_icon_name(Some("network-server-symbolic"));
@@ -539,12 +553,19 @@ fn build_providers_page(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) ->
     let headers_row = adw::EntryRow::new();
     headers_row.set_title("Extra Headers (comma-sep Key:Value)");
 
-    let save_btn = gtk4::Button::with_label("Save Profile");
+    let del_prof_btn = gtk4::Button::from_icon_name("user-trash-symbolic");
+    del_prof_btn.add_css_class("flat");
+    del_prof_btn.set_valign(gtk4::Align::Center);
+    del_prof_btn.set_tooltip_text(Some("Delete selected provider profile"));
+    let save_btn = gtk4::Button::with_label("Save & Activate");
     save_btn.add_css_class("suggested-action");
     save_btn.set_valign(gtk4::Align::Center);
+    let save_actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    save_actions.append(&del_prof_btn);
+    save_actions.append(&save_btn);
     let save_row = adw::ActionRow::new();
     save_row.set_title("Save credentials &amp; auto-fetch models");
-    save_row.add_suffix(&save_btn);
+    save_row.add_suffix(&save_actions);
 
     let saved_lbl = gtk4::Label::new(None);
     saved_lbl.add_css_class("dim-label");
@@ -587,9 +608,14 @@ fn build_providers_page(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) ->
         let base_url_row = base_url_row.clone();
         let model_row = model_row.clone();
         let headers_row = headers_row.clone();
+        let del_ref = del_prof_btn.clone();
         let update_model_combo = update_model_combo.clone();
         move |idx: usize| {
-            let snapshot = cfg.borrow().providers.get(idx).cloned();
+            let (snapshot, total) = {
+                let c = cfg.borrow();
+                (c.providers.get(idx).cloned(), c.providers.len())
+            };
+            del_ref.set_sensitive(total > 1);
             if let Some(p) = snapshot {
                 auth_row.set_selected(auth_to_idx(&p.auth_mode));
                 token_row.set_text(&p.token);
@@ -632,10 +658,17 @@ fn build_providers_page(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) ->
     }
 
     let pop_clone = populate.clone();
+    let syncing_prov_sel = syncing.clone();
+    let lbl_switch = saved_lbl.clone();
     selector.connect_selected_notify(move |s| {
+        if syncing_prov_sel.get() {
+            return;
+        }
+        lbl_switch.set_text("");
         pop_clone(s.selected() as usize);
     });
 
+    let on_saved_tf = on_saved.clone();
     let trigger_fetch = {
         let cfg_fetch = config.clone();
         let sel_ref = selector.clone();
@@ -681,34 +714,49 @@ fn build_providers_page(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) ->
             let btn_done = fetch_btn_ref.clone();
             let upd_done = update_combo.clone();
             let sel_done = sel_ref.clone();
+            let on_saved_fetch = on_saved_tf.clone();
+            let target_id = profile.id.clone();
             gtk4::glib::MainContext::default().spawn_local(async move {
                 if let Ok(res) = rx.await {
                     match res {
                         Ok(fetched) => {
                             let count = fetched.models.len();
                             let chosen = fetched.recommended.clone().unwrap_or_default();
-                            {
+                            let (final_model, snap_cfg) = {
                                 let mut cfg = cfg_done.borrow_mut();
-                                if let Some(p) = cfg.providers.get_mut(idx) {
+                                let mut kept_model = String::new();
+                                if let Some(p) = cfg.providers.iter_mut().find(|p| p.id == target_id)
+                                {
                                     p.available_models = fetched.models.clone();
-                                    if !chosen.is_empty() {
+                                    let existing_valid = !p.model.trim().is_empty()
+                                        && fetched.models.iter().any(|m| m == p.model.trim());
+                                    if !existing_valid && !chosen.is_empty() {
                                         p.model = chosen.clone();
                                     }
-                                    cfg.active_provider_id = p.id.clone();
+                                    kept_model = p.model.clone();
                                     let _ = cfg.save();
                                 }
+                                (kept_model, cfg.clone())
+                            };
+                            let cur_idx = sel_done.selected() as usize;
+                            let is_still_selected = snap_cfg
+                                .providers
+                                .get(cur_idx)
+                                .is_some_and(|p| p.id == target_id);
+                            if is_still_selected {
+                                mod_done.set_text(&final_model);
+                                upd_done(&fetched.models, &final_model);
                             }
-                            if sel_done.selected() as usize == idx {
-                                if !chosen.is_empty() {
-                                    mod_done.set_text(&chosen);
-                                }
-                                upd_done(&fetched.models, &chosen);
-                            }
+                            lbl_done.remove_css_class("hypr-error-banner");
+                            lbl_done.add_css_class("hypr-success-banner");
                             lbl_done.set_text(&format!(
-                                "Fetched {count} models — selected lightweight model: {chosen}"
+                                "Fetched {count} models — active model: {final_model}"
                             ));
+                            on_saved_fetch(&snap_cfg);
                         }
                         Err(e) => {
+                            lbl_done.remove_css_class("hypr-success-banner");
+                            lbl_done.add_css_class("hypr-error-banner");
                             lbl_done.set_text(&format!("Model fetch failed: {e:#}"));
                         }
                     }
@@ -723,6 +771,42 @@ fn build_providers_page(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) ->
         fetch_btn.connect_clicked(move |_| tf());
     }
 
+    {
+        let cfg_del = config.clone();
+        let sel_del = selector.clone();
+        let pop_del = populate.clone();
+        let lbl_del = saved_lbl.clone();
+        let sync_del = syncing.clone();
+        let on_saved_del = on_saved.clone();
+        del_prof_btn.connect_clicked(move |_| {
+            let idx = sel_del.selected() as usize;
+            let (removed_name, names, new_idx, snap_cfg) = {
+                let mut cfg = cfg_del.borrow_mut();
+                if cfg.providers.len() <= 1 || idx >= cfg.providers.len() {
+                    return;
+                }
+                let removed = cfg.providers.remove(idx);
+                if cfg.active_provider_id == removed.id {
+                    cfg.active_provider_id = cfg.providers[0].id.clone();
+                }
+                let _ = cfg.save();
+                let names: Vec<String> = cfg.providers.iter().map(|p| p.name.clone()).collect();
+                let next = idx.min(cfg.providers.len().saturating_sub(1));
+                (removed.name, names, next, cfg.clone())
+            };
+            let refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+            sync_del.set(true);
+            sel_del.set_model(Some(&gtk4::StringList::new(&refs)));
+            sel_del.set_selected(new_idx as u32);
+            sync_del.set(false);
+            pop_del(new_idx);
+            lbl_del.remove_css_class("hypr-error-banner");
+            lbl_del.add_css_class("hypr-success-banner");
+            lbl_del.set_text(&format!("Removed provider '{removed_name}'"));
+            on_saved_del(&snap_cfg);
+        });
+    }
+
     let cfg_save = config.clone();
     let sel_ref = selector.clone();
     let auth_ref = auth_row.clone();
@@ -732,6 +816,7 @@ fn build_providers_page(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) ->
     let hdr_ref = headers_row.clone();
     let lbl_ref = saved_lbl.clone();
     let tf_on_save = trigger_fetch;
+    let on_saved_btn = on_saved.clone();
     save_btn.connect_clicked(move |_| {
         let idx = sel_ref.selected() as usize;
         let saved_info = {
@@ -752,66 +837,119 @@ fn build_providers_page(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) ->
                 cfg.active_provider_id = id.clone();
                 let _ = cfg.save();
             }
-            info
+            info.map(|(id, name, sf)| (id, name, sf, cfg.clone()))
         };
-        if let Some((_, name, should_fetch)) = saved_info {
-            lbl_ref.set_text(&format!("Saved credentials for {name}"));
+        if let Some((_, name, should_fetch, snap_cfg)) = saved_info {
+            lbl_ref.remove_css_class("hypr-error-banner");
+            lbl_ref.add_css_class("hypr-success-banner");
+            lbl_ref.set_text(&format!("Saved & activated {name}"));
+            on_saved_btn(&snap_cfg);
             if should_fetch {
                 tf_on_save();
             }
         }
     });
 
-    // Quick add custom OpenAI-compatible profile
+    // Quick add custom profile
     let add_group = adw::PreferencesGroup::new();
     add_group.set_title("Add Custom Provider");
     let custom_name = adw::EntryRow::new();
     custom_name.set_title("Display Name");
+    let custom_kind = adw::ComboRow::new();
+    custom_kind.set_title("API Protocol");
+    custom_kind.set_model(Some(&gtk4::StringList::new(&[
+        "OpenAI-compatible",
+        "Anthropic",
+        "Gemini",
+    ])));
     let custom_url = adw::EntryRow::new();
-    custom_url.set_title("Base URL (OpenAI-compatible)");
+    custom_url.set_title("Base URL");
     let custom_model = adw::EntryRow::new();
     custom_model.set_title("Model ID");
     let add_btn = gtk4::Button::with_label("Add Provider");
     add_btn.set_valign(gtk4::Align::Center);
     let add_row = adw::ActionRow::new();
-    add_row.set_title("Create custom OpenAI-compatible provider");
+    add_row.set_title("Create custom provider profile");
     add_row.add_suffix(&add_btn);
 
     let cfg_add = config.clone();
     let cn = custom_name.clone();
+    let ck = custom_kind.clone();
     let cu = custom_url.clone();
     let cm = custom_model.clone();
     let lbl_add = saved_lbl.clone();
+    let sel_add = selector.clone();
+    let pop_add = populate;
+    let sync_add = syncing;
+    let on_saved_add = on_saved;
     add_btn.connect_clicked(move |_| {
         let name = cn.text().trim().to_string();
         let url = cu.text().trim().to_string();
         let model = cm.text().trim().to_string();
         if name.is_empty() || url.is_empty() {
-            lbl_add.set_text("Enter both a Name and Base URL.");
+            lbl_add.remove_css_class("hypr-success-banner");
+            lbl_add.add_css_class("hypr-error-banner");
+            lbl_add.set_text("Enter both a Display Name and Base URL.");
             return;
         }
-        let id = name
-            .to_lowercase()
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-            .collect::<String>();
-        let mut cfg = cfg_add.borrow_mut();
-        cfg.providers.push(ProviderProfile {
-            id,
-            name: name.clone(),
-            kind: ProviderKind::OpenAiCompatible,
-            auth_mode: AuthMode::BearerToken,
-            base_url: url,
-            model: if model.is_empty() { "default".into() } else { model },
-            available_models: Vec::new(),
-            token: String::new(),
-            extra_headers: BTreeMap::new(),
-        });
-        let _ = cfg.save();
+        let kind = match ck.selected() {
+            1 => ProviderKind::Anthropic,
+            2 => ProviderKind::Gemini,
+            _ => ProviderKind::OpenAiCompatible,
+        };
+        let auth_mode = match kind {
+            ProviderKind::Anthropic | ProviderKind::Gemini => AuthMode::ApiKey,
+            ProviderKind::OpenAiCompatible => AuthMode::BearerToken,
+        };
+        let base_id = {
+            let raw: String = name
+                .to_lowercase()
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                .collect();
+            if raw.trim_matches('_').is_empty() {
+                "custom_provider".to_string()
+            } else {
+                raw
+            }
+        };
+        let (names, new_idx, snap_cfg) = {
+            let mut cfg = cfg_add.borrow_mut();
+            let mut id = base_id.clone();
+            let mut suffix = 2usize;
+            while cfg.providers.iter().any(|p| p.id == id) {
+                id = format!("{base_id}_{suffix}");
+                suffix += 1;
+            }
+            cfg.providers.push(ProviderProfile {
+                id,
+                name: name.clone(),
+                kind,
+                auth_mode,
+                base_url: url,
+                model: if model.is_empty() { "default".into() } else { model },
+                available_models: Vec::new(),
+                token: String::new(),
+                extra_headers: BTreeMap::new(),
+            });
+            let _ = cfg.save();
+            let names: Vec<String> = cfg.providers.iter().map(|p| p.name.clone()).collect();
+            let new_idx = cfg.providers.len().saturating_sub(1);
+            (names, new_idx, cfg.clone())
+        };
+        let refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+        sync_add.set(true);
+        sel_add.set_model(Some(&gtk4::StringList::new(&refs)));
+        sel_add.set_selected(new_idx as u32);
+        sync_add.set(false);
+        pop_add(new_idx);
         cn.set_text("");
         cu.set_text("");
         cm.set_text("");
-        lbl_add.set_text(&format!("Added '{name}'. Reopen Settings to configure its token."));
+        lbl_add.remove_css_class("hypr-error-banner");
+        lbl_add.add_css_class("hypr-success-banner");
+        lbl_add.set_text(&format!("Added '{name}'. Enter its API key above and click Save & Activate."));
+        on_saved_add(&snap_cfg);
     });
 
     group.add(&selector);
@@ -825,6 +963,7 @@ fn build_providers_page(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) ->
     group.add(&saved_lbl);
 
     add_group.add(&custom_name);
+    add_group.add(&custom_kind);
     add_group.add(&custom_url);
     add_group.add(&custom_model);
     add_group.add(&add_row);
@@ -835,7 +974,10 @@ fn build_providers_page(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) ->
     page
 }
 
-fn build_portals_page(config: Rc<RefCell<AppConfig>>) -> adw::PreferencesPage {
+fn build_portals_page(
+    config: Rc<RefCell<AppConfig>>,
+    on_saved: Rc<dyn Fn(&AppConfig)>,
+) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     page.set_title("Web Portals");
     page.set_icon_name(Some("web-browser-symbolic"));
@@ -846,28 +988,45 @@ fn build_portals_page(config: Rc<RefCell<AppConfig>>) -> adw::PreferencesPage {
         "Sign in once inside each Web Portal tab; cookies stay saved in ~/.local/share/hyprpilot/webdata.",
     ));
 
-    let portals = config.borrow().portals.clone();
-    for portal in portals {
+    let add_portal_row = |portal: &PortalEntry,
+                          grp: &adw::PreferencesGroup,
+                          cfg_rc: &Rc<RefCell<AppConfig>>,
+                          on_chg: &Rc<dyn Fn(&AppConfig)>| {
         let row = adw::ActionRow::new();
+        row.set_use_markup(false);
         row.set_title(&portal.name);
         row.set_subtitle(&portal.url);
         let rm_btn = gtk4::Button::from_icon_name("user-trash-symbolic");
         rm_btn.set_valign(gtk4::Align::Center);
         rm_btn.add_css_class("flat");
         let pid = portal.id.clone();
-        let cfg_rm = config.clone();
+        let cfg_rm = cfg_rc.clone();
         let row_ref = row.clone();
-        let grp_ref = list_group.clone();
+        let grp_ref = grp.clone();
+        let on_chg_rm = on_chg.clone();
         rm_btn.connect_clicked(move |_| {
-            let mut cfg = cfg_rm.borrow_mut();
-            if cfg.portals.len() > 1 {
-                cfg.portals.retain(|p| p.id != pid);
-                let _ = cfg.save();
+            let snap_opt = {
+                let mut cfg = cfg_rm.borrow_mut();
+                if cfg.portals.len() > 1 {
+                    cfg.portals.retain(|p| p.id != pid);
+                    let _ = cfg.save();
+                    Some(cfg.clone())
+                } else {
+                    None
+                }
+            };
+            if let Some(snap_cfg) = snap_opt {
                 grp_ref.remove(&row_ref);
+                on_chg_rm(&snap_cfg);
             }
         });
         row.add_suffix(&rm_btn);
-        list_group.add(&row);
+        grp.add(&row);
+    };
+
+    let portals = config.borrow().portals.clone();
+    for portal in &portals {
+        add_portal_row(portal, &list_group, &config, &on_saved);
     }
 
     let add_group = adw::PreferencesGroup::new();
@@ -888,31 +1047,44 @@ fn build_portals_page(config: Rc<RefCell<AppConfig>>) -> adw::PreferencesPage {
     let pn = p_name.clone();
     let pu = p_url.clone();
     let grp_add = list_group.clone();
+    let on_saved_portal = on_saved;
     add_btn.connect_clicked(move |_| {
         let name = pn.text().trim().to_string();
         let url = pu.text().trim().to_string();
         if name.is_empty() || url.is_empty() {
             return;
         }
-        let id = name
-            .to_lowercase()
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-            .collect::<String>();
-        let entry = PortalEntry {
-            id,
-            name: name.clone(),
-            url: url.clone(),
+        let base_id = {
+            let raw: String = name
+                .to_lowercase()
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+                .collect();
+            if raw.trim_matches('-').is_empty() {
+                "portal".to_string()
+            } else {
+                raw
+            }
         };
-        {
+        let (entry, snap_cfg) = {
             let mut cfg = cfg_add.borrow_mut();
-            cfg.portals.push(entry);
+            let mut id = base_id.clone();
+            let mut suffix = 2usize;
+            while cfg.portals.iter().any(|p| p.id == id) {
+                id = format!("{base_id}-{suffix}");
+                suffix += 1;
+            }
+            let entry = PortalEntry {
+                id,
+                name: name.clone(),
+                url: url.clone(),
+            };
+            cfg.portals.push(entry.clone());
             let _ = cfg.save();
-        }
-        let row = adw::ActionRow::new();
-        row.set_title(&name);
-        row.set_subtitle(&url);
-        grp_add.add(&row);
+            (entry, cfg.clone())
+        };
+        add_portal_row(&entry, &grp_add, &cfg_add, &on_saved_portal);
+        on_saved_portal(&snap_cfg);
         pn.set_text("");
         pu.set_text("");
     });
@@ -1003,6 +1175,10 @@ fn gdk_event_to_hyprland_combo(
         key,
         Key::Shift_L
             | Key::Shift_R
+            | Key::Shift_Lock
+            | Key::Caps_Lock
+            | Key::Num_Lock
+            | Key::Scroll_Lock
             | Key::Control_L
             | Key::Control_R
             | Key::Alt_L

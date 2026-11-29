@@ -340,8 +340,7 @@ impl TuiConfig {
             fs::create_dir_all(parent)?;
         }
         let raw = toml::to_string_pretty(self)?;
-        fs::write(&path, raw)?;
-        Ok(())
+        write_atomic_file(&path, &raw, false)
     }
 }
 
@@ -369,20 +368,14 @@ impl AppConfig {
         if cfg.tui_toggle_hotkey.trim().is_empty() {
             cfg.tui_toggle_hotkey = DEFAULT_TUI_TOGGLE_HOTKEY.to_string();
         }
-        let mut migrated = false;
         for p in &mut cfg.providers {
-            if p.kind == ProviderKind::Gemini
-                && matches!(
-                    p.model.trim(),
-                    "gemini-2.5-flash" | "models/gemini-2.5-flash" | "gemini-2.0-flash"
-                )
-            {
-                p.model = "gemini-3.8-flash".to_string();
-                migrated = true;
+            if p.model.trim().is_empty() {
+                p.model = match p.kind {
+                    ProviderKind::Gemini => "gemini-2.5-flash".to_string(),
+                    ProviderKind::Anthropic => "claude-3-5-haiku-latest".to_string(),
+                    ProviderKind::OpenAiCompatible => "gpt-4o-mini".to_string(),
+                };
             }
-        }
-        if migrated {
-            let _ = cfg.save();
         }
         Ok(cfg)
     }
@@ -414,16 +407,51 @@ impl AppConfig {
     }
 }
 
-pub fn write_private_file(path: &Path, contents: &str) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::write(path, contents)?;
+fn write_atomic_file(path: &Path, contents: &str, private: bool) -> Result<()> {
+    use std::io::Write;
+    let parent = path
+        .parent()
+        .context("config path has no parent directory")?;
+    fs::create_dir_all(parent)?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp_name = format!(
+        ".{}.tmp.{}.{}",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("cfg"),
+        std::process::id(),
+        stamp
+    );
+    let tmp_path = parent.join(tmp_name);
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     {
-        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+        use std::os::unix::fs::OpenOptionsExt;
+        if private {
+            opts.mode(0o600);
+        } else {
+            opts.mode(0o644);
+        }
     }
+    let mut file = opts
+        .open(&tmp_path)
+        .with_context(|| format!("failed to create temp file {}", tmp_path.display()))?;
+    file.write_all(contents.as_bytes())?;
+    let _ = file.sync_all();
+    drop(file);
+    #[cfg(unix)]
+    if private {
+        let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600));
+    }
+    fs::rename(&tmp_path, path)
+        .with_context(|| format!("failed to atomically replace {}", path.display()))?;
     Ok(())
+}
+
+pub fn write_private_file(path: &Path, contents: &str) -> Result<()> {
+    write_atomic_file(path, contents, true)
 }
 
 /// Normalizes a user hotkey like "Alt + Space" or "SUPER+SHIFT+A" into

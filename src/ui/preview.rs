@@ -40,6 +40,8 @@ struct PreviewState {
     pdf_page: u32,
     pdf_total: u32,
     pdf_dpi: u32,
+    render_gen: u64,
+    copy_text_btn: gtk4::Button,
     on_close: Option<Box<dyn Fn()>>,
 }
 
@@ -138,13 +140,18 @@ impl PreviewPane {
         e_sub.add_css_class("claude-welcome-sub");
         e_sub.set_justify(gtk4::Justification::Center);
         e_sub.set_wrap(true);
-        let fmt_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        let fmt_row = gtk4::FlowBox::new();
+        fmt_row.set_selection_mode(gtk4::SelectionMode::None);
+        fmt_row.set_max_children_per_line(6);
+        fmt_row.set_min_children_per_line(2);
+        fmt_row.set_row_spacing(6);
+        fmt_row.set_column_spacing(6);
         fmt_row.set_halign(gtk4::Align::Center);
         fmt_row.set_margin_top(4);
         for fmt in ["HTML", "SVG", "PDF", "Markdown", "Images", "Code"] {
             let chip = gtk4::Label::new(Some(fmt));
             chip.add_css_class("hypr-preview-format-pill");
-            fmt_row.append(&chip);
+            fmt_row.insert(&chip, -1);
         }
         empty_box.append(&e_spark);
         empty_box.append(&e_title);
@@ -262,6 +269,8 @@ impl PreviewPane {
             pdf_page: 1,
             pdf_total: 1,
             pdf_dpi: 150,
+            render_gen: 0,
+            copy_text_btn: copy_text_btn.clone(),
             on_close: None,
         }));
 
@@ -374,11 +383,23 @@ impl PreviewPane {
                 let txt = buf.text(&buf.start_iter(), &buf.end_iter(), false);
                 copy_to_clipboard(&txt);
                 btn.set_label("Copied ✓");
+                let btn_reset = btn.clone();
+                gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(1400), move || {
+                    btn_reset.set_label("Copy All");
+                });
             });
         }
     }
 
+    fn next_gen(&self) -> u64 {
+        let mut st = self.state.borrow_mut();
+        st.render_gen = st.render_gen.wrapping_add(1);
+        st.copy_text_btn.set_label("Copy All");
+        st.render_gen
+    }
+
     pub fn open_file(&self, path: &Path) {
+        let cur_gen = self.next_gen();
         {
             let st = self.state.borrow();
             st.path_entry.set_text(&path.display().to_string());
@@ -386,7 +407,12 @@ impl PreviewPane {
         }
 
         if !path.exists() {
-            self.state.borrow().mode_badge.set_text("Error");
+            let mut st = self.state.borrow_mut();
+            st.mode_badge.set_text("Error");
+            st.pdf_bar.set_visible(false);
+            st.current_pdf = None;
+            st.stack.set_visible_child_name("empty");
+            drop(st);
             self.show_error(&format!("File not found: {}", path.display()));
             return;
         }
@@ -412,42 +438,81 @@ impl PreviewPane {
         match kind {
             PreviewKind::Html => {
                 let abs = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-                self.load_web_uri(&format!("file://{}", abs.display()));
+                let uri = gtk4::gio::File::for_path(&abs).uri().to_string();
+                self.load_web_uri(&uri);
             }
-            PreviewKind::Svg => match fs::read_to_string(path) {
-                Ok(svg) => self.load_web_html(&wrap_svg_as_html(&svg)),
-                Err(e) => self.show_error(&format!("Failed to read SVG: {e}")),
-            },
-            PreviewKind::Markdown => match fs::read_to_string(path) {
-                Ok(md) => self.render_markdown(&md),
-                Err(e) => self.show_error(&format!("Failed to read Markdown: {e}")),
-            },
             PreviewKind::Image => {
                 let st = self.state.borrow();
                 st.picture.set_filename(Some(path));
                 st.stack.set_visible_child_name("picture");
             }
-            PreviewKind::Pdf => match inspect_pdf(path) {
-                Ok(info) => {
-                    {
-                        let mut st = self.state.borrow_mut();
-                        st.current_pdf = Some(path.to_path_buf());
-                        st.pdf_page = 1;
-                        st.pdf_total = info.pages;
-                        st.pdf_text_btn.set_active(false);
+            PreviewKind::Svg | PreviewKind::Markdown | PreviewKind::CodeOrText => {
+                let path_owned = path.to_path_buf();
+                let pane = self.clone();
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                std::thread::spawn(move || {
+                    let _ = tx.send(fs::read_to_string(&path_owned));
+                });
+                self.show_info(&format!("Loading {}...", path.display()));
+                gtk4::glib::MainContext::default().spawn_local(async move {
+                    let Ok(res) = rx.await else { return };
+                    if pane.state.borrow().render_gen != cur_gen {
+                        return;
                     }
-                    self.refresh_current_pdf();
-                }
-                Err(e) => self.show_error(&format!("PDF error: {e:#}")),
-            },
-            PreviewKind::CodeOrText => match fs::read_to_string(path) {
-                Ok(txt) => self.render_plain_text(&txt),
-                Err(e) => self.show_error(&format!("Cannot preview binary/unreadable file: {e}")),
-            },
+                    pane.state.borrow().status_lbl.set_visible(false);
+                    match (kind, res) {
+                        (PreviewKind::Svg, Ok(svg)) => pane.load_web_html(&wrap_svg_as_html(&svg)),
+                        (PreviewKind::Markdown, Ok(md)) => pane.render_markdown(&md),
+                        (PreviewKind::CodeOrText, Ok(txt)) => pane.render_plain_text(&txt),
+                        (_, Err(e)) => {
+                            pane.state.borrow().stack.set_visible_child_name("empty");
+                            pane.show_error(&format!("Cannot preview file: {e}"));
+                        }
+                        _ => {}
+                    }
+                });
+            }
+            PreviewKind::Pdf => {
+                let path_owned = path.to_path_buf();
+                let path_thread = path_owned.clone();
+                let pane = self.clone();
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                std::thread::spawn(move || {
+                    let _ = tx.send(inspect_pdf(&path_thread));
+                });
+                self.show_info("Inspecting PDF...");
+                gtk4::glib::MainContext::default().spawn_local(async move {
+                    let Ok(res) = rx.await else { return };
+                    if pane.state.borrow().render_gen != cur_gen {
+                        return;
+                    }
+                    match res {
+                        Ok(info) => {
+                            {
+                                let mut st = pane.state.borrow_mut();
+                                st.current_pdf = Some(path_owned);
+                                st.pdf_page = 1;
+                                st.pdf_total = info.pages;
+                                st.pdf_text_btn.set_active(false);
+                            }
+                            pane.refresh_current_pdf();
+                        }
+                        Err(e) => {
+                            let mut st = pane.state.borrow_mut();
+                            st.pdf_bar.set_visible(false);
+                            st.current_pdf = None;
+                            st.stack.set_visible_child_name("empty");
+                            drop(st);
+                            pane.show_error(&format!("PDF error: {e:#}"));
+                        }
+                    }
+                });
+            }
         }
     }
 
     pub fn preview_inline(&self, kind: PreviewKind, title: &str, content: &str) {
+        let _ = self.next_gen();
         let badge_label = match kind {
             PreviewKind::Html => "HTML",
             PreviewKind::Svg => "SVG",
@@ -493,6 +558,7 @@ impl PreviewPane {
     }
 
     fn refresh_current_pdf(&self) {
+        let cur_gen = self.next_gen();
         let (pdf_opt, page, total, dpi, text_mode) = {
             let st = self.state.borrow();
             st.pdf_page_lbl
@@ -510,25 +576,52 @@ impl PreviewPane {
         let Some(pdf_path) = pdf_opt else { return };
 
         if text_mode {
-            match extract_pdf_text(&pdf_path, Some(page)) {
-                Ok(txt) => self.render_plain_text(&txt),
-                Err(e) => self.show_error(&format!("PDF text error: {e:#}")),
-            }
+            let pane = self.clone();
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(extract_pdf_text(&pdf_path, Some(page)));
+            });
+            self.show_info(&format!("Extracting text from page {page}/{total}..."));
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                let Ok(res) = rx.await else { return };
+                if pane.state.borrow().render_gen != cur_gen {
+                    return;
+                }
+                match res {
+                    Ok(txt) => {
+                        pane.state.borrow().status_lbl.set_visible(false);
+                        pane.render_plain_text(&txt);
+                    }
+                    Err(e) => pane.show_error(&format!("PDF text error: {e:#}")),
+                }
+            });
             return;
         }
 
         let cache_dir = state_dir().join("pdf-preview");
-        match render_pdf_page_png(&pdf_path, page, dpi, &cache_dir) {
-            Ok(png_path) => {
-                let st = self.state.borrow();
-                st.picture.set_filename(Some(&png_path));
-                st.stack.set_visible_child_name("picture");
-                st.status_lbl
-                    .set_text(&format!("Rendered page {page}/{total} at {dpi} DPI"));
-                st.status_lbl.set_visible(true);
+        let pane = self.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(render_pdf_page_png(&pdf_path, page, dpi, &cache_dir));
+        });
+        self.show_info(&format!("Rendering page {page}/{total} at {dpi} DPI..."));
+        gtk4::glib::MainContext::default().spawn_local(async move {
+            let Ok(res) = rx.await else { return };
+            if pane.state.borrow().render_gen != cur_gen {
+                return;
             }
-            Err(e) => self.show_error(&format!("PDF render error: {e:#}")),
-        }
+            match res {
+                Ok(png_path) => {
+                    {
+                        let st = pane.state.borrow();
+                        st.picture.set_filename(Some(&png_path));
+                        st.stack.set_visible_child_name("picture");
+                    }
+                    pane.show_info(&format!("Rendered page {page}/{total} at {dpi} DPI"));
+                }
+                Err(e) => pane.show_error(&format!("PDF render error: {e:#}")),
+            }
+        });
     }
 
     fn render_markdown(&self, md: &str) {
@@ -549,8 +642,18 @@ impl PreviewPane {
         st.stack.set_visible_child_name("text");
     }
 
+    fn show_info(&self, msg: &str) {
+        let st = self.state.borrow();
+        st.status_lbl.remove_css_class("hypr-preview-error");
+        st.status_lbl.add_css_class("hypr-preview-info");
+        st.status_lbl.set_text(msg);
+        st.status_lbl.set_visible(true);
+    }
+
     fn show_error(&self, msg: &str) {
         let st = self.state.borrow();
+        st.status_lbl.remove_css_class("hypr-preview-info");
+        st.status_lbl.add_css_class("hypr-preview-error");
         st.status_lbl.set_text(msg);
         st.status_lbl.set_visible(true);
     }

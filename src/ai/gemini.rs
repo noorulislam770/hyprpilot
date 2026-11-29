@@ -3,7 +3,10 @@ use reqwest::header::{HeaderName, HeaderValue};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use super::{AiMessage, ResponseStats, StreamEvent, build_common_headers, consume_sse_stream_with_stats};
+use super::{
+    AiMessage, ResponseStats, StreamEvent, build_common_headers, coalesce_same_role_messages,
+    consume_sse_stream_with_stats,
+};
 use crate::storage::config::{AuthMode, ProviderProfile};
 
 pub async fn stream(
@@ -25,7 +28,8 @@ pub async fn stream(
     let model = provider.model.trim().trim_start_matches("models/");
     let url = format!("{base}/models/{model}:streamGenerateContent?alt=sse");
 
-    let contents: Vec<Value> = messages
+    let coalesced = coalesce_same_role_messages(messages);
+    let contents: Vec<Value> = coalesced
         .iter()
         .map(|m| {
             let role = if m.role == "assistant" { "model" } else { "user" };
@@ -77,9 +81,15 @@ pub fn extract_gemini_chunk(payload: &str) -> Result<(Option<String>, Option<Res
     if let Some(err) = val.get("error").and_then(|e| e.get("message")).and_then(|m| m.as_str()) {
         anyhow::bail!("{err}");
     }
-    let text = val["candidates"][0]["content"]["parts"][0]["text"]
-        .as_str()
-        .map(|s| s.to_string());
+    let text = val["candidates"][0]["content"]["parts"]
+        .as_array()
+        .map(|parts| {
+            parts
+                .iter()
+                .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
+                .collect::<String>()
+        })
+        .filter(|s| !s.is_empty());
     let finish = val["candidates"][0]["finishReason"].as_str().map(|s| s.to_string());
     let um = val.get("usageMetadata");
     let stats = if um.is_some() || finish.is_some() {

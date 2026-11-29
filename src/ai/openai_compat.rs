@@ -44,11 +44,28 @@ pub async fn stream(
     let headers = build_common_headers(provider)?;
     let resp = client
         .post(&url)
-        .headers(headers)
+        .headers(headers.clone())
         .json(&body)
         .send()
         .await
         .with_context(|| format!("request to {url} failed"))?;
+
+    let resp = if resp.status() == reqwest::StatusCode::BAD_REQUEST
+        && body.get("stream_options").is_some()
+    {
+        if let Some(obj) = body.as_object_mut() {
+            obj.remove("stream_options");
+        }
+        client
+            .post(&url)
+            .headers(headers)
+            .json(&body)
+            .send()
+            .await
+            .with_context(|| format!("request to {url} failed"))?
+    } else {
+        resp
+    };
 
     consume_sse_stream_with_stats(resp, tx, extract_openai_chunk).await
 }

@@ -508,6 +508,35 @@
     font-size: 11.5px;
 }
 
+.hypr-preview-info {
+    background-color: rgba(30, 128, 86, 0.10);
+    border-top: 1px solid rgba(30, 128, 86, 0.32);
+    color: #165D41;
+    padding: 6px 12px;
+    font-size: 11.5px;
+}
+
+.hypr-empty-state {
+    color: #5B677E;
+    font-size: 12px;
+    padding: 18px 12px;
+}
+
+.hypr-error-banner {
+    color: #8E281E;
+    font-weight: 600;
+}
+
+.hypr-success-banner {
+    color: #165D41;
+    font-weight: 600;
+}
+
+.hypr-composer-placeholder {
+    color: #6F7B91;
+    font-size: 13px;
+}
+
 .hypr-portal-tab {
     border-radius: 8px;
     padding: 4px 11px;

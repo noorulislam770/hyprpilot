@@ -21,6 +21,8 @@ pub struct ChatMessage {
     pub conversation_id: i64,
     pub role: String,
     pub content: String,
+    pub model: Option<String>,
+    pub stats_json: Option<String>,
     pub created_at: String,
 }
 
@@ -68,11 +70,38 @@ impl HistoryDb {
                  conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
                  role TEXT NOT NULL,
                  content TEXT NOT NULL,
+                 model TEXT,
+                 stats_json TEXT,
                  created_at TEXT NOT NULL
              );
              CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, id);",
         )?;
+        let mut has_model = false;
+        let mut has_stats = false;
+        {
+            let mut stmt = self.conn.prepare("PRAGMA table_info(messages)")?;
+            let cols = stmt.query_map([], |row| row.get::<_, String>(1))?;
+            for name in cols.flatten() {
+                if name == "model" {
+                    has_model = true;
+                } else if name == "stats_json" {
+                    has_stats = true;
+                }
+            }
+        }
+        if !has_model {
+            self.conn
+                .execute("ALTER TABLE messages ADD COLUMN model TEXT", [])?;
+        }
+        if !has_stats {
+            self.conn
+                .execute("ALTER TABLE messages ADD COLUMN stats_json TEXT", [])?;
+        }
         Ok(())
+    }
+
+    pub fn checkpoint_wal(&self) {
+        let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
     }
 
     pub fn create_conversation(
@@ -88,6 +117,14 @@ impl HistoryDb {
             params![title, provider_id, model, now, now],
         )?;
         Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn get_conversation(&self, id: i64) -> Result<Option<ConversationSummary>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, title, provider_id, model, updated_at FROM conversations WHERE id = ?1",
+        )?;
+        let mut rows = stmt.query_map(params![id], map_summary)?;
+        Ok(rows.next().transpose()?)
     }
 
     pub fn update_conversation_meta(
@@ -113,11 +150,22 @@ impl HistoryDb {
     }
 
     pub fn add_message(&self, conversation_id: i64, role: &str, content: &str) -> Result<i64> {
+        self.add_message_with_meta(conversation_id, role, content, None, None)
+    }
+
+    pub fn add_message_with_meta(
+        &self,
+        conversation_id: i64,
+        role: &str,
+        content: &str,
+        model: Option<&str>,
+        stats_json: Option<&str>,
+    ) -> Result<i64> {
         let now = Utc::now().to_rfc3339();
         self.conn.execute(
-            "INSERT INTO messages (conversation_id, role, content, created_at)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![conversation_id, role, content, now],
+            "INSERT INTO messages (conversation_id, role, content, model, stats_json, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![conversation_id, role, content, model, stats_json, now],
         )?;
         let msg_id = self.conn.last_insert_rowid();
         self.conn.execute(
@@ -125,6 +173,17 @@ impl HistoryDb {
             params![now, conversation_id],
         )?;
         Ok(msg_id)
+    }
+
+    pub fn upsert_regenerated_assistant(
+        &self,
+        conversation_id: i64,
+        content: &str,
+        model: Option<&str>,
+        stats_json: Option<&str>,
+    ) -> Result<i64> {
+        let _ = self.delete_last_message_if_role(conversation_id, "assistant");
+        self.add_message_with_meta(conversation_id, "assistant", content, model, stats_json)
     }
 
     pub fn list_conversations(&self, query: &str) -> Result<Vec<ConversationSummary>> {
@@ -161,7 +220,7 @@ impl HistoryDb {
 
     pub fn get_messages(&self, conversation_id: i64) -> Result<Vec<ChatMessage>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, conversation_id, role, content, created_at
+            "SELECT id, conversation_id, role, content, model, stats_json, created_at
              FROM messages
              WHERE conversation_id = ?1
              ORDER BY id ASC",
@@ -172,7 +231,9 @@ impl HistoryDb {
                 conversation_id: row.get(1)?,
                 role: row.get(2)?,
                 content: row.get(3)?,
-                created_at: row.get(4)?,
+                model: row.get(4)?,
+                stats_json: row.get(5)?,
+                created_at: row.get(6)?,
             })
         })?;
         let mut out = Vec::new();

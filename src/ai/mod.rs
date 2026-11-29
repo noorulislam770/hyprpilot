@@ -9,10 +9,38 @@ use anyhow::{Context, Result};
 use futures_util::StreamExt;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 use crate::storage::config::{AuthMode, ProviderKind, ProviderProfile};
+
+/// Build a shared HTTP client with bounded connect and idle read timeouts.
+pub fn build_http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(90))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new())
+}
+
+/// Coalesce consecutive turns sharing the same role (required by Anthropic/Gemini after failed prompts).
+pub fn coalesce_same_role_messages(messages: &[AiMessage]) -> Vec<AiMessage> {
+    let mut out: Vec<AiMessage> = Vec::with_capacity(messages.len());
+    for m in messages {
+        if m.role != "user" && m.role != "assistant" {
+            continue;
+        }
+        if let Some(prev) = out.last_mut().filter(|p| p.role == m.role) {
+            if !prev.content.is_empty() && !m.content.is_empty() {
+                prev.content.push_str("\n\n");
+            }
+            prev.content.push_str(&m.content);
+        } else {
+            out.push(m.clone());
+        }
+    }
+    out
+}
 
 #[derive(Debug, Clone)]
 pub struct AiMessage {
@@ -162,36 +190,51 @@ where
     }
 
     let mut stream = resp.bytes_stream();
-    let mut buffer = String::new();
+    let mut raw_buf: Vec<u8> = Vec::new();
     let mut agg_stats = ResponseStats::default();
 
-    while let Some(chunk) = stream.next().await {
-        let bytes = chunk.context("error reading response stream")?;
-        buffer.push_str(&String::from_utf8_lossy(&bytes));
-
-        while let Some(pos) = buffer.find('\n') {
-            let line = buffer[..pos].trim_end_matches('\r').to_string();
-            buffer.drain(..=pos);
-
-            if let Some(data) = line.strip_prefix("data:") {
-                let payload = data.trim();
-                if payload == "[DONE]" {
-                    return Ok(agg_stats);
-                }
-                if payload.is_empty() {
-                    continue;
-                }
-                let (delta_opt, stats_opt) = parse_data(payload)?;
-                if let Some(st) = stats_opt {
-                    agg_stats.merge(st);
-                }
-                if let Some(delta) = delta_opt {
-                    if !delta.is_empty() {
-                        let _ = tx.send(StreamEvent::Delta(delta));
-                    }
+    let mut process_line = |line: &str| -> Result<bool> {
+        if let Some(data) = line.strip_prefix("data:") {
+            let payload = data.trim();
+            if payload == "[DONE]" {
+                return Ok(true);
+            }
+            if payload.is_empty() {
+                return Ok(false);
+            }
+            let (delta_opt, stats_opt) = parse_data(payload)?;
+            if let Some(st) = stats_opt {
+                agg_stats.merge(st);
+            }
+            if let Some(delta) = delta_opt {
+                if !delta.is_empty() {
+                    let _ = tx.send(StreamEvent::Delta(delta));
                 }
             }
         }
+        Ok(false)
+    };
+
+    while let Some(chunk) = stream.next().await {
+        let bytes = chunk.context("error reading response stream")?;
+        raw_buf.extend_from_slice(&bytes);
+
+        while let Some(pos) = raw_buf.iter().position(|&b| b == b'\n') {
+            let line_bytes: Vec<u8> = raw_buf.drain(..=pos).collect();
+            let line = String::from_utf8_lossy(&line_bytes[..pos])
+                .trim_end_matches('\r')
+                .to_string();
+            if process_line(&line)? {
+                return Ok(agg_stats);
+            }
+        }
+    }
+
+    if !raw_buf.is_empty() {
+        let line = String::from_utf8_lossy(&raw_buf)
+            .trim_end_matches('\r')
+            .to_string();
+        let _ = process_line(&line)?;
     }
 
     Ok(agg_stats)
@@ -208,4 +251,32 @@ where
     consume_sse_stream_with_stats(resp, tx, |payload| Ok((parse_data(payload)?, None)))
         .await
         .map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coalesces_consecutive_same_role_turns() {
+        let msgs = vec![
+            AiMessage {
+                role: "user".into(),
+                content: "first failed".into(),
+            },
+            AiMessage {
+                role: "user".into(),
+                content: "retry".into(),
+            },
+            AiMessage {
+                role: "assistant".into(),
+                content: "ok".into(),
+            },
+        ];
+        let out = coalesce_same_role_messages(&msgs);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].role, "user");
+        assert_eq!(out[0].content, "first failed\n\nretry");
+        assert_eq!(out[1].role, "assistant");
+    }
 }

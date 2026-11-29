@@ -3,7 +3,10 @@ use reqwest::header::{HeaderName, HeaderValue};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use super::{AiMessage, ResponseStats, StreamEvent, build_common_headers, consume_sse_stream_with_stats};
+use super::{
+    AiMessage, ResponseStats, StreamEvent, build_common_headers, coalesce_same_role_messages,
+    consume_sse_stream_with_stats,
+};
 use crate::storage::config::{AuthMode, ProviderProfile};
 
 pub async fn stream(
@@ -24,9 +27,9 @@ pub async fn stream(
     let base = provider.base_url.trim_end_matches('/');
     let url = format!("{base}/messages");
 
-    let api_msgs: Vec<Value> = messages
+    let coalesced = coalesce_same_role_messages(messages);
+    let api_msgs: Vec<Value> = coalesced
         .iter()
-        .filter(|m| m.role == "user" || m.role == "assistant")
         .map(|m| json!({ "role": m.role, "content": m.content }))
         .collect();
 

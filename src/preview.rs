@@ -85,7 +85,45 @@ pub fn render_pdf_page_png(
     out_dir: &Path,
 ) -> Result<PathBuf> {
     fs::create_dir_all(out_dir)?;
-    let prefix = out_dir.join(format!("page_{page}_{dpi}"));
+    // Key cached PNG by canonical path + mtime so concurrent/sequential PDFs never collide
+    let mut key_hash: u64 = 0xcbf29ce484222325;
+    let canon = fs::canonicalize(pdf_path).unwrap_or_else(|_| pdf_path.to_path_buf());
+    for &b in canon.to_string_lossy().as_bytes() {
+        key_hash ^= b as u64;
+        key_hash = key_hash.wrapping_mul(0x100000001b3);
+    }
+    if let Ok(meta) = fs::metadata(pdf_path) {
+        if let Ok(mtime) = meta.modified() {
+            if let Ok(d) = mtime.duration_since(std::time::UNIX_EPOCH) {
+                for &b in &d.as_nanos().to_le_bytes() {
+                    key_hash ^= b as u64;
+                    key_hash = key_hash.wrapping_mul(0x100000001b3);
+                }
+            }
+        }
+    }
+    let prefix = out_dir.join(format!("{key_hash:016x}_p{page}_d{dpi}"));
+    let png_path = prefix.with_extension("png");
+    if png_path.exists() {
+        return Ok(png_path);
+    }
+    // Keep cache directory bounded by removing oldest excess files
+    if let Ok(entries) = fs::read_dir(out_dir) {
+        let mut cached: Vec<_> = entries
+            .flatten()
+            .filter_map(|e| {
+                let p = e.path();
+                let mt = e.metadata().ok()?.modified().ok()?;
+                Some((mt, p))
+            })
+            .collect();
+        if cached.len() > 24 {
+            cached.sort_by_key(|(mt, _)| *mt);
+            for (_, old) in cached.iter().take(cached.len() - 24) {
+                let _ = fs::remove_file(old);
+            }
+        }
+    }
     let page_str = page.to_string();
     let dpi_str = dpi.to_string();
     let out = Command::new("pdftoppm")
@@ -108,7 +146,6 @@ pub fn render_pdf_page_png(
         let err = String::from_utf8_lossy(&out.stderr);
         anyhow::bail!("pdftoppm failed: {}", err.trim());
     }
-    let png_path = prefix.with_extension("png");
     if !png_path.exists() {
         anyhow::bail!("pdftoppm did not produce {}", png_path.display());
     }
@@ -146,42 +183,63 @@ pub fn wrap_svg_as_html(svg: &str) -> String {
 /// Lightweight HTML-to-text/Markdown helper for terminal preview fallback.
 pub fn html_to_readable_markdown(html: &str) -> String {
     let mut cleaned = String::with_capacity(html.len());
-    let mut in_tag = false;
-    let mut tag_buf = String::new();
-    let mut skip_depth = 0usize;
+    let lower = html.to_ascii_lowercase();
+    let mut pos = 0usize;
 
-    for ch in html.chars() {
-        if ch == '<' {
-            in_tag = true;
-            tag_buf.clear();
-            continue;
-        }
-        if ch == '>' && in_tag {
-            in_tag = false;
-            let tag = tag_buf.trim().to_ascii_lowercase();
-            let name = tag.split_whitespace().next().unwrap_or("");
-            match name {
-                "script" | "style" => skip_depth += 1,
-                "/script" | "/style" => skip_depth = skip_depth.saturating_sub(1),
-                "h1" => cleaned.push_str("\n# "),
-                "h2" => cleaned.push_str("\n## "),
-                "h3" | "h4" => cleaned.push_str("\n### "),
-                "/h1" | "/h2" | "/h3" | "/h4" | "/p" | "/div" | "br" | "br/" => {
-                    cleaned.push('\n');
+    while pos < html.len() {
+        let rest = &html[pos..];
+        let rest_lower = &lower[pos..];
+        if let Some(rel_lt) = rest.find('<') {
+            cleaned.push_str(&rest[..rel_lt]);
+            pos += rel_lt;
+            let after_lt_lower = &rest_lower[rel_lt..];
+            // Skip HTML comments cleanly even if they contain '<' or '>'
+            if after_lt_lower.starts_with("<!--") {
+                if let Some(end_c) = rest[rel_lt..].find("-->") {
+                    pos += end_c + 3;
+                    continue;
                 }
-                "li" => cleaned.push_str("\n- "),
-                "pre" => cleaned.push_str("\n```\n"),
-                "/pre" => cleaned.push_str("\n```\n"),
-                "code" => cleaned.push('`'),
-                "/code" => cleaned.push('`'),
-                _ => {}
+                break;
             }
-            continue;
-        }
-        if in_tag {
-            tag_buf.push(ch);
-        } else if skip_depth == 0 {
-            cleaned.push(ch);
+            // Jump directly to closing </script> or </style> so JS comparisons ('<') cannot corrupt parsing
+            if after_lt_lower.starts_with("<script") {
+                if let Some(end_s) = after_lt_lower.find("</script>") {
+                    pos += end_s + "</script>".len();
+                    continue;
+                }
+                break;
+            }
+            if after_lt_lower.starts_with("<style") {
+                if let Some(end_s) = after_lt_lower.find("</style>") {
+                    pos += end_s + "</style>".len();
+                    continue;
+                }
+                break;
+            }
+            if let Some(rel_gt) = rest[rel_lt..].find('>') {
+                let raw_tag = &after_lt_lower[1..rel_gt];
+                let name = raw_tag.split_whitespace().next().unwrap_or("");
+                match name {
+                    "h1" => cleaned.push_str("\n# "),
+                    "h2" => cleaned.push_str("\n## "),
+                    "h3" | "h4" => cleaned.push_str("\n### "),
+                    "/h1" | "/h2" | "/h3" | "/h4" | "/p" | "/div" | "br" | "br/" => {
+                        cleaned.push('\n');
+                    }
+                    "li" => cleaned.push_str("\n- "),
+                    "pre" => cleaned.push_str("\n```\n"),
+                    "/pre" => cleaned.push_str("\n```\n"),
+                    "code" => cleaned.push('`'),
+                    "/code" => cleaned.push('`'),
+                    _ => {}
+                }
+                pos += rel_gt + 1;
+            } else {
+                break;
+            }
+        } else {
+            cleaned.push_str(rest);
+            break;
         }
     }
 

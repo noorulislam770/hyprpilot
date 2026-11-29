@@ -45,7 +45,6 @@ mod theme {
     pub const BG_SELECT: Color = Color::Rgb(36, 58, 92);
     pub const BG_COPY_PILL: Color = Color::Rgb(26, 78, 58);
     pub const BG_BADGE_INFO: Color = Color::Rgb(28, 66, 98);
-    pub const BG_BADGE_WARM: Color = Color::Rgb(86, 62, 24);
     pub const BG_BADGE_LIVE: Color = Color::Rgb(116, 56, 30);
     pub const BG_CHIP_KEY: Color = Color::Rgb(40, 48, 66);
     pub const BG_CHIP_LABEL: Color = Color::Rgb(26, 32, 44);
@@ -71,7 +70,31 @@ fn truncate_ellipsis(s: &str, max_chars: usize) -> String {
     out
 }
 
-/// Render a vertical right scrollbar when `total_items > viewport_len`.
+/// Render a vertical right scrollbar directly along the right edge of `inner_area`.
+fn render_inner_scrollbar(
+    frame: &mut ratatui::Frame<'_>,
+    inner_area: Rect,
+    total_items: usize,
+    viewport_len: usize,
+    position: usize,
+    thumb_color: Color,
+) {
+    if total_items <= viewport_len || inner_area.height < 2 || inner_area.width < 3 {
+        return;
+    }
+    let max_pos = total_items.saturating_sub(viewport_len);
+    let mut state = ScrollbarState::new(max_pos.saturating_add(1)).position(position.min(max_pos));
+    let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
+        .begin_symbol(None)
+        .end_symbol(None)
+        .track_symbol(Some("│"))
+        .thumb_symbol("┃")
+        .track_style(Style::default().fg(theme::SCROLL_TRACK))
+        .thumb_style(Style::default().fg(thumb_color));
+    frame.render_stateful_widget(scrollbar, inner_area, &mut state);
+}
+
+/// Render a vertical right scrollbar inside a bordered `Block` (`area` includes top/bottom border rows).
 fn render_scrollbar(
     frame: &mut ratatui::Frame<'_>,
     area: Rect,
@@ -80,25 +103,69 @@ fn render_scrollbar(
     position: usize,
     thumb_color: Color,
 ) {
-    if total_items <= viewport_len || area.height < 3 || area.width < 3 {
+    if area.height < 3 {
         return;
     }
-    let max_pos = total_items.saturating_sub(viewport_len);
-    let mut state = ScrollbarState::new(max_pos.saturating_add(1)).position(position.min(max_pos));
-    let sb_area = Rect {
+    let inner_area = Rect {
         x: area.x,
         y: area.y.saturating_add(1),
         width: area.width,
         height: area.height.saturating_sub(2),
     };
-    let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
-        .begin_symbol(None)
-        .end_symbol(None)
-        .track_symbol(Some("│"))
-        .thumb_symbol("┃")
-        .track_style(Style::default().fg(theme::SCROLL_TRACK))
-        .thumb_style(Style::default().fg(thumb_color));
-    frame.render_stateful_widget(scrollbar, sb_area, &mut state);
+    render_inner_scrollbar(frame, inner_area, total_items, viewport_len, position, thumb_color);
+}
+
+fn key_matches(code: KeyCode, binding: &str) -> bool {
+    let b = binding.trim();
+    if b.is_empty() {
+        return false;
+    }
+    if let Some(rest) = b.strip_prefix('F').or_else(|| b.strip_prefix('f')) {
+        if let Ok(n) = rest.parse::<u8>() {
+            return code == KeyCode::F(n);
+        }
+    }
+    match b.to_ascii_lowercase().as_str() {
+        "tab" => code == KeyCode::Tab,
+        "enter" => code == KeyCode::Enter,
+        "esc" => code == KeyCode::Esc,
+        "space" => code == KeyCode::Char(' '),
+        _ => {
+            let mut chars = b.chars();
+            if let (Some(c), None) = (chars.next(), chars.next()) {
+                code == KeyCode::Char(c)
+            } else {
+                false
+            }
+        }
+    }
+}
+
+fn extract_fenced_blocks(content: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut in_code = false;
+    let mut buf = String::new();
+    for line in content.lines() {
+        let t = line.trim_start();
+        if t.starts_with("```") {
+            if in_code {
+                in_code = false;
+                out.push(buf.trim_end_matches('\n').to_string());
+                buf.clear();
+            } else {
+                in_code = true;
+            }
+            continue;
+        }
+        if in_code {
+            buf.push_str(line);
+            buf.push('\n');
+        }
+    }
+    if in_code && !buf.trim().is_empty() {
+        out.push(buf.trim_end_matches('\n').to_string());
+    }
+    out
 }
 
 /// Clear a modal region, draw its single outer rounded frame, and return the inner rect.
@@ -356,6 +423,7 @@ enum MouseAction {
     EnterSearch,
     EnterCommand,
     CycleFocus,
+    StopStream,
     Quit,
 }
 
@@ -550,10 +618,20 @@ struct TuiClient {
     rx: mpsc::UnboundedReceiver<DaemonEvent>,
     snap: SessionSnapshot,
     input: String,
+    input_cursor: usize,
+    prompt_history: Vec<String>,
+    prompt_history_idx: Option<usize>,
+    first_global_sync: bool,
+    pending_send: bool,
     scroll_offset: u16,
     last_max_scroll: u16,
     auto_scroll: bool,
     modal: Modal,
+    modal_filter: String,
+    modal_filter_active: bool,
+    modal_copy_preview_scroll: u16,
+    modal_max_scroll: u16,
+    modal_body_height: u16,
     should_quit: bool,
     tick: usize,
     local_notice: Option<String>,
@@ -569,19 +647,28 @@ struct TuiClient {
     preview_artifacts: Vec<TuiArtifact>,
     preview_idx: usize,
     preview_scroll: u16,
+    last_preview_max_scroll: u16,
     was_streaming: bool,
     history_state: ListState,
     inspector_model_state: ListState,
+    help_cfg_state: ListState,
     force_panes: Option<bool>,
     chat_zoomed: bool,
     last_transcript_rect: Rect,
+    last_transcript_inner_w: usize,
     last_left_rect: Option<Rect>,
     last_right_rect: Option<Rect>,
     rendered_transcript_lines: Vec<String>,
     transcript_row_artifacts: Vec<Option<TuiArtifact>>,
     copy_button_hitboxes: Vec<(usize, u16, u16, String)>,
     last_preview_bar_rect: Option<Rect>,
+    preview_prev_x_range: Option<(u16, u16)>,
+    preview_next_x_range: Option<(u16, u16)>,
     preview_copy_x_range: Option<(u16, u16)>,
+    preview_full_x_range: Option<(u16, u16)>,
+    preview_close_x_range: Option<(u16, u16)>,
+    preview_full_copy_rect: Option<Rect>,
+    stop_stream_rect: Option<Rect>,
     drag_anchor: Option<(usize, usize)>,
     drag_cursor: Option<(usize, usize)>,
     dragging: bool,
@@ -637,10 +724,20 @@ impl TuiClient {
             rx,
             snap: empty,
             input: String::new(),
+            input_cursor: 0,
+            prompt_history: Vec::new(),
+            prompt_history_idx: None,
+            first_global_sync: true,
+            pending_send: false,
             scroll_offset: 0,
             last_max_scroll: 0,
             auto_scroll: true,
             modal: Modal::None,
+            modal_filter: String::new(),
+            modal_filter_active: false,
+            modal_copy_preview_scroll: 0,
+            modal_max_scroll: 0,
+            modal_body_height: 16,
             should_quit: false,
             tick: 0,
             local_notice: None,
@@ -656,19 +753,28 @@ impl TuiClient {
             preview_artifacts: Vec::new(),
             preview_idx: 0,
             preview_scroll: 0,
+            last_preview_max_scroll: 0,
             was_streaming: false,
             history_state: ListState::default(),
             inspector_model_state: ListState::default(),
+            help_cfg_state: ListState::default(),
             force_panes: None,
             chat_zoomed: false,
             last_transcript_rect: Rect::default(),
+            last_transcript_inner_w: 76,
             last_left_rect: None,
             last_right_rect: None,
             rendered_transcript_lines: Vec::new(),
             transcript_row_artifacts: Vec::new(),
             copy_button_hitboxes: Vec::new(),
             last_preview_bar_rect: None,
+            preview_prev_x_range: None,
+            preview_next_x_range: None,
             preview_copy_x_range: None,
+            preview_full_x_range: None,
+            preview_close_x_range: None,
+            preview_full_copy_rect: None,
+            stop_stream_rect: None,
             drag_anchor: None,
             drag_cursor: None,
             dragging: false,
@@ -742,7 +848,12 @@ impl TuiClient {
                         .map(|s| s.conversation_id)
                         .collect();
                     self.snap.status = gs.status;
-                    self.local_notice = None;
+                    if self.first_global_sync {
+                        self.first_global_sync = false;
+                        if self.snap.start_mode.eq_ignore_ascii_case("normal") {
+                            self.vim_mode = VimMode::Normal;
+                        }
+                    }
                     if let Some(active_id) = self.snap.active_conversation_id {
                         if let Some(pos) = self.snap.history.iter().position(|c| c.id == active_id)
                         {
@@ -761,8 +872,10 @@ impl TuiClient {
                     }
                 }
                 DaemonEvent::ConversationSync(cv) => {
-                    let finished_stream = self.was_streaming && !cv.streaming;
+                    let switching_conv = self.snap.active_conversation_id != cv.conversation_id;
+                    let finished_stream = !switching_conv && self.was_streaming && !cv.streaming;
                     self.was_streaming = cv.streaming;
+                    self.pending_send = false;
                     self.snap.active_conversation_id = cv.conversation_id;
                     self.snap.messages = cv.messages;
                     self.snap.streaming = cv.streaming;
@@ -803,6 +916,7 @@ impl TuiClient {
                             && self.snap.messages.is_empty()
                             && !self.snap.streaming);
                     if should_attach {
+                        self.pending_send = false;
                         self.snap.active_conversation_id = Some(conversation_id);
                         if regenerate {
                             if self
@@ -817,6 +931,7 @@ impl TuiClient {
                             self.snap.messages.push(WireMessage {
                                 role: "user".into(),
                                 content: user_prompt,
+                                model: Some(model.clone()),
                                 stats: None,
                             });
                         }
@@ -838,10 +953,10 @@ impl TuiClient {
                 }
                 DaemonEvent::StreamFinished {
                     conversation_id,
+                    model,
                     final_text,
                     stats,
                     error,
-                    ..
                 } => {
                     self.snap
                         .active_chat_ids
@@ -849,12 +964,22 @@ impl TuiClient {
                     if self.snap.active_conversation_id == Some(conversation_id) {
                         let finished_stream = self.was_streaming;
                         self.was_streaming = false;
+                        self.pending_send = false;
                         self.snap.streaming = false;
                         self.snap.streaming_reply.clear();
-                        if error.is_none() {
+                        if let Some(ref err) = error {
+                            self.snap.messages.push(WireMessage {
+                                role: "error".into(),
+                                content: final_text,
+                                model: Some(model),
+                                stats: None,
+                            });
+                            self.local_notice = Some(format!("Request error: {err}"));
+                        } else {
                             self.snap.messages.push(WireMessage {
                                 role: "assistant".into(),
                                 content: final_text,
+                                model: Some(model),
                                 stats,
                             });
                         }
@@ -863,6 +988,7 @@ impl TuiClient {
                             self.preview_idx = 0;
                         }
                         if finished_stream
+                            && error.is_none()
                             && !self.snap.zen_mode
                             && self.snap.auto_preview_md
                             && has_rich_md_artifact(&self.snap.messages)
@@ -872,6 +998,23 @@ impl TuiClient {
                         }
                     }
                 }
+                DaemonEvent::Disconnected => {
+                    self.snap.streaming = false;
+                    self.was_streaming = false;
+                    self.pending_send = false;
+                    self.snap.active_chat_ids.clear();
+                    self.local_notice = Some("Daemon disconnected — reconnecting...".into());
+                    let prev_cid = self.snap.active_conversation_id;
+                    if let Ok((new_daemon, new_rx)) = connect_or_spawn_daemon(ClientKind::Tui) {
+                        self.daemon = new_daemon;
+                        self.rx = new_rx;
+                        self.local_notice = Some("Reconnected to shared daemon".into());
+                        self.daemon.send(DaemonCmd::SelectConversation {
+                            conversation_id: prev_cid,
+                        });
+                    }
+                    break;
+                }
                 DaemonEvent::Shutdown => {
                     self.should_quit = true;
                 }
@@ -879,31 +1022,137 @@ impl TuiClient {
         }
     }
 
+    fn input_char_len(&self) -> usize {
+        self.input.chars().count()
+    }
+
+    fn byte_idx_at_char(&self, char_idx: usize) -> usize {
+        self.input
+            .char_indices()
+            .nth(char_idx)
+            .map(|(b, _)| b)
+            .unwrap_or(self.input.len())
+    }
+
+    fn insert_char_at_cursor(&mut self, c: char) {
+        let idx = self.input_cursor.min(self.input_char_len());
+        let byte_idx = self.byte_idx_at_char(idx);
+        self.input.insert(byte_idx, c);
+        self.input_cursor = idx + 1;
+    }
+
+    fn delete_char_before_cursor(&mut self) {
+        let idx = self.input_cursor.min(self.input_char_len());
+        if idx == 0 {
+            return;
+        }
+        let end = self.byte_idx_at_char(idx);
+        let start = self.byte_idx_at_char(idx - 1);
+        self.input.drain(start..end);
+        self.input_cursor = idx - 1;
+    }
+
+    fn delete_char_at_cursor(&mut self) {
+        let len = self.input_char_len();
+        let idx = self.input_cursor.min(len);
+        if idx >= len {
+            return;
+        }
+        let start = self.byte_idx_at_char(idx);
+        let end = self.byte_idx_at_char(idx + 1);
+        self.input.drain(start..end);
+    }
+
+    fn clear_input(&mut self) {
+        self.input.clear();
+        self.input_cursor = 0;
+        self.prompt_history_idx = None;
+    }
+
     fn delete_prev_word(&mut self) {
-        while self.input.ends_with(char::is_whitespace) {
-            self.input.pop();
+        let mut idx = self.input_cursor.min(self.input_char_len());
+        if idx == 0 {
+            return;
         }
-        while let Some(c) = self.input.chars().next_back() {
-            if c.is_whitespace() {
-                break;
-            }
-            self.input.pop();
+        let chars: Vec<char> = self.input.chars().collect();
+        let mut new_idx = idx;
+        while new_idx > 0 && chars[new_idx - 1].is_whitespace() {
+            new_idx -= 1;
         }
+        while new_idx > 0 && !chars[new_idx - 1].is_whitespace() {
+            new_idx -= 1;
+        }
+        let start = self.byte_idx_at_char(new_idx);
+        let end = self.byte_idx_at_char(idx);
+        self.input.drain(start..end);
+        idx = new_idx;
+        self.input_cursor = idx;
+    }
+
+    fn filtered_providers(&self) -> Vec<(String, String, String)> {
+        let q = self.modal_filter.trim().to_ascii_lowercase();
+        if q.is_empty() {
+            return self.snap.providers.clone();
+        }
+        self.snap
+            .providers
+            .iter()
+            .filter(|(_, name, model)| {
+                name.to_ascii_lowercase().contains(&q) || model.to_ascii_lowercase().contains(&q)
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn filtered_models(&self) -> Vec<String> {
+        let q = self.modal_filter.trim().to_ascii_lowercase();
+        if q.is_empty() {
+            return self.snap.models.clone();
+        }
+        self.snap
+            .models
+            .iter()
+            .filter(|m| m.to_ascii_lowercase().contains(&q))
+            .cloned()
+            .collect()
+    }
+
+    fn filtered_history(&self) -> Vec<WireConversation> {
+        let q = self.modal_filter.trim().to_ascii_lowercase();
+        if q.is_empty() {
+            return self.snap.history.clone();
+        }
+        self.snap
+            .history
+            .iter()
+            .filter(|c| {
+                c.title.to_ascii_lowercase().contains(&q)
+                    || c.model.to_ascii_lowercase().contains(&q)
+            })
+            .cloned()
+            .collect()
     }
 
     fn copy_text_to_clipboard(&mut self, text: &str, notice: &str) {
-        if let Ok(mut child) = Command::new("wl-copy")
+        let owned = text.to_string();
+        match Command::new("wl-copy")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
         {
-            if let Some(mut stdin) = child.stdin.take() {
-                let _ = stdin.write_all(text.as_bytes());
+            Ok(mut child) => {
+                std::thread::spawn(move || {
+                    if let Some(mut stdin) = child.stdin.take() {
+                        let _ = stdin.write_all(owned.as_bytes());
+                    }
+                    let _ = child.wait();
+                });
+                self.local_notice = Some(notice.to_string());
             }
-            self.local_notice = Some(notice.to_string());
-        } else {
-            self.local_notice = Some("wl-copy not available".into());
+            Err(_) => {
+                self.local_notice = Some("wl-copy not available".into());
+            }
         }
     }
 
@@ -962,6 +1211,15 @@ impl TuiClient {
                     FocusPane::Inspector => FocusPane::History,
                 };
             }
+            MouseAction::StopStream => {
+                if let Some(cid) = self.snap.active_conversation_id {
+                    self.pending_send = false;
+                    self.send_cmd(DaemonCmd::StopStream {
+                        conversation_id: cid,
+                    });
+                    self.local_notice = Some("Stopping generation...".into());
+                }
+            }
             MouseAction::Quit => self.should_quit = true,
         }
     }
@@ -999,9 +1257,10 @@ impl TuiClient {
                     if *tab == 4 {
                         if let Some(lr) = self.last_modal_list_rect {
                             if me.row >= lr.y && me.row < lr.y + lr.height {
-                                let rel = (me.row - lr.y) as usize;
-                                if rel < 14 {
-                                    *selected = rel;
+                                let idx = self.help_cfg_state.offset() + (me.row - lr.y) as usize;
+                                if idx < 16 {
+                                    *selected = idx;
+                                    self.help_cfg_state.select(Some(idx));
                                     self.handle_modal_key(KeyCode::Enter);
                                 }
                             }
@@ -1009,8 +1268,21 @@ impl TuiClient {
                     }
                     return;
                 }
+                if let Modal::PreviewFull { content, .. } = &self.modal {
+                    if let Some(cr) = self.preview_full_copy_rect {
+                        if in_rect(cr) {
+                            let txt = content.clone();
+                            self.copy_text_to_clipboard(&txt, "Copied full preview to clipboard");
+                            return;
+                        }
+                    }
+                    return;
+                }
 
                 // List-based modals: click directly selects & activates item (scroll-offset aware)
+                let prov_len = self.filtered_providers().len();
+                let model_len = self.filtered_models().len();
+                let hist_len = self.filtered_history().len();
                 if let Some(mr) = self.last_modal_list_rect.or(self.last_modal_rect) {
                     let (list_top, list_bot) = if self.last_modal_list_rect.is_some() {
                         (mr.y, mr.y + mr.height)
@@ -1022,21 +1294,21 @@ impl TuiClient {
                         match &mut self.modal {
                             Modal::Provider(st) => {
                                 let idx = st.offset() + rel;
-                                if idx < self.snap.providers.len() {
+                                if idx < prov_len {
                                     st.select(Some(idx));
                                     self.handle_modal_key(KeyCode::Enter);
                                 }
                             }
                             Modal::Model(st) => {
                                 let idx = st.offset() + rel;
-                                if idx < self.snap.models.len() {
+                                if idx < model_len {
                                     st.select(Some(idx));
                                     self.handle_modal_key(KeyCode::Enter);
                                 }
                             }
                             Modal::History(st) => {
                                 let idx = st.offset() + rel;
-                                if idx < self.snap.history.len() {
+                                if idx < hist_len {
                                     st.select(Some(idx));
                                     self.handle_modal_key(KeyCode::Enter);
                                 }
@@ -1132,10 +1404,24 @@ impl TuiClient {
                     }
                 }
 
-                // 0b. Clicking Preview bar: [Copy (y)] copies active preview; rest of bar opens Full Modal!
+                // 0b. Clicking Preview bar: [◀] [▶] [Copy (y)] [Full] [×]
                 if self.preview_open {
                     if let Some(pbar) = self.last_preview_bar_rect {
                         if in_rect(pbar) {
+                            if let Some((px0, px1)) = self.preview_prev_x_range {
+                                if me.column >= px0 && me.column < px1 && !self.preview_artifacts.is_empty() {
+                                    self.preview_idx = self.preview_idx.saturating_sub(1);
+                                    self.preview_scroll = 0;
+                                    return;
+                                }
+                            }
+                            if let Some((nx0, nx1)) = self.preview_next_x_range {
+                                if me.column >= nx0 && me.column < nx1 && !self.preview_artifacts.is_empty() {
+                                    self.preview_idx = (self.preview_idx + 1).min(self.preview_artifacts.len() - 1);
+                                    self.preview_scroll = 0;
+                                    return;
+                                }
+                            }
                             if let Some((cx0, cx1)) = self.preview_copy_x_range {
                                 if me.column >= cx0 && me.column < cx1 {
                                     if let Some(art) =
@@ -1149,11 +1435,27 @@ impl TuiClient {
                                     return;
                                 }
                             }
+                            if let Some((xx0, xx1)) = self.preview_close_x_range {
+                                if me.column >= xx0 && me.column < xx1 {
+                                    self.preview_open = false;
+                                    if self.focus == FocusPane::Inspector {
+                                        self.focus = FocusPane::Chat;
+                                    }
+                                    return;
+                                }
+                            }
                             self.open_preview_full_modal();
                             return;
                         }
                     }
-                    if let Some(rr) = self.last_right_rect {
+                    if self.snap.preview_side == "left" {
+                        if let Some(lr) = self.last_left_rect {
+                            if in_rect(lr) {
+                                self.focus = FocusPane::Inspector;
+                                return;
+                            }
+                        }
+                    } else if let Some(rr) = self.last_right_rect {
                         if in_rect(rr) {
                             self.focus = FocusPane::Inspector;
                             return;
@@ -1161,21 +1463,35 @@ impl TuiClient {
                     }
                 }
 
-                // 1. Center Transcript: check [Copy] button hitboxes first, then start pane-clamped drag
-                if in_rect(tr) {
-                    let row_idx = (me.row.saturating_sub(tr.y + 1)) as usize
-                        + self.scroll_offset as usize;
-                    let col_idx = me.column.saturating_sub(tr.x + 1);
-                    for &(r_idx, x0, x1, ref txt) in &self.copy_button_hitboxes.clone() {
-                        if r_idx == row_idx && col_idx >= x0 && col_idx < x1 {
-                            self.copy_text_to_clipboard(txt, "Copied response/artifact to clipboard");
-                            return;
-                        }
+                // 0c. Clickable Stop button when streaming
+                if let Some(sr) = self.stop_stream_rect {
+                    if in_rect(sr) {
+                        self.trigger_mouse_action(MouseAction::StopStream);
+                        return;
                     }
-                    let pos = clamp_to_transcript(me.column, me.row);
-                    self.drag_anchor = Some(pos);
-                    self.drag_cursor = Some(pos);
-                    self.dragging = true;
+                }
+
+                // 1. Center Transcript: guard border rows, check [Copy] button hitboxes, then start pane-clamped drag
+                if in_rect(tr) {
+                    if me.column > tr.x
+                        && me.column + 1 < tr.x + tr.width
+                        && me.row > tr.y
+                        && me.row + 1 < tr.y + tr.height
+                    {
+                        let row_idx = (me.row.saturating_sub(tr.y + 1)) as usize
+                            + self.scroll_offset as usize;
+                        let col_idx = me.column.saturating_sub(tr.x + 1);
+                        for &(r_idx, x0, x1, ref txt) in &self.copy_button_hitboxes.clone() {
+                            if r_idx == row_idx && col_idx >= x0 && col_idx < x1 {
+                                self.copy_text_to_clipboard(txt, "Copied response/artifact to clipboard");
+                                return;
+                            }
+                        }
+                        let pos = clamp_to_transcript(me.column, me.row);
+                        self.drag_anchor = Some(pos);
+                        self.drag_cursor = Some(pos);
+                        self.dragging = true;
+                    }
                     self.focus = FocusPane::Chat;
                     return;
                 }
@@ -1501,13 +1817,25 @@ impl TuiClient {
                         self.scroll_chat_down(12);
                     }
                 }
-                KeyCode::Char('u') if self.vim_mode == VimMode::Insert => self.input.clear(),
+                KeyCode::Char('u') if self.vim_mode == VimMode::Insert => self.clear_input(),
                 KeyCode::Char('u') => {
                     if self.focus == FocusPane::Inspector && self.preview_open {
                         self.preview_scroll = self.preview_scroll.saturating_sub(12);
                     } else {
                         self.scroll_chat_up(12);
                     }
+                }
+                KeyCode::Char('a') if self.vim_mode == VimMode::Insert => {
+                    self.input_cursor = 0;
+                }
+                KeyCode::Char('e') if self.vim_mode == VimMode::Insert && mods.contains(KeyModifiers::ALT) => {
+                    self.input_cursor = self.input_char_len();
+                }
+                KeyCode::Char('x') if self.snap.streaming => {
+                    self.trigger_mouse_action(MouseAction::StopStream);
+                }
+                KeyCode::Char('j') | KeyCode::Char('m') if self.vim_mode == VimMode::Insert => {
+                    self.insert_char_at_cursor('\n');
                 }
                 KeyCode::Char('q') => self.should_quit = true,
                 KeyCode::Char('c') => {
@@ -1593,9 +1921,38 @@ impl TuiClient {
                 KeyCode::Char('m') => self.open_model_modal(),
                 KeyCode::Char('h') => self.open_history_modal(),
                 KeyCode::Char('z') => self.send_cmd(DaemonCmd::ToggleZenMode),
+                KeyCode::Enter if self.vim_mode == VimMode::Insert => {
+                    self.insert_char_at_cursor('\n');
+                }
+                KeyCode::Up if self.vim_mode == VimMode::Insert && !self.prompt_history.is_empty() => {
+                    let next = match self.prompt_history_idx {
+                        None => self.prompt_history.len().saturating_sub(1),
+                        Some(i) => i.saturating_sub(1),
+                    };
+                    self.prompt_history_idx = Some(next);
+                    self.input = self.prompt_history[next].clone();
+                    self.input_cursor = self.input_char_len();
+                }
+                KeyCode::Down if self.vim_mode == VimMode::Insert => {
+                    if let Some(i) = self.prompt_history_idx {
+                        if i + 1 < self.prompt_history.len() {
+                            self.prompt_history_idx = Some(i + 1);
+                            self.input = self.prompt_history[i + 1].clone();
+                        } else {
+                            self.prompt_history_idx = None;
+                            self.input.clear();
+                        }
+                        self.input_cursor = self.input_char_len();
+                    }
+                }
                 KeyCode::Backspace => self.delete_prev_word(),
                 _ => {}
             }
+            return;
+        }
+
+        if mods.contains(KeyModifiers::SHIFT) && code == KeyCode::Enter && self.vim_mode == VimMode::Insert {
+            self.insert_char_at_cursor('\n');
             return;
         }
 
@@ -1663,8 +2020,15 @@ impl TuiClient {
             }
             KeyCode::Enter => {
                 let prompt = self.input.trim().to_string();
-                if !prompt.is_empty() && !self.snap.streaming {
-                    self.input.clear();
+                if !prompt.is_empty() && !self.snap.streaming && !self.pending_send {
+                    self.pending_send = true;
+                    if self.prompt_history.last().map(String::as_str) != Some(prompt.as_str()) {
+                        self.prompt_history.push(prompt.clone());
+                        if self.prompt_history.len() > 50 {
+                            self.prompt_history.remove(0);
+                        }
+                    }
+                    self.clear_input();
                     self.auto_scroll = true;
                     let cid = self.snap.active_conversation_id;
                     self.send_cmd(DaemonCmd::SendPrompt {
@@ -1673,14 +2037,24 @@ impl TuiClient {
                     });
                 }
             }
-            KeyCode::Backspace => {
-                self.input.pop();
+            KeyCode::Left => {
+                self.input_cursor = self.input_cursor.saturating_sub(1);
             }
+            KeyCode::Right => {
+                let len = self.input_char_len();
+                if self.input_cursor < len {
+                    self.input_cursor += 1;
+                }
+            }
+            KeyCode::Home => self.input_cursor = 0,
+            KeyCode::End => self.input_cursor = self.input_char_len(),
+            KeyCode::Delete => self.delete_char_at_cursor(),
+            KeyCode::Backspace => self.delete_char_before_cursor(),
             KeyCode::Up => self.scroll_chat_up(2),
             KeyCode::Down => self.scroll_chat_down(2),
             KeyCode::PageUp => self.scroll_chat_up(10),
             KeyCode::PageDown => self.scroll_chat_down(10),
-            KeyCode::Char(c) => self.input.push(c),
+            KeyCode::Char(c) => self.insert_char_at_cursor(c),
             _ => {}
         }
     }
@@ -1691,15 +2065,12 @@ impl TuiClient {
             match code {
                 KeyCode::Char('h') | KeyCode::Left => {
                     self.focus = FocusPane::History;
-                    return;
                 }
                 KeyCode::Char('l') | KeyCode::Right => {
                     self.focus = FocusPane::Inspector;
-                    return;
                 }
                 KeyCode::Char('c') | KeyCode::Char('j') | KeyCode::Char('k') => {
                     self.focus = FocusPane::Chat;
-                    return;
                 }
                 KeyCode::Char('w') => {
                     self.focus = match self.focus {
@@ -1707,14 +2078,79 @@ impl TuiClient {
                         FocusPane::Chat => FocusPane::Inspector,
                         FocusPane::Inspector => FocusPane::History,
                     };
-                    return;
                 }
                 _ => {}
             }
+            return;
         }
 
         let was_g = self.pending_g;
         self.pending_g = false;
+
+        // Configured custom keybinds (loaded from tui.toml / Help Tab 5)
+        let kb = self.snap.keybinds.clone();
+        if key_matches(code, &kb.help) {
+            self.trigger_mouse_action(MouseAction::OpenHelp);
+            return;
+        }
+        if key_matches(code, &kb.toggle_preview) {
+            self.toggle_artifact_preview();
+            return;
+        }
+        if key_matches(code, &kb.swap_side) {
+            self.trigger_mouse_action(MouseAction::SwapSide);
+            return;
+        }
+        if key_matches(code, &kb.copy_section) {
+            if self.focus == FocusPane::Inspector && self.preview_open {
+                if let Some(art) = self.preview_artifacts.get(self.preview_idx).cloned() {
+                    self.copy_text_to_clipboard(
+                        &art.content,
+                        &format!("Copied {} to clipboard", art.title),
+                    );
+                    return;
+                }
+            }
+            self.open_copy_modal();
+            return;
+        }
+        if key_matches(code, &kb.search) {
+            self.search_query.clear();
+            self.search_matches.clear();
+            self.search_match_idx = 0;
+            self.vim_mode = VimMode::Search;
+            return;
+        }
+        if key_matches(code, &kb.command) {
+            self.command_buf.clear();
+            self.vim_mode = VimMode::Command;
+            return;
+        }
+        if key_matches(code, &kb.focus_left) {
+            self.focus = match self.focus {
+                FocusPane::Inspector => FocusPane::Chat,
+                FocusPane::Chat => FocusPane::History,
+                FocusPane::History => FocusPane::History,
+            };
+            return;
+        }
+        if key_matches(code, &kb.focus_right) {
+            self.focus = match self.focus {
+                FocusPane::History => FocusPane::Chat,
+                FocusPane::Chat => FocusPane::Inspector,
+                FocusPane::Inspector => FocusPane::Inspector,
+            };
+            return;
+        }
+        if key_matches(code, &kb.new_chat) && !kb.new_chat.trim().eq_ignore_ascii_case("ctrl+n") {
+            self.scroll_offset = 0;
+            self.auto_scroll = true;
+            self.preview_open = false;
+            self.send_cmd(DaemonCmd::SelectConversation {
+                conversation_id: None,
+            });
+            return;
+        }
 
         match code {
             KeyCode::Char('q') => self.should_quit = true,
@@ -1729,46 +2165,22 @@ impl TuiClient {
                 self.focus = FocusPane::Chat;
                 self.vim_mode = VimMode::Insert;
             }
-            KeyCode::Char('/') => {
-                self.search_query.clear();
-                self.search_matches.clear();
-                self.search_match_idx = 0;
-                self.vim_mode = VimMode::Search;
-            }
-            KeyCode::Char(':') => {
-                self.command_buf.clear();
-                self.vim_mode = VimMode::Command;
-            }
-            KeyCode::Char('?') | KeyCode::F(1) => {
-                self.modal = Modal::Help {
-                    tab: 0,
-                    selected: 0,
-                    scroll: 0,
-                    awaiting_key: false,
-                };
-            }
-            KeyCode::F(6) => {
+            KeyCode::Char('?') | KeyCode::F(1) => self.trigger_mouse_action(MouseAction::OpenHelp),
+            KeyCode::F(6) | KeyCode::Tab => {
                 self.focus = match self.focus {
                     FocusPane::Chat => FocusPane::Inspector,
                     FocusPane::Inspector => FocusPane::History,
                     FocusPane::History => FocusPane::Chat,
                 };
             }
-            KeyCode::Tab => {
-                self.focus = match self.focus {
-                    FocusPane::Chat => FocusPane::Inspector,
-                    FocusPane::Inspector => FocusPane::History,
-                    FocusPane::History => FocusPane::Chat,
-                };
-            }
-            KeyCode::Char('h') | KeyCode::Left => {
+            KeyCode::Left => {
                 self.focus = match self.focus {
                     FocusPane::Inspector => FocusPane::Chat,
                     FocusPane::Chat => FocusPane::History,
                     FocusPane::History => FocusPane::History,
                 };
             }
-            KeyCode::Char('l') | KeyCode::Right => {
+            KeyCode::Right => {
                 self.focus = match self.focus {
                     FocusPane::History => FocusPane::Chat,
                     FocusPane::Chat => FocusPane::Inspector,
@@ -1789,7 +2201,8 @@ impl TuiClient {
                 }
                 FocusPane::Inspector => {
                     if self.preview_open {
-                        self.preview_scroll = self.preview_scroll.saturating_add(2);
+                        self.preview_scroll = (self.preview_scroll.saturating_add(2))
+                            .min(self.last_preview_max_scroll);
                     } else if !self.snap.models.is_empty() {
                         let next = self
                             .inspector_model_state
@@ -1864,29 +2277,18 @@ impl TuiClient {
             }
             KeyCode::Char('G') => {
                 if self.focus == FocusPane::Inspector && self.preview_open {
-                    self.preview_scroll = u16::MAX / 2;
+                    self.preview_scroll = self.last_preview_max_scroll;
                 } else {
                     self.auto_scroll = true;
                 }
             }
             KeyCode::Char('n') => self.jump_search_match(true),
             KeyCode::Char('N') => self.jump_search_match(false),
-            KeyCode::Char('p') => self.toggle_artifact_preview(),
             KeyCode::Char('x') if self.preview_open => {
                 self.preview_open = false;
                 if self.focus == FocusPane::Inspector {
                     self.focus = FocusPane::Chat;
                 }
-            }
-            KeyCode::Char('s') => {
-                let next_side = if self.snap.preview_side == "left" {
-                    "right"
-                } else {
-                    "left"
-                };
-                self.send_cmd(DaemonCmd::SetPreviewSide {
-                    side: next_side.to_string(),
-                });
             }
             KeyCode::Char('[') if self.preview_open && !self.preview_artifacts.is_empty() => {
                 self.preview_idx = self.preview_idx.saturating_sub(1);
@@ -1895,18 +2297,6 @@ impl TuiClient {
             KeyCode::Char(']') if self.preview_open && !self.preview_artifacts.is_empty() => {
                 self.preview_idx = (self.preview_idx + 1).min(self.preview_artifacts.len() - 1);
                 self.preview_scroll = 0;
-            }
-            KeyCode::Char('y') => {
-                if self.focus == FocusPane::Inspector && self.preview_open {
-                    if let Some(art) = self.preview_artifacts.get(self.preview_idx).cloned() {
-                        self.copy_text_to_clipboard(
-                            &art.content,
-                            &format!("Copied {} to clipboard", art.title),
-                        );
-                        return;
-                    }
-                }
-                self.open_copy_modal();
             }
             KeyCode::Char('m') => self.open_model_modal(),
             KeyCode::Char('z') => self.chat_zoomed = !self.chat_zoomed,
@@ -1933,7 +2323,9 @@ impl TuiClient {
             KeyCode::Enter => {
                 self.vim_mode = VimMode::Normal;
                 if !self.search_matches.is_empty() {
-                    self.jump_search_match(true);
+                    self.jump_to_match_idx(0);
+                } else if !self.search_query.trim().is_empty() {
+                    self.local_notice = Some(format!("Pattern not found: {}", self.search_query));
                 }
             }
             KeyCode::Backspace => {
@@ -1955,35 +2347,47 @@ impl TuiClient {
         if q.is_empty() {
             return;
         }
-        let mut row = 0usize;
-        for msg in &self.snap.messages {
-            row += 1; // header line
-            for line in msg.content.lines() {
-                if line.to_ascii_lowercase().contains(&q) {
-                    self.search_matches.push(row);
-                }
-                row += 1;
+        let mut lines: Vec<Line<'static>> = Vec::new();
+        let w = self.last_transcript_inner_w.max(24);
+        for m in &self.snap.messages {
+            render_styled_message(
+                &mut lines,
+                &m.role,
+                &m.content,
+                &self.snap.model,
+                false,
+                w,
+                m.stats.as_ref(),
+            );
+        }
+        if self.snap.streaming && !self.snap.streaming_reply.is_empty() {
+            render_styled_message(
+                &mut lines,
+                "assistant",
+                &self.snap.streaming_reply,
+                &self.snap.model,
+                true,
+                w,
+                None,
+            );
+        }
+        for (row, line) in lines.iter().enumerate() {
+            let plain: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+            if plain.to_ascii_lowercase().contains(&q) {
+                self.search_matches.push(row);
             }
-            row += 2; // footer + spacer
+        }
+        if let Some(&first_row) = self.search_matches.first() {
+            self.auto_scroll = false;
+            self.scroll_offset = (first_row as u16).saturating_sub(3);
         }
     }
 
-    fn jump_search_match(&mut self, forward: bool) {
+    fn jump_to_match_idx(&mut self, idx: usize) {
         if self.search_matches.is_empty() {
-            if !self.search_query.trim().is_empty() {
-                self.local_notice = Some(format!("Pattern not found: {}", self.search_query));
-            }
             return;
         }
-        if forward {
-            self.search_match_idx = (self.search_match_idx + 1) % self.search_matches.len();
-        } else {
-            self.search_match_idx = if self.search_match_idx == 0 {
-                self.search_matches.len() - 1
-            } else {
-                self.search_match_idx - 1
-            };
-        }
+        self.search_match_idx = idx % self.search_matches.len();
         let target_row = self.search_matches[self.search_match_idx];
         self.auto_scroll = false;
         self.scroll_offset = (target_row as u16).saturating_sub(3);
@@ -1993,6 +2397,23 @@ impl TuiClient {
             self.search_matches.len(),
             self.search_query
         ));
+    }
+
+    fn jump_search_match(&mut self, forward: bool) {
+        if self.search_matches.is_empty() {
+            if !self.search_query.trim().is_empty() {
+                self.local_notice = Some(format!("Pattern not found: {}", self.search_query));
+            }
+            return;
+        }
+        let next = if forward {
+            (self.search_match_idx + 1) % self.search_matches.len()
+        } else if self.search_match_idx == 0 {
+            self.search_matches.len() - 1
+        } else {
+            self.search_match_idx - 1
+        };
+        self.jump_to_match_idx(next);
     }
 
     fn handle_command_key(&mut self, code: KeyCode) {
@@ -2114,6 +2535,8 @@ impl TuiClient {
     }
 
     fn open_provider_modal(&mut self) {
+        self.modal_filter.clear();
+        self.modal_filter_active = false;
         let idx = self
             .snap
             .providers
@@ -2128,6 +2551,8 @@ impl TuiClient {
     }
 
     fn open_model_modal(&mut self) {
+        self.modal_filter.clear();
+        self.modal_filter_active = false;
         let idx = self
             .snap
             .models
@@ -2142,6 +2567,8 @@ impl TuiClient {
     }
 
     fn open_history_modal(&mut self) {
+        self.modal_filter.clear();
+        self.modal_filter_active = false;
         self.send_cmd(DaemonCmd::GetState);
         let mut st = ListState::default();
         if !self.snap.history.is_empty() {
@@ -2188,7 +2615,21 @@ impl TuiClient {
         let Some(art) = self.preview_artifacts.get(self.preview_idx).cloned() else {
             return;
         };
-        let lines = render_markdown_lines(&art.content, None, 100);
+        let width = crossterm::terminal::size()
+            .map(|(w, _)| ((w as usize) * 90 / 100).saturating_sub(6))
+            .unwrap_or(90)
+            .max(30);
+        let lines = match art.kind.as_str() {
+            "markdown" => render_markdown_lines(&art.content, None, width),
+            "html" => {
+                let md = html_to_readable_markdown(&art.content);
+                render_markdown_lines(&md, None, width)
+            }
+            _ => {
+                let fenced = format!("```{}\n{}\n```", art.kind, art.content);
+                render_markdown_lines(&fenced, None, width)
+            }
+        };
         self.modal = Modal::PreviewFull {
             title: art.title,
             content: art.content,
@@ -2199,6 +2640,7 @@ impl TuiClient {
 
     fn handle_modal_key(&mut self, code: KeyCode) {
         if let Modal::ModelSpecs { scroll } = &mut self.modal {
+            let max_s = self.modal_max_scroll;
             match code {
                 KeyCode::Esc | KeyCode::Char('q') => self.modal = Modal::None,
                 KeyCode::Char('m') => {
@@ -2211,7 +2653,7 @@ impl TuiClient {
                 }
                 KeyCode::Char('r') => self.send_cmd(DaemonCmd::FetchModels),
                 KeyCode::Up | KeyCode::Char('k') => *scroll = scroll.saturating_sub(1),
-                KeyCode::Down | KeyCode::Char('j') => *scroll = (*scroll + 1).min(20),
+                KeyCode::Down | KeyCode::Char('j') => *scroll = (*scroll + 1).min(max_s.max(1)),
                 _ => {}
             }
             return;
@@ -2219,12 +2661,11 @@ impl TuiClient {
 
         if let Modal::PreviewFull {
             content,
-            lines,
             scroll,
             ..
         } = &mut self.modal
         {
-            let max_s = (lines.len() as u16).saturating_sub(10);
+            let max_s = self.modal_max_scroll;
             match code {
                 KeyCode::Esc | KeyCode::Char('q') => self.modal = Modal::None,
                 KeyCode::Char('y') => {
@@ -2242,8 +2683,8 @@ impl TuiClient {
             return;
         }
 
-        if let Modal::MarkdownViewer { lines, scroll, .. } = &mut self.modal {
-            let max_s = (lines.len() as u16).saturating_sub(10);
+        if let Modal::MarkdownViewer { scroll, .. } = &mut self.modal {
+            let max_s = self.modal_max_scroll;
             match code {
                 KeyCode::Esc | KeyCode::Char('q') => self.modal = Modal::None,
                 KeyCode::Up | KeyCode::Char('k') => *scroll = scroll.saturating_sub(2),
@@ -2324,6 +2765,7 @@ impl TuiClient {
                     if !sections.is_empty() {
                         let next = list_state.selected().map(|i| i.saturating_sub(1)).unwrap_or(0);
                         list_state.select(Some(next));
+                        self.modal_copy_preview_scroll = 0;
                     }
                 }
                 KeyCode::Down | KeyCode::Char('j') => {
@@ -2333,7 +2775,15 @@ impl TuiClient {
                             .map(|i| (i + 1).min(sections.len() - 1))
                             .unwrap_or(0);
                         list_state.select(Some(next));
+                        self.modal_copy_preview_scroll = 0;
                     }
+                }
+                KeyCode::PageDown | KeyCode::Char(']') => {
+                    self.modal_copy_preview_scroll =
+                        (self.modal_copy_preview_scroll + 4).min(self.modal_max_scroll);
+                }
+                KeyCode::PageUp | KeyCode::Char('[') => {
+                    self.modal_copy_preview_scroll = self.modal_copy_preview_scroll.saturating_sub(4);
                 }
                 KeyCode::Char('a') => {
                     let text = raw_reply.trim().to_string();
@@ -2386,6 +2836,7 @@ impl TuiClient {
         } = &mut self.modal
         {
             let max_idx = lines.len().saturating_sub(1);
+            let vp = self.modal_body_height.max(4);
             match code {
                 KeyCode::Esc | KeyCode::Char('q') => {
                     self.modal = Modal::None;
@@ -2398,8 +2849,20 @@ impl TuiClient {
                 }
                 KeyCode::Down | KeyCode::Char('j') => {
                     *cursor = (*cursor + 1).min(max_idx);
-                    if (*cursor as u16) >= scroll.saturating_add(16) {
-                        *scroll = (*cursor as u16).saturating_sub(15);
+                    if (*cursor as u16) >= scroll.saturating_add(vp) {
+                        *scroll = (*cursor as u16).saturating_sub(vp.saturating_sub(1));
+                    }
+                }
+                KeyCode::PageUp => {
+                    let step = vp.saturating_sub(2).max(1) as usize;
+                    *cursor = cursor.saturating_sub(step);
+                    *scroll = scroll.saturating_sub(step as u16);
+                }
+                KeyCode::PageDown => {
+                    let step = vp.saturating_sub(2).max(1) as usize;
+                    *cursor = (*cursor + step).min(max_idx);
+                    if (*cursor as u16) >= scroll.saturating_add(vp) {
+                        *scroll = (*cursor as u16).saturating_sub(vp.saturating_sub(1));
                     }
                 }
                 KeyCode::Char(' ') | KeyCode::Char('v') => {
@@ -2432,7 +2895,7 @@ impl TuiClient {
         } = &mut self.modal
         {
             const HELP_TABS: usize = 5;
-            const CONFIG_ITEMS: usize = 14;
+            const CONFIG_ITEMS: usize = 16;
             if *awaiting_key {
                 let new_key = match code {
                     KeyCode::Esc => {
@@ -2451,6 +2914,8 @@ impl TuiClient {
                     11 => "command",
                     12 => "focus_left",
                     13 => "focus_right",
+                    14 => "help",
+                    15 => "new_chat",
                     _ => {
                         *awaiting_key = false;
                         return;
@@ -2464,6 +2929,7 @@ impl TuiClient {
                 return;
             }
 
+            let max_doc_s = self.modal_max_scroll;
             match code {
                 KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('?') => {
                     self.modal = Modal::None;
@@ -2491,6 +2957,7 @@ impl TuiClient {
                 KeyCode::Up | KeyCode::Char('k') => {
                     if *tab == 4 {
                         *selected = selected.saturating_sub(1);
+                        self.help_cfg_state.select(Some(*selected));
                     } else {
                         *scroll = scroll.saturating_sub(2);
                     }
@@ -2498,12 +2965,15 @@ impl TuiClient {
                 KeyCode::Down | KeyCode::Char('j') => {
                     if *tab == 4 {
                         *selected = (*selected + 1).min(CONFIG_ITEMS - 1);
+                        self.help_cfg_state.select(Some(*selected));
                     } else {
-                        *scroll = scroll.saturating_add(2);
+                        *scroll = (*scroll + 2).min(max_doc_s.max(20));
                     }
                 }
-                KeyCode::Char('g') if *tab < 4 => *scroll = 0,
-                KeyCode::Char('G') if *tab < 4 => *scroll = 30,
+                KeyCode::PageUp if *tab < 4 => *scroll = scroll.saturating_sub(12),
+                KeyCode::PageDown if *tab < 4 => *scroll = (*scroll + 12).min(max_doc_s.max(20)),
+                KeyCode::Char('g') | KeyCode::Home if *tab < 4 => *scroll = 0,
+                KeyCode::Char('G') | KeyCode::End if *tab < 4 => *scroll = max_doc_s,
                 KeyCode::Char('c') => {
                     *tab = 4;
                     *scroll = 0;
@@ -2543,7 +3013,7 @@ impl TuiClient {
                     4 => self.send_cmd(DaemonCmd::ToggleStartMode),
                     5 => self.send_cmd(DaemonCmd::ToggleShowTips),
                     6 => self.send_cmd(DaemonCmd::ToggleLinuxQuick),
-                    7..=13 => {
+                    7..=15 => {
                         *awaiting_key = true;
                     }
                     _ => {}
@@ -2553,9 +3023,92 @@ impl TuiClient {
             return;
         }
 
+        if self.modal_filter_active {
+            match code {
+                KeyCode::Esc => {
+                    if self.modal_filter.is_empty() {
+                        self.modal_filter_active = false;
+                        self.modal = Modal::None;
+                    } else {
+                        self.modal_filter.clear();
+                        self.modal_filter_active = false;
+                    }
+                    return;
+                }
+                KeyCode::Backspace => {
+                    self.modal_filter.pop();
+                    let len = self.modal_len();
+                    if let Some(st) = self.modal_state_mut() {
+                        st.select(if len > 0 { Some(0) } else { None });
+                    }
+                    return;
+                }
+                KeyCode::Enter => {
+                    self.modal_filter_active = false;
+                    return;
+                }
+                KeyCode::Up => {
+                    let len = self.modal_len();
+                    if let Some(st) = self.modal_state_mut() {
+                        if len > 0 {
+                            let next = st.selected().map(|i| i.saturating_sub(1)).unwrap_or(0);
+                            st.select(Some(next));
+                        }
+                    }
+                    return;
+                }
+                KeyCode::Down => {
+                    let len = self.modal_len();
+                    if let Some(st) = self.modal_state_mut() {
+                        if len > 0 {
+                            let next = st.selected().map(|i| (i + 1).min(len - 1)).unwrap_or(0);
+                            st.select(Some(next));
+                        }
+                    }
+                    return;
+                }
+                KeyCode::Char(c) => {
+                    self.modal_filter.push(c);
+                    let len = self.modal_len();
+                    if let Some(st) = self.modal_state_mut() {
+                        st.select(if len > 0 { Some(0) } else { None });
+                    }
+                    return;
+                }
+                _ => return,
+            }
+        }
+
         match code {
-            KeyCode::Esc => {
+            KeyCode::Esc | KeyCode::Char('q') => {
+                self.modal_filter.clear();
+                self.modal_filter_active = false;
                 self.modal = Modal::None;
+                return;
+            }
+            KeyCode::Char('/') => {
+                self.modal_filter_active = true;
+                return;
+            }
+            KeyCode::Char('r') if matches!(self.modal, Modal::Model(_)) => {
+                self.send_cmd(DaemonCmd::FetchModels);
+                return;
+            }
+            KeyCode::Char('d') | KeyCode::Delete if matches!(self.modal, Modal::History(_)) => {
+                let hist = self.filtered_history();
+                let mut del_cid = None;
+                if let Modal::History(ref mut st) = self.modal {
+                    if let Some(idx) = st.selected() {
+                        if let Some(conv) = hist.get(idx) {
+                            del_cid = Some(conv.id);
+                            let rem = hist.len().saturating_sub(1);
+                            st.select(if rem == 0 { None } else { Some(idx.min(rem - 1)) });
+                        }
+                    }
+                }
+                if let Some(conversation_id) = del_cid {
+                    self.send_cmd(DaemonCmd::DeleteConversation { conversation_id });
+                }
                 return;
             }
             KeyCode::Up | KeyCode::Char('k') => {
@@ -2582,25 +3135,30 @@ impl TuiClient {
             _ => return,
         }
 
+        let provs = self.filtered_providers();
+        let mods = self.filtered_models();
+        let hist = self.filtered_history();
+        self.modal_filter.clear();
+        self.modal_filter_active = false;
         let modal = std::mem::replace(&mut self.modal, Modal::None);
         match modal {
             Modal::Provider(st) => {
                 if let Some(idx) = st.selected() {
-                    if let Some((id, _, _)) = self.snap.providers.get(idx).cloned() {
+                    if let Some((id, _, _)) = provs.get(idx).cloned() {
                         self.send_cmd(DaemonCmd::SelectProvider { id });
                     }
                 }
             }
             Modal::Model(st) => {
                 if let Some(idx) = st.selected() {
-                    if let Some(model) = self.snap.models.get(idx).cloned() {
+                    if let Some(model) = mods.get(idx).cloned() {
                         self.send_cmd(DaemonCmd::SelectModel { model });
                     }
                 }
             }
             Modal::History(st) => {
                 if let Some(idx) = st.selected() {
-                    if let Some(conv) = self.snap.history.get(idx) {
+                    if let Some(conv) = hist.get(idx) {
                         let id = conv.id;
                         self.auto_scroll = true;
                         self.send_cmd(DaemonCmd::SelectConversation {
@@ -2628,9 +3186,9 @@ impl TuiClient {
             | Modal::PreviewFull { .. }
             | Modal::ModelSpecs { .. }
             | Modal::CopyLines { .. } => 0,
-            Modal::Provider(_) => self.snap.providers.len(),
-            Modal::Model(_) => self.snap.models.len(),
-            Modal::History(_) => self.snap.history.len(),
+            Modal::Provider(_) => self.filtered_providers().len(),
+            Modal::Model(_) => self.filtered_models().len(),
+            Modal::History(_) => self.filtered_history().len(),
             Modal::MarkdownPicker { files, .. } => files.len(),
             Modal::CopyPicker { sections, .. } => sections.len(),
         }
@@ -2894,9 +3452,9 @@ impl TuiClient {
 
             frame.render_stateful_widget(List::new(items), list_area, &mut self.history_state);
             let viewport_items = (list_area.height / 3).max(1) as usize;
-            render_scrollbar(
+            render_inner_scrollbar(
                 frame,
-                area,
+                list_area,
                 self.snap.history.len(),
                 viewport_items,
                 self.history_state.selected().unwrap_or(0),
@@ -2968,40 +3526,87 @@ impl TuiClient {
             ])
             .split(inner);
 
-        // Single-seam integrated toolbar row: [Copy (y)] and [Full] clickable pills
+        // Single-seam integrated toolbar row: [◀] [▶] [Copy (y)] [Full] [×]
+        let prev_lbl = " ◀ ";
+        let next_lbl = " ▶ ";
         let copy_lbl = " Copy (y) ";
         let full_lbl = " Full ";
+        let close_lbl = " × ";
+        let prev_w = prev_lbl.chars().count() as u16;
+        let next_w = next_lbl.chars().count() as u16;
         let copy_w = copy_lbl.chars().count() as u16;
         let full_w = full_lbl.chars().count() as u16;
-        let cx0 = parts[0].x;
-        let cx1 = (cx0 + copy_w).min(parts[0].x + parts[0].width);
+        let close_w = close_lbl.chars().count() as u16;
+
         self.last_preview_bar_rect = Some(parts[0]);
-        self.preview_copy_x_range = Some((cx0, cx1));
-
-        let used_btns = copy_w + 1 + full_w + 1;
-        let hint_rem = parts[0].width.saturating_sub(used_btns) as usize;
-        let hint_txt = truncate_ellipsis("p/Ctrl+E:Models  x:Close", hint_rem);
-
-        let bar = Paragraph::new(Line::from(vec![
-            Span::styled(
-                copy_lbl,
+        let mut px = parts[0].x;
+        let pmax = parts[0].x + parts[0].width;
+        let has_multi = self.preview_artifacts.len() > 1;
+        let mut bar_spans = Vec::new();
+        if has_multi && px + prev_w + 1 + next_w + 1 + copy_w <= pmax {
+            self.preview_prev_x_range = Some((px, px + prev_w));
+            px += prev_w + 1;
+            self.preview_next_x_range = Some((px, px + next_w));
+            px += next_w + 1;
+            bar_spans.push(Span::styled(
+                prev_lbl,
                 Style::default()
-                    .bg(theme::BG_COPY_PILL)
-                    .fg(theme::ACCENT_OK)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::raw(" "),
-            Span::styled(
+                    .bg(theme::BG_CHIP_KEY)
+                    .fg(theme::TEXT_SECONDARY),
+            ));
+            bar_spans.push(Span::raw(" "));
+            bar_spans.push(Span::styled(
+                next_lbl,
+                Style::default()
+                    .bg(theme::BG_CHIP_KEY)
+                    .fg(theme::TEXT_SECONDARY),
+            ));
+            bar_spans.push(Span::raw(" "));
+        }
+        let cx0 = px;
+        let cx1 = (cx0 + copy_w).min(pmax);
+        self.preview_copy_x_range = Some((cx0, cx1));
+        px = cx1 + 1;
+        bar_spans.push(Span::styled(
+            copy_lbl,
+            Style::default()
+                .bg(theme::BG_COPY_PILL)
+                .fg(theme::ACCENT_OK)
+                .add_modifier(Modifier::BOLD),
+        ));
+        if px + full_w <= pmax {
+            self.preview_full_x_range = Some((px, px + full_w));
+            px += full_w + 1;
+            bar_spans.push(Span::raw(" "));
+            bar_spans.push(Span::styled(
                 full_lbl,
                 Style::default()
                     .bg(theme::BG_BADGE_INFO)
                     .fg(theme::ACCENT_PRIMARY)
                     .add_modifier(Modifier::BOLD),
-            ),
-            Span::raw(" "),
-            Span::styled(hint_txt, Style::default().fg(theme::TEXT_MUTED)),
-        ]));
-        frame.render_widget(bar, parts[0]);
+            ));
+        }
+        let close_x0 = pmax.saturating_sub(close_w);
+        if close_x0 >= px {
+            self.preview_close_x_range = Some((close_x0, pmax));
+            let gap = close_x0.saturating_sub(px.saturating_sub(1)) as usize;
+            let hint_txt = truncate_ellipsis("s:Side  p:Models", gap.saturating_sub(1));
+            let hint_pad = gap.saturating_sub(hint_txt.chars().count() + 1);
+            if !hint_txt.is_empty() {
+                bar_spans.push(Span::raw(" "));
+                bar_spans.push(Span::styled(hint_txt, Style::default().fg(theme::TEXT_MUTED)));
+                bar_spans.push(Span::raw(" ".repeat(hint_pad)));
+            } else {
+                bar_spans.push(Span::raw(" ".repeat(gap)));
+            }
+            bar_spans.push(Span::styled(
+                close_lbl,
+                Style::default()
+                    .bg(theme::BG_CHIP_LABEL)
+                    .fg(theme::TEXT_SECONDARY),
+            ));
+        }
+        frame.render_widget(Paragraph::new(Line::from(bar_spans)), parts[0]);
 
         let divider = Paragraph::new(Line::from(Span::styled(
             "─".repeat(parts[1].width as usize),
@@ -3033,13 +3638,16 @@ impl TuiClient {
             };
 
         let body_len = body_lines.len();
+        self.last_preview_max_scroll =
+            u16::try_from(body_len).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
+        self.preview_scroll = self.preview_scroll.min(self.last_preview_max_scroll);
         let p = Paragraph::new(body_lines)
             .wrap(Wrap { trim: false })
             .scroll((self.preview_scroll, 0));
         frame.render_widget(p, parts[2]);
-        render_scrollbar(
+        render_inner_scrollbar(
             frame,
-            area,
+            parts[2],
             body_len,
             parts[2].height as usize,
             self.preview_scroll as usize,
@@ -3054,14 +3662,21 @@ impl TuiClient {
         } else {
             theme::BORDER_IDLE
         };
-        let sections = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(9),
-                Constraint::Min(5),
-                Constraint::Length(9),
-            ])
-            .split(area);
+        let sections = if self.snap.show_tips {
+            Layout::default()
+                .direction(Direction::Vertical)
+                .constraints([
+                    Constraint::Length(9),
+                    Constraint::Min(5),
+                    Constraint::Length(9),
+                ])
+                .split(area)
+        } else {
+            Layout::default()
+                .direction(Direction::Vertical)
+                .constraints([Constraint::Length(9), Constraint::Min(5)])
+                .split(area)
+        };
 
         let val_max = sections[0].width.saturating_sub(13).max(8) as usize;
         let (ctx_win, tier, api_proto) =
@@ -3142,7 +3757,11 @@ impl TuiClient {
                 )),
         );
         self.last_specs_rect = Some(sections[0]);
-        self.last_tips_rect = Some(sections[2]);
+        self.last_tips_rect = if self.snap.show_tips {
+            Some(sections[2])
+        } else {
+            None
+        };
         frame.render_widget(specs_box, sections[0]);
 
         if self.preview_open {
@@ -3229,6 +3848,9 @@ impl TuiClient {
             );
         }
 
+        if !self.snap.show_tips {
+            return;
+        }
         // Lower-third: Concise TUI Tips & Help Launcher
         let kb = &self.snap.keybinds;
         let tip_w = sections[2].width.saturating_sub(14).max(8) as usize;
@@ -3376,7 +3998,13 @@ impl TuiClient {
         self.last_history_list_rect = None;
         self.last_new_chat_rect = None;
         self.last_preview_bar_rect = None;
+        self.preview_prev_x_range = None;
+        self.preview_next_x_range = None;
         self.preview_copy_x_range = None;
+        self.preview_full_x_range = None;
+        self.preview_close_x_range = None;
+        self.preview_full_copy_rect = None;
+        self.stop_stream_rect = None;
         self.header_hitboxes.clear();
         self.footer_hitboxes.clear();
         self.help_tab_hitboxes.clear();
@@ -3398,30 +4026,74 @@ impl TuiClient {
             }
         }
 
-        // Pre-wrap prompt input so the input box grows vertically instead of overflowing to the right
+        // Pre-wrap multi-line prompt input at exact char cursor (shows muted placeholder when empty)
         let input_inner_w = center_area.width.saturating_sub(2).max(20) as usize;
-        let cursor_span = if self.vim_mode == VimMode::Insert {
-            Span::styled("█", Style::default().fg(theme::ACCENT_PRIMARY))
-        } else {
-            Span::styled(" ", Style::default())
-        };
-        let raw_input_line = Line::from(vec![
-            Span::styled(
+        let mut wrapped_input: Vec<Line<'static>> = Vec::new();
+        if self.input.is_empty() {
+            let mut spans = vec![Span::styled(
                 " ❯ ",
                 Style::default()
                     .fg(theme::ACCENT_BRAND)
                     .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(
-                self.input.clone(),
-                Style::default().fg(theme::TEXT_PRIMARY),
-            ),
-            cursor_span,
-        ]);
-        let mut wrapped_input = wrap_styled_line_preserving_prefix(raw_input_line, 1, input_inner_w);
-        for line in wrapped_input.iter_mut().skip(1) {
-            if let Some(first) = line.spans.first_mut() {
-                first.content = "   ".into();
+            )];
+            if self.vim_mode == VimMode::Insert {
+                spans.push(Span::styled("█", Style::default().fg(theme::ACCENT_PRIMARY)));
+            }
+            let ph = truncate_ellipsis(
+                "Ask anything… (Shift+Enter: newline, Esc: Normal)",
+                input_inner_w.saturating_sub(5),
+            );
+            spans.push(Span::styled(ph, Style::default().fg(theme::TEXT_MUTED)));
+            wrapped_input.push(Line::from(spans));
+        } else {
+            let cursor_char = self.input_cursor.min(self.input.chars().count());
+            let mut global_char = 0usize;
+            for (line_idx, seg) in self.input.split('\n').enumerate() {
+                let seg_chars: Vec<char> = seg.chars().collect();
+                let seg_len = seg_chars.len();
+                let lead = if line_idx == 0 {
+                    Span::styled(
+                        " ❯ ",
+                        Style::default()
+                            .fg(theme::ACCENT_BRAND)
+                            .add_modifier(Modifier::BOLD),
+                    )
+                } else {
+                    Span::styled("   ", Style::default())
+                };
+                let mut line_spans = vec![lead];
+                if self.vim_mode == VimMode::Insert
+                    && cursor_char >= global_char
+                    && cursor_char <= global_char + seg_len
+                {
+                    let rel = cursor_char - global_char;
+                    let before: String = seg_chars[..rel].iter().collect();
+                    let after: String = seg_chars[rel..].iter().collect();
+                    if !before.is_empty() {
+                        line_spans.push(Span::styled(before, Style::default().fg(theme::TEXT_PRIMARY)));
+                    }
+                    line_spans.push(Span::styled("█", Style::default().fg(theme::ACCENT_PRIMARY)));
+                    if !after.is_empty() {
+                        line_spans.push(Span::styled(after, Style::default().fg(theme::TEXT_PRIMARY)));
+                    }
+                } else {
+                    line_spans.push(Span::styled(
+                        seg.to_string(),
+                        Style::default().fg(theme::TEXT_PRIMARY),
+                    ));
+                }
+                let mut seg_wrapped = wrap_styled_line_preserving_prefix(
+                    Line::from(line_spans),
+                    1,
+                    input_inner_w,
+                );
+                for cont in seg_wrapped.iter_mut().skip(1) {
+                    if let Some(first) = cont.spans.first_mut() {
+                        first.content = "   ".into();
+                    }
+                }
+                wrapped_input.extend(seg_wrapped);
+                global_char += seg_len + 1;
             }
         }
         let max_input_h = (center_area.height / 3).clamp(4, 12);
@@ -3569,15 +4241,14 @@ impl TuiClient {
             Span::styled(
                 brand_text,
                 Style::default()
-                    .bg(theme::ACCENT_BRAND_BG)
-                    .fg(theme::TEXT_PRIMARY)
+                    .fg(theme::ACCENT_BRAND)
                     .add_modifier(Modifier::BOLD),
             ),
             Span::raw(" "),
             Span::styled(
                 prov_text,
                 Style::default()
-                    .bg(theme::BG_BADGE_INFO)
+                    .bg(theme::BG_CHIP_LABEL)
                     .fg(theme::ACCENT_PRIMARY)
                     .add_modifier(Modifier::BOLD),
             ),
@@ -3585,7 +4256,7 @@ impl TuiClient {
             Span::styled(
                 model_text,
                 Style::default()
-                    .bg(theme::BG_BADGE_WARM)
+                    .bg(theme::BG_CHIP_LABEL)
                     .fg(theme::ACCENT_WARM)
                     .add_modifier(Modifier::BOLD),
             ),
@@ -3614,6 +4285,7 @@ impl TuiClient {
 
         // Chat Transcript (pre-wrapped so prefixes & span styles never break across lines)
         let inner_width = chunks[1].width.saturating_sub(2).max(24) as usize;
+        self.last_transcript_inner_w = inner_width;
         let inner_height = chunks[1].height.saturating_sub(2);
         let mut lines: Vec<Line<'static>> = Vec::new();
         self.transcript_row_artifacts.clear();
@@ -3679,6 +4351,7 @@ impl TuiClient {
                 if m.role == "assistant" {
                     let msg_slice = std::slice::from_ref(m);
                     let arts = extract_artifacts(msg_slice);
+                    let code_blocks = extract_fenced_blocks(&m.content);
                     let fallback = arts.first().cloned();
                     // Record [Copy] hitbox on assistant header row
                     if let Some(hdr) = lines.get(start) {
@@ -3689,7 +4362,7 @@ impl TuiClient {
                                 .push((start, x0, x0 + 6, m.content.clone()));
                         }
                     }
-                    // Map sleek code blocks (language pill header + "▍ " body lines) to matching artifacts
+                    // Map EVERY fenced code block header ("╭─ lang") to its exact body in `code_blocks`
                     let mut code_idx = 0usize;
                     let mut in_code_box = false;
                     for (rel_i, line) in lines[start..].iter_mut().enumerate() {
@@ -3707,7 +4380,7 @@ impl TuiClient {
                         }
                         if is_code_hdr {
                             in_code_box = true;
-                            if let Some(art) = arts.get(code_idx) {
+                            if let Some(block_body) = code_blocks.get(code_idx) {
                                 let plain: String =
                                     line.spans.iter().map(|s| s.content.as_ref()).collect();
                                 let prefix_w = plain.chars().count() as u16;
@@ -3723,12 +4396,15 @@ impl TuiClient {
                                     start + rel_i,
                                     prefix_w + 1,
                                     prefix_w + 7,
-                                    art.content.clone(),
+                                    block_body.clone(),
                                 ));
                             }
                         }
                         let art = if in_code_box {
-                            arts.get(code_idx).cloned().or_else(|| fallback.clone())
+                            code_blocks
+                                .get(code_idx)
+                                .and_then(|b| arts.iter().find(|a| &a.content == b).cloned())
+                                .or_else(|| fallback.clone())
                         } else {
                             fallback.clone()
                         };
@@ -3760,18 +4436,13 @@ impl TuiClient {
         }
 
         if !self.search_query.trim().is_empty() {
-            let q = self.search_query.trim().to_ascii_lowercase();
+            let q = self.search_query.trim().to_string();
             for line in &mut lines {
-                let plain: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-                if plain.to_ascii_lowercase().contains(&q) {
-                    for sp in &mut line.spans {
-                        sp.style = sp.style.bg(Color::Rgb(75, 62, 18));
-                    }
-                }
+                highlight_line_substring(line, &q, Color::Rgb(86, 70, 20));
             }
         }
 
-        // Record plain text rows for pane-clamped selection and highlight active drag range
+        // Record plain text rows for pane-clamped selection and highlight exact selected char columns
         self.rendered_transcript_lines = lines
             .iter()
             .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect())
@@ -3779,11 +4450,18 @@ impl TuiClient {
         self.last_transcript_rect = chunks[1];
 
         if let (Some(a), Some(b)) = (self.drag_anchor, self.drag_cursor) {
-            let (r_lo, r_hi) = if a.0 <= b.0 { (a.0, b.0) } else { (b.0, a.0) };
+            let ((r0, c0), (r1, c1)) = if a <= b { (a, b) } else { (b, a) };
             for (idx, line) in lines.iter_mut().enumerate() {
-                if idx >= r_lo && idx <= r_hi {
-                    for sp in &mut line.spans {
-                        sp.style = sp.style.bg(Color::Rgb(42, 72, 118));
+                if idx >= r0 && idx <= r1 {
+                    let line_chars: usize = line.spans.iter().map(|s| s.content.chars().count()).sum();
+                    let lo = if idx == r0 { c0 } else { 0 };
+                    let hi = if idx == r1 {
+                        c1.saturating_add(1).min(line_chars)
+                    } else {
+                        line_chars
+                    };
+                    if lo < hi {
+                        highlight_line_range(line, lo, hi, Color::Rgb(42, 72, 118));
                     }
                 }
             }
@@ -3801,7 +4479,13 @@ impl TuiClient {
         }
 
         let chat_focused = self.focus == FocusPane::Chat;
-        let transcript_title = if !self.search_matches.is_empty() {
+        let conv_title = self
+            .snap
+            .active_conversation_id
+            .and_then(|cid| self.snap.history.iter().find(|h| h.id == cid))
+            .map(|h| h.title.as_str())
+            .unwrap_or("New Chat");
+        let transcript_title_raw = if !self.search_matches.is_empty() {
             format!(
                 " Conversation [Match {}/{}] ",
                 self.search_match_idx + 1,
@@ -3810,10 +4494,12 @@ impl TuiClient {
         } else if !self.auto_scroll && self.snap.streaming {
             " Conversation [Scroll Paused • G: Bottom] ".to_string()
         } else if !self.auto_scroll && max_scroll > 0 {
-            " Conversation [G: Bottom] ".to_string()
+            format!(" {conv_title} [G: Bottom] ")
         } else {
-            " Conversation ".to_string()
+            format!(" {conv_title} ")
         };
+        let transcript_title =
+            truncate_ellipsis(&transcript_title_raw, chunks[1].width.saturating_sub(4) as usize);
         let mut transcript = Paragraph::new(lines)
             .scroll((self.scroll_offset, 0))
             .block(
@@ -3912,17 +4598,50 @@ impl TuiClient {
             );
         self.last_input_rect = chunks[2];
         frame.render_widget(input_box, chunks[2]);
+        if self.snap.streaming && chunks[2].width >= 20 {
+            let stop_lbl = " ■ Stop (Ctrl+X) ";
+            let stop_w = stop_lbl.chars().count() as u16;
+            let stop_x = (chunks[2].x + chunks[2].width).saturating_sub(stop_w + 1);
+            if stop_x > chunks[2].x + 2 {
+                let srect = Rect {
+                    x: stop_x,
+                    y: chunks[2].y,
+                    width: stop_w,
+                    height: 1,
+                };
+                self.stop_stream_rect = Some(srect);
+                frame.render_widget(
+                    Paragraph::new(Line::from(Span::styled(
+                        stop_lbl,
+                        Style::default()
+                            .bg(theme::ACCENT_BRAND_BG)
+                            .fg(theme::TEXT_PRIMARY)
+                            .add_modifier(Modifier::BOLD),
+                    ))),
+                    srect,
+                );
+            }
+        }
 
         // Bottom Bar: Vim Search / Command prompt or width-aware clickable shortcut chips
         self.last_footer_rect = chunks[3];
         let mut fx = chunks[3].x;
         let max_fx = chunks[3].x + chunks[3].width;
         let mut build_chips = |defs: &[(&str, &str, MouseAction)]| -> Vec<Span<'static>> {
-            let mut spans = Vec::with_capacity(defs.len() * 3);
-            for &(k, l, act) in defs {
+            let mut spans = Vec::with_capacity(defs.len() * 3 + 3);
+            let help_reserve = 8u16; // room for " +? " overflow pill when truncated
+            let mut overflowed = false;
+            for (i, &(k, l, act)) in defs.iter().enumerate() {
                 let chip_w = (k.chars().count() + l.chars().count() + 3) as u16;
                 let sep_w = if spans.is_empty() { 0 } else { 1 };
-                if fx.saturating_add(sep_w + chip_w) > max_fx {
+                let has_more = i + 1 < defs.len();
+                let limit = if has_more {
+                    max_fx.saturating_sub(help_reserve)
+                } else {
+                    max_fx
+                };
+                if fx.saturating_add(sep_w + chip_w) > limit {
+                    overflowed = true;
                     break;
                 }
                 if sep_w > 0 {
@@ -3945,8 +4664,42 @@ impl TuiClient {
                         .fg(theme::TEXT_SECONDARY),
                 ));
             }
+            if overflowed && fx.saturating_add(6) <= max_fx {
+                if !spans.is_empty() {
+                    spans.push(Span::raw(" "));
+                    fx += 1;
+                }
+                let more_w = 6u16;
+                self.footer_hitboxes.push((fx, fx + more_w, MouseAction::OpenHelp));
+                spans.push(Span::styled(
+                    " +",
+                    Style::default()
+                        .bg(theme::BG_CHIP_KEY)
+                        .fg(theme::ACCENT_PRIMARY)
+                        .add_modifier(Modifier::BOLD),
+                ));
+                spans.push(Span::styled(
+                    ":?  ",
+                    Style::default()
+                        .bg(theme::BG_CHIP_LABEL)
+                        .fg(theme::TEXT_SECONDARY),
+                ));
+            }
             spans
         };
+        let kb = &self.snap.keybinds;
+        let normal_chips: Vec<(&str, &str, MouseAction)> = vec![
+            ("i", "Insert", MouseAction::EnterInsert),
+            (kb.search.as_str(), "Search", MouseAction::EnterSearch),
+            (kb.command.as_str(), "Cmd", MouseAction::EnterCommand),
+            (kb.toggle_preview.as_str(), "Preview", MouseAction::TogglePreview),
+            ("Alt+Z", "Zen", MouseAction::ToggleZen),
+            (kb.swap_side.as_str(), "Side", MouseAction::SwapSide),
+            (kb.copy_section.as_str(), "Copy", MouseAction::OpenCopy),
+            ("Ctrl+W", "Pane", MouseAction::CycleFocus),
+            (kb.help.as_str(), "Help", MouseAction::OpenHelp),
+            ("q", "Hide", MouseAction::Quit),
+        ];
         let footer = match self.vim_mode {
             VimMode::Search => Paragraph::new(Line::from(vec![
                 Span::styled(
@@ -3978,18 +4731,7 @@ impl TuiClient {
                 ),
                 Span::styled("█", Style::default().fg(theme::ACCENT_SECONDARY)),
             ])),
-            VimMode::Normal => Paragraph::new(Line::from(build_chips(&[
-                ("i", "Insert", MouseAction::EnterInsert),
-                ("/", "Search", MouseAction::EnterSearch),
-                (":", "Cmd", MouseAction::EnterCommand),
-                ("p", "Preview", MouseAction::TogglePreview),
-                ("Alt+Z", "Zen", MouseAction::ToggleZen),
-                ("s", "Side", MouseAction::SwapSide),
-                ("y", "Copy", MouseAction::OpenCopy),
-                ("Ctrl+W", "Pane", MouseAction::CycleFocus),
-                ("?", "Help", MouseAction::OpenHelp),
-                ("q", "Hide", MouseAction::Quit),
-            ]))),
+            VimMode::Normal => Paragraph::new(Line::from(build_chips(&normal_chips))),
             VimMode::Insert => Paragraph::new(Line::from(build_chips(&[
                 ("Esc", "Normal", MouseAction::ToggleMode),
                 ("Ctrl+G", "Chats", MouseAction::OpenHistory),
@@ -4005,7 +4747,13 @@ impl TuiClient {
         frame.render_widget(footer, chunks[3]);
 
         // Modals
-        match &mut self.modal {
+        let mut active_modal = std::mem::replace(&mut self.modal, Modal::None);
+        self.render_active_modal(frame, &mut active_modal);
+        self.modal = active_modal;
+    }
+
+    fn render_active_modal(&mut self, frame: &mut ratatui::Frame<'_>, active_modal: &mut Modal) {
+        match active_modal {
             Modal::None => {}
             Modal::Help {
                 tab,
@@ -4113,7 +4861,7 @@ impl TuiClient {
                     frame.render_widget(path_line, body_split[0]);
 
                     let kb = &self.snap.keybinds;
-                    let rows: [(&str, String); 14] = [
+                    let rows: [(&str, String); 16] = [
                         (
                             "Zen Mode (Chat-Only Default)",
                             if self.snap.zen_mode {
@@ -4158,6 +4906,8 @@ impl TuiClient {
                         ("Key: Command Bar", kb.command.clone()),
                         ("Key: Focus Left Pane", kb.focus_left.clone()),
                         ("Key: Focus Right Pane", kb.focus_right.clone()),
+                        ("Key: Open Help", kb.help.clone()),
+                        ("Key: New Chat", kb.new_chat.clone()),
                     ];
 
                     let val_max = body_split[1].width.saturating_sub(34).max(10) as usize;
@@ -4216,12 +4966,15 @@ impl TuiClient {
                         .collect();
 
                     self.last_modal_list_rect = Some(body_split[1]);
-                    let mut cfg_state = ListState::default();
-                    cfg_state.select(Some(*selected));
-                    frame.render_stateful_widget(List::new(list_items), body_split[1], &mut cfg_state);
-                    render_scrollbar(
+                    self.help_cfg_state.select(Some(*selected));
+                    frame.render_stateful_widget(
+                        List::new(list_items),
+                        body_split[1],
+                        &mut self.help_cfg_state,
+                    );
+                    render_inner_scrollbar(
                         frame,
-                        area,
+                        body_split[1],
                         rows.len(),
                         body_split[1].height as usize,
                         *selected,
@@ -4288,13 +5041,16 @@ impl TuiClient {
                     let doc_w = parts[2].width.saturating_sub(2).max(24) as usize;
                     let doc_lines = render_markdown_lines(doc_md, None, doc_w);
                     let total_doc = doc_lines.len();
+                    self.modal_max_scroll =
+                        u16::try_from(total_doc).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
+                    *scroll = (*scroll).min(self.modal_max_scroll);
                     let doc_view = Paragraph::new(doc_lines)
                         .wrap(Wrap { trim: false })
                         .scroll((*scroll, 0));
                     frame.render_widget(doc_view, parts[2]);
-                    render_scrollbar(
+                    render_inner_scrollbar(
                         frame,
-                        area,
+                        parts[2],
                         total_doc,
                         parts[2].height as usize,
                         *scroll as usize,
@@ -4317,138 +5073,215 @@ impl TuiClient {
                 );
             }
             Modal::Provider(st) => {
-                let items: Vec<ListItem<'_>> = self
-                    .snap
-                    .providers
-                    .iter()
-                    .map(|(id, name, model)| {
-                        let active = id == &self.snap.provider_id;
-                        ListItem::new(Line::from(vec![
-                            Span::styled(
-                                if active { " ● " } else { "   " },
-                                Style::default().fg(if active {
-                                    theme::ACCENT_OK
-                                } else {
-                                    theme::TEXT_MUTED
-                                }),
-                            ),
-                            Span::styled(
-                                name.clone(),
-                                Style::default()
-                                    .fg(if active {
+                let list_src = self.filtered_providers();
+                let mut st_owned = st.clone();
+                let items: Vec<ListItem<'_>> = if list_src.is_empty() {
+                    vec![ListItem::new(Span::styled(
+                        "  No providers match — press Esc to clear filter",
+                        Style::default().fg(theme::TEXT_MUTED),
+                    ))]
+                } else {
+                    list_src
+                        .iter()
+                        .map(|(id, name, model)| {
+                            let active = id == &self.snap.provider_id;
+                            ListItem::new(Line::from(vec![
+                                Span::styled(
+                                    if active { " ● " } else { "   " },
+                                    Style::default().fg(if active {
                                         theme::ACCENT_OK
                                     } else {
-                                        theme::ACCENT_PRIMARY
-                                    })
-                                    .add_modifier(Modifier::BOLD),
-                            ),
-                            Span::styled(" — ", Style::default().fg(theme::TEXT_MUTED)),
-                            Span::styled(model.clone(), Style::default().fg(theme::ACCENT_WARM)),
-                        ]))
-                    })
-                    .collect();
-                self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
-                self.last_modal_list_rect =
-                    Some(render_modal_list(frame, " Select Provider ", items, st));
-            }
-            Modal::Model(st) => {
-                let items: Vec<ListItem<'_>> = self
-                    .snap
-                    .models
-                    .iter()
-                    .map(|m| {
-                        let active = m == &self.snap.model;
-                        let color = if active {
-                            theme::ACCENT_WARM
-                        } else if m.contains("nano")
-                            || m.contains("lite")
-                            || m.contains("mini")
-                            || m.ends_with(":free")
-                        {
-                            theme::ACCENT_OK
-                        } else {
-                            theme::TEXT_PRIMARY
-                        };
-                        ListItem::new(Line::from(vec![
-                            Span::styled(
-                                if active { " ★ " } else { "   " },
-                                Style::default().fg(theme::ACCENT_WARM),
-                            ),
-                            Span::styled(
-                                m.clone(),
-                                Style::default().fg(color).add_modifier(if active {
-                                    Modifier::BOLD
-                                } else {
-                                    Modifier::empty()
-                                }),
-                            ),
-                        ]))
-                    })
-                    .collect();
-                self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
-                self.last_modal_list_rect =
-                    Some(render_modal_list(frame, " Select Model ", items, st));
-            }
-            Modal::History(st) => {
-                let spinner =
-                    ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"][(self.tick / 2) % 10];
-                let items: Vec<ListItem<'_>> = self
-                    .snap
-                    .history
-                    .iter()
-                    .map(|c| {
-                        let is_live = self.snap.active_chat_ids.contains(&c.id);
-                        let is_active = self.snap.active_conversation_id == Some(c.id);
-                        if is_live {
-                            ListItem::new(Line::from(vec![
+                                        theme::TEXT_MUTED
+                                    }),
+                                ),
                                 Span::styled(
-                                    format!(" {spinner} "),
+                                    name.clone(),
                                     Style::default()
-                                        .fg(theme::ACCENT_BRAND)
-                                        .add_modifier(Modifier::BOLD),
-                                ),
-                                Span::styled(
-                                    c.title.clone(),
-                                    Style::default()
-                                        .fg(theme::ACCENT_WARM)
-                                        .add_modifier(Modifier::BOLD),
-                                ),
-                                Span::styled(
-                                    format!("  • generating ({})", c.model),
-                                    Style::default().fg(theme::ACCENT_BRAND),
-                                ),
-                            ]))
-                        } else {
-                            ListItem::new(Line::from(vec![
-                                Span::styled(
-                                    if is_active { " ● " } else { "   " },
-                                    Style::default().fg(theme::ACCENT_OK),
-                                ),
-                                Span::styled(
-                                    c.title.clone(),
-                                    Style::default()
-                                        .fg(if is_active {
+                                        .fg(if active {
                                             theme::ACCENT_OK
                                         } else {
-                                            theme::TEXT_PRIMARY
+                                            theme::ACCENT_PRIMARY
                                         })
-                                        .add_modifier(if is_active {
-                                            Modifier::BOLD
-                                        } else {
-                                            Modifier::empty()
-                                        }),
+                                        .add_modifier(Modifier::BOLD),
+                                ),
+                                Span::styled(" — ", Style::default().fg(theme::TEXT_MUTED)),
+                                Span::styled(model.clone(), Style::default().fg(theme::ACCENT_WARM)),
+                            ]))
+                        })
+                        .collect()
+                };
+                let title = if self.modal_filter_active || !self.modal_filter.is_empty() {
+                    format!(" Select Provider [/{}] ", self.modal_filter)
+                } else {
+                    " Select Provider (/ Filter) ".to_string()
+                };
+                self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
+                let list_rect = render_modal_list(
+                    frame,
+                    &title,
+                    items,
+                    &mut st_owned,
+                    &[("j/k", "Move"), ("/", "Filter"), ("Enter", "Select"), ("Esc/q", "Close")],
+                );
+                *st = st_owned;
+                self.last_modal_list_rect = Some(list_rect);
+            }
+            Modal::Model(st) => {
+                let list_src = self.filtered_models();
+                let mut st_owned = st.clone();
+                let items: Vec<ListItem<'_>> = if list_src.is_empty() {
+                    vec![ListItem::new(Span::styled(
+                        if self.snap.models.is_empty() {
+                            "  No models cached — press r to fetch"
+                        } else {
+                            "  No models match filter — press Esc to reset"
+                        },
+                        Style::default().fg(theme::TEXT_MUTED),
+                    ))]
+                } else {
+                    list_src
+                        .iter()
+                        .map(|m| {
+                            let active = m == &self.snap.model;
+                            let color = if active {
+                                theme::ACCENT_WARM
+                            } else if m.contains("nano")
+                                || m.contains("lite")
+                                || m.contains("mini")
+                                || m.ends_with(":free")
+                            {
+                                theme::ACCENT_OK
+                            } else {
+                                theme::TEXT_PRIMARY
+                            };
+                            ListItem::new(Line::from(vec![
+                                Span::styled(
+                                    if active { " ★ " } else { "   " },
+                                    Style::default().fg(theme::ACCENT_WARM),
                                 ),
                                 Span::styled(
-                                    format!("  [{}]", c.model),
-                                    Style::default().fg(theme::TEXT_MUTED),
+                                    m.clone(),
+                                    Style::default().fg(color).add_modifier(if active {
+                                        Modifier::BOLD
+                                    } else {
+                                        Modifier::empty()
+                                    }),
                                 ),
                             ]))
-                        }
-                    })
-                    .collect();
+                        })
+                        .collect()
+                };
+                let title = if self.modal_filter_active || !self.modal_filter.is_empty() {
+                    format!(" Select Model [/{}] ", self.modal_filter)
+                } else {
+                    " Select Model (/ Filter) ".to_string()
+                };
                 self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
-                self.last_modal_list_rect =
-                    Some(render_modal_list(frame, " Chat History ", items, st));
+                let list_rect = render_modal_list(
+                    frame,
+                    &title,
+                    items,
+                    &mut st_owned,
+                    &[
+                        ("j/k", "Move"),
+                        ("/", "Filter"),
+                        ("r", "Fetch"),
+                        ("Enter", "Select"),
+                        ("Esc/q", "Close"),
+                    ],
+                );
+                *st = st_owned;
+                self.last_modal_list_rect = Some(list_rect);
+            }
+            Modal::History(st) => {
+                let list_src = self.filtered_history();
+                let mut st_owned = st.clone();
+                let spinner =
+                    ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"][(self.tick / 2) % 10];
+                let items: Vec<ListItem<'_>> = if list_src.is_empty() {
+                    vec![ListItem::new(Span::styled(
+                        if self.snap.history.is_empty() {
+                            "  No saved conversations yet"
+                        } else {
+                            "  No conversations match filter"
+                        },
+                        Style::default().fg(theme::TEXT_MUTED),
+                    ))]
+                } else {
+                    list_src
+                        .iter()
+                        .map(|c| {
+                            let is_live = self.snap.active_chat_ids.contains(&c.id);
+                            let is_active = self.snap.active_conversation_id == Some(c.id);
+                            if is_live {
+                                ListItem::new(Line::from(vec![
+                                    Span::styled(
+                                        format!(" {spinner} "),
+                                        Style::default()
+                                            .fg(theme::ACCENT_BRAND)
+                                            .add_modifier(Modifier::BOLD),
+                                    ),
+                                    Span::styled(
+                                        c.title.clone(),
+                                        Style::default()
+                                            .fg(theme::ACCENT_WARM)
+                                            .add_modifier(Modifier::BOLD),
+                                    ),
+                                    Span::styled(
+                                        format!("  • generating ({})", c.model),
+                                        Style::default().fg(theme::ACCENT_BRAND),
+                                    ),
+                                ]))
+                            } else {
+                                ListItem::new(Line::from(vec![
+                                    Span::styled(
+                                        if is_active { " ● " } else { "   " },
+                                        Style::default().fg(theme::ACCENT_OK),
+                                    ),
+                                    Span::styled(
+                                        c.title.clone(),
+                                        Style::default()
+                                            .fg(if is_active {
+                                                theme::ACCENT_OK
+                                            } else {
+                                                theme::TEXT_PRIMARY
+                                            })
+                                            .add_modifier(if is_active {
+                                                Modifier::BOLD
+                                            } else {
+                                                Modifier::empty()
+                                            }),
+                                    ),
+                                    Span::styled(
+                                        format!("  [{}]", c.model),
+                                        Style::default().fg(theme::TEXT_MUTED),
+                                    ),
+                                ]))
+                            }
+                        })
+                        .collect()
+                };
+                let title = if self.modal_filter_active || !self.modal_filter.is_empty() {
+                    format!(" Chat History [/{}] ", self.modal_filter)
+                } else {
+                    " Chat History (/ Filter) ".to_string()
+                };
+                self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
+                let list_rect = render_modal_list(
+                    frame,
+                    &title,
+                    items,
+                    &mut st_owned,
+                    &[
+                        ("j/k", "Move"),
+                        ("/", "Filter"),
+                        ("d", "Delete"),
+                        ("Enter", "Open"),
+                        ("Esc/q", "Close"),
+                    ],
+                );
+                *st = st_owned;
+                self.last_modal_list_rect = Some(list_rect);
             }
             Modal::MarkdownPicker {
                 files,
@@ -4526,9 +5359,9 @@ impl TuiClient {
                         .add_modifier(Modifier::BOLD),
                 );
                 frame.render_stateful_widget(list, parts[2], list_state);
-                render_scrollbar(
+                render_inner_scrollbar(
                     frame,
-                    area,
+                    parts[2],
                     files.len(),
                     parts[2].height as usize,
                     list_state.selected().unwrap_or(0),
@@ -4645,11 +5478,14 @@ impl TuiClient {
                 ];
 
                 let spec_total = spec_lines.len();
+                self.modal_max_scroll =
+                    u16::try_from(spec_total).unwrap_or(u16::MAX).saturating_sub(parts[0].height);
+                *scroll = (*scroll).min(self.modal_max_scroll);
                 let p = Paragraph::new(spec_lines).scroll((*scroll, 0));
                 frame.render_widget(p, parts[0]);
-                render_scrollbar(
+                render_inner_scrollbar(
                     frame,
-                    area,
+                    parts[0],
                     spec_total,
                     parts[0].height as usize,
                     *scroll as usize,
@@ -4696,9 +5532,16 @@ impl TuiClient {
                     ])
                     .split(inner);
 
+                let copy_pill_lbl = " Copy All (y) ";
+                self.preview_full_copy_rect = Some(Rect {
+                    x: parts[0].x,
+                    y: parts[0].y,
+                    width: copy_pill_lbl.chars().count() as u16,
+                    height: 1,
+                });
                 let top_bar = Paragraph::new(Line::from(vec![
                     Span::styled(
-                        " Copy All (y) ",
+                        copy_pill_lbl,
                         Style::default()
                             .bg(theme::BG_COPY_PILL)
                             .fg(theme::ACCENT_OK)
@@ -4726,13 +5569,16 @@ impl TuiClient {
                 );
 
                 let total_pv = lines.len();
+                self.modal_max_scroll =
+                    u16::try_from(total_pv).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
+                *scroll = (*scroll).min(self.modal_max_scroll);
                 let viewer = Paragraph::new(lines.clone())
                     .wrap(Wrap { trim: false })
                     .scroll((*scroll, 0));
                 frame.render_widget(viewer, parts[2]);
-                render_scrollbar(
+                render_inner_scrollbar(
                     frame,
-                    area,
+                    parts[2],
                     total_pv,
                     parts[2].height as usize,
                     *scroll as usize,
@@ -4776,13 +5622,16 @@ impl TuiClient {
                     ])
                     .split(inner);
                 let total_mv = lines.len();
+                self.modal_max_scroll =
+                    u16::try_from(total_mv).unwrap_or(u16::MAX).saturating_sub(parts[0].height);
+                *scroll = (*scroll).min(self.modal_max_scroll);
                 let viewer = Paragraph::new(lines.clone())
                     .wrap(Wrap { trim: false })
                     .scroll((*scroll, 0));
                 frame.render_widget(viewer, parts[0]);
-                render_scrollbar(
+                render_inner_scrollbar(
                     frame,
-                    area,
+                    parts[0],
                     total_mv,
                     parts[0].height as usize,
                     *scroll as usize,
@@ -4859,7 +5708,7 @@ impl TuiClient {
                         .add_modifier(Modifier::BOLD),
                 );
                 frame.render_stateful_widget(list, parts[0], list_state);
-                render_scrollbar(
+                render_inner_scrollbar(
                     frame,
                     parts[0],
                     sections.len(),
@@ -4868,7 +5717,7 @@ impl TuiClient {
                     theme::SCROLL_THUMB,
                 );
 
-                let pv_label = " Clean Preview ";
+                let pv_label = " Clean Preview (PgUp/Dn or [ / ] to scroll) ";
                 let dash_rem = parts[1]
                     .width
                     .saturating_sub(pv_label.chars().count() as u16 + 2) as usize;
@@ -4892,10 +5741,24 @@ impl TuiClient {
                     .and_then(|idx| sections.get(idx))
                     .map(|s| s.content.as_str())
                     .unwrap_or("");
+                let pv_lines = preview_text.lines().count().max(1);
+                self.modal_max_scroll =
+                    u16::try_from(pv_lines).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
+                self.modal_copy_preview_scroll =
+                    self.modal_copy_preview_scroll.min(self.modal_max_scroll);
                 let preview = Paragraph::new(preview_text)
                     .style(Style::default().fg(theme::TEXT_PRIMARY))
-                    .wrap(Wrap { trim: false });
+                    .wrap(Wrap { trim: false })
+                    .scroll((self.modal_copy_preview_scroll, 0));
                 frame.render_widget(preview, parts[2]);
+                render_inner_scrollbar(
+                    frame,
+                    parts[2],
+                    pv_lines,
+                    parts[2].height as usize,
+                    self.modal_copy_preview_scroll as usize,
+                    theme::ACCENT_OK,
+                );
 
                 render_modal_footer(
                     frame,
@@ -5026,11 +5889,17 @@ impl TuiClient {
                     .collect();
 
                 let total_cl = rendered.len();
-                let viewer = Paragraph::new(rendered).scroll((*scroll, 0));
+                self.modal_body_height = parts[2].height;
+                self.modal_max_scroll =
+                    u16::try_from(total_cl).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
+                *scroll = (*scroll).min(self.modal_max_scroll);
+                let viewer = Paragraph::new(rendered)
+                    .wrap(Wrap { trim: false })
+                    .scroll((*scroll, 0));
                 frame.render_widget(viewer, parts[2]);
-                render_scrollbar(
+                render_inner_scrollbar(
                     frame,
-                    area,
+                    parts[2],
                     total_cl,
                     parts[2].height as usize,
                     *scroll as usize,
@@ -5056,6 +5925,67 @@ impl TuiClient {
     }
 }
 
+
+fn highlight_line_range(line: &mut Line<'static>, lo: usize, hi: usize, bg: Color) {
+    if lo >= hi {
+        return;
+    }
+    let mut new_spans: Vec<Span<'static>> = Vec::with_capacity(line.spans.len() + 2);
+    let mut col = 0usize;
+    for sp in line.spans.drain(..) {
+        let len = sp.content.chars().count();
+        let end = col + len;
+        if end <= lo || col >= hi {
+            new_spans.push(sp);
+        } else {
+            let chars: Vec<char> = sp.content.chars().collect();
+            let a = lo.saturating_sub(col);
+            let b = (hi - col).min(len);
+            if a > 0 {
+                new_spans.push(Span::styled(chars[..a].iter().collect::<String>(), sp.style));
+            }
+            if b > a {
+                new_spans.push(Span::styled(
+                    chars[a..b].iter().collect::<String>(),
+                    sp.style.bg(bg),
+                ));
+            }
+            if b < len {
+                new_spans.push(Span::styled(chars[b..].iter().collect::<String>(), sp.style));
+            }
+        }
+        col = end;
+    }
+    line.spans = new_spans;
+}
+
+fn highlight_line_substring(line: &mut Line<'static>, query: &str, bg: Color) {
+    let q_chars: Vec<char> = query.to_ascii_lowercase().chars().collect();
+    if q_chars.is_empty() {
+        return;
+    }
+    let plain_lc: Vec<char> = line
+        .spans
+        .iter()
+        .flat_map(|s| s.content.to_ascii_lowercase().chars().collect::<Vec<char>>())
+        .collect();
+    if plain_lc.len() < q_chars.len() {
+        return;
+    }
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    let mut i = 0;
+    while i + q_chars.len() <= plain_lc.len() {
+        if plain_lc[i..i + q_chars.len()] == q_chars[..] {
+            ranges.push((i, i + q_chars.len()));
+            i += q_chars.len();
+        } else {
+            i += 1;
+        }
+    }
+    for (lo, hi) in ranges.into_iter().rev() {
+        highlight_line_range(line, lo, hi, bg);
+    }
+}
 
 fn wrap_styled_line_preserving_prefix(
     line: Line<'static>,
@@ -5237,6 +6167,44 @@ fn render_styled_message(
         return;
     }
 
+    if role == "error" {
+        out.push(Line::from(vec![
+            Span::styled(
+                " ✖ Error ",
+                Style::default()
+                    .bg(theme::ACCENT_BRAND_BG)
+                    .fg(theme::TEXT_PRIMARY)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!("  {model_name}"),
+                Style::default().fg(theme::TEXT_MUTED),
+            ),
+        ]));
+        let mut any_line = false;
+        for line in content.lines() {
+            any_line = true;
+            let raw = Line::from(vec![
+                Span::styled(
+                    " ┃ ",
+                    Style::default()
+                        .fg(theme::ACCENT_BRAND)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(line.to_string(), Style::default().fg(theme::ACCENT_WARM)),
+            ]);
+            out.extend(wrap_styled_line_preserving_prefix(raw, 1, max_width));
+        }
+        if !any_line {
+            out.push(Line::from(Span::styled(
+                " ┃ Request failed",
+                Style::default().fg(theme::ACCENT_BRAND),
+            )));
+        }
+        out.push(Line::from(""));
+        return;
+    }
+
     let model_budget = max_width.saturating_sub(28).max(12);
     let model_lbl = truncate_ellipsis(model_name, model_budget);
     let mut header_spans = vec![
@@ -5280,7 +6248,16 @@ fn render_styled_message(
     let md_lines =
         render_markdown_lines(content, Some(indent), max_width.saturating_sub(3).max(30));
     for line in md_lines {
-        out.extend(wrap_styled_line_preserving_prefix(line, 1, max_width));
+        let pfx_cnt = if line
+            .spans
+            .get(1)
+            .is_some_and(|s| s.content.as_ref() == "▍ " || s.content.as_ref().starts_with('▎'))
+        {
+            2
+        } else {
+            1
+        };
+        out.extend(wrap_styled_line_preserving_prefix(line, pfx_cnt, max_width));
     }
 
     if let Some(st) = stats {
@@ -5300,6 +6277,7 @@ fn render_modal_list(
     title: &str,
     items: Vec<ListItem<'_>>,
     state: &mut ListState,
+    chips: &[(&str, &str)],
 ) -> Rect {
     let area = centered_rect(72, 65, frame.area());
     let total = items.len();
@@ -5329,20 +6307,15 @@ fn render_modal_list(
             .add_modifier(Modifier::BOLD),
     );
     frame.render_stateful_widget(list, parts[0], state);
-    render_scrollbar(
+    render_inner_scrollbar(
         frame,
-        area,
+        parts[0],
         total,
         parts[0].height as usize,
         state.selected().unwrap_or(0),
         theme::SCROLL_THUMB,
     );
-    render_modal_footer(
-        frame,
-        parts[1],
-        parts[2],
-        &[("j/k", "Navigate"), ("Enter", "Select"), ("Esc", "Cancel")],
-    );
+    render_modal_footer(frame, parts[1], parts[2], chips);
     parts[0]
 }
 
@@ -5722,6 +6695,7 @@ mod tests {
         let msgs = vec![WireMessage {
             role: "assistant".into(),
             content: "Here is your doc:\n```markdown\n# Plan\n- Step 1\n```\n".into(),
+            model: None,
             stats: None,
         }];
         assert!(has_rich_md_artifact(&msgs));
@@ -5827,10 +6801,20 @@ mod tests {
             rx,
             snap: snap.clone(),
             input: String::new(),
+            input_cursor: 0,
+            prompt_history: Vec::new(),
+            prompt_history_idx: None,
+            first_global_sync: true,
+            pending_send: false,
             scroll_offset: 0,
             last_max_scroll: 0,
             auto_scroll: true,
             modal: Modal::None,
+            modal_filter: String::new(),
+            modal_filter_active: false,
+            modal_copy_preview_scroll: 0,
+            modal_max_scroll: 0,
+            modal_body_height: 16,
             should_quit: false,
             tick: 0,
             local_notice: None,
@@ -5846,19 +6830,28 @@ mod tests {
             preview_artifacts: Vec::new(),
             preview_idx: 0,
             preview_scroll: 0,
+            last_preview_max_scroll: 0,
             was_streaming: false,
             history_state: ListState::default(),
             inspector_model_state: ListState::default(),
+            help_cfg_state: ListState::default(),
             force_panes: None,
             chat_zoomed: false,
             last_transcript_rect: Rect::default(),
+            last_transcript_inner_w: 76,
             last_left_rect: None,
             last_right_rect: None,
             rendered_transcript_lines: Vec::new(),
             transcript_row_artifacts: Vec::new(),
             copy_button_hitboxes: Vec::new(),
             last_preview_bar_rect: None,
+            preview_prev_x_range: None,
+            preview_next_x_range: None,
             preview_copy_x_range: None,
+            preview_full_x_range: None,
+            preview_close_x_range: None,
+            preview_full_copy_rect: None,
+            stop_stream_rect: None,
             drag_anchor: None,
             drag_cursor: None,
             dragging: false,
@@ -6000,11 +6993,13 @@ mod tests {
             WireMessage {
                 role: "user".into(),
                 content: "Check layout".into(),
+                model: None,
                 stats: None,
             },
             WireMessage {
                 role: "assistant".into(),
                 content: "```rust\nfn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n```".into(),
+                model: None,
                 stats: None,
             },
         ];
@@ -6135,5 +7130,86 @@ mod tests {
             term.draw(|f| client.render(f)).unwrap();
             assert!(client.last_modal_rect.is_some());
         }
+    }
+
+    #[test]
+    fn tui_config_search_cursor_and_fenced_copy_work_accurately() {
+        let (mut client, tx, mut cmd_rx) = make_test_client();
+
+        // 1. start_mode="normal" applies on first GlobalSnapshot
+        tx.send(DaemonEvent::GlobalSnapshot(hyprpilot::daemon::GlobalState {
+            active_provider_id: "p1".into(),
+            provider_name: "Test".into(),
+            provider_kind: "openai".into(),
+            provider_auth: "api".into(),
+            provider_base_url: "http://localhost".into(),
+            model: "test-model".into(),
+            linux_quick_mode: false,
+            providers: Vec::new(),
+            models: Vec::new(),
+            history: Vec::new(),
+            tui_config: hyprpilot::storage::config::TuiConfig {
+                start_mode: "normal".into(),
+                show_tips: false,
+                ..hyprpilot::storage::config::TuiConfig::default()
+            },
+            active_streams: Vec::new(),
+            status: "Ready".into(),
+        }))
+        .unwrap();
+        client.poll_server();
+        assert_eq!(client.vim_mode, VimMode::Normal);
+        assert!(!client.snap.show_tips);
+
+        // 2. show_tips=false omits tips box
+        client.snap.zen_mode = false;
+        let backend = ratatui::backend::TestBackend::new(160, 44);
+        let mut term = ratatui::Terminal::new(backend).unwrap();
+        term.draw(|f| client.render(f)).unwrap();
+        assert!(client.last_tips_rect.is_none());
+
+        // 3. Cursor editing & Shift+Enter newline
+        client.vim_mode = VimMode::Insert;
+        client.handle_key(KeyCode::Char('a'), KeyModifiers::NONE);
+        client.handle_key(KeyCode::Char('c'), KeyModifiers::NONE);
+        client.handle_key(KeyCode::Left, KeyModifiers::NONE);
+        client.handle_key(KeyCode::Char('b'), KeyModifiers::NONE);
+        assert_eq!(client.input, "abc");
+        client.handle_key(KeyCode::Enter, KeyModifiers::SHIFT);
+        client.handle_key(KeyCode::Char('d'), KeyModifiers::NONE);
+        assert_eq!(client.input, "ab\ndc");
+
+        // 4. Short + long fenced blocks align 1:1 with [Copy] hitboxes
+        client.snap.messages = vec![WireMessage {
+            role: "assistant".into(),
+            content: "Short:\n```sh\necho hi\n```\nLong:\n```rust\nfn one() {}\nfn two() {}\nfn three() {}\nfn four() {}\n```".into(),
+            model: None,
+            stats: None,
+        }];
+        client.snap.zen_mode = true;
+        term.draw(|f| client.render(f)).unwrap();
+        let copies: Vec<&str> = client
+            .copy_button_hitboxes
+            .iter()
+            .map(|(_, _, _, txt)| txt.as_str())
+            .collect();
+        assert!(copies.contains(&"echo hi"), "missing short block copy: {copies:?}");
+        assert!(copies.iter().any(|c| c.contains("fn four()")));
+
+        // 5. Search Enter lands on match 1/N (index 0), not match 2/N
+        client.handle_key(KeyCode::Esc, KeyModifiers::NONE);
+        client.handle_key(KeyCode::Char('/'), KeyModifiers::NONE);
+        for c in "fn ".chars() {
+            client.handle_key(KeyCode::Char(c), KeyModifiers::NONE);
+        }
+        assert!(client.search_matches.len() >= 2);
+        client.handle_key(KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(client.search_match_idx, 0);
+
+        // 6. Custom keybinds in Normal mode dispatch dynamically
+        client.snap.keybinds.toggle_preview = "v".into();
+        client.handle_key(KeyCode::Char('v'), KeyModifiers::NONE);
+        assert!(client.preview_open);
+        while cmd_rx.try_recv().is_ok() {}
     }
 }

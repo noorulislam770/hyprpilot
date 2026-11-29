@@ -9,7 +9,7 @@ use hyprpilot::hyprland::{
     hide_window, restore_geometry_when_mapped, send_ipc_command, sync_hyprland_config,
     toggle_or_launch,
 };
-use hyprpilot::storage::config::{AppConfig, socket_path};
+use hyprpilot::storage::config::AppConfig;
 use hyprpilot::ui::{
     load_css,
     window::{build_main_window_with_preview, run_gui_self_test},
@@ -78,7 +78,6 @@ fn main() -> Result<()> {
         restore_geometry_when_mapped();
         return Ok(());
     }
-    let _ = std::fs::remove_file(socket_path());
 
     let app = adw::Application::builder().application_id(APP_ID).build();
     let hold_guard: Rc<RefCell<Option<gtk4::gio::ApplicationHoldGuard>>> =

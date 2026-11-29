@@ -80,41 +80,22 @@ fn build_main_window_inner(
     split.set_sidebar_width_fraction(0.27);
     split.set_show_sidebar(false);
 
-    // Sidebar footer: clean icon + label navigation pills (shortcuts in tooltips)
+    // Sidebar footer: single Settings launcher (view switching lives cleanly in HeaderBar ViewSwitcher)
     let sidebar_box = native_pane.sidebar.clone();
     let footer_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
     footer_box.add_css_class("claude-sidebar-footer");
 
-    let make_nav_content = |icon: &str, text: &str| {
-        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        let img = gtk4::Image::from_icon_name(icon);
-        let lbl = gtk4::Label::new(Some(text));
-        lbl.set_xalign(0.0);
-        row.append(&img);
-        row.append(&lbl);
-        row
-    };
-
-    let nav_chat_btn = gtk4::ToggleButton::new();
-    nav_chat_btn.set_child(Some(&make_nav_content("chat-message-new-symbolic", "Native Chat")));
-    nav_chat_btn.set_tooltip_text(Some("Native Fast Chat (Ctrl+1)"));
-    nav_chat_btn.add_css_class("flat");
-    nav_chat_btn.add_css_class("claude-nav-pill");
-
-    let nav_portal_btn = gtk4::ToggleButton::new();
-    nav_portal_btn.set_child(Some(&make_nav_content("web-browser-symbolic", "Web Portals")));
-    nav_portal_btn.set_tooltip_text(Some("Web Portals (Ctrl+2)"));
-    nav_portal_btn.add_css_class("flat");
-    nav_portal_btn.add_css_class("claude-nav-pill");
-
     let sidebar_settings_btn = gtk4::Button::new();
-    sidebar_settings_btn.set_child(Some(&make_nav_content("emblem-system-symbolic", "Settings")));
+    let s_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    s_row.append(&gtk4::Image::from_icon_name("emblem-system-symbolic"));
+    let s_lbl = gtk4::Label::new(Some("Settings & Hotkeys"));
+    s_lbl.set_xalign(0.0);
+    s_row.append(&s_lbl);
+    sidebar_settings_btn.set_child(Some(&s_row));
     sidebar_settings_btn.set_tooltip_text(Some("Open Settings (Ctrl+,)"));
     sidebar_settings_btn.add_css_class("flat");
     sidebar_settings_btn.add_css_class("claude-nav-pill");
 
-    footer_box.append(&nav_chat_btn);
-    footer_box.append(&nav_portal_btn);
     footer_box.append(&sidebar_settings_btn);
     sidebar_box.append(&footer_box);
 
@@ -233,15 +214,15 @@ fn build_main_window_inner(
     if let Some(path_str) = initial_preview {
         preview_pane.open_file(&expand_user_path(path_str));
         set_preview_open(true);
-        nav_chat_btn.set_active(true);
     } else if config.borrow().default_view == "portal" {
         view_stack.set_visible_child_name("portal");
-        nav_portal_btn.set_active(true);
+        chat_title_lbl.set_text("Web Portals");
         portal_pane.ensure_active_loaded();
     } else {
         view_stack.set_visible_child_name("native");
-        nav_chat_btn.set_active(true);
     }
+
+    let last_native_title = Rc::new(RefCell::new("New chat".to_string()));
 
     // Wire Claude-style Artifact "Preview ↗" button inside chat code blocks
     {
@@ -253,10 +234,24 @@ fn build_main_window_inner(
         });
     }
 
-    // Update header title when active chat changes
+    // Update header title when active chat changes (preserving it across Portal switches)
     {
         let lbl = chat_title_lbl.clone();
-        native_pane.set_on_title_change(move |t| lbl.set_text(t));
+        let lnt = last_native_title.clone();
+        let vs = view_stack.clone();
+        native_pane.set_on_title_change(move |t| {
+            *lnt.borrow_mut() = t.to_string();
+            if vs.visible_child_name().as_deref() != Some("portal") {
+                lbl.set_text(t);
+            }
+        });
+    }
+
+    {
+        let np = native_pane.clone();
+        portal_pane.set_on_portal_change(move |portal_id| {
+            np.select_active_portal(portal_id);
+        });
     }
 
     // Headerbar activity pill when another chat is generating in the background
@@ -281,7 +276,11 @@ fn build_main_window_inner(
     }
     {
         let sp = split.clone();
-        bg_activity_btn.connect_clicked(move |_| sp.set_show_sidebar(true));
+        let vs = view_stack.clone();
+        bg_activity_btn.connect_clicked(move |_| {
+            vs.set_visible_child_name("native");
+            sp.set_show_sidebar(true);
+        });
     }
 
     // Sync sidebar toggle button <-> OverlaySplitView
@@ -298,42 +297,22 @@ fn build_main_window_inner(
         });
     }
 
-    // Sidebar nav pills <-> ViewStack
-    {
-        let vs = view_stack.clone();
-        nav_chat_btn.connect_clicked(move |b| {
-            if b.is_active() {
-                vs.set_visible_child_name("native");
-            }
-        });
-    }
-    {
-        let vs = view_stack.clone();
-        nav_portal_btn.connect_clicked(move |b| {
-            if b.is_active() {
-                vs.set_visible_child_name("portal");
-            }
-        });
-    }
-
-    // Lazy-load WebKit only when switching to Web Portals & sync sidebar pills
+    // Lazy-load WebKit only when switching to Web Portals & restore active chat title when returning
     {
         let pp = portal_pane.clone();
         let np = native_pane.clone();
-        let nc = nav_chat_btn.clone();
-        let npb = nav_portal_btn.clone();
         let title_lbl = chat_title_lbl.clone();
+        let lnt = last_native_title.clone();
         view_stack.connect_visible_child_name_notify(move |vs| {
             let name = vs.visible_child_name();
             let active = name.as_deref().unwrap_or("native");
-            nc.set_active(active == "native");
-            npb.set_active(active == "portal");
             match active {
                 "portal" => {
                     title_lbl.set_text("Web Portals");
                     pp.ensure_active_loaded();
                 }
                 _ => {
+                    title_lbl.set_text(&lnt.borrow());
                     np.focus_input();
                 }
             }
@@ -422,9 +401,15 @@ fn build_main_window_inner(
                 toggle_fullscreen(&win);
                 return gtk4::glib::Propagation::Stop;
             }
-            if key == gdk::Key::Escape && cfg.borrow().hide_on_escape {
-                hide_to_background(&win, &app_ref);
-                return gtk4::glib::Propagation::Stop;
+            if key == gdk::Key::Escape {
+                if pp_key.root.is_visible() {
+                    spo_key(false);
+                    return gtk4::glib::Propagation::Stop;
+                }
+                if cfg.borrow().hide_on_escape {
+                    hide_to_background(&win, &app_ref);
+                    return gtk4::glib::Propagation::Stop;
+                }
             }
             if mods.contains(gdk::ModifierType::CONTROL_MASK) {
                 match key {
@@ -494,7 +479,9 @@ fn hide_to_background(win: &adw::ApplicationWindow, app: &adw::Application) {
             sub.close();
         }
     }
-    let _ = snapshot_and_save_geometry();
+    std::thread::spawn(|| {
+        let _ = snapshot_and_save_geometry();
+    });
     if win.is_fullscreen() {
         win.unfullscreen();
     }

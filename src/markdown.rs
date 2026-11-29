@@ -21,7 +21,7 @@ pub fn render_markdown_lines(
     let mut r = Renderer {
         out: Vec::new(),
         prefix: line_prefix,
-        max_width: max_width.max(40),
+        max_width: max_width.max(20),
         cur_spans: Vec::new(),
         bold: false,
         italic: false,
@@ -31,6 +31,7 @@ pub fn render_markdown_lines(
         list_stack: Vec::new(),
         pending_list_marker: None,
         in_code_block: false,
+        code_lang: String::new(),
         code_buf: String::new(),
         in_table: false,
         table_header: Vec::new(),
@@ -44,7 +45,18 @@ pub fn render_markdown_lines(
     for ev in parser {
         r.handle_event(ev);
     }
-    r.flush_line();
+    if r.in_code_block {
+        let code = std::mem::take(&mut r.code_buf);
+        for line in code.lines() {
+            r.emit_code_line(line);
+        }
+        r.in_code_block = false;
+    } else if r.in_table {
+        r.in_table = false;
+        r.render_table();
+    } else {
+        r.flush_line();
+    }
     // Trim trailing empty blank lines
     while r.out.last().is_some_and(|l| l.spans.is_empty() || l.width() == 0) {
         r.out.pop();
@@ -158,6 +170,7 @@ struct Renderer {
     list_stack: Vec<ListKind>,
     pending_list_marker: Option<Vec<Span<'static>>>,
     in_code_block: bool,
+    code_lang: String,
     code_buf: String,
     in_table: bool,
     table_header: Vec<String>,
@@ -191,10 +204,10 @@ impl Renderer {
             }
             Event::Rule => {
                 self.flush_line();
-                let w = self.max_width.saturating_sub(6).clamp(16, 64);
+                let w = self.max_width.saturating_sub(6).clamp(12, 64);
                 self.emit_line(vec![Span::styled(
                     "─".repeat(w),
-                    Style::default().fg(Color::DarkGray),
+                    Style::default().fg(Color::Rgb(82, 96, 128)),
                 )]);
                 self.emit_blank();
             }
@@ -203,11 +216,11 @@ impl Renderer {
                     Span::styled(
                         "[✓] ",
                         Style::default()
-                            .fg(Color::LightGreen)
+                            .fg(Color::Rgb(118, 208, 152))
                             .add_modifier(Modifier::BOLD),
                     )
                 } else {
-                    Span::styled("[ ] ", Style::default().fg(Color::DarkGray))
+                    Span::styled("[ ] ", Style::default().fg(Color::Rgb(140, 152, 174)))
                 };
                 if let Some(ref mut pending) = self.pending_list_marker {
                     // Replace bullet with task checkbox
@@ -254,6 +267,7 @@ impl Renderer {
                     CodeBlockKind::Fenced(l) => l.trim().to_string(),
                     CodeBlockKind::Indented => String::new(),
                 };
+                self.code_lang = lang.to_ascii_lowercase();
                 let label = if lang.is_empty() { "code" } else { lang.as_str() };
                 self.emit_line(vec![Span::styled(
                     format!(" {label} "),
@@ -369,7 +383,7 @@ impl Renderer {
                     if !url.is_empty() && !self.in_table {
                         self.cur_spans.push(Span::styled(
                             format!(" ({url})"),
-                            Style::default().fg(Color::DarkGray),
+                            Style::default().fg(Color::Rgb(140, 152, 174)),
                         ));
                     }
                 }
@@ -419,14 +433,16 @@ impl Renderer {
         };
 
         if self.bold {
-            style = style.fg(Color::White).add_modifier(Modifier::BOLD);
+            style = style
+                .fg(Color::Rgb(236, 240, 246))
+                .add_modifier(Modifier::BOLD);
         }
         if self.italic {
             style = style.add_modifier(Modifier::ITALIC);
         }
         if self.strike {
             style = style
-                .fg(Color::DarkGray)
+                .fg(Color::Rgb(140, 152, 174))
                 .add_modifier(Modifier::CROSSED_OUT);
         }
         style
@@ -508,13 +524,46 @@ impl Renderer {
             Style::default().fg(Color::Rgb(75, 115, 165)),
         )];
         let trimmed = line.trim_start();
-        if trimmed.starts_with('#') || trimmed.starts_with("//") {
+        let is_shell_or_cfg = matches!(
+            self.code_lang.as_str(),
+            "" | "sh" | "bash" | "zsh" | "fish" | "shell" | "toml" | "yaml" | "yml" | "ini" | "conf"
+        );
+        if trimmed.starts_with('#') || trimmed.starts_with("//") || trimmed.starts_with("--") {
             spans.push(Span::styled(
                 line.to_string(),
                 Style::default()
-                    .fg(Color::DarkGray)
+                    .fg(Color::Rgb(140, 152, 174))
                     .add_modifier(Modifier::ITALIC),
             ));
+        } else if !is_shell_or_cfg {
+            for (idx, tok) in line.split_inclusive(' ').enumerate() {
+                let t = tok.trim();
+                let color = if idx == 0
+                    && matches!(
+                        t,
+                        "fn" | "pub"
+                            | "let"
+                            | "const"
+                            | "struct"
+                            | "enum"
+                            | "impl"
+                            | "def"
+                            | "class"
+                            | "async"
+                            | "return"
+                            | "import"
+                            | "from"
+                            | "function"
+                            | "export"
+                    ) {
+                    Color::Rgb(105, 190, 225)
+                } else if tok.contains('"') || tok.contains('\'') {
+                    Color::LightYellow
+                } else {
+                    Color::Rgb(220, 230, 245)
+                };
+                spans.push(Span::styled(tok.to_string(), Style::default().fg(color)));
+            }
         } else {
             for (idx, tok) in line.split_inclusive(' ').enumerate() {
                 let color = if idx == 0 && !tok.trim().starts_with('-') {
@@ -643,5 +692,18 @@ mod tests {
         assert!(ansi.contains("\x1b["));
         assert!(ansi.contains("Hello"));
         assert!(ansi.contains("World"));
+    }
+
+    #[test]
+    fn renders_unclosed_streaming_code_block() {
+        let md = "Working on it:\n\n```rust\nfn x() { println!(\"hi\"); }\n";
+        let lines = render_markdown_lines(md, None, 80);
+        let plain: String = lines
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(plain.contains(" rust "), "got:\n{plain}");
+        assert!(plain.contains("▍ fn x()"), "got:\n{plain}");
     }
 }

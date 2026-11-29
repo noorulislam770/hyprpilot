@@ -8,9 +8,11 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -18,7 +20,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::ai::models::fetch_available_models;
-use crate::ai::{AiMessage, ResponseStats, StreamEvent, stream_chat};
+use crate::ai::{AiMessage, ResponseStats, StreamEvent, build_http_client, stream_chat};
 use crate::storage::config::{
     AppConfig, AuthMode, TuiConfig, TuiKeybinds, daemon_socket_path,
 };
@@ -37,6 +39,8 @@ pub enum ClientKind {
 pub struct WireMessage {
     pub role: String,
     pub content: String,
+    #[serde(default)]
+    pub model: Option<String>,
     #[serde(default)]
     pub stats: Option<ResponseStats>,
 }
@@ -118,6 +122,12 @@ pub enum DaemonCmd {
     SetLinuxQuick {
         enabled: bool,
     },
+    SetActivePortal {
+        id: String,
+    },
+    FetchModelsForProvider {
+        id: String,
+    },
     SetPreviewSide {
         side: String,
     },
@@ -167,6 +177,7 @@ pub enum DaemonEvent {
         error: Option<String>,
     },
     Shutdown,
+    Disconnected,
 }
 
 struct ActiveStream {
@@ -174,6 +185,7 @@ struct ActiveStream {
     title: String,
     model: String,
     accumulated_reply: String,
+    is_regenerate: bool,
     abort_tx: Option<oneshot::Sender<()>>,
 }
 
@@ -188,7 +200,6 @@ struct DaemonCore {
     tui_config: TuiConfig,
     db: Option<HistoryDb>,
     active_streams: HashMap<i64, ActiveStream>,
-    message_stats_cache: HashMap<i64, Vec<Option<ResponseStats>>>,
     status: String,
     clients: Vec<ClientSlot>,
     next_client_id: u64,
@@ -196,13 +207,17 @@ struct DaemonCore {
 
 impl DaemonCore {
     fn new(config: AppConfig, tui_config: TuiConfig, db: Option<HistoryDb>) -> Self {
+        let status = if db.is_none() {
+            "Warning: failed to open history database — chats will not persist".to_string()
+        } else {
+            "Ready — ask anything or press Ctrl+P / Ctrl+M".to_string()
+        };
         Self {
             config,
             tui_config,
             db,
             active_streams: HashMap::new(),
-            message_stats_cache: HashMap::new(),
-            status: "Ready — ask anything or press Ctrl+P / Ctrl+M".to_string(),
+            status,
             clients: Vec::new(),
             next_client_id: 1,
         }
@@ -309,8 +324,7 @@ impl DaemonCore {
             .or_else(|| {
                 self.db
                     .as_ref()
-                    .and_then(|db| db.list_conversations("").ok())
-                    .and_then(|list| list.into_iter().find(|c| c.id == cid))
+                    .and_then(|db| db.get_conversation(cid).ok().flatten())
                     .map(|c| c.title)
             })
             .unwrap_or_else(|| "Chat".to_string());
@@ -320,14 +334,19 @@ impl DaemonCore {
             .as_ref()
             .and_then(|db| db.get_messages(cid).ok())
             .unwrap_or_default();
-        let cached_stats = self.message_stats_cache.get(&cid);
         let messages = db_msgs
             .into_iter()
-            .enumerate()
-            .map(|(i, m)| WireMessage {
-                role: m.role,
-                content: m.content,
-                stats: cached_stats.and_then(|v| v.get(i).cloned().flatten()),
+            .map(|m| {
+                let stats = m
+                    .stats_json
+                    .as_deref()
+                    .and_then(|s| serde_json::from_str::<ResponseStats>(s).ok());
+                WireMessage {
+                    role: m.role,
+                    content: m.content,
+                    model: m.model,
+                    stats,
+                }
             })
             .collect();
 
@@ -362,8 +381,14 @@ impl DaemonCore {
     }
 
     fn send_to_client(&mut self, client_id: u64, ev: DaemonEvent) {
+        let mut drop_client = false;
         if let Some(c) = self.clients.iter().find(|c| c.id == client_id) {
-            let _ = c.tx.send(ev);
+            if c.tx.send(ev).is_err() {
+                drop_client = true;
+            }
+        }
+        if drop_client {
+            self.clients.retain(|c| c.id != client_id);
         }
     }
 
@@ -374,13 +399,120 @@ impl DaemonCore {
     }
 }
 
+struct LockFileGuard {
+    lock_path: PathBuf,
+    sock_path: Option<PathBuf>,
+}
+
+impl Drop for LockFileGuard {
+    fn drop(&mut self) {
+        if let Some(ref s) = self.sock_path {
+            let _ = fs::remove_file(s);
+        }
+        let _ = fs::remove_file(&self.lock_path);
+    }
+}
+
+fn pid_is_alive(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        Path::new(&format!("/proc/{pid}")).exists()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        true
+    }
+}
+
+fn try_acquire_pid_lock(lock_path: &Path) -> Result<bool> {
+    if let Some(parent) = lock_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    for _ in 0..3 {
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        match opts.open(lock_path) {
+            Ok(mut f) => {
+                let _ = write!(f, "{}", std::process::id());
+                return Ok(true);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                let stale = fs::read_to_string(lock_path)
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u32>().ok())
+                    .is_some_and(|pid| !pid_is_alive(pid));
+                if stale {
+                    let _ = fs::remove_file(lock_path);
+                    continue;
+                }
+                return Ok(false);
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(false)
+}
+
+fn ensure_private_dir(dir: &Path) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    }
+    Ok(())
+}
+
+fn trigger_daemon_shutdown(
+    core: &Arc<Mutex<DaemonCore>>,
+    shutdown: &Arc<AtomicBool>,
+    sock: &Path,
+) {
+    if shutdown.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    {
+        let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+        let conv_ids: Vec<i64> = guard.active_streams.keys().copied().collect();
+        for cid in conv_ids {
+            if let Some(stream) = guard.active_streams.get_mut(&cid) {
+                if let Some(tx) = stream.abort_tx.take() {
+                    let _ = tx.send(());
+                }
+            }
+        }
+        guard.broadcast(DaemonEvent::Shutdown);
+        if let Some(ref db) = guard.db {
+            db.checkpoint_wal();
+        }
+    }
+    thread::sleep(Duration::from_millis(60));
+    // Wake blocking listener.incoming() immediately
+    let _ = UnixStream::connect(sock);
+}
+
 pub fn run_daemon() -> Result<()> {
     let sock = daemon_socket_path();
     if let Some(parent) = sock.parent() {
-        fs::create_dir_all(parent)?;
+        ensure_private_dir(parent)?;
     }
-    let _ = fs::remove_file(&sock);
+    let daemon_lock = sock.with_extension("daemon.lock");
+    if !try_acquire_pid_lock(&daemon_lock)? {
+        // Another live hyprpilotd owns the socket already; do not hijack it.
+        return Ok(());
+    }
+    let _guard = LockFileGuard {
+        lock_path: daemon_lock,
+        sock_path: Some(sock.clone()),
+    };
 
+    let _ = fs::remove_file(&sock);
     let listener = UnixListener::bind(&sock)
         .with_context(|| format!("failed to bind shared daemon socket {}", sock.display()))?;
     #[cfg(unix)]
@@ -397,23 +529,58 @@ pub fn run_daemon() -> Result<()> {
             .enable_all()
             .build()?,
     );
-    let http = reqwest::Client::new();
+    let http = build_http_client();
 
     let core = Arc::new(Mutex::new(DaemonCore::new(config, tui_config, db)));
+    let shutdown = Arc::new(AtomicBool::new(false));
     maybe_trigger_daemon_fetch(&core, &runtime, &http);
 
+    // Handle SIGTERM / SIGINT cleanly so socket & WAL checkpoint on logout/kill
+    #[cfg(unix)]
+    {
+        let core_sig = Arc::clone(&core);
+        let shut_sig = Arc::clone(&shutdown);
+        let sock_sig = sock.clone();
+        runtime.spawn(async move {
+            use tokio::signal::unix::{SignalKind, signal};
+            let mut sigterm = signal(SignalKind::terminate()).ok();
+            let mut sigint = signal(SignalKind::interrupt()).ok();
+            tokio::select! {
+                _ = async {
+                    if let Some(ref mut s) = sigterm {
+                        s.recv().await;
+                    } else {
+                        std::future::pending::<()>().await;
+                    }
+                } => {}
+                _ = async {
+                    if let Some(ref mut s) = sigint {
+                        s.recv().await;
+                    } else {
+                        std::future::pending::<()>().await;
+                    }
+                } => {}
+            }
+            trigger_daemon_shutdown(&core_sig, &shut_sig, &sock_sig);
+        });
+    }
+
     for stream in listener.incoming().flatten() {
+        if shutdown.load(Ordering::SeqCst) {
+            break;
+        }
         let st = Arc::clone(&core);
         let rt = Arc::clone(&runtime);
         let client_http = http.clone();
         let sock_clone = sock.clone();
+        let shut_clone = Arc::clone(&shutdown);
         thread::spawn(move || {
             let Ok(write_stream) = stream.try_clone() else {
                 return;
             };
             let (tx, mut rx) = mpsc::unbounded_channel::<DaemonEvent>();
             let client_id = {
-                let mut guard = st.lock().unwrap();
+                let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                 let cid = guard.next_client_id;
                 guard.next_client_id += 1;
                 // If exactly 1 active stream is already running, auto-attach newly connected client
@@ -427,19 +594,17 @@ pub fn run_daemon() -> Result<()> {
                     tx: tx.clone(),
                     viewed_conversation_id: auto_view,
                 });
+                // Lockstep handshake: send ONLY Hello until client replies with DaemonCmd::Handshake
                 let _ = tx.send(DaemonEvent::Hello {
                     build_id: BUILD_ID.to_string(),
                 });
-                let _ = tx.send(DaemonEvent::GlobalSnapshot(guard.global_state()));
-                let _ = tx.send(DaemonEvent::ConversationSync(
-                    guard.conversation_view(auto_view),
-                ));
                 cid
             };
 
             let writer_handle = thread::spawn(move || {
                 let mut w = write_stream;
                 while let Some(ev) = rx.blocking_recv() {
+                    let is_shutdown = matches!(ev, DaemonEvent::Shutdown);
                     let Ok(mut line) = serde_json::to_string(&ev) else {
                         continue;
                     };
@@ -448,37 +613,40 @@ pub fn run_daemon() -> Result<()> {
                         break;
                     }
                     let _ = w.flush();
+                    if is_shutdown {
+                        break;
+                    }
                 }
             });
 
             let mut reader = BufReader::new(stream);
             let mut buf = String::new();
-            while reader.read_line(&mut buf).is_ok() {
+            while !shut_clone.load(Ordering::SeqCst) && reader.read_line(&mut buf).is_ok() {
                 if buf.is_empty() {
                     break;
                 }
                 let trimmed = buf.trim();
                 if let Ok(cmd) = serde_json::from_str::<DaemonCmd>(trimmed) {
                     if matches!(cmd, DaemonCmd::QuitDaemon) {
-                        {
-                            let mut guard = st.lock().unwrap();
-                            guard.broadcast(DaemonEvent::Shutdown);
-                        }
-                        let _ = fs::remove_file(&sock_clone);
-                        std::process::exit(0);
+                        trigger_daemon_shutdown(&st, &shut_clone, &sock_clone);
+                        break;
                     }
                     handle_daemon_cmd(&st, &rt, &client_http, client_id, cmd);
                 }
                 buf.clear();
             }
             {
-                let mut guard = st.lock().unwrap();
+                let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                 guard.clients.retain(|c| c.id != client_id);
             }
             drop(writer_handle);
         });
     }
 
+    let guard = core.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(ref db) = guard.db {
+        db.checkpoint_wal();
+    }
     Ok(())
 }
 
@@ -488,7 +656,7 @@ fn maybe_trigger_daemon_fetch(
     http: &reqwest::Client,
 ) {
     let provider_opt = {
-        let guard = core.lock().unwrap();
+        let guard = core.lock().unwrap_or_else(|e| e.into_inner());
         guard
             .config
             .active_provider()
@@ -510,28 +678,41 @@ fn spawn_daemon_fetch(
     provider: crate::storage::config::ProviderProfile,
 ) {
     let target_id = provider.id.clone();
+    let prov_name = provider.name.clone();
     {
-        let mut guard = core.lock().unwrap();
-        guard.status = format!("Fetching models for {}...", provider.name);
+        let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+        guard.status = format!("Fetching models for {prov_name}...");
         guard.broadcast_global();
     }
     let st = Arc::clone(core);
     let client = http.clone();
     runtime.spawn(async move {
         let res = fetch_available_models(&client, &provider).await;
-        let mut guard = st.lock().unwrap();
+        let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
         match res {
             Ok(fetched) => {
                 let count = fetched.models.len();
                 let chosen = fetched.recommended.clone().unwrap_or_default();
+                let mut active_model = String::new();
                 if let Some(p) = guard.config.providers.iter_mut().find(|p| p.id == target_id) {
                     p.available_models = fetched.models;
-                    if !chosen.is_empty() {
-                        p.model = chosen.clone();
+                    // Only pick recommended automatically when current model is unset or no longer valid
+                    let current_ok = !p.model.trim().is_empty()
+                        && (p.available_models.is_empty()
+                            || p.available_models.iter().any(|m| m == &p.model));
+                    if !current_ok && !chosen.is_empty() {
+                        p.model = chosen;
                     }
+                    active_model = p.model.clone();
                 }
                 let _ = guard.config.save();
-                guard.status = format!("Fetched {count} models — selected {chosen}");
+                guard.status = if count == 0 {
+                    format!("No models returned for {prov_name}")
+                } else if active_model.is_empty() {
+                    format!("Fetched {count} models for {prov_name}")
+                } else {
+                    format!("Fetched {count} models • {active_model}")
+                };
             }
             Err(e) => {
                 guard.status = format!("Model fetch failed: {e:#}");
@@ -597,13 +778,12 @@ fn handle_daemon_cmd(
             }
         }
         DaemonCmd::DeleteConversation { conversation_id } => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(mut stream) = guard.active_streams.remove(&conversation_id) {
                 if let Some(tx) = stream.abort_tx.take() {
                     let _ = tx.send(());
                 }
             }
-            guard.message_stats_cache.remove(&conversation_id);
             if let Some(db) = &guard.db {
                 let _ = db.delete_conversation(conversation_id);
             }
@@ -622,7 +802,7 @@ fn handle_daemon_cmd(
         }
         DaemonCmd::SelectProvider { id } => {
             let should_fetch = {
-                let mut guard = core.lock().unwrap();
+                let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(p) = guard.config.providers.iter().find(|p| p.id == id).cloned() {
                     guard.config.active_provider_id = p.id.clone();
                     let _ = guard.config.save();
@@ -639,7 +819,7 @@ fn handle_daemon_cmd(
             }
         }
         DaemonCmd::SelectModel { model } => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             let active_id = guard.config.active_provider_id.clone();
             if let Some(p) = guard.config.providers.iter_mut().find(|p| p.id == active_id) {
                 p.model = model.clone();
@@ -650,15 +830,27 @@ fn handle_daemon_cmd(
         }
         DaemonCmd::FetchModels => {
             let prov = {
-                let guard = core.lock().unwrap();
+                let guard = core.lock().unwrap_or_else(|e| e.into_inner());
                 guard.config.active_provider().cloned()
             };
             if let Some(p) = prov {
                 spawn_daemon_fetch(core, runtime, http, p);
             }
         }
+        DaemonCmd::FetchModelsForProvider { id } => {
+            let prov = {
+                let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+                if let Ok(fresh) = AppConfig::load() {
+                    guard.config = fresh;
+                }
+                guard.config.providers.iter().find(|p| p.id == id).cloned()
+            };
+            if let Some(p) = prov {
+                spawn_daemon_fetch(core, runtime, http, p);
+            }
+        }
         DaemonCmd::ToggleLinuxQuick => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.config.linux_quick_mode = !guard.config.linux_quick_mode;
             let _ = guard.config.save();
             guard.status = format!(
@@ -672,10 +864,18 @@ fn handle_daemon_cmd(
             guard.broadcast_global();
         }
         DaemonCmd::SetLinuxQuick { enabled } => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.config.linux_quick_mode = enabled;
             let _ = guard.config.save();
             guard.broadcast_global();
+        }
+        DaemonCmd::SetActivePortal { id } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.config.portals.iter().any(|p| p.id == id) {
+                guard.config.active_portal_id = id;
+                let _ = guard.config.save();
+                guard.broadcast_global();
+            }
         }
         DaemonCmd::SetPreviewSide { side } => {
             let mut guard = core.lock().unwrap();
@@ -801,7 +1001,7 @@ fn start_prompt_in_daemon(
     }
 
     let setup = {
-        let mut guard = core.lock().unwrap();
+        let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
         if let Ok(fresh) = AppConfig::load() {
             guard.config = fresh;
         }
@@ -818,32 +1018,54 @@ fn start_prompt_in_daemon(
 
         let mut conv_title = derive_title_from_prompt(&prompt);
         let conv_id = if let Some(cid) = requested_conv_id {
-            if let Some(db) = &guard.db {
-                let _ = db.update_conversation_meta(cid, None, &provider.id, &provider.model);
-                if let Ok(list) = db.list_conversations("") {
-                    if let Some(found) = list.into_iter().find(|c| c.id == cid) {
-                        conv_title = found.title;
-                    }
+            let Some(db) = &guard.db else {
+                guard.status = "History database unavailable".to_string();
+                guard.broadcast_global();
+                return;
+            };
+            match db.get_conversation(cid) {
+                Ok(Some(existing)) => {
+                    conv_title = existing.title;
+                    let _ = db.update_conversation_meta(cid, None, &provider.id, &provider.model);
+                    cid
+                }
+                _ => {
+                    // Conversation was deleted from another client; reset sender cleanly
+                    guard.set_client_view(sender_client_id, None);
+                    let empty_view = guard.conversation_view(None);
+                    guard.send_to_client(
+                        sender_client_id,
+                        DaemonEvent::ConversationSync(empty_view),
+                    );
+                    guard.status = "Chat was deleted — switched to New chat".to_string();
+                    guard.broadcast_global();
+                    return;
                 }
             }
-            cid
         } else if let Some(db) = &guard.db {
             match db.create_conversation(&conv_title, &provider.id, &provider.model) {
                 Ok(cid) => cid,
-                Err(_) => return,
+                Err(e) => {
+                    guard.status = format!("Failed to save conversation: {e}");
+                    guard.broadcast_global();
+                    return;
+                }
             }
         } else {
+            guard.status = "History database unavailable".to_string();
+            guard.broadcast_global();
             return;
         };
 
         if let Some(db) = &guard.db {
-            let _ = db.add_message(conv_id, "user", &prompt);
+            let _ = db.add_message_with_meta(
+                conv_id,
+                "user",
+                &prompt,
+                Some(&provider.model),
+                None,
+            );
         }
-        guard
-            .message_stats_cache
-            .entry(conv_id)
-            .or_default()
-            .push(None);
 
         let history_msgs: Vec<AiMessage> = guard
             .db
@@ -872,6 +1094,7 @@ fn start_prompt_in_daemon(
                 title: conv_title.clone(),
                 model: provider.model.clone(),
                 accumulated_reply: String::new(),
+                is_regenerate: false,
                 abort_tx: Some(abort_tx),
             },
         );
@@ -901,7 +1124,7 @@ fn regenerate_in_daemon(
     conv_id: i64,
 ) {
     let setup = {
-        let mut guard = core.lock().unwrap();
+        let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
         if guard.active_streams.contains_key(&conv_id) {
             return;
         }
@@ -911,18 +1134,18 @@ fn regenerate_in_daemon(
         let Some(provider) = guard.config.active_provider().cloned() else {
             return;
         };
-        if let Some(db) = &guard.db {
-            if db.delete_last_message_if_role(conv_id, "assistant").unwrap_or(false) {
-                if let Some(stats_vec) = guard.message_stats_cache.get_mut(&conv_id) {
-                    stats_vec.pop();
-                }
-            }
+        let Some(db) = &guard.db else {
+            return;
+        };
+        let Ok(Some(conv_summary)) = db.get_conversation(conv_id) else {
+            return;
+        };
+        // Keep prior assistant reply safely in DB until the replacement stream succeeds
+        let mut db_msgs = db.get_messages(conv_id).unwrap_or_default();
+        if db_msgs.last().is_some_and(|m| m.role == "assistant") {
+            db_msgs.pop();
         }
-        let history_msgs: Vec<AiMessage> = guard
-            .db
-            .as_ref()
-            .and_then(|db| db.get_messages(conv_id).ok())
-            .unwrap_or_default()
+        let history_msgs: Vec<AiMessage> = db_msgs
             .into_iter()
             .map(|m| AiMessage {
                 role: m.role,
@@ -932,13 +1155,7 @@ fn regenerate_in_daemon(
         if history_msgs.is_empty() {
             return;
         }
-        let title = guard
-            .db
-            .as_ref()
-            .and_then(|db| db.list_conversations("").ok())
-            .and_then(|l| l.into_iter().find(|c| c.id == conv_id))
-            .map(|c| c.title)
-            .unwrap_or_else(|| "Chat".to_string());
+        let title = conv_summary.title;
 
         for c in &mut guard.clients {
             if c.id == sender_client_id || c.viewed_conversation_id.is_none() {
@@ -954,6 +1171,7 @@ fn regenerate_in_daemon(
                 title: title.clone(),
                 model: provider.model.clone(),
                 accumulated_reply: String::new(),
+                is_regenerate: true,
                 abort_tx: Some(abort_tx),
             },
         );
@@ -1006,14 +1224,14 @@ fn spawn_stream_task(
                 ev = rx.recv() => {
                     match ev {
                         Some(StreamEvent::Delta(chunk)) => {
-                            let mut guard = st.lock().unwrap();
+                            let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                             if let Some(s) = guard.active_streams.get_mut(&conv_id) {
                                 s.accumulated_reply.push_str(&chunk);
+                                guard.broadcast(DaemonEvent::StreamDelta {
+                                    conversation_id: conv_id,
+                                    chunk,
+                                });
                             }
-                            guard.broadcast(DaemonEvent::StreamDelta {
-                                conversation_id: conv_id,
-                                chunk,
-                            });
                         }
                         Some(StreamEvent::Stats(s)) => {
                             last_stats = Some(s);
@@ -1028,23 +1246,27 @@ fn spawn_stream_task(
             }
         }
 
-        let mut guard = st.lock().unwrap();
-        let accumulated = guard
-            .active_streams
-            .remove(&conv_id)
-            .map(|s| s.accumulated_reply)
-            .unwrap_or_default();
+        let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(stream) = guard.active_streams.remove(&conv_id) else {
+            // Conversation was deleted while streaming; do not pollute status or emit zombie events
+            return;
+        };
+        let accumulated = stream.accumulated_reply;
 
         let final_text = if let Some(ref err) = err_msg {
-            guard.status = "Request failed".to_string();
+            guard.status = format!("Request failed: {err}");
             if accumulated.is_empty() {
                 format!("[Error: {err}]")
             } else {
                 format!("{accumulated}\n\n[Error: {err}]")
             }
-        } else if stopped_early && accumulated.is_empty() {
+        } else if stopped_early {
             guard.status = "Stopped".to_string();
-            "[Stopped]".to_string()
+            if accumulated.is_empty() {
+                "[Stopped]".to_string()
+            } else {
+                accumulated
+            }
         } else {
             if let Some(ref s) = last_stats {
                 let summary = s.format_compact();
@@ -1059,15 +1281,30 @@ fn spawn_stream_task(
             accumulated
         };
 
+        let stats_json = last_stats
+            .as_ref()
+            .and_then(|s| serde_json::to_string(s).ok());
         if err_msg.is_none() {
             if let Some(db) = &guard.db {
-                let _ = db.add_message(conv_id, "assistant", &final_text);
+                if stream.is_regenerate {
+                    if !final_text.trim().is_empty() && final_text != "[Stopped]" {
+                        let _ = db.upsert_regenerated_assistant(
+                            conv_id,
+                            &final_text,
+                            Some(&model_name),
+                            stats_json.as_deref(),
+                        );
+                    }
+                } else {
+                    let _ = db.add_message_with_meta(
+                        conv_id,
+                        "assistant",
+                        &final_text,
+                        Some(&model_name),
+                        stats_json.as_deref(),
+                    );
+                }
             }
-            guard
-                .message_stats_cache
-                .entry(conv_id)
-                .or_default()
-                .push(last_stats.clone());
         }
 
         guard.broadcast(DaemonEvent::StreamFinished {
@@ -1100,15 +1337,40 @@ pub fn connect_or_spawn_daemon(
     role: ClientKind,
 ) -> Result<(DaemonHandle, mpsc::UnboundedReceiver<DaemonEvent>)> {
     let sock = daemon_socket_path();
+    if let Some(parent) = sock.parent() {
+        let _ = ensure_private_dir(parent);
+    }
 
     let mut stream = try_connect_matching_build(&sock)?;
     if stream.is_none() {
-        spawn_daemon_process()?;
-        for _ in 0..60 {
+        let spawn_lock = sock.with_extension("spawn.lock");
+        let mut _spawn_guard = None;
+        for _ in 0..40 {
+            if try_acquire_pid_lock(&spawn_lock)? {
+                _spawn_guard = Some(LockFileGuard {
+                    lock_path: spawn_lock.clone(),
+                    sock_path: None,
+                });
+                break;
+            }
             thread::sleep(Duration::from_millis(25));
             if let Ok(Some(s)) = try_connect_matching_build(&sock) {
                 stream = Some(s);
                 break;
+            }
+        }
+        if stream.is_none() {
+            // Re-check inside spawn lock before launching a new daemon
+            stream = try_connect_matching_build(&sock)?;
+        }
+        if stream.is_none() {
+            spawn_daemon_process()?;
+            for _ in 0..60 {
+                thread::sleep(Duration::from_millis(25));
+                if let Ok(Some(s)) = try_connect_matching_build(&sock) {
+                    stream = Some(s);
+                    break;
+                }
             }
         }
     }
@@ -1154,9 +1416,31 @@ pub fn connect_or_spawn_daemon(
             }
             line.clear();
         }
+        let _ = ev_tx.send(DaemonEvent::Disconnected);
     });
 
     Ok((DaemonHandle { tx: cmd_tx }, ev_rx))
+}
+
+/// Read one newline-delimited line directly from `UnixStream` without `BufReader` over-read.
+fn read_line_unbuffered(stream: &mut UnixStream) -> Option<String> {
+    let mut bytes = Vec::with_capacity(128);
+    let mut byte = [0u8; 1];
+    loop {
+        match stream.read(&mut byte) {
+            Ok(0) | Err(_) => return None,
+            Ok(_) => {
+                if byte[0] == b'\n' {
+                    break;
+                }
+                bytes.push(byte[0]);
+                if bytes.len() > 8192 {
+                    return None;
+                }
+            }
+        }
+    }
+    String::from_utf8(bytes).ok()
 }
 
 fn try_connect_matching_build(sock: &std::path::Path) -> Result<Option<UnixStream>> {
@@ -1164,18 +1448,16 @@ fn try_connect_matching_build(sock: &std::path::Path) -> Result<Option<UnixStrea
         return Ok(None);
     };
     let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
-    let mut reader = BufReader::new(stream.try_clone()?);
-    let mut first = String::new();
-    let ok = reader.read_line(&mut first).is_ok() && !first.is_empty();
+    let first_opt = read_line_unbuffered(&mut stream);
     let _ = stream.set_read_timeout(None);
-    if !ok {
+    let Some(first) = first_opt else {
         return Ok(None);
-    }
+    };
     if let Ok(DaemonEvent::Hello { build_id }) = serde_json::from_str::<DaemonEvent>(first.trim()) {
         if build_id == BUILD_ID {
             return Ok(Some(stream));
         }
-        // Stale daemon from an older build: ask it to shut down cleanly and replace it.
+        // Stale daemon from an older build: ask it to shut down cleanly and wait for exit.
         if let Ok(mut quit_line) = serde_json::to_string(&DaemonCmd::QuitDaemon) {
             quit_line.push('\n');
             let _ = stream.write_all(quit_line.as_bytes());
@@ -1188,7 +1470,6 @@ fn try_connect_matching_build(sock: &std::path::Path) -> Result<Option<UnixStrea
             }
             thread::sleep(Duration::from_millis(25));
         }
-        let _ = fs::remove_file(sock);
         return Ok(None);
     }
     Ok(None)
@@ -1269,6 +1550,7 @@ mod tests {
                 title: "Chat One".into(),
                 model: "m1".into(),
                 accumulated_reply: "partial 1".into(),
+                is_regenerate: false,
                 abort_tx: None,
             },
         );
@@ -1288,6 +1570,7 @@ mod tests {
                 title: "Chat Two".into(),
                 model: "m1".into(),
                 accumulated_reply: "partial 2".into(),
+                is_regenerate: false,
                 abort_tx: None,
             },
         );

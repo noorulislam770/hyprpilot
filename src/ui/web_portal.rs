@@ -11,6 +11,8 @@ pub struct WebPortalPane {
     config: Rc<RefCell<AppConfig>>,
     #[cfg(feature = "web-portal")]
     inner: Rc<RefCell<PortalState>>,
+    #[cfg(feature = "web-portal")]
+    on_portal_change: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
 }
 
 #[cfg(feature = "web-portal")]
@@ -23,6 +25,7 @@ struct PortalState {
     tab_bar: gtk4::Box,
     active_id: String,
     url_label: gtk4::Label,
+    load_spinner: gtk4::Spinner,
     syncing: bool,
 }
 
@@ -73,13 +76,23 @@ impl WebPortalPane {
             open_ext_btn.add_css_class("flat");
             open_ext_btn.add_css_class("hypr-header-action");
 
+            let load_spinner = gtk4::Spinner::new();
+            load_spinner.set_size_request(14, 14);
+            load_spinner.set_visible(false);
+
             let url_label = gtk4::Label::new(None);
-            url_label.add_css_class("hypr-url-pill");
             url_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            url_label.set_max_width_chars(32);
+            url_label.set_max_width_chars(30);
+
+            let url_btn = gtk4::Button::new();
+            url_btn.add_css_class("flat");
+            url_btn.add_css_class("hypr-url-pill");
+            url_btn.set_tooltip_text(Some("Click to copy current URL"));
+            url_btn.set_child(Some(&url_label));
 
             top_bar.append(&scroller);
-            top_bar.append(&url_label);
+            top_bar.append(&load_spinner);
+            top_bar.append(&url_btn);
             top_bar.append(&back_btn);
             top_bar.append(&fwd_btn);
             top_bar.append(&reload_btn);
@@ -101,14 +114,43 @@ impl WebPortalPane {
                 buttons: HashMap::new(),
                 tab_bar,
                 active_id,
-                url_label,
+                url_label: url_label.clone(),
+                load_spinner,
                 syncing: false,
             }));
+
+            let on_portal_change: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>> =
+                Rc::new(RefCell::new(None));
+
+            {
+                let st_url = inner.clone();
+                let lbl_copy = url_label.clone();
+                url_btn.connect_clicked(move |_| {
+                    use webkit6::prelude::*;
+                    let uri_opt = st_url
+                        .borrow()
+                        .current_view()
+                        .and_then(|v| v.uri().map(|u| u.to_string()));
+                    if let Some(uri) = uri_opt {
+                        super::copy_to_clipboard(&uri);
+                        lbl_copy.set_text("Copied URL ✓");
+                        let lbl_reset = lbl_copy.clone();
+                        let uri_back = uri.clone();
+                        gtk4::glib::timeout_add_local_once(
+                            std::time::Duration::from_millis(1200),
+                            move || {
+                                lbl_reset.set_text(&uri_back);
+                            },
+                        );
+                    }
+                });
+            }
 
             let pane = Self {
                 root,
                 config: config.clone(),
                 inner: inner.clone(),
+                on_portal_change: on_portal_change.clone(),
             };
             pane.rebuild_tabs();
 
@@ -171,11 +213,22 @@ impl WebPortalPane {
         }
     }
 
+    pub fn set_on_portal_change<F: Fn(&str) + 'static>(&self, cb: F) {
+        #[cfg(feature = "web-portal")]
+        {
+            *self.on_portal_change.borrow_mut() = Some(Rc::new(cb));
+        }
+        #[cfg(not(feature = "web-portal"))]
+        {
+            let _ = cb;
+        }
+    }
+
     pub fn ensure_active_loaded(&self) {
         #[cfg(feature = "web-portal")]
         {
             let active = self.inner.borrow().active_id.clone();
-            Self::activate_portal(&self.inner, &self.config, &active);
+            Self::activate_portal(&self.inner, &self.config, &self.on_portal_change, &active);
         }
     }
 
@@ -193,6 +246,17 @@ impl WebPortalPane {
                 for p in &portals {
                     st.urls.insert(p.id.clone(), p.url.clone());
                 }
+                let removed: Vec<String> = st
+                    .views
+                    .keys()
+                    .filter(|k| !st.urls.contains_key(*k))
+                    .cloned()
+                    .collect();
+                for dead_id in removed {
+                    if let Some(wv) = st.views.remove(&dead_id) {
+                        st.stack.remove(&wv);
+                    }
+                }
             }
 
             for portal in portals {
@@ -202,12 +266,13 @@ impl WebPortalPane {
                 let pid = portal.id.clone();
                 let st_ref = self.inner.clone();
                 let cfg_ref = self.config.clone();
+                let cb_ref = self.on_portal_change.clone();
                 btn.connect_clicked(move |b| {
                     if st_ref.borrow().syncing {
                         return;
                     }
                     if b.is_active() {
-                        Self::activate_portal(&st_ref, &cfg_ref, &pid);
+                        Self::activate_portal(&st_ref, &cfg_ref, &cb_ref, &pid);
                     } else if st_ref.borrow().active_id == pid {
                         b.set_active(true);
                     }
@@ -227,7 +292,7 @@ impl WebPortalPane {
                 (t, !st.views.is_empty())
             };
             if had_views && !target.is_empty() {
-                Self::activate_portal(&self.inner, &self.config, &target);
+                Self::activate_portal(&self.inner, &self.config, &self.on_portal_change, &target);
             }
         }
         #[cfg(not(feature = "web-portal"))]
@@ -240,6 +305,7 @@ impl WebPortalPane {
     fn activate_portal(
         inner: &Rc<RefCell<PortalState>>,
         config: &Rc<RefCell<AppConfig>>,
+        on_portal_change: &Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
         id: &str,
     ) {
         use webkit6::prelude::*;
@@ -250,13 +316,14 @@ impl WebPortalPane {
         };
 
         if need_create {
-            let (session, url, stack, url_lbl) = {
+            let (session, url, stack, url_lbl, spinner) = {
                 let st = inner.borrow();
                 (
                     st.session.clone(),
                     st.urls.get(id).cloned().unwrap_or_default(),
                     st.stack.clone(),
                     st.url_label.clone(),
+                    st.load_spinner.clone(),
                 )
             };
             let settings = webkit6::Settings::new();
@@ -275,6 +342,20 @@ impl WebPortalPane {
             webview.connect_uri_notify(move |wv| {
                 if let Some(uri) = wv.uri() {
                     lbl_clone.set_text(uri.as_str());
+                }
+            });
+            let spn_clone = spinner.clone();
+            let id_owned = id.to_string();
+            let st_loading = inner.clone();
+            webview.connect_is_loading_notify(move |wv| {
+                if st_loading.borrow().active_id == id_owned {
+                    let loading = wv.is_loading();
+                    spn_clone.set_visible(loading);
+                    if loading {
+                        spn_clone.start();
+                    } else {
+                        spn_clone.stop();
+                    }
                 }
             });
 
@@ -296,6 +377,13 @@ impl WebPortalPane {
                 } else if let Some(u) = st.urls.get(id) {
                     st.url_label.set_text(u);
                 }
+                let loading = view.is_loading();
+                st.load_spinner.set_visible(loading);
+                if loading {
+                    st.load_spinner.start();
+                } else {
+                    st.load_spinner.stop();
+                }
             }
             st.buttons
                 .iter()
@@ -310,6 +398,9 @@ impl WebPortalPane {
         }
         inner.borrow_mut().syncing = false;
         config.borrow_mut().active_portal_id = id.to_string();
+        if let Some(cb) = on_portal_change.borrow().as_ref() {
+            cb(id);
+        }
     }
 }
 

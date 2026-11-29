@@ -164,10 +164,10 @@ pub fn parse_markdown_blocks(input: &str) -> Vec<MdBlock> {
                     };
                     pending_item = Some((bullet, indent));
                 }
-                Tag::Strong => cur_pango.push_str("<b>"),
-                Tag::Emphasis => cur_pango.push_str("<i>"),
-                Tag::Strikethrough => cur_pango.push_str("<s>"),
-                Tag::Link { dest_url, .. } => {
+                Tag::Strong if !in_table => cur_pango.push_str("<b>"),
+                Tag::Emphasis if !in_table => cur_pango.push_str("<i>"),
+                Tag::Strikethrough if !in_table => cur_pango.push_str("<s>"),
+                Tag::Link { dest_url, .. } if !in_table => {
                     let url = markup_escape_text(&dest_url);
                     if url.starts_with("http://") || url.starts_with("https://") {
                         cur_pango.push_str(&format!("<a href=\"{url}\">"));
@@ -254,10 +254,10 @@ pub fn parse_markdown_blocks(input: &str) -> Vec<MdBlock> {
                     );
                     pending_item = None;
                 }
-                TagEnd::Strong => cur_pango.push_str("</b>"),
-                TagEnd::Emphasis => cur_pango.push_str("</i>"),
-                TagEnd::Strikethrough => cur_pango.push_str("</s>"),
-                TagEnd::Link => {
+                TagEnd::Strong if !in_table => cur_pango.push_str("</b>"),
+                TagEnd::Emphasis if !in_table => cur_pango.push_str("</i>"),
+                TagEnd::Strikethrough if !in_table => cur_pango.push_str("</s>"),
+                TagEnd::Link if !in_table => {
                     if link_open {
                         // Close whichever tag was opened (<a> or <u>)
                         if cur_pango.rfind("<a ").is_some_and(|a_pos| {
@@ -305,9 +305,22 @@ pub fn parse_markdown_blocks(input: &str) -> Vec<MdBlock> {
                     cur_cell.push_str(&code);
                 } else {
                     let esc = markup_escape_text(&code);
+                    let dark = !gtk4::is_initialized() || libadwaita::StyleManager::default().is_dark();
+                    let (bg, fg) = if dark {
+                        ("#1E2636", "#E8BA62")
+                    } else {
+                        ("#EDF2F8", "#9E4725")
+                    };
                     cur_pango.push_str(&format!(
-                        "<tt><span background=\"#171614\" foreground=\"#E8A87C\"> {esc} </span></tt>"
+                        "<tt><span background=\"{bg}\" foreground=\"{fg}\"> {esc} </span></tt>"
                     ));
+                }
+            }
+            Event::Html(html) | Event::InlineHtml(html) => {
+                if in_table {
+                    cur_cell.push_str(&html);
+                } else {
+                    cur_pango.push_str(&markup_escape_text(&html));
                 }
             }
             Event::SoftBreak => {
@@ -482,6 +495,10 @@ fn build_code_card(lang: &str, code: &str, on_preview: Option<PreviewCallback>) 
     copy_btn.connect_clicked(move |btn| {
         copy_to_clipboard(&code_owned);
         btn.set_label("Copied ✓");
+        let btn_reset = btn.clone();
+        gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(1400), move || {
+            btn_reset.set_label("Copy");
+        });
     });
 
     header.append(&copy_btn);

@@ -49,16 +49,20 @@ pub fn copy_to_clipboard(text: &str) {
     if let Some(display) = gdk::Display::default() {
         display.clipboard().set_text(text);
     }
-    // Also mirror to wl-copy so the clipboard persists even if the window hides.
-    if let Ok(mut child) = Command::new("wl-copy")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        if let Some(mut stdin) = child.stdin.take() {
-            use std::io::Write;
-            let _ = stdin.write_all(text.as_bytes());
+    // Also mirror to wl-copy so the clipboard persists even if the window hides, reaping the child cleanly.
+    let owned = text.to_string();
+    std::thread::spawn(move || {
+        if let Ok(mut child) = Command::new("wl-copy")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            if let Some(mut stdin) = child.stdin.take() {
+                use std::io::Write;
+                let _ = stdin.write_all(owned.as_bytes());
+            }
+            let _ = child.wait();
         }
-    }
+    });
 }

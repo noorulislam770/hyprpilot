@@ -1,12 +1,15 @@
 use gtk4::gdk;
 use gtk4::prelude::*;
 use libadwaita as adw;
+use libadwaita::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 use tokio::runtime::Runtime;
 
 use super::copy_to_clipboard;
 use super::markdown_gtk::{PreviewCallback, render_markdown_widgets_with_preview};
+use crate::ai::ResponseStats;
 use crate::daemon::{
     ActiveStreamSummary, ClientKind, DaemonCmd, DaemonEvent, DaemonHandle, GlobalState,
     WireConversation, WireMessage, connect_or_spawn_daemon,
@@ -41,9 +44,11 @@ struct ChatState {
     history: Vec<WireConversation>,
     active_streams: Vec<ActiveStreamSummary>,
     current_streaming: bool,
+    pending_send: bool,
     live_text: String,
     live_label: Option<gtk4::Label>,
     syncing: bool,
+    w_badge: gtk4::Label,
     history_list: gtk4::ListBox,
     search_entry: gtk4::SearchEntry,
     content_stack: gtk4::Stack,
@@ -52,6 +57,7 @@ struct ChatState {
     composer: gtk4::TextView,
     send_btn: gtk4::Button,
     stop_btn: gtk4::Button,
+    fetch_models_btn: gtk4::Button,
     provider_dropdown: gtk4::DropDown,
     provider_ids: Vec<String>,
     model_dropdown: gtk4::DropDown,
@@ -169,6 +175,7 @@ impl NativeChatPane {
 
         let chips_flow = gtk4::FlowBox::new();
         chips_flow.set_selection_mode(gtk4::SelectionMode::None);
+        chips_flow.set_homogeneous(true);
         chips_flow.set_max_children_per_line(2);
         chips_flow.set_min_children_per_line(1);
         chips_flow.set_row_spacing(10);
@@ -248,6 +255,21 @@ impl NativeChatPane {
         comp_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         comp_scroll.set_child(Some(&composer));
 
+        let placeholder_lbl = gtk4::Label::new(Some(
+            "Ask anything… (Enter to send, Shift+Enter for newline)",
+        ));
+        placeholder_lbl.add_css_class("hypr-composer-placeholder");
+        placeholder_lbl.set_halign(gtk4::Align::Start);
+        placeholder_lbl.set_valign(gtk4::Align::Start);
+        placeholder_lbl.set_margin_start(4);
+        placeholder_lbl.set_margin_top(6);
+        placeholder_lbl.set_can_target(false);
+
+        let composer_overlay = gtk4::Overlay::new();
+        composer_overlay.set_hexpand(true);
+        composer_overlay.set_child(Some(&comp_scroll));
+        composer_overlay.add_overlay(&placeholder_lbl);
+
         let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
         controls.add_css_class("composer-controls");
 
@@ -273,6 +295,7 @@ impl NativeChatPane {
         let send_btn = gtk4::Button::with_label("↑");
         send_btn.add_css_class("claude-send-btn");
         send_btn.set_tooltip_text(Some("Send (Enter)"));
+        send_btn.set_sensitive(false);
 
         controls.append(&provider_dropdown);
         controls.append(&model_dropdown);
@@ -281,7 +304,7 @@ impl NativeChatPane {
         controls.append(&stop_btn);
         controls.append(&send_btn);
 
-        composer_card.append(&comp_scroll);
+        composer_card.append(&composer_overlay);
         composer_card.append(&controls);
 
         composer_outer.append(&status_lbl);
@@ -309,9 +332,11 @@ impl NativeChatPane {
             history: Vec::new(),
             active_streams: Vec::new(),
             current_streaming: false,
+            pending_send: false,
             live_text: String::new(),
             live_label: None,
             syncing: false,
+            w_badge,
             history_list,
             search_entry: search_entry.clone(),
             content_stack,
@@ -320,6 +345,7 @@ impl NativeChatPane {
             composer: composer.clone(),
             send_btn: send_btn.clone(),
             stop_btn: stop_btn.clone(),
+            fetch_models_btn: fetch_models_btn.clone(),
             provider_dropdown: provider_dropdown.clone(),
             provider_ids: Vec::new(),
             model_dropdown: model_dropdown.clone(),
@@ -346,6 +372,7 @@ impl NativeChatPane {
             send_btn,
             stop_btn,
             composer,
+            placeholder_lbl,
             linux_btn,
             provider_dropdown,
             model_dropdown,
@@ -353,20 +380,94 @@ impl NativeChatPane {
             chip_buttons,
         );
 
-        if let Some(mut rx) = daemon_rx {
-            let pane_ev = pane.clone();
-            gtk4::glib::MainContext::default().spawn_local(async move {
-                while let Some(ev) = rx.recv().await {
-                    let is_shutdown = matches!(ev, DaemonEvent::Shutdown);
-                    pane_ev.handle_daemon_event(ev);
-                    if is_shutdown {
-                        break;
-                    }
-                }
-            });
+        if let Some(rx) = daemon_rx {
+            pane.attach_daemon_receiver(rx);
         }
 
         pane
+    }
+
+    fn attach_daemon_receiver(
+        &self,
+        mut rx: tokio::sync::mpsc::UnboundedReceiver<DaemonEvent>,
+    ) {
+        let pane_ev = self.clone();
+        gtk4::glib::MainContext::default().spawn_local(async move {
+            let mut explicit_shutdown = false;
+            while let Some(ev) = rx.recv().await {
+                if matches!(ev, DaemonEvent::Shutdown) {
+                    explicit_shutdown = true;
+                    break;
+                }
+                let is_disconnected = matches!(ev, DaemonEvent::Disconnected);
+                pane_ev.handle_daemon_event(ev);
+                if is_disconnected {
+                    break;
+                }
+            }
+            if !explicit_shutdown {
+                pane_ev.schedule_daemon_reconnect();
+            }
+        });
+    }
+
+    fn schedule_daemon_reconnect(&self) {
+        {
+            let mut st = self.state.borrow_mut();
+            st.daemon = None;
+            st.current_streaming = false;
+            st.live_label = None;
+            st.active_streams.clear();
+            st.stop_btn.set_visible(false);
+            st.send_btn.set_visible(true);
+            st.send_btn.set_sensitive(false);
+            st.status_lbl
+                .set_text("Daemon disconnected — reconnecting...");
+            st.status_lbl.set_visible(true);
+        }
+        let pane = self.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        std::thread::spawn(move || {
+            for attempt in 0..8 {
+                let delay = Duration::from_millis(150 * (1u64 << attempt.min(4)));
+                std::thread::sleep(delay);
+                if let Ok(conn) = connect_or_spawn_daemon(ClientKind::Gui) {
+                    let _ = tx.send(Ok(conn));
+                    return;
+                }
+            }
+            let _ = tx.send(Err(()));
+        });
+        gtk4::glib::MainContext::default().spawn_local(async move {
+            match rx.await {
+                Ok(Ok((handle, new_rx))) => {
+                    let prev_cid = {
+                        let mut st = pane.state.borrow_mut();
+                        st.daemon = Some(handle.clone());
+                        st.status_lbl.set_visible(false);
+                        let buf = st.composer.buffer();
+                        let has_text = !buf
+                            .text(&buf.start_iter(), &buf.end_iter(), false)
+                            .trim()
+                            .is_empty();
+                        st.send_btn.set_sensitive(has_text);
+                        st.active_conversation_id
+                    };
+                    pane.attach_daemon_receiver(new_rx);
+                    if prev_cid.is_some() {
+                        handle.send(DaemonCmd::SelectConversation {
+                            conversation_id: prev_cid,
+                        });
+                    }
+                }
+                _ => {
+                    let st = pane.state.borrow();
+                    st.status_lbl
+                        .set_text("Could not reconnect to hyprpilotd — click Send or restart");
+                    st.status_lbl.set_visible(true);
+                }
+            }
+        });
     }
 
     pub fn set_on_title_change<F: Fn(&str) + 'static>(&self, cb: F) {
@@ -384,6 +485,14 @@ impl NativeChatPane {
 
     pub fn notify_config_reloaded(&self) {
         self.send_daemon(DaemonCmd::ReloadConfig);
+    }
+
+    pub fn send_daemon_cmd(&self, cmd: DaemonCmd) {
+        self.send_daemon(cmd);
+    }
+
+    pub fn select_active_portal(&self, id: &str) {
+        self.send_daemon(DaemonCmd::SetActivePortal { id: id.to_string() });
     }
 
     fn send_daemon(&self, cmd: DaemonCmd) {
@@ -419,12 +528,26 @@ impl NativeChatPane {
         send_btn: gtk4::Button,
         stop_btn: gtk4::Button,
         composer: gtk4::TextView,
+        placeholder_lbl: gtk4::Label,
         linux_btn: gtk4::ToggleButton,
         provider_dropdown: gtk4::DropDown,
         model_dropdown: gtk4::DropDown,
         fetch_models_btn: gtk4::Button,
         chip_buttons: Vec<(gtk4::Button, &'static str)>,
     ) {
+        {
+            let pane_buf = self.clone();
+            let sb = send_btn.clone();
+            let ph = placeholder_lbl.clone();
+            composer.buffer().connect_changed(move |buf| {
+                let raw = buf.text(&buf.start_iter(), &buf.end_iter(), false);
+                ph.set_visible(raw.is_empty());
+                let st = pane_buf.state.borrow();
+                let connected = st.daemon.is_some();
+                let idle = !st.current_streaming && !st.pending_send;
+                sb.set_sensitive(!raw.trim().is_empty() && connected && idle);
+            });
+        }
         {
             let pane = self.clone();
             new_chat_btn.connect_clicked(move |_| pane.new_chat());
@@ -612,19 +735,40 @@ impl NativeChatPane {
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         let prov_list = gtk4::StringList::new(&refs);
 
-        let (dropdown, linux_btn) = {
+        let (dropdown, linux_btn, w_badge, fetch_btn, status_lbl, current_streaming) = {
             let mut st = self.state.borrow_mut();
             st.syncing = true;
             st.provider_ids = ids;
             st.history = gs.history;
             st.active_streams = gs.active_streams;
-            (st.provider_dropdown.clone(), st.linux_btn.clone())
+            (
+                st.provider_dropdown.clone(),
+                st.linux_btn.clone(),
+                st.w_badge.clone(),
+                st.fetch_models_btn.clone(),
+                st.status_lbl.clone(),
+                st.current_streaming,
+            )
         };
         dropdown.set_model(Some(&prov_list));
         if !labels.is_empty() {
             dropdown.set_selected(active_idx as u32);
         }
         linux_btn.set_active(gs.linux_quick_mode);
+        w_badge.set_text(&format!("{}  •  {}", gs.provider_name, gs.model));
+        fetch_btn.set_sensitive(true);
+        if !current_streaming {
+            if gs.status.contains("Fetching")
+                || gs.status.contains("failed")
+                || gs.status.contains("error")
+                || gs.status.contains("Error")
+            {
+                status_lbl.set_text(&gs.status);
+                status_lbl.set_visible(true);
+            } else {
+                status_lbl.set_visible(false);
+            }
+        }
         self.state.borrow_mut().syncing = false;
 
         self.apply_model_list(gs.models, &gs.model);
@@ -632,6 +776,12 @@ impl NativeChatPane {
     }
 
     pub fn fetch_models_for_active(&self) {
+        {
+            let st = self.state.borrow();
+            st.fetch_models_btn.set_sensitive(false);
+            st.status_lbl.set_text("Fetching available models...");
+            st.status_lbl.set_visible(true);
+        }
         self.send_daemon(DaemonCmd::FetchModels);
     }
 
@@ -641,6 +791,7 @@ impl NativeChatPane {
             st.active_conversation_id = None;
             st.messages.clear();
             st.current_streaming = false;
+            st.pending_send = false;
             st.live_text.clear();
             st.live_label = None;
             clear_box(&st.msg_box);
@@ -648,7 +799,12 @@ impl NativeChatPane {
             st.status_lbl.set_visible(false);
             st.stop_btn.set_visible(false);
             st.send_btn.set_visible(true);
-            st.send_btn.set_sensitive(true);
+            let buf = st.composer.buffer();
+            let has_text = !buf
+                .text(&buf.start_iter(), &buf.end_iter(), false)
+                .trim()
+                .is_empty();
+            st.send_btn.set_sensitive(has_text && st.daemon.is_some());
         }
         self.emit_title("New chat");
         self.send_daemon(DaemonCmd::SelectConversation {
@@ -701,6 +857,26 @@ impl NativeChatPane {
                 None => cached_history,
             }
         };
+
+        if summaries.is_empty() {
+            let msg = if query.trim().is_empty() {
+                "No conversations yet.\nSend a prompt to begin."
+            } else {
+                "No chats match your search."
+            };
+            let lbl = gtk4::Label::new(Some(msg));
+            lbl.add_css_class("hypr-empty-state");
+            lbl.set_wrap(true);
+            lbl.set_justify(gtk4::Justification::Center);
+            let lb_row = gtk4::ListBoxRow::new();
+            lb_row.set_activatable(false);
+            lb_row.set_selectable(false);
+            lb_row.set_focusable(false);
+            lb_row.set_child(Some(&lbl));
+            list.append(&lb_row);
+            self.emit_bg_activity();
+            return;
+        }
 
         for conv in summaries {
             let is_streaming = active_streams
@@ -765,7 +941,8 @@ impl NativeChatPane {
             text_btn.connect_clicked(move |_| pane_load.load_conversation(cid, &title_clone));
 
             let pane_del = self.clone();
-            del_btn.connect_clicked(move |_| pane_del.delete_conversation(cid));
+            let title_del = conv.title.clone();
+            del_btn.connect_clicked(move |_| pane_del.delete_conversation(cid, &title_del));
 
             row_box.append(&text_btn);
             if is_streaming {
@@ -801,15 +978,40 @@ impl NativeChatPane {
         self.focus_input();
     }
 
-    fn delete_conversation(&self, id: i64) {
-        self.send_daemon(DaemonCmd::DeleteConversation {
-            conversation_id: id,
+    fn delete_conversation(&self, id: i64, title: &str) {
+        let dialog = adw::AlertDialog::builder()
+            .heading("Delete conversation?")
+            .body(format!("Remove \"{title}\" permanently from chat history?"))
+            .build();
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("delete", "Delete");
+        dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        let pane = self.clone();
+        dialog.connect_response(None, move |_, resp| {
+            if resp == "delete" {
+                pane.send_daemon(DaemonCmd::DeleteConversation {
+                    conversation_id: id,
+                });
+            }
         });
+        let root_widget = self.root.clone();
+        dialog.present(Some(&root_widget));
     }
 
     fn send_current_prompt(&self) {
         let text = {
             let st = self.state.borrow();
+            if st.current_streaming || st.pending_send {
+                return;
+            }
+            if st.daemon.is_none() {
+                st.status_lbl
+                    .set_text("Daemon offline — reconnecting before sending...");
+                st.status_lbl.set_visible(true);
+                return;
+            }
             let buf = st.composer.buffer();
             buf.text(&buf.start_iter(), &buf.end_iter(), false)
                 .trim()
@@ -820,9 +1022,6 @@ impl NativeChatPane {
         }
         {
             let st = self.state.borrow();
-            if st.current_streaming {
-                return;
-            }
             st.composer.buffer().set_text("");
         }
         self.send_prompt_text(&text);
@@ -834,10 +1033,12 @@ impl NativeChatPane {
             return;
         }
         let conv_id = {
-            let st = self.state.borrow();
-            if st.current_streaming {
+            let mut st = self.state.borrow_mut();
+            if st.current_streaming || st.pending_send || st.daemon.is_none() {
                 return;
             }
+            st.pending_send = true;
+            st.send_btn.set_sensitive(false);
             st.active_conversation_id
         };
         self.send_daemon(DaemonCmd::SendPrompt {
@@ -863,13 +1064,14 @@ impl NativeChatPane {
 
     fn handle_daemon_event(&self, ev: DaemonEvent) {
         match ev {
-            DaemonEvent::Hello { .. } | DaemonEvent::Shutdown => {}
+            DaemonEvent::Hello { .. } | DaemonEvent::Shutdown | DaemonEvent::Disconnected => {}
             DaemonEvent::GlobalSnapshot(gs) => {
                 self.apply_global_state(gs);
             }
             DaemonEvent::ConversationSync(cv) => {
                 {
                     let mut st = self.state.borrow_mut();
+                    st.pending_send = false;
                     st.active_conversation_id = cv.conversation_id;
                     st.messages = cv.messages.clone();
                     st.current_streaming = cv.streaming;
@@ -880,7 +1082,6 @@ impl NativeChatPane {
                         st.content_stack.set_visible_child_name("welcome");
                         st.stop_btn.set_visible(false);
                         st.send_btn.set_visible(true);
-                        st.send_btn.set_sensitive(true);
                         st.status_lbl.set_visible(false);
                     } else {
                         st.content_stack.set_visible_child_name("thread");
@@ -890,7 +1091,13 @@ impl NativeChatPane {
                 let last_idx = cv.messages.len().saturating_sub(1);
                 for (i, m) in cv.messages.iter().enumerate() {
                     let show_regen = !cv.streaming && m.role == "assistant" && i == last_idx;
-                    self.append_rendered_message(&m.role, &m.content, None, show_regen);
+                    self.append_rendered_message(
+                        &m.role,
+                        &m.content,
+                        m.model.as_deref(),
+                        m.stats.as_ref(),
+                        show_regen,
+                    );
                 }
                 if cv.streaming {
                     let model_name = cv.streaming_model.as_deref().unwrap_or("...");
@@ -908,7 +1115,6 @@ impl NativeChatPane {
                     let st = self.state.borrow();
                     st.stop_btn.set_visible(false);
                     st.send_btn.set_visible(true);
-                    st.send_btn.set_sensitive(true);
                     st.status_lbl.set_visible(false);
                 }
                 self.refresh_history();
@@ -945,6 +1151,7 @@ impl NativeChatPane {
                 if should_attach {
                     {
                         let mut st = self.state.borrow_mut();
+                        st.pending_send = false;
                         st.active_conversation_id = Some(conversation_id);
                         st.current_streaming = true;
                         st.live_text.clear();
@@ -960,13 +1167,14 @@ impl NativeChatPane {
                             st.messages.push(WireMessage {
                                 role: "user".into(),
                                 content: user_prompt.clone(),
+                                model: Some(model.clone()),
                                 stats: None,
                             });
                         }
                     }
                     self.emit_title(&title);
                     if !regenerate && !user_prompt.is_empty() {
-                        self.append_rendered_message("user", &user_prompt, None, false);
+                        self.append_rendered_message("user", &user_prompt, None, None, false);
                     }
                     let live_lbl = self.append_streaming_placeholder("HyprPilot", &model);
                     {
@@ -1033,15 +1241,28 @@ impl NativeChatPane {
                         self.state.borrow_mut().messages.push(WireMessage {
                             role: "assistant".into(),
                             content: final_text.clone(),
-                            stats,
+                            model: Some(model.clone()),
+                            stats: stats.clone(),
                         });
-                        self.append_rendered_message("assistant", &final_text, Some(&model), true);
+                        self.append_rendered_message(
+                            "assistant",
+                            &final_text,
+                            Some(&model),
+                            stats.as_ref(),
+                            true,
+                        );
                     }
                     {
-                        let st = self.state.borrow();
+                        let mut st = self.state.borrow_mut();
+                        st.pending_send = false;
                         st.stop_btn.set_visible(false);
                         st.send_btn.set_visible(true);
-                        st.send_btn.set_sensitive(true);
+                        let buf = st.composer.buffer();
+                        let has_text = !buf
+                            .text(&buf.start_iter(), &buf.end_iter(), false)
+                            .trim()
+                            .is_empty();
+                        st.send_btn.set_sensitive(has_text && st.daemon.is_some());
                         st.status_lbl.set_visible(false);
                     }
                     self.scroll_to_bottom_if_following();
@@ -1099,8 +1320,13 @@ impl NativeChatPane {
         role: &str,
         content: &str,
         model_badge: Option<&str>,
+        stats: Option<&ResponseStats>,
         allow_regenerate: bool,
     ) {
+        if role == "error" {
+            self.append_error_bubble(content);
+            return;
+        }
         if role == "user" {
             let card = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
             card.add_css_class("chat-bubble-user");
@@ -1147,7 +1373,14 @@ impl NativeChatPane {
         copy_all.add_css_class("hypr-action-pill");
         copy_all.set_tooltip_text(Some("Copy full reply"));
         let full_text = content.to_string();
-        copy_all.connect_clicked(move |_| copy_to_clipboard(&full_text));
+        copy_all.connect_clicked(move |btn| {
+            copy_to_clipboard(&full_text);
+            btn.set_icon_name("object-select-symbolic");
+            let btn_reset = btn.clone();
+            gtk4::glib::timeout_add_local_once(Duration::from_millis(1400), move || {
+                btn_reset.set_icon_name("edit-copy-symbolic");
+            });
+        });
         header.append(&copy_all);
 
         if allow_regenerate {
@@ -1166,6 +1399,16 @@ impl NativeChatPane {
         let preview_cb = self.on_preview.borrow().clone();
         render_markdown_widgets_with_preview(&body_box, content, preview_cb);
         card.append(&body_box);
+
+        if let Some(st) = stats {
+            let compact = st.format_compact();
+            if !compact.is_empty() {
+                let stats_lbl = gtk4::Label::new(Some(&format!("· {compact}")));
+                stats_lbl.add_css_class("claude-history-subtitle");
+                stats_lbl.set_xalign(0.0);
+                card.append(&stats_lbl);
+            }
+        }
 
         self.state.borrow().msg_box.append(&card);
     }
@@ -1195,11 +1438,12 @@ impl NativeChatPane {
             .borrow()
             .content_stack
             .set_visible_child_name("thread");
-        self.append_rendered_message("user", "how to find dir", None, false);
+        self.append_rendered_message("user", "how to find dir", None, None, false);
         self.append_rendered_message(
             "assistant",
             "# Directory Search\n\nUse **find** with `type <d>`:\n\n| Flag | Meaning |\n| --- | --- |\n| -type d | Directories |\n\n```bash\nfind . -type d -name foo\n```",
             Some("test-model"),
+            None,
             true,
         );
         let msg_box = self.state.borrow().msg_box.clone();
