@@ -41,7 +41,7 @@ pub fn build_http_client() -> reqwest::Client
 
 - **What it does**: Build a shared HTTP client with bounded connect and idle read timeouts.
 - **Calls**: *none (leaf)*
-- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-500)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-514)
 
 <a id="fn-src-ai-mod-rs-coalesce_same_role_messages-27"></a>
 
@@ -77,7 +77,7 @@ pub fn format_compact(&self) -> String
 
 - **What it does**: Executes `format compact` on `ResponseStats`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1196), [`NativeChatPane::append_rendered_message`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-1322), [`render_styled_message`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6118)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1210), [`NativeChatPane::append_rendered_message`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-1477), [`render_styled_message`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6118)
 
 <a id="fn-src-ai-mod-rs-stream_chat-115"></a>
 
@@ -89,7 +89,7 @@ pub async fn stream_chat( client: reqwest::Client, provider: ProviderProfile, sy
 
 - **What it does**: Executes `stream chat`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1196), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-54), [`[test] gemini_and_anthropic_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-125)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1210), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-54), [`[test] gemini_and_anthropic_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-125)
 
 <a id="fn-src-ai-mod-rs-build_common_headers-148"></a>
 
@@ -296,7 +296,7 @@ pub async fn fetch_available_models( client: &reqwest::Client, provider: &Provid
 
 - **What it does**: Asynchronously fetches `fetch available models`; calls `build_common_headers`, `parse_model_entries`, `score_model`.
 - **Calls**: [`build_common_headers`](#fn-src-ai-mod-rs-build_common_headers-148), [`parse_model_entries`](#fn-src-ai-models-rs-parse_model_entries-109), [`score_model`](#fn-src-ai-models-rs-score_model-207)
-- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-674), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-483), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-54)
+- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-688), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-483), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-54)
 
 <a id="fn-src-ai-models-rs-parse_model_entries-109"></a>
 
@@ -416,7 +416,7 @@ pub fn expand_user_path(raw: &str) -> PathBuf
 
 - **What it does**: Executes `expand user path`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-32), [`start_ipc_server`](../gui/index.html#fn-src-ui-window-rs-start_ipc_server-496), [`PreviewPane::wire_signals`](../gui/index.html#fn-src-ui-preview-rs-previewpane-wire_signals-299), [`TuiClient::open_markdown_viewer`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-2597), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-6442), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-6479), [`src/bin/hyprpilot-tui.rs::main`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-6600)
+- **Called by**: [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-32), [`start_ipc_server`](../gui/index.html#fn-src-ui-window-rs-start_ipc_server-514), [`PreviewPane::wire_signals`](../gui/index.html#fn-src-ui-preview-rs-previewpane-wire_signals-299), [`TuiClient::open_markdown_viewer`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-2597), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-6442), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-6479), [`src/bin/hyprpilot-tui.rs::main`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-6600)
 
 <a id="fn-src-preview-rs-inspect_pdf-50"></a>
 

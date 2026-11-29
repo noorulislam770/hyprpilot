@@ -11,12 +11,66 @@ use super::copy_to_clipboard;
 use super::markdown_gtk::{PreviewCallback, render_markdown_widgets_with_preview};
 use crate::ai::ResponseStats;
 use crate::daemon::{
-    ActiveStreamSummary, ClientKind, DaemonCmd, DaemonEvent, DaemonHandle, GlobalState,
-    WireConversation, WireMessage, connect_or_spawn_daemon,
+    ActiveStreamSummary, ClientKind, ConversationView, DaemonCmd, DaemonEvent, DaemonHandle,
+    GlobalState, WireConversation, WireMessage, connect_or_spawn_daemon, wire_messages_from_db,
 };
 use crate::preview::PreviewKind;
 use crate::storage::config::AppConfig;
 use crate::storage::db::HistoryDb;
+
+/// Widget-name prefix identifying a Recents row; the conversation id follows it.
+const RECENT_ROW_PREFIX: &str = "recent-chat:";
+
+/// Recency groups shown as section headers in the Recents sidebar, newest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RecencyGroup {
+    Today,
+    Yesterday,
+    Previous7Days,
+    Previous30Days,
+    Older,
+}
+
+impl RecencyGroup {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Today => "Today",
+            Self::Yesterday => "Yesterday",
+            Self::Previous7Days => "Previous 7 days",
+            Self::Previous30Days => "Previous 30 days",
+            Self::Older => "Older",
+        }
+    }
+}
+
+/// Buckets an RFC 3339 timestamp by local calendar day relative to `today`.
+/// Unparseable or missing timestamps fall into [`RecencyGroup::Older`].
+fn recency_group(updated_at: &str, today: chrono::NaiveDate) -> RecencyGroup {
+    let Ok(ts) = chrono::DateTime::parse_from_rfc3339(updated_at) else {
+        return RecencyGroup::Older;
+    };
+    let day = ts.with_timezone(&chrono::Local).date_naive();
+    match (today - day).num_days() {
+        i64::MIN..=0 => RecencyGroup::Today,
+        1 => RecencyGroup::Yesterday,
+        2..=7 => RecencyGroup::Previous7Days,
+        8..=30 => RecencyGroup::Previous30Days,
+        _ => RecencyGroup::Older,
+    }
+}
+
+/// Short human label for a timestamp, used in row tooltips ("14:05", "Mon", "28 Nov").
+fn short_timestamp(updated_at: &str, today: chrono::NaiveDate) -> Option<String> {
+    let ts = chrono::DateTime::parse_from_rfc3339(updated_at)
+        .ok()?
+        .with_timezone(&chrono::Local);
+    Some(match recency_group(updated_at, today) {
+        RecencyGroup::Today => ts.format("%H:%M").to_string(),
+        RecencyGroup::Yesterday => "Yesterday".to_string(),
+        RecencyGroup::Previous7Days => ts.format("%A").to_string(),
+        _ => ts.format("%-d %b %Y").to_string(),
+    })
+}
 
 const QUICK_SUGGESTIONS: &[(&str, &str)] = &[
     ("Find a directory", "How to find a directory inside Linux by name?"),
@@ -34,6 +88,7 @@ pub struct NativeChatPane {
     on_title_change: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
     on_preview: Rc<RefCell<Option<PreviewCallback>>>,
     on_bg_activity: Rc<RefCell<Option<Rc<dyn Fn(usize)>>>>,
+    on_conversation_opened: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
 }
 
 struct ChatState {
@@ -50,6 +105,10 @@ struct ChatState {
     syncing: bool,
     w_badge: gtk4::Label,
     history_list: gtk4::ListBox,
+    /// Titles of the chats currently listed in the sidebar, keyed by conversation id.
+    row_titles: std::collections::HashMap<i64, String>,
+    /// True while a background reconnect to `hyprpilotd` is in progress.
+    reconnecting: bool,
     search_entry: gtk4::SearchEntry,
     content_stack: gtk4::Stack,
     msg_box: gtk4::Box,
@@ -79,15 +138,12 @@ impl NativeChatPane {
         // ------------------------------------------------------------------
         // Claude-style Left Sidebar
         // ------------------------------------------------------------------
-        let sidebar = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+        let sidebar = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         sidebar.add_css_class("claude-sidebar");
-        sidebar.set_margin_top(12);
-        sidebar.set_margin_bottom(10);
-        sidebar.set_margin_start(10);
-        sidebar.set_margin_end(10);
 
+        // Brand row is sized to line up with the 56px header bar on the right.
         let brand_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        brand_row.set_margin_bottom(2);
+        brand_row.add_css_class("hypr-sidebar-brand-row");
         let spark = gtk4::Label::new(Some("✦"));
         spark.add_css_class("claude-brand-spark");
         let brand = gtk4::Label::new(Some("HyprPilot"));
@@ -97,33 +153,47 @@ impl NativeChatPane {
         brand_row.append(&spark);
         brand_row.append(&brand);
 
-        let new_chat_btn = gtk4::Button::with_label("+  New chat");
+        // Primary action: quiet full-width button with a keycap hint instead of a loud fill.
+        let new_chat_btn = gtk4::Button::new();
         new_chat_btn.add_css_class("claude-new-chat-btn");
         new_chat_btn.set_tooltip_text(Some("Start a fresh conversation (Ctrl+N)"));
+        let new_chat_inner = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let new_chat_icon = gtk4::Image::from_icon_name("document-edit-symbolic");
+        let new_chat_lbl = gtk4::Label::new(Some("New chat"));
+        new_chat_lbl.set_hexpand(true);
+        new_chat_lbl.set_xalign(0.0);
+        let new_chat_key = gtk4::Label::new(Some("Ctrl N"));
+        new_chat_key.add_css_class("hypr-keycap");
+        new_chat_inner.append(&new_chat_icon);
+        new_chat_inner.append(&new_chat_lbl);
+        new_chat_inner.append(&new_chat_key);
+        new_chat_btn.set_child(Some(&new_chat_inner));
 
         let search_entry = gtk4::SearchEntry::new();
         search_entry.add_css_class("claude-sidebar-search");
-        search_entry.set_placeholder_text(Some("Search chats (Ctrl+K)..."));
+        search_entry.set_placeholder_text(Some("Search chats"));
 
-        let recents_lbl = gtk4::Label::new(Some("RECENTS"));
-        recents_lbl.add_css_class("claude-section-label");
-        recents_lbl.set_halign(gtk4::Align::Start);
-        recents_lbl.set_margin_top(6);
-        recents_lbl.set_margin_start(4);
-
+        // Recents: one activatable row per chat, grouped by recency (Today, Yesterday, ...).
+        // Using row activation (not buttons inside rows) gives arrow-key + Enter navigation.
         let history_list = gtk4::ListBox::new();
         history_list.set_selection_mode(gtk4::SelectionMode::None);
-        history_list.add_css_class("claude-history-list");
+        history_list.set_activate_on_single_click(true);
+        history_list.add_css_class("hypr-recents");
+        history_list.update_property(&[gtk4::accessible::Property::Label("Recent chats")]);
 
         let hist_scroll = gtk4::ScrolledWindow::new();
         hist_scroll.set_vexpand(true);
         hist_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+        hist_scroll.add_css_class("hypr-recents-scroll");
         hist_scroll.set_child(Some(&history_list));
 
-        sidebar.append(&brand_row);
-        sidebar.append(&new_chat_btn);
-        sidebar.append(&search_entry);
-        sidebar.append(&recents_lbl);
+        let top_box = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        top_box.add_css_class("hypr-sidebar-top");
+        top_box.append(&brand_row);
+        top_box.append(&new_chat_btn);
+        top_box.append(&search_entry);
+
+        sidebar.append(&top_box);
         sidebar.append(&hist_scroll);
 
         // ------------------------------------------------------------------
@@ -337,7 +407,9 @@ impl NativeChatPane {
             live_label: None,
             syncing: false,
             w_badge,
-            history_list,
+            history_list: history_list.clone(),
+            row_titles: std::collections::HashMap::new(),
+            reconnecting: false,
             search_entry: search_entry.clone(),
             content_stack,
             msg_box,
@@ -362,7 +434,29 @@ impl NativeChatPane {
             on_title_change: Rc::new(RefCell::new(None)),
             on_preview: Rc::new(RefCell::new(None)),
             on_bg_activity: Rc::new(RefCell::new(None)),
+            on_conversation_opened: Rc::new(RefCell::new(None)),
         };
+
+        {
+            let pane_rows = pane.clone();
+            history_list.connect_row_activated(move |_, row| {
+                let Some(id) = row
+                    .widget_name()
+                    .strip_prefix(RECENT_ROW_PREFIX)
+                    .and_then(|v| v.parse::<i64>().ok())
+                else {
+                    return;
+                };
+                let title = pane_rows
+                    .state
+                    .borrow()
+                    .row_titles
+                    .get(&id)
+                    .cloned()
+                    .unwrap_or_else(|| "Chat".to_string());
+                pane_rows.load_conversation(id, &title);
+            });
+        }
 
         pane.sync_providers_from_config();
         pane.refresh_history();
@@ -393,27 +487,24 @@ impl NativeChatPane {
     ) {
         let pane_ev = self.clone();
         gtk4::glib::MainContext::default().spawn_local(async move {
-            let mut explicit_shutdown = false;
             while let Some(ev) = rx.recv().await {
-                if matches!(ev, DaemonEvent::Shutdown) {
-                    explicit_shutdown = true;
-                    break;
-                }
-                let is_disconnected = matches!(ev, DaemonEvent::Disconnected);
+                // `Shutdown` is also sent when a newer build replaces the daemon, so it is
+                // handled like a disconnect: the GUI must reconnect (spawning the new daemon)
+                // instead of keeping a dead handle that silently drops every command.
+                let lost = matches!(ev, DaemonEvent::Shutdown | DaemonEvent::Disconnected);
                 pane_ev.handle_daemon_event(ev);
-                if is_disconnected {
+                if lost {
                     break;
                 }
             }
-            if !explicit_shutdown {
-                pane_ev.schedule_daemon_reconnect();
-            }
+            pane_ev.schedule_daemon_reconnect();
         });
     }
 
     fn schedule_daemon_reconnect(&self) {
         {
             let mut st = self.state.borrow_mut();
+            st.reconnecting = true;
             st.daemon = None;
             st.current_streaming = false;
             st.live_label = None;
@@ -443,6 +534,7 @@ impl NativeChatPane {
                 Ok(Ok((handle, new_rx))) => {
                     let prev_cid = {
                         let mut st = pane.state.borrow_mut();
+                        st.reconnecting = false;
                         st.daemon = Some(handle.clone());
                         st.status_lbl.set_visible(false);
                         let buf = st.composer.buffer();
@@ -461,9 +553,11 @@ impl NativeChatPane {
                     }
                 }
                 _ => {
-                    let st = pane.state.borrow();
-                    st.status_lbl
-                        .set_text("Could not reconnect to hyprpilotd — click Send or restart");
+                    let mut st = pane.state.borrow_mut();
+                    st.reconnecting = false;
+                    st.status_lbl.set_text(
+                        "Could not reconnect to hyprpilotd — showing saved chats; restart HyprPilot",
+                    );
                     st.status_lbl.set_visible(true);
                 }
             }
@@ -476,6 +570,19 @@ impl NativeChatPane {
 
     pub fn set_on_preview<F: Fn(PreviewKind, String, String) + 'static>(&self, cb: F) {
         *self.on_preview.borrow_mut() = Some(Rc::new(cb));
+    }
+
+    /// Called whenever the user opens a chat (from Recents or New chat), so the window can
+    /// bring the Chat view to the front and close an overlaid sidebar.
+    pub fn set_on_conversation_opened<F: Fn() + 'static>(&self, cb: F) {
+        *self.on_conversation_opened.borrow_mut() = Some(Rc::new(cb));
+    }
+
+    fn emit_conversation_opened(&self) {
+        let cb = self.on_conversation_opened.borrow().clone();
+        if let Some(cb) = cb {
+            cb();
+        }
     }
 
     pub fn set_on_bg_activity<F: Fn(usize) + 'static>(&self, cb: F) {
@@ -811,6 +918,7 @@ impl NativeChatPane {
             st.send_btn.set_sensitive(has_text && st.daemon.is_some());
         }
         self.emit_title("New chat");
+        self.emit_conversation_opened();
         self.send_daemon(DaemonCmd::SelectConversation {
             conversation_id: None,
         });
@@ -852,117 +960,124 @@ impl NativeChatPane {
                     .list_conversations(&query)
                     .unwrap_or_default()
                     .into_iter()
-                    .map(|c| WireConversation {
-                        id: c.id,
-                        title: c.title,
-                        model: c.model,
-                    })
+                    .map(WireConversation::from)
                     .collect(),
                 None => cached_history,
             }
         };
 
+        self.state.borrow_mut().row_titles = summaries
+            .iter()
+            .map(|c| (c.id, c.title.clone()))
+            .collect();
+
         if summaries.is_empty() {
-            let msg = if query.trim().is_empty() {
-                "No conversations yet.\nSend a prompt to begin."
+            let (heading, body) = if query.trim().is_empty() {
+                ("No chats yet", "Your conversations will appear here.")
             } else {
-                "No chats match your search."
+                ("No matches", "Try a different search term.")
             };
-            let lbl = gtk4::Label::new(Some(msg));
-            lbl.add_css_class("hypr-empty-state");
-            lbl.set_wrap(true);
-            lbl.set_justify(gtk4::Justification::Center);
+            let empty = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+            empty.add_css_class("hypr-recents-empty");
+            let h = gtk4::Label::new(Some(heading));
+            h.add_css_class("hypr-recents-empty-title");
+            let b = gtk4::Label::new(Some(body));
+            b.add_css_class("hypr-recents-empty-body");
+            b.set_wrap(true);
+            b.set_justify(gtk4::Justification::Center);
+            empty.append(&h);
+            empty.append(&b);
             let lb_row = gtk4::ListBoxRow::new();
             lb_row.set_activatable(false);
             lb_row.set_selectable(false);
             lb_row.set_focusable(false);
-            lb_row.set_child(Some(&lbl));
+            lb_row.add_css_class("hypr-recents-static");
+            lb_row.set_child(Some(&empty));
             list.append(&lb_row);
             self.emit_bg_activity();
             return;
         }
 
+        let today = chrono::Local::now().date_naive();
+        let mut current_group: Option<RecencyGroup> = None;
         for conv in summaries {
+            let group = recency_group(&conv.updated_at, today);
+            if current_group != Some(group) {
+                current_group = Some(group);
+                let header = gtk4::Label::new(Some(group.label()));
+                header.add_css_class("hypr-recents-group");
+                header.set_xalign(0.0);
+                let header_row = gtk4::ListBoxRow::new();
+                header_row.set_activatable(false);
+                header_row.set_selectable(false);
+                header_row.set_focusable(false);
+                header_row.add_css_class("hypr-recents-static");
+                header_row.set_child(Some(&header));
+                list.append(&header_row);
+            }
+
             let is_streaming = active_streams
                 .iter()
                 .any(|s| s.conversation_id == conv.id);
             let is_active = active_cid == Some(conv.id);
+
             let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-            row_box.add_css_class("claude-history-row");
-            if is_active {
-                row_box.add_css_class("claude-history-row-active");
-            }
-            if is_streaming {
-                row_box.add_css_class("claude-history-row-streaming");
-            }
+            row_box.add_css_class("hypr-recent-row-box");
 
-            let text_btn = gtk4::Button::new();
-            text_btn.add_css_class("flat");
-            text_btn.set_hexpand(true);
-
-            let text_col = gtk4::Box::new(gtk4::Orientation::Vertical, 3);
-            let title_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 5);
             if is_streaming {
                 let dot = gtk4::Label::new(Some("●"));
-                dot.add_css_class("claude-history-live-dot");
-                title_row.append(&dot);
+                dot.add_css_class("hypr-recent-live-dot");
+                dot.set_tooltip_text(Some("Generating a reply"));
+                row_box.append(&dot);
             }
+
             let title_lbl = gtk4::Label::new(Some(&conv.title));
-            title_lbl.add_css_class("claude-history-title");
+            title_lbl.add_css_class("hypr-recent-title");
             title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             title_lbl.set_xalign(0.0);
             title_lbl.set_hexpand(true);
-            title_row.append(&title_lbl);
-
-            let sub_text = if is_streaming {
-                format!("Generating… • {}", conv.model)
-            } else if is_active {
-                format!("Active • {}", conv.model)
-            } else {
-                conv.model.clone()
-            };
-            let sub_lbl = gtk4::Label::new(Some(&sub_text));
-            sub_lbl.add_css_class(if is_streaming {
-                "claude-history-subtitle-live"
-            } else {
-                "claude-history-subtitle"
-            });
-            sub_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            sub_lbl.set_xalign(0.0);
-            text_col.append(&title_row);
-            text_col.append(&sub_lbl);
-            text_btn.set_child(Some(&text_col));
+            row_box.append(&title_lbl);
 
             let del_btn = gtk4::Button::from_icon_name("user-trash-symbolic");
             del_btn.add_css_class("flat");
             del_btn.add_css_class("hypr-row-delete");
             del_btn.set_valign(gtk4::Align::Center);
             del_btn.set_tooltip_text(Some("Delete chat"));
-
-            let pane_load = self.clone();
-            let cid = conv.id;
-            let title_clone = conv.title.clone();
-            text_btn.connect_clicked(move |_| pane_load.load_conversation(cid, &title_clone));
-
+            del_btn.update_property(&[gtk4::accessible::Property::Label(&format!(
+                "Delete chat {}",
+                conv.title
+            ))]);
             let pane_del = self.clone();
+            let cid = conv.id;
             let title_del = conv.title.clone();
             del_btn.connect_clicked(move |_| pane_del.delete_conversation(cid, &title_del));
-
-            row_box.append(&text_btn);
-            if is_streaming {
-                let spinner = gtk4::Spinner::new();
-                spinner.set_size_request(14, 14);
-                spinner.set_valign(gtk4::Align::Center);
-                spinner.add_css_class("claude-history-spinner");
-                spinner.start();
-                row_box.append(&spinner);
-            }
             row_box.append(&del_btn);
 
             let lb_row = gtk4::ListBoxRow::new();
-            lb_row.set_activatable(false);
-            lb_row.set_selectable(false);
-            lb_row.set_focusable(false);
+            lb_row.set_widget_name(&format!("{RECENT_ROW_PREFIX}{}", conv.id));
+            lb_row.add_css_class("hypr-recent-row");
+            if is_active {
+                lb_row.add_css_class("hypr-recent-active");
+            }
+            if is_streaming {
+                lb_row.add_css_class("hypr-recent-streaming");
+            }
+            let mut tip = conv.title.clone();
+            let mut meta: Vec<String> = Vec::new();
+            if is_streaming {
+                meta.push("Generating…".to_string());
+            }
+            if !conv.model.trim().is_empty() {
+                meta.push(conv.model.clone());
+            }
+            if let Some(when) = short_timestamp(&conv.updated_at, today) {
+                meta.push(when);
+            }
+            if !meta.is_empty() {
+                tip.push('\n');
+                tip.push_str(&meta.join("  ·  "));
+            }
+            lb_row.set_tooltip_text(Some(&tip));
             lb_row.set_child(Some(&row_box));
             list.append(&lb_row);
         }
@@ -970,16 +1085,51 @@ impl NativeChatPane {
     }
 
     fn load_conversation(&self, id: i64, title: &str) {
-        {
+        let (connected, reconnecting) = {
             let mut st = self.state.borrow_mut();
             st.active_conversation_id = Some(id);
-        }
+            (st.daemon.is_some(), st.reconnecting)
+        };
         self.emit_title(title);
-        self.send_daemon(DaemonCmd::SelectConversation {
-            conversation_id: Some(id),
-        });
+        self.emit_conversation_opened();
+        if connected {
+            // The daemon answers with a ConversationSync that renders the thread.
+            self.send_daemon(DaemonCmd::SelectConversation {
+                conversation_id: Some(id),
+            });
+        } else {
+            // No daemon connection: render the saved thread straight from SQLite so the
+            // click is never silently dropped, and try to reconnect in the background.
+            if let Some(cv) = self.conversation_view_from_local_db(id, title) {
+                self.apply_conversation_view(cv);
+            }
+            if !reconnecting {
+                self.schedule_daemon_reconnect();
+            }
+        }
         self.refresh_history();
         self.focus_input();
+    }
+
+    /// Builds a read-only conversation view from the local history database.
+    fn conversation_view_from_local_db(&self, id: i64, title: &str) -> Option<ConversationView> {
+        let st = self.state.borrow();
+        let db = st.db_search.as_ref()?;
+        let title = db
+            .get_conversation(id)
+            .ok()
+            .flatten()
+            .map(|c| c.title)
+            .unwrap_or_else(|| title.to_string());
+        let messages = wire_messages_from_db(db.get_messages(id).ok()?);
+        Some(ConversationView {
+            conversation_id: Some(id),
+            title,
+            messages,
+            streaming: false,
+            streaming_model: None,
+            streaming_reply: String::new(),
+        })
     }
 
     fn delete_conversation(&self, id: i64, title: &str) {
@@ -1066,6 +1216,60 @@ impl NativeChatPane {
         }
     }
 
+    /// Replaces the visible thread with `cv` (daemon sync or local-DB fallback).
+    fn apply_conversation_view(&self, cv: ConversationView) {
+        {
+            let mut st = self.state.borrow_mut();
+            st.pending_send = false;
+            st.active_conversation_id = cv.conversation_id;
+            st.messages = cv.messages.clone();
+            st.current_streaming = cv.streaming;
+            st.live_text = cv.streaming_reply.clone();
+            st.live_label = None;
+            clear_box(&st.msg_box);
+            if cv.conversation_id.is_none() && cv.messages.is_empty() && !cv.streaming {
+                st.content_stack.set_visible_child_name("welcome");
+                st.stop_btn.set_visible(false);
+                st.send_btn.set_visible(true);
+                st.status_lbl.set_visible(false);
+            } else {
+                st.content_stack.set_visible_child_name("thread");
+            }
+        }
+        self.emit_title(&cv.title);
+        let last_idx = cv.messages.len().saturating_sub(1);
+        for (i, m) in cv.messages.iter().enumerate() {
+            let show_regen = !cv.streaming && m.role == "assistant" && i == last_idx;
+            self.append_rendered_message(
+                &m.role,
+                &m.content,
+                m.model.as_deref(),
+                m.stats.as_ref(),
+                show_regen,
+            );
+        }
+        if cv.streaming {
+            let model_name = cv.streaming_model.as_deref().unwrap_or("...");
+            let live_lbl = self.append_streaming_placeholder("HyprPilot", model_name);
+            if !cv.streaming_reply.is_empty() {
+                live_lbl.set_text(&cv.streaming_reply);
+            }
+            let mut st = self.state.borrow_mut();
+            st.live_label = Some(live_lbl);
+            st.send_btn.set_visible(false);
+            st.stop_btn.set_visible(true);
+            st.status_lbl.set_text(&format!("Streaming ({model_name})..."));
+            st.status_lbl.set_visible(true);
+        } else if cv.conversation_id.is_some() {
+            let st = self.state.borrow();
+            st.stop_btn.set_visible(false);
+            st.send_btn.set_visible(true);
+            st.status_lbl.set_visible(false);
+        }
+        self.refresh_history();
+        self.scroll_to_bottom();
+    }
+
     fn handle_daemon_event(&self, ev: DaemonEvent) {
         match ev {
             DaemonEvent::Hello { .. } | DaemonEvent::Shutdown | DaemonEvent::Disconnected => {}
@@ -1073,56 +1277,7 @@ impl NativeChatPane {
                 self.apply_global_state(gs);
             }
             DaemonEvent::ConversationSync(cv) => {
-                {
-                    let mut st = self.state.borrow_mut();
-                    st.pending_send = false;
-                    st.active_conversation_id = cv.conversation_id;
-                    st.messages = cv.messages.clone();
-                    st.current_streaming = cv.streaming;
-                    st.live_text = cv.streaming_reply.clone();
-                    st.live_label = None;
-                    clear_box(&st.msg_box);
-                    if cv.conversation_id.is_none() && cv.messages.is_empty() && !cv.streaming {
-                        st.content_stack.set_visible_child_name("welcome");
-                        st.stop_btn.set_visible(false);
-                        st.send_btn.set_visible(true);
-                        st.status_lbl.set_visible(false);
-                    } else {
-                        st.content_stack.set_visible_child_name("thread");
-                    }
-                }
-                self.emit_title(&cv.title);
-                let last_idx = cv.messages.len().saturating_sub(1);
-                for (i, m) in cv.messages.iter().enumerate() {
-                    let show_regen = !cv.streaming && m.role == "assistant" && i == last_idx;
-                    self.append_rendered_message(
-                        &m.role,
-                        &m.content,
-                        m.model.as_deref(),
-                        m.stats.as_ref(),
-                        show_regen,
-                    );
-                }
-                if cv.streaming {
-                    let model_name = cv.streaming_model.as_deref().unwrap_or("...");
-                    let live_lbl = self.append_streaming_placeholder("HyprPilot", model_name);
-                    if !cv.streaming_reply.is_empty() {
-                        live_lbl.set_text(&cv.streaming_reply);
-                    }
-                    let mut st = self.state.borrow_mut();
-                    st.live_label = Some(live_lbl);
-                    st.send_btn.set_visible(false);
-                    st.stop_btn.set_visible(true);
-                    st.status_lbl.set_text(&format!("Streaming ({model_name})..."));
-                    st.status_lbl.set_visible(true);
-                } else if cv.conversation_id.is_some() {
-                    let st = self.state.borrow();
-                    st.stop_btn.set_visible(false);
-                    st.send_btn.set_visible(true);
-                    st.status_lbl.set_visible(false);
-                }
-                self.refresh_history();
-                self.scroll_to_bottom();
+                self.apply_conversation_view(cv);
             }
             DaemonEvent::StreamStarted {
                 conversation_id,
@@ -1473,5 +1628,64 @@ impl NativeChatPane {
 fn clear_box(container: &gtk4::Box) {
     while let Some(child) = container.first_child() {
         container.remove(&child);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::{Local, NaiveDate, TimeZone};
+
+    fn rfc3339_local(y: i32, m: u32, d: u32, h: u32) -> String {
+        Local
+            .with_ymd_and_hms(y, m, d, h, 30, 0)
+            .single()
+            .expect("valid local time")
+            .to_rfc3339()
+    }
+
+    #[test]
+    fn recency_groups_follow_local_calendar_days() {
+        let today = NaiveDate::from_ymd_opt(2026, 11, 29).unwrap();
+        let cases = [
+            (rfc3339_local(2026, 11, 29, 0), RecencyGroup::Today),
+            (rfc3339_local(2026, 11, 29, 23), RecencyGroup::Today),
+            (rfc3339_local(2026, 11, 28, 23), RecencyGroup::Yesterday),
+            (rfc3339_local(2026, 11, 27, 12), RecencyGroup::Previous7Days),
+            (rfc3339_local(2026, 11, 22, 12), RecencyGroup::Previous7Days),
+            (rfc3339_local(2026, 11, 21, 12), RecencyGroup::Previous30Days),
+            (rfc3339_local(2026, 10, 30, 12), RecencyGroup::Previous30Days),
+            (rfc3339_local(2026, 10, 29, 12), RecencyGroup::Older),
+            // Clock skew (timestamp slightly in the future) still counts as today.
+            (rfc3339_local(2026, 11, 30, 1), RecencyGroup::Today),
+        ];
+        for (ts, expected) in cases {
+            assert_eq!(recency_group(&ts, today), expected, "for {ts}");
+        }
+    }
+
+    #[test]
+    fn missing_or_bad_timestamps_are_grouped_as_older() {
+        let today = NaiveDate::from_ymd_opt(2026, 11, 29).unwrap();
+        assert_eq!(recency_group("", today), RecencyGroup::Older);
+        assert_eq!(recency_group("yesterday-ish", today), RecencyGroup::Older);
+        assert_eq!(short_timestamp("", today), None);
+    }
+
+    #[test]
+    fn short_timestamps_use_time_today_and_dates_later() {
+        let today = NaiveDate::from_ymd_opt(2026, 11, 29).unwrap();
+        assert_eq!(
+            short_timestamp(&rfc3339_local(2026, 11, 29, 14), today).as_deref(),
+            Some("14:30")
+        );
+        assert_eq!(
+            short_timestamp(&rfc3339_local(2026, 11, 28, 9), today).as_deref(),
+            Some("Yesterday")
+        );
+        assert_eq!(
+            short_timestamp(&rfc3339_local(2026, 9, 3, 9), today).as_deref(),
+            Some("3 Sep 2026")
+        );
     }
 }

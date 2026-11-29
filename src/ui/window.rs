@@ -247,6 +247,24 @@ fn build_main_window_inner(
         });
     }
 
+    // Opening a chat from Recents (or New chat) must show it: switch to the Chat view and,
+    // when the sidebar is overlaid on a narrow window, close it so the thread is visible.
+    {
+        let vs = view_stack.clone();
+        let sp = split.clone();
+        let lbl = chat_title_lbl.clone();
+        let lnt = last_native_title.clone();
+        native_pane.set_on_conversation_opened(move || {
+            if vs.visible_child_name().as_deref() != Some("native") {
+                vs.set_visible_child_name("native");
+                lbl.set_text(&lnt.borrow());
+            }
+            if sp.is_collapsed() {
+                sp.set_show_sidebar(false);
+            }
+        });
+    }
+
     {
         let np = native_pane.clone();
         portal_pane.set_on_portal_change(move |portal_id| {

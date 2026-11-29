@@ -7073,6 +7073,7 @@ mod tests {
             id: 1,
             title: "Very long conversation title that must truncate cleanly in narrow sidebar"
                 .into(),
+            updated_at: String::new(),
             model: client.snap.model.clone(),
         }];
         client.snap.active_conversation_id = Some(1);
@@ -7134,11 +7135,13 @@ mod tests {
             WireConversation {
                 id: 1,
                 title: "First Saved Chat With Long Name".into(),
+                updated_at: String::new(),
                 model: "test-model".into(),
             },
             WireConversation {
                 id: 2,
                 title: "Active Generating Chat".into(),
+                updated_at: String::new(),
                 model: "llama-3:free".into(),
             },
         ];

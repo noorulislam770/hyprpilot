@@ -153,7 +153,7 @@ pub fn socket_path() -> PathBuf
 
 - **What it does**: Executes `socket path`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`quit_app`](../gui/index.html#fn-src-ui-window-rs-quit_app-491), [`start_ipc_server`](../gui/index.html#fn-src-ui-window-rs-start_ipc_server-496), [`send_ipc_command`](#fn-src-hyprland-mod-rs-send_ipc_command-257)
+- **Called by**: [`quit_app`](../gui/index.html#fn-src-ui-window-rs-quit_app-509), [`start_ipc_server`](../gui/index.html#fn-src-ui-window-rs-start_ipc_server-514), [`send_ipc_command`](#fn-src-hyprland-mod-rs-send_ipc_command-257)
 
 <a id="fn-src-storage-config-rs-tui_socket_path-267"></a>
 
@@ -177,7 +177,7 @@ pub fn daemon_socket_path() -> PathBuf
 
 - **What it does**: Executes `daemon socket path`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-500), [`connect_or_spawn_daemon`](../daemon/index.html#fn-src-daemon-rs-connect_or_spawn_daemon-1336), [`src/bin/hyprpilot-tui.rs::main`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-6600)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-514), [`connect_or_spawn_daemon`](../daemon/index.html#fn-src-daemon-rs-connect_or_spawn_daemon-1350), [`src/bin/hyprpilot-tui.rs::main`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-6600)
 
 <a id="fn-src-storage-config-rs-config_path-279"></a>
 
@@ -237,7 +237,7 @@ pub fn load_or_recover() -> Self
 
 - **What it does**: Loads `tui.toml`, or falls back to defaults after backing up an unreadable file. See `AppConfig::load_or_recover` for why the broken file is preserved.
 - **Calls**: [`backup_unloadable_config`](#fn-src-storage-config-rs-backup_unloadable_config-441), [`tui_config_path`](#fn-src-storage-config-rs-tui_config_path-283)
-- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-500)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-514)
 
 <a id="fn-src-storage-config-rs-tuiconfig-save-350"></a>
 
@@ -249,7 +249,7 @@ pub fn save(&self) -> Result<()>
 
 - **What it does**: Persists configuration/state for `save` on `TuiConfig`; calls `tui_config_path`, `write_atomic_file`.
 - **Calls**: [`tui_config_path`](#fn-src-storage-config-rs-tui_config_path-283), [`write_atomic_file`](#fn-src-storage-config-rs-write_atomic_file-475)
-- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-725)
+- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-739)
 
 <a id="fn-src-storage-config-rs-appconfig-load-361"></a>
 
@@ -261,7 +261,7 @@ pub fn load() -> Result<Self>
 
 - **What it does**: Loads persisted data for `load` on `AppConfig`; calls `AppConfig::save`, `config_path`, `default_providers`, `default_portals`.
 - **Calls**: [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-412), [`config_path`](#fn-src-storage-config-rs-config_path-279), [`default_providers`](#fn-src-storage-config-rs-default_providers-128), [`default_portals`](#fn-src-storage-config-rs-default_portals-213)
-- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-725), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-990), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1119), [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-19), [`NativeChatPane::apply_global_state`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-725), [`show_settings_dialog`](../gui/index.html#fn-src-ui-settings-rs-show_settings_dialog-49), [`TuiConfig::load`](#fn-src-storage-config-rs-tuiconfig-load-314)
+- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-739), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1004), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1133), [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-19), [`NativeChatPane::apply_global_state`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-832), [`show_settings_dialog`](../gui/index.html#fn-src-ui-settings-rs-show_settings_dialog-49), [`TuiConfig::load`](#fn-src-storage-config-rs-tuiconfig-load-314)
 
 <a id="fn-src-storage-config-rs-appconfig-load_or_recover-402"></a>
 
@@ -273,7 +273,7 @@ pub fn load_or_recover() -> Self
 
 - **What it does**: Loads `config.toml`, or falls back to defaults after backing up an unreadable file. A plain `load().unwrap_or_default()` is dangerous: the next `save()` (model switch, portal switch, quick-mode toggle) would overwrite the user's providers and API tokens with defaults. This copies the broken file to `config.toml.broken-<unix-secs>` (mode `0o600`) first, so nothing is lost and the user can fix and restore it.
 - **Calls**: [`backup_unloadable_config`](#fn-src-storage-config-rs-backup_unloadable_config-441), [`config_path`](#fn-src-storage-config-rs-config_path-279)
-- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-500), [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-32), [`run_gui_self_test`](../gui/index.html#fn-src-ui-window-rs-run_gui_self_test-565), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-514), [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-32), [`run_gui_self_test`](../gui/index.html#fn-src-ui-window-rs-run_gui_self_test-583), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344)
 
 <a id="fn-src-storage-config-rs-appconfig-save-412"></a>
 
@@ -285,7 +285,7 @@ pub fn save(&self) -> Result<()>
 
 - **What it does**: Persists configuration/state for `save` on `AppConfig`; calls `config_dir`, `config_path`, `write_private_file`.
 - **Calls**: [`config_dir`](#fn-src-storage-config-rs-config_dir-243), [`config_path`](#fn-src-storage-config-rs-config_path-279), [`write_private_file`](#fn-src-storage-config-rs-write_private_file-518)
-- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-674), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-725), [`show_settings_dialog`](../gui/index.html#fn-src-ui-settings-rs-show_settings_dialog-49), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-483), [`build_portals_page`](../gui/index.html#fn-src-ui-settings-rs-build_portals_page-994), [`TuiConfig::load`](#fn-src-storage-config-rs-tuiconfig-load-314), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-361)
+- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-688), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-739), [`show_settings_dialog`](../gui/index.html#fn-src-ui-settings-rs-show_settings_dialog-49), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-483), [`build_portals_page`](../gui/index.html#fn-src-ui-settings-rs-build_portals_page-994), [`TuiConfig::load`](#fn-src-storage-config-rs-tuiconfig-load-314), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-361)
 
 <a id="fn-src-storage-config-rs-appconfig-active_provider-420"></a>
 
@@ -297,7 +297,7 @@ pub fn active_provider(&self) -> Option<&ProviderProfile>
 
 - **What it does**: Executes `active provider` on `AppConfig`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::global_state`](../daemon/index.html#fn-src-daemon-rs-daemoncore-global_state-226), [`maybe_trigger_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-maybe_trigger_daemon_fetch-653), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-725), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-990), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1119), [`NativeChatPane::sync_models_from_active_provider`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-sync_models_from_active_provider-683), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344)
+- **Called by**: [`DaemonCore::global_state`](../daemon/index.html#fn-src-daemon-rs-daemoncore-global_state-258), [`maybe_trigger_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-maybe_trigger_daemon_fetch-667), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-739), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1004), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1133), [`NativeChatPane::sync_models_from_active_provider`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-sync_models_from_active_provider-790), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344)
 
 <a id="fn-src-storage-config-rs-appconfig-effective_system_prompt-427"></a>
 
@@ -309,7 +309,7 @@ pub fn effective_system_prompt(&self) -> Option<String>
 
 - **What it does**: Executes `effective system prompt` on `AppConfig`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-990), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1119), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344)
+- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1004), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1133), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344)
 
 <a id="fn-src-storage-config-rs-backup_unloadable_config-441"></a>
 
@@ -391,7 +391,7 @@ pub fn open_default() -> Result<Self>
 
 - **What it does**: Opens modal/resource for `open default` on `HistoryDb`; calls `data_dir`.
 - **Calls**: [`data_dir`](#fn-src-storage-config-rs-data_dir-249)
-- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-500), [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-74), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-514), [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-133), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344)
 
 <a id="fn-src-storage-db-rs-historydb-open-40"></a>
 
@@ -439,7 +439,7 @@ pub fn checkpoint_wal(&self)
 
 - **What it does**: Executes `checkpoint wal` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`trigger_daemon_shutdown`](../daemon/index.html#fn-src-daemon-rs-trigger_daemon_shutdown-472), [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-500)
+- **Called by**: [`trigger_daemon_shutdown`](../daemon/index.html#fn-src-daemon-rs-trigger_daemon_shutdown-486), [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-514)
 
 <a id="fn-src-storage-db-rs-historydb-create_conversation-107"></a>
 
@@ -451,7 +451,7 @@ pub fn create_conversation( &self, title: &str, provider_id: &str, model: &str, 
 
 - **What it does**: Executes `create conversation` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-990), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-303), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-221)
+- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1004), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-303), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-221)
 
 <a id="fn-src-storage-db-rs-historydb-get_conversation-122"></a>
 
@@ -463,7 +463,7 @@ pub fn get_conversation(&self, id: i64) -> Result<Option<ConversationSummary>>
 
 - **What it does**: Executes `get conversation` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::conversation_view`](../daemon/index.html#fn-src-daemon-rs-daemoncore-conversation_view-308), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-990), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1119)
+- **Called by**: [`DaemonCore::conversation_view`](../daemon/index.html#fn-src-daemon-rs-daemoncore-conversation_view-336), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1004), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1133), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-1115)
 
 <a id="fn-src-storage-db-rs-historydb-update_conversation_meta-130"></a>
 
@@ -475,7 +475,7 @@ pub fn update_conversation_meta( &self, id: i64, title: Option<&str>, provider_i
 
 - **What it does**: Executes `update conversation meta` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-990)
+- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1004)
 
 <a id="fn-src-storage-db-rs-historydb-add_message-152"></a>
 
@@ -499,7 +499,7 @@ pub fn add_message_with_meta( &self, conversation_id: i64, role: &str, content: 
 
 - **What it does**: Executes `add message with meta` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-990), [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1196), [`HistoryDb::add_message`](#fn-src-storage-db-rs-historydb-add_message-152), [`HistoryDb::upsert_regenerated_assistant`](#fn-src-storage-db-rs-historydb-upsert_regenerated_assistant-178)
+- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1004), [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1210), [`HistoryDb::add_message`](#fn-src-storage-db-rs-historydb-add_message-152), [`HistoryDb::upsert_regenerated_assistant`](#fn-src-storage-db-rs-historydb-upsert_regenerated_assistant-178)
 
 <a id="fn-src-storage-db-rs-historydb-upsert_regenerated_assistant-178"></a>
 
@@ -511,7 +511,7 @@ pub fn upsert_regenerated_assistant( &self, conversation_id: i64, content: &str,
 
 - **What it does**: Executes `upsert regenerated assistant` on `HistoryDb`; calls `HistoryDb::delete_last_message_if_role`, `HistoryDb::add_message_with_meta`.
 - **Calls**: [`HistoryDb::delete_last_message_if_role`](#fn-src-storage-db-rs-historydb-delete_last_message_if_role-252), [`HistoryDb::add_message_with_meta`](#fn-src-storage-db-rs-historydb-add_message_with_meta-156)
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1196)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1210)
 
 <a id="fn-src-storage-db-rs-historydb-list_conversations-189"></a>
 
@@ -523,7 +523,7 @@ pub fn list_conversations(&self, query: &str) -> Result<Vec<ConversationSummary>
 
 - **What it does**: Executes `list conversations` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::global_state`](../daemon/index.html#fn-src-daemon-rs-daemoncore-global_state-226), [`NativeChatPane::refresh_history`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-830), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-303)
+- **Called by**: [`DaemonCore::global_state`](../daemon/index.html#fn-src-daemon-rs-daemoncore-global_state-258), [`NativeChatPane::refresh_history`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-938), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-303)
 
 <a id="fn-src-storage-db-rs-historydb-get_messages-221"></a>
 
@@ -535,7 +535,7 @@ pub fn get_messages(&self, conversation_id: i64) -> Result<Vec<ChatMessage>>
 
 - **What it does**: Executes `get messages` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::conversation_view`](../daemon/index.html#fn-src-daemon-rs-daemoncore-conversation_view-308), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-990), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1119), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-303), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-221)
+- **Called by**: [`DaemonCore::conversation_view`](../daemon/index.html#fn-src-daemon-rs-daemoncore-conversation_view-336), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1004), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1133), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-1115), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-303), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-221)
 
 <a id="fn-src-storage-db-rs-historydb-delete_conversation-246"></a>
 
@@ -547,7 +547,7 @@ pub fn delete_conversation(&self, id: i64) -> Result<()>
 
 - **What it does**: Deletes persisted record for `delete conversation` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-725), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-303)
+- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-739), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-303)
 
 <a id="fn-src-storage-db-rs-historydb-delete_last_message_if_role-252"></a>
 
@@ -583,7 +583,7 @@ pub fn derive_title_from_prompt(prompt: &str) -> String
 
 - **What it does**: Executes `derive title from prompt`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-990), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344)
+- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1004), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6344)
 
 ### Unit / Integration Tests
 
@@ -825,7 +825,7 @@ pub fn snapshot_and_save_geometry() -> Result<Option<HyprClientSnapshot>>
 
 - **What it does**: Executes `snapshot and save geometry`; calls `find_hyprpilot_client`, `snapshot_client_geometry`, `save_geometry`.
 - **Calls**: [`find_hyprpilot_client`](#fn-src-hyprland-mod-rs-find_hyprpilot_client-153), [`snapshot_client_geometry`](#fn-src-hyprland-mod-rs-snapshot_client_geometry-237), [`save_geometry`](#fn-src-hyprland-mod-rs-save_geometry-69)
-- **Called by**: [`hide_to_background`](../gui/index.html#fn-src-ui-window-rs-hide_to_background-475), [`hide_window`](#fn-src-hyprland-mod-rs-hide_window-283), [`toggle_or_launch`](#fn-src-hyprland-mod-rs-toggle_or_launch-348)
+- **Called by**: [`hide_to_background`](../gui/index.html#fn-src-ui-window-rs-hide_to_background-493), [`hide_window`](#fn-src-hyprland-mod-rs-hide_window-283), [`toggle_or_launch`](#fn-src-hyprland-mod-rs-toggle_or_launch-348)
 
 <a id="fn-src-hyprland-mod-rs-hide_window-283"></a>
 

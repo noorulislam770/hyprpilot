@@ -10,6 +10,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.3.0] - 2026-11-29
+
+Redesigned GUI Recents sidebar and a fix for recent chats not opening in the main window.
+
+### Changed
+
+- **GUI Recents sidebar redesign (`src/ui/native_chat.rs`, `assets/style.css`, `assets/style_light.css`)**: Replaced the heavy bordered two-line chat cards with flat single-line rows grouped by recency (**Today**, **Yesterday**, **Previous 7 days**, **Previous 30 days**, **Older**). The open chat is marked with a Sky Focus tint and a 2px accent bar; streaming chats show a pulsing Terracotta dot. Delete buttons appear only on hover, keyboard focus, or for the open chat. Model and last-activity time moved into row tooltips. The green "New chat" button became a quiet full-width action with a `Ctrl N` keycap. The sidebar header lines up with the 56px header bar, and the inner frame margins are gone. Rows are now real `ListBox` activations, so arrow keys + Enter work, and rows carry accessible labels. The dark and light themes follow the design-system palette.
+- **IPC**: `WireConversation` gained an optional `updated_at` (RFC 3339) field (`#[serde(default)]`, backward compatible) to power the recency groups.
+
+### Fixed
+
+- **GUI: clicking a recent chat did not change the main view (`src/ui/native_chat.rs`, `src/ui/window.rs`)**. There were three causes:
+  - Opening a chat from the shared sidebar never switched away from **Web Portals**, so the thread loaded out of sight. The window now switches to the Chat view and closes an overlaid sidebar on narrow windows.
+  - When the GUI had no daemon connection, the click was silently dropped. It now renders the saved thread directly from the local SQLite history and reconnects in the background.
+  - A daemon `Shutdown` (also sent when a newer build replaces the daemon) left the GUI holding a dead connection forever. The GUI now reconnects, spawning the new daemon.
+
+---
+
 ## [0.2.1] - 2026-11-29
 
 Patch release from a full-codebase review: prevents config/token loss, keeps unsaved GUI Settings edits, hardens TUI CLI parsing, and documents the four-binary release layout. No config, database, or IPC changes; upgrading from 0.2.0 needs no migration.
@@ -100,6 +118,7 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/noorulislam770/hyprpilot/releases/tag/v0.2.0

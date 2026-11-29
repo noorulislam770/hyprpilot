@@ -24,7 +24,7 @@ use crate::ai::{AiMessage, ResponseStats, StreamEvent, build_http_client, stream
 use crate::storage::config::{
     AppConfig, AuthMode, TuiConfig, TuiKeybinds, daemon_socket_path,
 };
-use crate::storage::db::{ConversationSummary, HistoryDb, derive_title_from_prompt};
+use crate::storage::db::{ChatMessage, ConversationSummary, HistoryDb, derive_title_from_prompt};
 
 pub const BUILD_ID: &str = env!("HYPRPILOT_BUILD_ID");
 
@@ -50,6 +50,38 @@ pub struct WireConversation {
     pub id: i64,
     pub title: String,
     pub model: String,
+    /// Last activity time (RFC 3339, UTC) used to group chats by recency in the sidebar.
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+impl From<ConversationSummary> for WireConversation {
+    fn from(c: ConversationSummary) -> Self {
+        Self {
+            id: c.id,
+            title: c.title,
+            model: c.model,
+            updated_at: c.updated_at,
+        }
+    }
+}
+
+/// Converts stored messages into wire messages, decoding per-response stats.
+pub fn wire_messages_from_db(msgs: Vec<ChatMessage>) -> Vec<WireMessage> {
+    msgs.into_iter()
+        .map(|m| {
+            let stats = m
+                .stats_json
+                .as_deref()
+                .and_then(|s| serde_json::from_str::<ResponseStats>(s).ok());
+            WireMessage {
+                role: m.role,
+                content: m.content,
+                model: m.model,
+                stats,
+            }
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -272,11 +304,7 @@ impl DaemonCore {
             .and_then(|db| db.list_conversations("").ok())
             .unwrap_or_default()
             .into_iter()
-            .map(|c: ConversationSummary| WireConversation {
-                id: c.id,
-                title: c.title,
-                model: c.model,
-            })
+            .map(WireConversation::from)
             .collect();
         let active_streams = self
             .active_streams
@@ -334,21 +362,7 @@ impl DaemonCore {
             .as_ref()
             .and_then(|db| db.get_messages(cid).ok())
             .unwrap_or_default();
-        let messages = db_msgs
-            .into_iter()
-            .map(|m| {
-                let stats = m
-                    .stats_json
-                    .as_deref()
-                    .and_then(|s| serde_json::from_str::<ResponseStats>(s).ok());
-                WireMessage {
-                    role: m.role,
-                    content: m.content,
-                    model: m.model,
-                    stats,
-                }
-            })
-            .collect();
+        let messages = wire_messages_from_db(db_msgs);
 
         if let Some(stream) = self.active_streams.get(&cid) {
             ConversationView {

@@ -51,121 +51,203 @@
  * -------------------------------------------------------------------------- */
 .claude-sidebar {
     background-color: #0F131B;
-    border-right: 1px solid rgba(148, 175, 220, 0.11);
+    border-right: 1px solid rgba(148, 175, 220, 0.10);
+}
+
+.hypr-sidebar-top {
+    padding: 10px 10px 6px 10px;
+}
+
+.hypr-sidebar-brand-row {
+    min-height: 36px;
+    padding: 0 6px;
 }
 
 .claude-brand {
-    font-size: 15px;
+    font-size: 14.5px;
     font-weight: 700;
+    letter-spacing: 0.2px;
     color: #ECF0F6;
 }
 
 .claude-brand-spark {
     color: #D97757;
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 700;
 }
 
+/* Primary sidebar action: quiet surface, sky focus, keycap hint (no saturated fill). */
 .claude-new-chat-btn {
-    background-color: rgba(118, 208, 152, 0.14);
-    color: #76D098;
-    border: 1px solid rgba(118, 208, 152, 0.34);
-    border-radius: 10px;
-    padding: 8px 12px;
+    background-color: rgba(148, 175, 220, 0.07);
+    color: #ECF0F6;
+    border: 1px solid rgba(148, 175, 220, 0.14);
+    border-radius: 9px;
+    padding: 7px 10px;
     font-weight: 600;
+    transition: background-color 120ms ease, border-color 120ms ease;
 }
 
 .claude-new-chat-btn:hover {
-    background-color: rgba(118, 208, 152, 0.24);
-    border-color: rgba(118, 208, 152, 0.55);
+    background-color: rgba(105, 190, 225, 0.12);
+    border-color: rgba(105, 190, 225, 0.40);
+}
+
+.claude-new-chat-btn image {
+    color: #69BEE1;
+}
+
+.hypr-keycap {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #6C788E;
+    background-color: rgba(148, 175, 220, 0.08);
+    border: 1px solid rgba(148, 175, 220, 0.14);
+    border-radius: 5px;
+    padding: 0 5px;
 }
 
 .claude-sidebar-search {
-    background-color: #161C28;
-    border: 1px solid rgba(148, 175, 220, 0.14);
-    border-radius: 10px;
+    background-color: rgba(148, 175, 220, 0.05);
+    border: 1px solid rgba(148, 175, 220, 0.12);
+    border-radius: 9px;
     color: #ECF0F6;
-    padding: 2px 6px;
+    padding: 1px 6px;
+    min-height: 32px;
 }
 
 .claude-sidebar-search:focus-within {
     border-color: rgba(105, 190, 225, 0.55);
+    background-color: rgba(105, 190, 225, 0.06);
 }
 
-.claude-section-label {
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.7px;
-    color: #6C788E;
-}
-
-.claude-history-list {
+/* --------------------------------------------------------------------------
+ * Recents: flat single-line rows grouped by recency (Today, Yesterday, ...)
+ * -------------------------------------------------------------------------- */
+.hypr-recents-scroll {
     background-color: transparent;
 }
 
-.claude-history-row {
-    background-color: rgba(27, 34, 49, 0.42);
-    border: 1px solid rgba(148, 175, 220, 0.08);
-    border-left: 3px solid transparent;
-    border-radius: 10px;
-    padding: 6px 8px;
-    margin-bottom: 7px;
-    transition: background-color 140ms ease, border-color 140ms ease;
+.hypr-recents {
+    background-color: transparent;
+    padding: 0 8px 8px 8px;
 }
 
-.claude-history-row:hover {
-    background-color: #1E2636;
-    border-color: rgba(148, 175, 220, 0.20);
+.hypr-recents > row {
+    background-color: transparent;
+    border-radius: 8px;
+    padding: 0;
+    margin: 1px 0;
+    min-height: 0;
+    outline-offset: -2px;
 }
 
-.claude-history-row-active {
-    background-color: #1C273B;
-    border: 1px solid rgba(118, 208, 152, 0.28);
-    border-left: 3px solid #76D098;
+.hypr-recents > row.hypr-recents-static,
+.hypr-recents > row.hypr-recents-static:hover {
+    background-color: transparent;
 }
 
-.claude-history-row-active:hover {
-    background-color: #213049;
-}
-
-.claude-history-title {
-    font-size: 12.5px;
+.hypr-recents-group {
+    font-size: 11px;
     font-weight: 600;
+    color: #6C788E;
+    padding: 14px 10px 4px 10px;
+}
+
+.hypr-recents > row:first-child .hypr-recents-group {
+    padding-top: 6px;
+}
+
+.hypr-recent-row-box {
+    min-height: 34px;
+    padding: 0 4px 0 10px;
+}
+
+.hypr-recent-title {
+    font-size: 13px;
+    color: #A8B4C6;
+}
+
+.hypr-recents > row.hypr-recent-row:hover {
+    background-color: rgba(148, 175, 220, 0.08);
+}
+
+.hypr-recents > row.hypr-recent-row:hover .hypr-recent-title {
     color: #ECF0F6;
 }
 
-.claude-history-subtitle {
-    font-size: 10.5px;
-    color: #7E8BA3;
+.hypr-recents > row.hypr-recent-active,
+.hypr-recents > row.hypr-recent-active:hover {
+    background-color: rgba(105, 190, 225, 0.13);
+    box-shadow: inset 2px 0 0 #69BEE1;
 }
 
+.hypr-recents > row.hypr-recent-active .hypr-recent-title {
+    color: #ECF0F6;
+    font-weight: 600;
+}
+
+.hypr-recents > row.hypr-recent-streaming .hypr-recent-title {
+    color: #ECF0F6;
+}
+
+.hypr-recent-live-dot {
+    color: #D97757;
+    font-size: 9px;
+    animation: hyprpilot-dot-pulse 1.0s ease-in-out infinite;
+}
+
+/* Delete appears only on hover, keyboard focus, or for the open chat. */
 .hypr-row-delete {
-    opacity: 0.55;
-    border-radius: 7px;
-    padding: 4px;
+    opacity: 0;
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+    border-radius: 6px;
     color: #8E9BB2;
+    transition: opacity 120ms ease;
 }
 
-.hypr-row-delete:hover {
-    opacity: 1.0;
+.hypr-recents > row:hover .hypr-row-delete,
+.hypr-recents > row:focus-within .hypr-row-delete,
+.hypr-recents > row.hypr-recent-active .hypr-row-delete {
+    opacity: 0.75;
+}
+
+.hypr-recents > row .hypr-row-delete:hover {
+    opacity: 1;
     background-color: rgba(217, 119, 87, 0.20);
     color: #F4A88E;
 }
 
+.hypr-recents-empty {
+    padding: 28px 12px;
+}
+
+.hypr-recents-empty-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #A8B4C6;
+}
+
+.hypr-recents-empty-body {
+    font-size: 12px;
+    color: #6C788E;
+}
+
 .claude-sidebar-footer {
-    border-top: 1px solid rgba(148, 175, 220, 0.11);
-    padding-top: 8px;
+    border-top: 1px solid rgba(148, 175, 220, 0.10);
+    padding: 6px 8px 8px 8px;
 }
 
 .claude-nav-pill {
-    border-radius: 9px;
+    border-radius: 8px;
     padding: 7px 10px;
     color: #A8B4C6;
     font-weight: 500;
 }
 
 .claude-nav-pill:hover {
-    background-color: rgba(148, 175, 220, 0.09);
+    background-color: rgba(148, 175, 220, 0.08);
     color: #ECF0F6;
 }
 
@@ -598,10 +680,11 @@
     100% { opacity: 0.35; }
 }
 
-.claude-history-row-streaming {
-    border: 1px solid rgba(217, 119, 87, 0.45);
-    border-left: 3px solid #D97757;
-    animation: hyprpilot-row-pulse 1.5s ease-in-out infinite;
+
+/* Per-response stats line under assistant messages (class name kept for compatibility). */
+.claude-history-subtitle {
+    font-size: 10.5px;
+    color: #7E8BA3;
 }
 
 .claude-history-spinner {
@@ -609,18 +692,7 @@
     margin-right: 2px;
 }
 
-.claude-history-live-dot {
-    color: #D97757;
-    font-size: 10px;
-    font-weight: 700;
-    animation: hyprpilot-dot-pulse 1.0s ease-in-out infinite;
-}
 
-.claude-history-subtitle-live {
-    font-size: 10.5px;
-    font-weight: 600;
-    color: #E8BA62;
-}
 
 .claude-bg-activity-pill {
     background-color: rgba(116, 56, 30, 0.65);

@@ -4,6 +4,21 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.3.0` — GUI Recents Redesign & Chat-Open Fix (2026-11-29, Claude Code)
+
+- **Bug (user report: "clicking recent chats doesn't change the main window")** had three independent causes, all fixed in `src/ui/native_chat.rs` / `src/ui/window.rs`:
+  1. The sidebar is shared by the Chat and Web Portals views, but opening a chat never switched views. Fix: new `NativeChatPane::set_on_conversation_opened` callback switches to `native` and closes an overlaid (collapsed) sidebar.
+  2. `send_daemon` silently no-ops without a connection. Fix: `load_conversation` renders from SQLite (`conversation_view_from_local_db` → `apply_conversation_view`) and schedules a reconnect.
+  3. `DaemonEvent::Shutdown` (sent on build-upgrade `QuitDaemon`) used to end the event loop *without* reconnecting, which left a dead handle. Fix: treat it like `Disconnected`.
+  - The user's running GUI was an old build attached to a daemon that a newer build had replaced, which hit cause 3. Old GUI processes must be restarted once to pick up the fix.
+- **Redesign**: see `CHANGELOG.md` → Unreleased and the `.ai/DESIGN_SYSTEM.md` "Recents Sidebar" rule. Shared helpers: `daemon::wire_messages_from_db`, `impl From<ConversationSummary> for WireConversation`.
+- **Verification**: `cargo test --offline --locked` 47 passed (adds 3 recency-grouping tests); docs check clean; `--self-test` OK. Dark and light screenshots were taken from an isolated instance (own D-Bus session via `dbus-run-session`, own XDG dirs, copied `history.db`). A temporary in-process probe activated a `ListBoxRow` against an isolated daemon, both connected and after a daemon shutdown, and confirmed that the thread renders, the active row is highlighted, and the view-switch callback fires. The probe was deleted after use.
+- **Testing gotchas**:
+  - Hyprland 0.57 uses Lua dispatchers: `hyprctl dispatch 'hl.dsp.send_shortcut({ mods = "CTRL", key = "B", window = "pid:N" })'`.
+  - Every injected key re-activates the window, and `connect_is_active_notify` refocuses the composer, so keyboard-driving the sidebar from outside is unreliable. Use an in-process probe instead.
+
+---
+
 ## `v0.2.1` — Full-Code Review Fixes & Patch Release (2026-11-29, Claude Code)
 
 ### Context
