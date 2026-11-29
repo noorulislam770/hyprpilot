@@ -23,13 +23,16 @@ The desktop GUI (`hyprpilot`, built from `src/main.rs` and [`crate::ui`]) is a p
 
 - **Sidebar History & Live Animations (`refresh_history`)**:
   - Uses `state.history` for default listing and falls back to read-only `db_search` (`HistoryDb::list_conversations`) when the search box (`Ctrl+K`) is non-empty so full-text message search stays fast.
-  - Any conversation present in `active_streams` receives `.claude-history-row-streaming`, a pulsing `●` indicator (`.claude-history-live-dot`), `"Generating… • <model>"` subtitle (`.claude-history-subtitle-live`), and an active `gtk4::Spinner` (`.claude-history-spinner`).
+  - Rows are single-line `ListBoxRow`s in `.hypr-recents`, grouped under recency headers (`recency_group`: Today, Yesterday, Previous 7 days, Previous 30 days, Older). Activation goes through `connect_row_activated`, so mouse and keyboard behave the same.
+  - The open chat gets `.hypr-recent-active`. A conversation present in `active_streams` gets `.hypr-recent-streaming` and a pulsing Terracotta dot (`.hypr-recent-live-dot`). Model and last-activity time are in the row tooltip, and delete appears on hover or focus.
+  - Opening a chat calls `set_on_conversation_opened` (the window switches to the Chat view and closes an overlaid sidebar). Without a daemon connection the thread is rendered from SQLite (`conversation_view_from_local_db`) while a reconnect runs.
 - **Chat Surface Layout**:
   - New chat: time-of-day greeting, the composer re-parented into the centered welcome slot, and suggestion chips. Once a thread is shown, `connect_visible_child_name_notify` moves the composer to the bottom dock.
   - User turns: right-aligned bubbles (`.hypr-user-bubble`) with hover actions (Copy, Edit in composer via `load_into_composer`).
   - Assistant turns: unboxed reading text under an avatar + name + model chip row, with an action bar (Copy, Regenerate on the newest reply only, response stats). `demote_previous_latest_reply` hides older Regenerate buttons.
   - Streaming: animated "Thinking" dots until the first token. Markdown is then re-rendered live into the reply (`schedule_live_render`, throttled to ~90 ms, 300 ms past 12k chars); a hidden anchor label marks the card for `StreamFinished`.
   - A floating "jump to latest" button appears when scrolled more than 160 px above the bottom.
+  - The thread and composer column width is proportional (`thread_column_width`): 84% of the chat viewport, clamped to 760–1200 px. It updates from the scroller's horizontal adjustment `changed` signal, with no tick callback.
   - A `Request failed` status is not repeated above the composer when the thread already shows the error card.
 - **Scroll-Follow Guard (`scroll_to_bottom_if_following`)**:
   - During `StreamDelta`, auto-scrolls only when `adj.value() + adj.page_size() >= adj.upper() - 48.0`, preventing the viewport from fighting the user if they scroll up to read earlier output.

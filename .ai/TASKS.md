@@ -1,6 +1,6 @@
 # Active Tasks & Roadmap
 
-## Current Status (`v0.4.0`)
+## Current Status (`v0.4.1`)
 - [x] **Cycle 1–3 Fixes** committed (`5cc8e28`) across backend daemon, TUI, Markdown, and GTK4 GUI
 - [x] **41/41 tests passing** (`cargo test --offline`) with zero compiler warnings
 - [x] **Maintainer Docs** verified (`./scripts/docs.sh check`, 26 files indexed)

@@ -25,7 +25,10 @@ Both **HyprPilot GUI** (`assets/style.css`, `assets/style_light.css`) and **Hypr
 
 ## 3. GTK4 / Libadwaita Rules (`assets/style*.css`, `src/ui/`)
 
-- **Consistent Layout Rhythm**: `265–290px` collapsible `OverlaySplitView` sidebar (`New chat`, `Search`, `RECENTS`, `Settings`), centered `780px` thread & composer clamps, previews inline in messages plus a full-area viewer sheet over the chat (no side panel).
+- **Consistent Layout Rhythm**:
+  - Sidebar: `235–290px` collapsible `OverlaySplitView` (brand row, `New chat`, `Search`, recency-grouped Recents, `Settings` footer).
+  - Conversation column: proportional, `84%` of the chat area clamped to `760–1200px` (`thread_column_width`). The composer always matches the thread width. The new-chat hero stays compact at `760px`.
+  - Previews: inline in messages, plus a full-area viewer sheet over the chat (no side panel).
 - **Status vs Error Distinction**: Always use `.hypr-preview-info` / `.hypr-success-banner` for progress/confirmations and `.hypr-preview-error` / `.hypr-error-banner` for failures.
 - **Theme-Aware Pango**: Inline code spans in `markdown_gtk.rs` branch on `adw::StyleManager::default().is_dark()` (guarding headless unit tests with `gtk4::is_initialized()`).
 - **Recents Sidebar (`hypr-recents`)**: Flat single-line rows (34px, 8px radius, no borders), grouped under sentence-case recency headers (Today, Yesterday, Previous 7 days, Previous 30 days, Older). Hover = faint neutral tint. The open chat gets a Sky Focus tint + `inset 2px 0` accent bar + 600 weight. A streaming chat gets a pulsing Terracotta dot. Destructive row actions are hidden until hover, `:focus-within`, or active. Secondary metadata (model, time) goes in tooltips, not extra lines. Rows are `ListBoxRow` activations (never buttons nested in rows) so keyboard navigation works.

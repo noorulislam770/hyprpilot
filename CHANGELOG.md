@@ -10,6 +10,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.4.1] - 2026-11-29
+
+The conversation column now uses the window width, and stale docs are corrected.
+
+### Fixed
+
+- **GUI conversation column was too narrow on wide windows (`src/ui/native_chat.rs`)**: The thread and composer were capped at a fixed 780px, leaving about 60% of a wide window empty. The column is now proportional: 84% of the chat area, clamped to 760–1200px so lines stay readable. It follows window resizes and sidebar toggles.
+
+### Documentation
+
+- Updated the stale Recents sidebar section in `docs/manual/03_gui_engine.md` (it still described the pre-0.3.0 classes), the layout rule in `.ai/DESIGN_SYSTEM.md`, and `CONTEXT.md` (it still said v0.2.0). The version now comes from `Cargo.toml`, and the new paths and surfaces are listed.
+
+---
+
 ## [0.4.0] - 2026-11-29
 
 Redesigned GUI chat window and the preview engine moved into the conversation.
@@ -152,7 +166,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.2.0...v0.2.1

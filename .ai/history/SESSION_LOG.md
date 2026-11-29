@@ -4,6 +4,14 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.4.1` — Proportional Chat Column & Doc Sweep (2026-11-29, Claude Code)
+
+- **User report (screenshot, ~1637px window)**: the chat used about 40% of the width. Cause: the thread and composer `adw::Clamp`s were fixed at 780px. Fix: `thread_column_width` (84% of the viewport, 760–1200px), driven by `scrolled.hadjustment().connect_changed`. That signal fires on every viewport resize, so no tick callback is needed. Covered by a unit test.
+- **Same screenshot showed a ~40px-wide sidebar strip** (active-row trash icon and footer rule visible). It did **not reproduce**: at default and wide sizes `OverlaySplitView` reports `collapsed=false sidebar_w=289`. Possibly a frame mid-animation of the sidebar hide. Ask the user how to trigger it if it reappears.
+- **Doc sweep**: a repo-wide grep for stale terms (`Paned`, `Preview tab`, `RECENTS`, old `claude-history-*` classes, old versions) found `docs/manual/03_gui_engine.md`, `.ai/DESIGN_SYSTEM.md`, and `CONTEXT.md`. All are fixed.
+
+---
+
 ## `v0.4.0` — GUI Chat Window Redesign + In-Chat Preview Engine (2026-11-29, Claude Code)
 
 - **Brief**: redesign the main chat window by combining the best of Claude, ChatGPT, DeepSeek, and Kimi, and move the preview engine *into* the chat window instead of a side panel. See `CHANGELOG.md` → Unreleased for the feature list.

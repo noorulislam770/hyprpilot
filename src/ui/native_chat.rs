@@ -83,6 +83,15 @@ fn greeting_for_hour(hour: u32) -> &'static str {
     }
 }
 
+/// Width of the conversation column for a chat viewport of `available` px: about 84% of the
+/// space, never narrower than a comfortable reading width and capped so lines stay readable
+/// on ultra-wide windows.
+fn thread_column_width(available: i32) -> i32 {
+    const MIN: i32 = 760;
+    const MAX: i32 = 1200;
+    ((available as f64 * 0.84).round() as i32).clamp(MIN, MAX)
+}
+
 const QUICK_SUGGESTIONS: &[(&str, &str)] = &[
     ("Find a directory", "How to find a directory inside Linux by name?"),
     ("Explain a command", "Explain `tar -xzvf archive.tar.gz -C /target` simply"),
@@ -444,6 +453,27 @@ impl NativeChatPane {
         composer_outer.append(&composer_card);
         composer_outer.append(&hint_row);
         composer_clamp.set_child(Some(&composer_outer));
+
+        // The thread and composer grow with the window (see `thread_column_width`). The
+        // viewport reports its width through the horizontal adjustment on every resize, so this
+        // costs nothing while idle (no tick callback).
+        {
+            let thread_clamp = thread_clamp.clone();
+            let composer_clamp = composer_clamp.clone();
+            scrolled.hadjustment().connect_changed(move |adj| {
+                let width = adj.page_size() as i32;
+                if width <= 0 {
+                    return;
+                }
+                let target = thread_column_width(width);
+                if thread_clamp.maximum_size() != target {
+                    thread_clamp.set_maximum_size(target);
+                    composer_clamp.set_maximum_size(target);
+                    thread_clamp.set_tightening_threshold(target);
+                    composer_clamp.set_tightening_threshold(target);
+                }
+            });
+        }
 
         // Bottom dock used once a conversation is open.
         let composer_dock = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -1872,6 +1902,15 @@ mod tests {
         for (ts, expected) in cases {
             assert_eq!(recency_group(&ts, today), expected, "for {ts}");
         }
+    }
+
+    #[test]
+    fn thread_column_scales_with_window_within_readable_bounds() {
+        assert_eq!(thread_column_width(600), 760); // small floating window: reading minimum
+        assert_eq!(thread_column_width(1000), 840);
+        assert_eq!(thread_column_width(1348), 1132); // 1637px window with sidebar open
+        assert_eq!(thread_column_width(1637), 1200); // capped on very wide windows
+        assert_eq!(thread_column_width(3000), 1200);
     }
 
     #[test]
