@@ -25,7 +25,7 @@ HyprPilot separates **state ownership and network I/O** from **UI rendering**. E
 
 ### ADR-002: Compile-Time `HYPRPILOT_BUILD_ID` Handshake for Auto-Upgrade
 - **Context**: Because `hyprpilotd` stays alive in the background across terminal and GUI closes, installing rebuilt binaries previously left stale daemons running on `hyprpilotd.sock`.
-- **Decision**: `build.rs` injects `HYPRPILOT_BUILD_ID` (build epoch timestamp). On connect, `hyprpilotd` emits [`DaemonEvent::Hello`](crate::daemon::DaemonEvent::Hello). If `build_id != BUILD_ID`, the client sends [`DaemonCmd::QuitDaemon`](crate::daemon::DaemonCmd::QuitDaemon), waits for socket cleanup, and spawns the new `hyprpilotd`.
+- **Decision**: `build.rs` injects `HYPRPILOT_BUILD_ID` (build epoch timestamp). On connect, `hyprpilotd` emits [`DaemonEvent::Hello`](crate::daemon::DaemonEvent::Hello). If `build_id != BUILD_ID` and the daemon reports itself `replaceable` (idle, or its binary was upgraded on disk), the client sends [`DaemonCmd::QuitDaemon`](crate::daemon::DaemonCmd::QuitDaemon), waits for socket cleanup, and spawns the new `hyprpilotd`. A busy daemon from a different install is shared instead (v0.5), so two installs on `PATH` no longer replace each other in a loop.
 - **Consequences**: Rebuilding and installing binaries automatically upgrades the running daemon on next GUI or TUI launch without manual `kill`.
 
 ### ADR-003: SQLite WAL Mode + Daemon-Owned Writes

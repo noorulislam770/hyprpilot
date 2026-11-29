@@ -4,6 +4,26 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.5.0` — Backlog Completion (2026-11-29, Claude Code)
+
+- **Scope**: the user asked to finish the whole task list before porting HyprPilot to other platforms. All P1/P2 items and the three backlog features are done (see `.ai/TASKS.md`); 60/60 tests, zero compiler warnings, `--self-test` OK, docs check OK.
+- **Design decisions**:
+  - **Mixed builds**: `Hello` gained `replaceable` (serde default `true` for old daemons). A different build replaces the daemon only when it is idle or its binary changed on disk; otherwise it shares it. This stops a `~/.local/bin` install and a dev build from killing each other's streams.
+  - **Config**: the files on disk are the single source of truth. The daemon reloads before every config-changing command (`DaemonCmd::mutates_config`) and every prompt. `persist_config` is false under `cfg(test)`, so unit tests never touch real files.
+  - **Edit = branch**: editing an earlier prompt copies the message prefix into a new `(branch)` chat (one SQLite transaction) instead of truncating history. That keeps the old replies and avoids destructive DB edits.
+  - **Preview JS kept on**: interactive artifacts need it. The risk is contained by the ephemeral session, blocked popups and file-URL reads, and external handling of links.
+  - **Anthropic default model** is `claude-opus-5-5` (checked against the Claude API reference). The Gemini/OpenAI defaults were left as they were (not verifiable offline).
+- **Live verification** (isolated `XDG_*` dirs under `/tmp/claude-1000`, so the user's data was never touched):
+  - `replaceable` was true for the first client and false while another client was connected;
+  - layout save/load round-trips through `tui.toml`;
+  - an external `config.toml` edit survived `select_model`;
+  - `branch_from` created `Probe chat (branch)` with the right prefix and left the original intact;
+  - against a slow local SSE server, Stop closed the connection after 9 of 100 tokens and the partial reply was saved.
+- **Probe gotcha**: `client_kind` is snake_case (`"tui"`). With `"Tui"` the daemon never gets a valid handshake and sends nothing after `hello`.
+- **Pending from the earlier `/usage` request** (not started; the user asked to see each change first): set a cheaper model for `general-purpose` subagents (built in, so this is a user setting), and add a `CLAUDE.md` rule against reading `src/bin/hyprpilot-tui.rs` whole.
+
+---
+
 ## `v0.4.1` — Proportional Chat Column & Doc Sweep (2026-11-29, Claude Code)
 
 - **User report (screenshot, ~1637px window)**: the chat used about 40% of the width. Cause: the thread and composer `adw::Clamp`s were fixed at 780px. Fix: `thread_column_width` (84% of the viewport, 760–1200px), driven by `scrolled.hadjustment().connect_changed`. That signal fires on every viewport resize, so no tick callback is needed. Covered by a unit test.

@@ -243,6 +243,29 @@ impl HistoryDb {
         Ok(out)
     }
 
+    /// Copies the first `keep` messages of `source` into a new conversation titled `title`
+    /// (one transaction) and returns its id. The original chat is left untouched, so editing an
+    /// earlier prompt never destroys the replies that followed it.
+    pub fn branch_conversation(&self, source: i64, keep: usize, title: &str) -> Result<i64> {
+        let src = self
+            .get_conversation(source)?
+            .context("conversation to branch from no longer exists")?;
+        let msgs = self.get_messages(source)?;
+        let tx = self.conn.unchecked_transaction()?;
+        let new_id = self.create_conversation(title, &src.provider_id, &src.model)?;
+        for m in msgs.into_iter().take(keep) {
+            self.add_message_with_meta(
+                new_id,
+                &m.role,
+                &m.content,
+                m.model.as_deref(),
+                m.stats_json.as_deref(),
+            )?;
+        }
+        tx.commit()?;
+        Ok(new_id)
+    }
+
     pub fn delete_conversation(&self, id: i64) -> Result<()> {
         self.conn
             .execute("DELETE FROM conversations WHERE id = ?1", params![id])?;
@@ -332,5 +355,25 @@ mod tests {
 
         db.delete_conversation(c1).unwrap();
         assert_eq!(db.list_conversations("").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn branching_copies_a_prefix_and_keeps_the_original() {
+        let db = HistoryDb::open(Path::new(":memory:")).unwrap();
+        let c = db.create_conversation("Topic", "openai", "gpt").unwrap();
+        db.add_message(c, "user", "q1").unwrap();
+        db.add_message_with_meta(c, "assistant", "a1", Some("gpt"), Some("{}"))
+            .unwrap();
+        db.add_message(c, "user", "q2").unwrap();
+        db.add_message(c, "assistant", "a2").unwrap();
+
+        let b = db.branch_conversation(c, 2, "Topic (branch)").unwrap();
+        let copied = db.get_messages(b).unwrap();
+        assert_eq!(copied.len(), 2);
+        assert_eq!(copied[1].content, "a1");
+        assert_eq!(copied[1].model.as_deref(), Some("gpt"));
+        assert_eq!(db.get_messages(c).unwrap().len(), 4);
+        assert_eq!(db.get_conversation(b).unwrap().unwrap().title, "Topic (branch)");
+        assert!(db.branch_conversation(9999, 1, "x").is_err());
     }
 }

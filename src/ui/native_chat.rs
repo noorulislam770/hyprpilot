@@ -145,6 +145,10 @@ struct ChatState {
     model_ids: Vec<String>,
     linux_btn: gtk4::ToggleButton,
     status_lbl: gtk4::Label,
+    /// Set by Edit on an earlier user message: (conversation, messages kept before it).
+    /// The next Send then branches the chat instead of appending to it.
+    branch_target: Option<(i64, usize)>,
+    edit_banner: gtk4::Box,
 }
 
 impl NativeChatPane {
@@ -358,6 +362,26 @@ impl NativeChatPane {
         let composer_card = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         composer_card.add_css_class("composer-card");
 
+        // "Editing an earlier message" banner (ChatGPT/Claude edit): Send branches the chat.
+        let edit_banner = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        edit_banner.add_css_class("hypr-edit-banner");
+        edit_banner.set_visible(false);
+        let edit_icon = gtk4::Image::from_icon_name("hp-edit-symbolic");
+        let edit_lbl = gtk4::Label::new(Some(
+            "Editing an earlier message — Send starts a new branch; the original chat is kept",
+        ));
+        edit_lbl.add_css_class("hypr-edit-banner-text");
+        edit_lbl.set_hexpand(true);
+        edit_lbl.set_xalign(0.0);
+        edit_lbl.set_wrap(true);
+        let edit_cancel = gtk4::Button::with_label("Cancel");
+        edit_cancel.add_css_class("flat");
+        edit_cancel.add_css_class("hypr-edit-banner-cancel");
+        edit_banner.append(&edit_icon);
+        edit_banner.append(&edit_lbl);
+        edit_banner.append(&edit_cancel);
+        composer_card.append(&edit_banner);
+
         let composer = gtk4::TextView::new();
         composer.add_css_class("composer-textview");
         composer.set_wrap_mode(gtk4::WrapMode::WordChar);
@@ -509,18 +533,16 @@ impl NativeChatPane {
             content_stack.connect_visible_child_name_notify(move |st| place(st));
         }
 
-        let (daemon_handle, daemon_rx, db_search) = if enable_daemon {
-            let db = HistoryDb::open_default().ok();
-            match connect_or_spawn_daemon(ClientKind::Gui) {
-                Ok((handle, rx)) => (Some(handle), Some(rx), db),
-                Err(_) => (None, None, db),
-            }
+        // The daemon connection (which may spawn `hyprpilotd` and poll for its socket) runs on
+        // a worker thread after construction so the window paints immediately.
+        let db_search = if enable_daemon {
+            HistoryDb::open_default().ok()
         } else {
-            (None, None, None)
+            None
         };
 
         let state = Rc::new(RefCell::new(ChatState {
-            daemon: daemon_handle,
+            daemon: None,
             db_search,
             active_conversation_id: None,
             messages: Vec::new(),
@@ -550,6 +572,8 @@ impl NativeChatPane {
             model_ids: Vec::new(),
             linux_btn: linux_btn.clone(),
             status_lbl,
+            branch_target: None,
+            edit_banner,
         }));
 
         let pane = Self {
@@ -584,6 +608,14 @@ impl NativeChatPane {
             });
         }
 
+        {
+            let pane_cancel = pane.clone();
+            edit_cancel.connect_clicked(move |_| {
+                pane_cancel.set_branch_target(None);
+                pane_cancel.state.borrow().composer.buffer().set_text("");
+            });
+        }
+
         pane.sync_providers_from_config();
         pane.refresh_history();
         pane.wire_signals(
@@ -600,8 +632,8 @@ impl NativeChatPane {
             chip_buttons,
         );
 
-        if let Some(rx) = daemon_rx {
-            pane.attach_daemon_receiver(rx);
+        if enable_daemon {
+            pane.connect_daemon_in_background(true);
         }
 
         pane
@@ -623,11 +655,14 @@ impl NativeChatPane {
                     break;
                 }
             }
-            pane_ev.schedule_daemon_reconnect();
+            pane_ev.connect_daemon_in_background(false);
         });
     }
 
-    fn schedule_daemon_reconnect(&self) {
+    /// Connects (or reconnects) to `hyprpilotd` on a worker thread with exponential backoff.
+    /// `initial` is the first connection at startup: it tries immediately and shows a neutral
+    /// "Connecting" status instead of the disconnect warning.
+    fn connect_daemon_in_background(&self, initial: bool) {
         {
             let mut st = self.state.borrow_mut();
             st.reconnecting = true;
@@ -638,16 +673,21 @@ impl NativeChatPane {
             st.stop_btn.set_visible(false);
             st.send_btn.set_visible(true);
             st.send_btn.set_sensitive(false);
-            st.status_lbl
-                .set_text("Daemon disconnected — reconnecting...");
+            st.status_lbl.set_text(if initial {
+                "Connecting to hyprpilotd..."
+            } else {
+                "Daemon disconnected — reconnecting..."
+            });
             st.status_lbl.set_visible(true);
         }
         let pane = self.clone();
         let (tx, rx) = tokio::sync::oneshot::channel();
         std::thread::spawn(move || {
-            for attempt in 0..8 {
-                let delay = Duration::from_millis(150 * (1u64 << attempt.min(4)));
-                std::thread::sleep(delay);
+            for attempt in 0..8u32 {
+                if !(initial && attempt == 0) {
+                    let delay = Duration::from_millis(150 * (1u64 << attempt.min(4)));
+                    std::thread::sleep(delay);
+                }
                 if let Ok(conn) = connect_or_spawn_daemon(ClientKind::Gui) {
                     let _ = tx.send(Ok(conn));
                     return;
@@ -688,6 +728,17 @@ impl NativeChatPane {
                 }
             }
         });
+    }
+
+    /// Without a daemon the GUI writes `config.toml` itself: reload first so the change lands on
+    /// the latest on-disk state rather than this window's possibly stale copy.
+    fn update_config_offline(&self, change: impl FnOnce(&mut AppConfig)) {
+        let mut c = self.config.borrow_mut();
+        if let Ok(disk_cfg) = AppConfig::load() {
+            *c = disk_cfg;
+        }
+        change(&mut c);
+        let _ = c.save();
     }
 
     pub fn set_on_title_change<F: Fn(&str) + 'static>(&self, cb: F) {
@@ -796,11 +847,11 @@ impl NativeChatPane {
                     return;
                 }
                 let active = b.is_active();
-                pane.config.borrow_mut().linux_quick_mode = active;
                 if pane.state.borrow().daemon.is_some() {
+                    pane.config.borrow_mut().linux_quick_mode = active;
                     pane.send_daemon(DaemonCmd::SetLinuxQuick { enabled: active });
                 } else {
-                    let _ = pane.config.borrow().save();
+                    pane.update_config_offline(|c| c.linux_quick_mode = active);
                 }
             });
         }
@@ -816,9 +867,7 @@ impl NativeChatPane {
                     if pane.state.borrow().daemon.is_some() {
                         pane.send_daemon(DaemonCmd::SelectProvider { id });
                     } else {
-                        let mut c = pane.config.borrow_mut();
-                        c.active_provider_id = id;
-                        let _ = c.save();
+                        pane.update_config_offline(|c| c.active_provider_id = id);
                     }
                 }
             });
@@ -835,12 +884,12 @@ impl NativeChatPane {
                     if pane.state.borrow().daemon.is_some() {
                         pane.send_daemon(DaemonCmd::SelectModel { model: model_id });
                     } else {
-                        let mut c = pane.config.borrow_mut();
-                        let active_id = c.active_provider_id.clone();
-                        if let Some(p) = c.providers.iter_mut().find(|p| p.id == active_id) {
-                            p.model = model_id;
-                        }
-                        let _ = c.save();
+                        pane.update_config_offline(|c| {
+                            let active_id = c.active_provider_id.clone();
+                            if let Some(p) = c.providers.iter_mut().find(|p| p.id == active_id) {
+                                p.model = model_id;
+                            }
+                        });
                     }
                 }
             });
@@ -1240,7 +1289,7 @@ impl NativeChatPane {
                 self.apply_conversation_view(cv);
             }
             if !reconnecting {
-                self.schedule_daemon_reconnect();
+                self.connect_daemon_in_background(false);
             }
         }
         self.refresh_history();
@@ -1322,19 +1371,32 @@ impl NativeChatPane {
         if prompt.is_empty() {
             return;
         }
-        let conv_id = {
+        let (conv_id, branch) = {
             let mut st = self.state.borrow_mut();
             if st.current_streaming || st.pending_send || st.daemon.is_none() {
                 return;
             }
             st.pending_send = true;
             st.send_btn.set_sensitive(false);
-            st.active_conversation_id
+            (st.active_conversation_id, st.branch_target)
         };
-        self.send_daemon(DaemonCmd::SendPrompt {
-            conversation_id: conv_id,
-            prompt,
-        });
+        match branch {
+            Some((cid, keep)) if Some(cid) == conv_id => {
+                self.set_branch_target(None);
+                self.send_daemon(DaemonCmd::BranchFrom {
+                    conversation_id: cid,
+                    keep_messages: keep,
+                    prompt,
+                });
+            }
+            _ => {
+                self.set_branch_target(None);
+                self.send_daemon(DaemonCmd::SendPrompt {
+                    conversation_id: conv_id,
+                    prompt,
+                });
+            }
+        }
     }
 
     fn regenerate_last(&self) {
@@ -1354,6 +1416,14 @@ impl NativeChatPane {
 
     /// Replaces the visible thread with `cv` (daemon sync or local-DB fallback).
     fn apply_conversation_view(&self, cv: ConversationView) {
+        let leaving_branch_chat = self
+            .state
+            .borrow()
+            .branch_target
+            .is_some_and(|(cid, _)| Some(cid) != cv.conversation_id);
+        if leaving_branch_chat {
+            self.set_branch_target(None);
+        }
         {
             let mut st = self.state.borrow_mut();
             st.pending_send = false;
@@ -1382,6 +1452,7 @@ impl NativeChatPane {
                 m.model.as_deref(),
                 m.stats.as_ref(),
                 show_regen,
+                Some(i),
             );
         }
         if cv.streaming {
@@ -1472,7 +1543,8 @@ impl NativeChatPane {
                     }
                     self.emit_title(&title);
                     if !regenerate && !user_prompt.is_empty() {
-                        self.append_rendered_message("user", &user_prompt, None, None, false);
+                        let idx = self.state.borrow().messages.len().checked_sub(1);
+                        self.append_rendered_message("user", &user_prompt, None, None, false, idx);
                     }
                     let live_lbl = self.append_streaming_placeholder("HyprPilot", &model);
                     {
@@ -1534,6 +1606,8 @@ impl NativeChatPane {
                     }
                     if error.is_some() {
                         self.append_error_bubble(&final_text);
+                    } else if final_text.trim().is_empty() {
+                        // Stopped before the first token: no reply card.
                     } else {
                         self.state.borrow_mut().messages.push(WireMessage {
                             role: "assistant".into(),
@@ -1547,6 +1621,7 @@ impl NativeChatPane {
                             Some(&model),
                             stats.as_ref(),
                             true,
+                            None,
                         );
                     }
                     {
@@ -1698,6 +1773,7 @@ impl NativeChatPane {
         model_badge: Option<&str>,
         stats: Option<&ResponseStats>,
         is_latest_reply: bool,
+        msg_index: Option<usize>,
     ) {
         if role == "error" {
             self.append_error_bubble(content);
@@ -1724,11 +1800,15 @@ impl NativeChatPane {
             actions.add_css_class("hypr-msg-actions");
             actions.set_halign(gtk4::Align::End);
             actions.append(&copy_button(content, "Copy message", false));
-            let edit = icon_action_button("hp-edit-symbolic", "Edit in composer");
+            let edit = icon_action_button("hp-edit-symbolic", "Edit and resend as a branch");
             {
                 let pane = self.clone();
                 let text = content.to_string();
-                edit.connect_clicked(move |_| pane.load_into_composer(&text));
+                edit.connect_clicked(move |_| {
+                    let cid = pane.state.borrow().active_conversation_id;
+                    pane.set_branch_target(cid.zip(msg_index));
+                    pane.load_into_composer(&text);
+                });
             }
             actions.append(&edit);
 
@@ -1804,6 +1884,13 @@ impl NativeChatPane {
     }
 
     /// Puts an earlier prompt back into the composer so it can be edited and re-sent.
+    /// Arms (or clears) "edit earlier message" mode and its banner above the composer.
+    fn set_branch_target(&self, target: Option<(i64, usize)>) {
+        let mut st = self.state.borrow_mut();
+        st.branch_target = target;
+        st.edit_banner.set_visible(target.is_some());
+    }
+
     fn load_into_composer(&self, text: &str) {
         let composer = self.state.borrow().composer.clone();
         let buf = composer.buffer();
@@ -1837,13 +1924,14 @@ impl NativeChatPane {
             .borrow()
             .content_stack
             .set_visible_child_name("thread");
-        self.append_rendered_message("user", "how to find dir", None, None, false);
+        self.append_rendered_message("user", "how to find dir", None, None, false, Some(0));
         self.append_rendered_message(
             "assistant",
             "# Directory Search\n\nUse **find** with `type <d>`:\n\n| Flag | Meaning |\n| --- | --- |\n| -type d | Directories |\n\n```bash\nfind . -type d -name foo\n```",
             Some("test-model"),
             None,
             true,
+            None,
         );
         let msg_box = self.state.borrow().msg_box.clone();
         assert!(msg_box.first_child().is_some(), "expected rendered user bubble");

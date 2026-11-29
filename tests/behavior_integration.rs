@@ -84,6 +84,7 @@ async fn openai_models_discovery_and_sse_streaming_end_to_end() {
         available_models: Vec::new(),
         token: "test-token".into(),
         extra_headers: BTreeMap::new(),
+        max_output_tokens: None,
     };
 
     let client = reqwest::Client::new();
@@ -157,6 +158,7 @@ async fn gemini_and_anthropic_sse_streaming_end_to_end() {
         available_models: Vec::new(),
         token: "gem-key".into(),
         extra_headers: BTreeMap::new(),
+        max_output_tokens: None,
     };
     let (tx, mut rx) = mpsc::unbounded_channel();
     stream_chat(
@@ -192,6 +194,7 @@ async fn gemini_and_anthropic_sse_streaming_end_to_end() {
         available_models: Vec::new(),
         token: "ant-key".into(),
         extra_headers: BTreeMap::new(),
+        max_output_tokens: None,
     };
     let (tx2, mut rx2) = mpsc::unbounded_channel();
     stream_chat(

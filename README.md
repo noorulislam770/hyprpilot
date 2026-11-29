@@ -8,13 +8,15 @@ A lightweight, Windows Copilot-style AI assistant built specifically for **Arch 
   - **Lightweight Native GUI (`hyprpilot`)**: `Alt + Space` (configurable) toggles a GTK4/Libadwaita window with Native Chat and persistent WebKitGTK portals.
   - **Terminal TUI (`hyprpilot-tui`)**: `Alt + Shift + Space` (configurable) pops open a floating terminal running the fast Ratatui TUI, automatically selecting your last-used provider & model and sharing SQLite history.
   - **Modern chat surface**: centered composer and greeting on a new chat, right-aligned user bubbles, unboxed assistant replies with Copy / Regenerate / stats, Markdown rendered live while streaming, and a jump-to-latest button.
+  - **Edit & branch**: edit any earlier prompt (GUI Edit button, or `:edit N` in the TUI) and resend it. HyprPilot starts a new `(branch)` chat with the conversation up to that point; the original chat is kept.
+  - **Stop really stops**: Stop closes the connection to the provider, so no more tokens are generated or billed. The partial answer is kept.
   - **Built-in Preview Engine, inside the chat**:
     - **Inline artifacts**: `html`, `svg`, and `markdown` code blocks in replies render as live previews right in the conversation, with Preview / Code tabs, Copy, and Expand.
-    - **Viewer sheet** (`Ctrl+P`, or Expand): a full in-window viewer for **HTML**, **SVG**, **PDF** (page-by-page, zoom, `pdftotext` extraction), **Markdown**, **Images** (`png`, `jpg`, `webp`, `gif`), and source/text files. Previewed pages run in an isolated web session.
+    - **Viewer sheet** (`Ctrl+P`, or Expand): a full in-window viewer for **HTML**, **SVG**, **PDF** (page-by-page, zoom, `pdftotext` extraction), **Markdown**, **Images** (`png`, `jpg`, `webp`, `gif`), and source/text files. Previewed pages run sandboxed: an isolated web session, no popups, and links open in your browser.
     - Terminal CLI preview: `hyprpilot --preview <file>` (GUI), `hyprpilot-tui --preview <file>` (Kitty inline graphics / ANSI), `hyprpilot-tui --view <file>` (scrollable pager).
 - **Shared Session Daemon (`hyprpilotd`)**:
   - GUI and TUI are thin clients of one background daemon that owns all AI streams, SQLite history, and config. Watch the same reply stream live in both at once, or run several chats in parallel; the sidebar shows activity on chats streaming in the background.
-  - Started automatically by the first client and upgraded automatically when you install a new build.
+  - Started automatically by the first client and upgraded automatically when you install a new build. A daemon that is busy serving another install (for example a dev build) is shared rather than restarted, so two installs never kill each other's chats.
 - **Instant Hyprland Toggle (`hyprpilot-toggle`)**:
   - Defaults to `Alt + Space` (GUI) and `Alt + Shift + Space` (TUI), both configurable in Settings or `~/.config/hyprpilot/config.toml`.
   - Launches centered at **50% × 50%** of your screen on first open.
@@ -47,7 +49,7 @@ sudo pacman -S --needed \
 ```
 
 - `poppler` provides `pdfinfo` / `pdftoppm` / `pdftotext` for PDF previews.
-- `wl-clipboard` (`wl-copy`) is used for every copy action in the GUI and TUI.
+- `wl-clipboard` (`wl-copy`) is used for copy actions. Without it (SSH, X11) the TUI falls back to the terminal clipboard via OSC 52, if your terminal supports it.
 - The TUI toggle opens a floating terminal: **kitty** (recommended, enables inline image/PDF previews), `foot`, `alacritty`, or `wezterm`.
 
 ### Option A: Prebuilt Binaries from GitHub Releases (x86_64)
@@ -55,7 +57,7 @@ sudo pacman -S --needed \
 Release binaries are built on Arch Linux, so they need an up-to-date Arch (or similarly current) system.
 
 ```bash
-VERSION=v0.4.1   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
+VERSION=v0.5.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
 curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot-${VERSION}-linux-x86_64.tar.gz"
 curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/SHA256SUMS.txt"
 sha256sum -c --ignore-missing SHA256SUMS.txt
@@ -69,7 +71,7 @@ The rolling asset `hyprpilot-linux-x86_64.tar.gz` always points at the latest re
 ### Option B: Build from Source
 
 ```bash
-sudo pacman -S --needed rust cargo pkgconf base-devel   # plus the runtime deps above
+sudo pacman -S --needed rust cargo pkgconf base-devel   # plus the runtime deps above (Rust 1.92+)
 
 git clone https://github.com/noorulislam770/hyprpilot.git
 cd hyprpilot
@@ -115,6 +117,7 @@ This does two things automatically:
    - Floating window rule (`50% 50%`, centered by default)
    - Your configured toggle hotkey (default: `ALT + SPACE` -> `hyprpilot-toggle`)
 2. Ensures `~/.config/hypr/custom.lua` loads `pcall(require, "hyprpilot")` (or `hyprland.conf` sources `hyprpilot.conf`), then reloads Hyprland.
+3. Installs launcher entries (`dev.noor.HyprPilot.desktop`, `dev.noor.HyprPilotTui.desktop`) and the HyprPilot app icon under `~/.local/share/`.
 
 ### Changing the Toggle Hotkey
 - **Via GUI**: Open **Settings (`Ctrl+,`) → General & Hyprland**, type a new hotkey (e.g. `SUPER + A` or `ALT + Q`), and click **Apply & Reload Hyprland**.
@@ -140,6 +143,8 @@ HyprPilot gives you two ways to connect to AI models:
      - **DeepSeek**: `https://platform.deepseek.com/api_keys`
      - **Ollama (Local, no key)**: Install & run `ollama serve`, then pick **Ollama (Local)**.
      - **Custom Bearer / Token Endpoint**: For custom/self-hosted gateways accepting a Bearer token or custom headers.
+   - Gateways that authenticate with their own headers: set `auth_mode = "custom_headers"` and put the credentials in `extra_headers`; no token is needed, for any provider kind.
+   - Optional per provider: `max_output_tokens = 16000` in `config.toml` raises the output cap for providers that require one (Anthropic; default 8192).
 
 ---
 
@@ -186,6 +191,8 @@ All four binaries support `--version`; `hyprpilot` and `hyprpilot-tui` also supp
 | `Ctrl + O` | *(TUI)* Open & render a local `.md` file |
 | `Ctrl + Backspace` / `Ctrl + W` | *(TUI)* Delete previous word |
 | `Ctrl + Y` / `Ctrl + L` | *(TUI)* Copy last reply / Toggle Linux Quick mode |
+| `:edit [N]` | *(TUI)* Edit your Nth prompt (default: last) and resend it as a new branch |
+| `:layout save <name>` / `:layout load <name>` / `:layout list` / `:layout delete <name>` | *(TUI)* Named layout presets (pane split, preview side, Zen mode) |
 
 ---
 
@@ -194,7 +201,7 @@ All four binaries support `--version`; `hyprpilot` and `hyprpilot-tui` also supp
 - **Config (mode `0600`)**: `~/.config/hyprpilot/config.toml`
 - **Chat History (SQLite)**: `~/.local/share/hyprpilot/history.db`
 - **WebKit Portal Cookies/Cache**: `~/.local/share/hyprpilot/webdata/`
-- **TUI Settings & Keybinds**: `~/.config/hyprpilot/tui.toml`
+- **TUI Settings, Keybinds & Layout Presets**: `~/.config/hyprpilot/tui.toml`
 - **Window Geometry State**: `~/.local/state/hyprpilot/window.json` (GUI), `tui-window.json` (TUI)
 - **PDF Preview Cache**: `~/.local/state/hyprpilot/pdf-preview/`
 - **Daemon & GUI Sockets**: `$XDG_RUNTIME_DIR/hyprpilotd.sock`, `$XDG_RUNTIME_DIR/hyprpilot.sock`

@@ -188,9 +188,7 @@ impl WebPortalPane {
                     use webkit6::prelude::*;
                     if let Some(view) = st.borrow().current_view() {
                         if let Some(uri) = view.uri() {
-                            let _ = std::process::Command::new("xdg-open")
-                                .arg(uri.as_str())
-                                .spawn();
+                            crate::ui::open_uri_external(uri.as_str());
                         }
                     }
                 });

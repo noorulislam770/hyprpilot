@@ -46,6 +46,23 @@ enum RecordTarget {
     Tui,
 }
 
+/// Writes the Hyprland snippets and runs `hyprctl reload` on a worker thread (a reload can
+/// take a noticeable moment), then reports back on the GTK main loop.
+fn sync_hyprland_in_background(
+    snapshot: AppConfig,
+    done: impl FnOnce(Result<std::path::PathBuf, String>) + 'static,
+) {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(sync_hyprland_config(&snapshot, true).map_err(|e| format!("{e:#}")));
+    });
+    gtk4::glib::MainContext::default().spawn_local(async move {
+        if let Ok(res) = rx.await {
+            done(res);
+        }
+    });
+}
+
 pub fn show_settings_dialog<F>(
     parent: &adw::ApplicationWindow,
     config: Rc<RefCell<AppConfig>>,
@@ -54,6 +71,12 @@ pub fn show_settings_dialog<F>(
 ) where
     F: Fn(&AppConfig) + 'static,
 {
+    // Start from the on-disk config: the daemon may have saved model/provider/portal/quick-mode
+    // changes (from the TUI or the chat pickers) since this window last loaded it, and saving a
+    // stale copy on close would silently revert them.
+    if let Ok(disk_cfg) = AppConfig::load() {
+        *config.borrow_mut() = disk_cfg;
+    }
     let settings_win = adw::Window::builder()
         .title("HyprPilot Settings")
         .transient_for(parent)
@@ -237,7 +260,9 @@ fn build_general_page(
             };
             sync_rows();
             let snapshot = cfg.borrow().clone();
-            match sync_hyprland_config(&snapshot, true) {
+            let st_ref = st_ref.clone();
+            st_ref.set_text("Applying hotkeys to Hyprland...");
+            sync_hyprland_in_background(snapshot.clone(), move |res| match res {
                 Ok(path) => {
                     st_ref.remove_css_class("hypr-error-banner");
                     st_ref.add_css_class("hypr-success-banner");
@@ -261,9 +286,9 @@ fn build_general_page(
                 Err(e) => {
                     st_ref.remove_css_class("hypr-success-banner");
                     st_ref.add_css_class("hypr-error-banner");
-                    st_ref.set_text(&format!("Error: {e:#}"));
+                    st_ref.set_text(&format!("Error: {e}"));
                 }
-            }
+            });
         }
     };
 
@@ -355,13 +380,14 @@ fn build_general_page(
             }
             sync_rows();
             let snapshot = cfg_swap.borrow().clone();
-            match sync_hyprland_config(&snapshot, true) {
+            let st_ref = st_ref.clone();
+            sync_hyprland_in_background(snapshot.clone(), move |res| match res {
                 Ok(_) => st_ref.set_text(&format!(
                     "Swapped! GUI: {} | TUI: {}",
                     snapshot.toggle_hotkey, snapshot.tui_toggle_hotkey
                 )),
-                Err(e) => st_ref.set_text(&format!("Error: {e:#}")),
-            }
+                Err(e) => st_ref.set_text(&format!("Error: {e}")),
+            });
         });
     }
 
@@ -371,15 +397,17 @@ fn build_general_page(
         apply_btn.connect_clicked(move |_| {
             let snapshot = cfg_apply.borrow().clone();
             let _ = snapshot.save();
-            match sync_hyprland_config(&snapshot, true) {
+            let st_ref = st_ref.clone();
+            st_ref.set_text("Reloading Hyprland...");
+            sync_hyprland_in_background(snapshot.clone(), move |res| match res {
                 Ok(path) => st_ref.set_text(&format!(
                     "Reloaded {} (GUI: {}, TUI: {})",
                     path.display(),
                     snapshot.toggle_hotkey,
                     snapshot.tui_toggle_hotkey
                 )),
-                Err(e) => st_ref.set_text(&format!("Error: {e:#}")),
-            }
+                Err(e) => st_ref.set_text(&format!("Error: {e}")),
+            });
         });
     }
 
@@ -511,14 +539,7 @@ fn build_providers_page(
         open_btn.add_css_class("code-preview-btn");
         open_btn.set_valign(gtk4::Align::Center);
         let target = url.to_string();
-        open_btn.connect_clicked(move |_| {
-            let _ = std::process::Command::new("xdg-open")
-                .arg(&target)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn();
-        });
+        open_btn.connect_clicked(move |_| crate::ui::open_uri_external(&target));
         row.add_suffix(&open_btn);
         guide_expander.add_row(&row);
     }
@@ -845,7 +866,7 @@ fn build_providers_page(
                 p.model = mod_ref.text().trim().to_string();
                 p.extra_headers = parse_headers(&hdr_ref.text());
                 let should_fetch = p.available_models.is_empty()
-                    && (!p.token.is_empty() || p.auth_mode == AuthMode::None);
+                    && (!p.token.is_empty() || !p.auth_mode.requires_token());
                 Some((p.id.clone(), p.name.clone(), should_fetch))
             } else {
                 None
@@ -948,6 +969,7 @@ fn build_providers_page(
                 available_models: Vec::new(),
                 token: String::new(),
                 extra_headers: BTreeMap::new(),
+                max_output_tokens: None,
             });
             let _ = cfg.save();
             let names: Vec<String> = cfg.providers.iter().map(|p| p.name.clone()).collect();

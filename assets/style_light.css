@@ -1031,3 +1031,25 @@
 .hypr-preview-backdrop {
     background-color: #F6F8FC;
 }
+
+/* ---- Edit-and-branch banner (v0.5) ---------------------------------------- */
+.hypr-edit-banner {
+    background-color: rgba(20, 120, 170, 0.08);
+    border: 1px solid rgba(20, 120, 170, 0.28);
+    border-radius: 12px;
+    padding: 4px 6px 4px 10px;
+    margin-bottom: 4px;
+    color: #1478AA;
+}
+
+.hypr-edit-banner-text {
+    color: #2E3A4E;
+    font-size: 12.5px;
+}
+
+.hypr-edit-banner-cancel {
+    min-height: 24px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-size: 12px;
+}

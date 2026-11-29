@@ -4,7 +4,7 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::RefCell;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::os::unix::net::UnixListener;
 use std::rc::Rc;
 use tokio::sync::mpsc;
@@ -43,6 +43,7 @@ fn build_main_window_inner(
             .expect("tokio runtime"),
     );
 
+    gtk4::Window::set_default_icon_name(crate::APP_ID);
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title(APP_NAME)
@@ -555,14 +556,20 @@ fn start_ipc_server(
             let _ = fs::set_permissions(&sock, fs::Permissions::from_mode(0o600));
         }
         for stream in listener.incoming().flatten() {
-            let mut reader = BufReader::new(stream);
-            let mut line = String::new();
-            if reader.read_line(&mut line).is_ok() {
-                let cmd = line.trim().to_string();
-                if !cmd.is_empty() {
-                    let _ = tx.send(cmd);
+            // One short-lived reader per client with a read timeout and size cap, so a client
+            // that connects and never writes cannot block later SHOW/TOGGLE requests.
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+                let mut reader = BufReader::new(stream).take(16 * 1024);
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_ok() {
+                    let cmd = line.trim().to_string();
+                    if !cmd.is_empty() {
+                        let _ = tx.send(cmd);
+                    }
                 }
-            }
+            });
         }
     });
 

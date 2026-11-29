@@ -54,18 +54,16 @@ mod theme {
 }
 
 /// Truncate `s` to at most `max_chars` display characters, appending `'…'` when clipped.
-fn truncate_ellipsis(s: &str, max_chars: usize) -> String {
-    if max_chars == 0 {
+/// Truncates `s` to `max_cols` terminal columns, ending in `…` when shortened. Wide (CJK,
+/// emoji) characters count as two columns.
+fn truncate_ellipsis(s: &str, max_cols: usize) -> String {
+    if max_cols == 0 {
         return String::new();
     }
-    let count = s.chars().count();
-    if count <= max_chars {
+    if s.width() <= max_cols {
         return s.to_string();
     }
-    if max_chars == 1 {
-        return "…".to_string();
-    }
-    let mut out: String = s.chars().take(max_chars - 1).collect();
+    let mut out = hyprpilot::markdown::truncate_to_width(s, max_cols - 1);
     out.push('…');
     out
 }
@@ -254,7 +252,8 @@ use hyprpilot::daemon::{
     ClientKind, DaemonCmd, DaemonEvent, DaemonHandle, WireConversation, WireMessage,
     connect_or_spawn_daemon, run_daemon,
 };
-use hyprpilot::markdown::{render_markdown_ansi, render_markdown_lines};
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use hyprpilot::markdown::{render_markdown_ansi, render_markdown_lines, render_markdown_lines_cached};
 use hyprpilot::preview::{
     PreviewKind, detect_preview_kind, expand_user_path, extract_pdf_text,
     html_to_readable_markdown, inspect_pdf, render_pdf_page_png,
@@ -280,6 +279,8 @@ struct SessionSnapshot {
     zen_mode: bool,
     start_mode: String,
     show_tips: bool,
+    /// Saved `:layout` preset names (from tui.toml).
+    layout_names: Vec<String>,
     active_conversation_id: Option<i64>,
     messages: Vec<WireMessage>,
     streaming: bool,
@@ -599,19 +600,85 @@ enum Modal {
     },
 }
 
+/// Owns raw mode + the alternate screen. Created *before* any terminal mode change so an early
+/// `?` return, or a panic (via the hook installed in [`TerminalGuard::enter`]), always restores
+/// the user's shell.
 struct TerminalGuard;
+
+/// Standard (RFC 4648) base64, used for OSC 52 clipboard writes.
+fn base64_encode(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32;
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+fn restore_terminal() {
+    let _ = execute!(
+        io::stdout(),
+        DisableMouseCapture,
+        PopKeyboardEnhancementFlags,
+        LeaveAlternateScreen
+    );
+    let _ = disable_raw_mode();
+}
+
+impl TerminalGuard {
+    fn enter(mouse_and_keys: bool) -> Result<Self> {
+        static HOOK: std::sync::Once = std::sync::Once::new();
+        HOOK.call_once(|| {
+            let default_hook = std::panic::take_hook();
+            std::panic::set_hook(Box::new(move |info| {
+                restore_terminal();
+                default_hook(info);
+            }));
+        });
+        let guard = TerminalGuard;
+        enable_raw_mode()?;
+        let mut stdout = io::stdout();
+        execute!(stdout, EnterAlternateScreen)?;
+        if mouse_and_keys {
+            execute!(stdout, EnableMouseCapture)?;
+            let _ = execute!(
+                stdout,
+                PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+            );
+        }
+        Ok(guard)
+    }
+}
 
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
-        let _ = execute!(
-            io::stdout(),
-            DisableMouseCapture,
-            PopKeyboardEnhancementFlags,
-            LeaveAlternateScreen
-        );
-        let _ = disable_raw_mode();
+        restore_terminal();
     }
 }
+
+type DaemonConn = (DaemonHandle, mpsc::UnboundedReceiver<DaemonEvent>);
+
+/// Connection bookkeeping that keeps the render loop responsive while the daemon is away.
+#[derive(Default)]
+struct ConnState {
+    /// In-flight background reconnect attempt.
+    reconnect: Option<std::sync::mpsc::Receiver<Option<DaemonConn>>>,
+    /// When the next attempt may start (exponential backoff, retried forever).
+    next_attempt: Option<std::time::Instant>,
+    attempts: u32,
+    disconnected: bool,
+    /// When the last prompt was sent; cleared by StreamStarted / StreamFinished.
+    pending_since: Option<std::time::Instant>,
+}
+
+/// A prompt the daemon never acknowledges (dropped, rejected, daemon busy) must not lock the
+/// input forever.
+const PENDING_SEND_TIMEOUT: Duration = Duration::from_secs(20);
 
 struct TuiClient {
     daemon: DaemonHandle,
@@ -623,6 +690,10 @@ struct TuiClient {
     prompt_history_idx: Option<usize>,
     first_global_sync: bool,
     pending_send: bool,
+    conn: ConnState,
+    /// Set by `:edit N`: (conversation, messages kept before that prompt). The next Enter
+    /// branches the chat instead of appending to it.
+    branch_target: Option<(i64, usize)>,
     scroll_offset: u16,
     last_max_scroll: u16,
     auto_scroll: bool,
@@ -709,6 +780,7 @@ impl TuiClient {
             zen_mode: true,
             start_mode: "insert".into(),
             show_tips: true,
+            layout_names: Vec::new(),
             active_conversation_id: None,
             messages: Vec::new(),
             streaming: false,
@@ -729,6 +801,8 @@ impl TuiClient {
             prompt_history_idx: None,
             first_global_sync: true,
             pending_send: false,
+            conn: ConnState::default(),
+            branch_target: None,
             scroll_offset: 0,
             last_max_scroll: 0,
             auto_scroll: true,
@@ -820,7 +894,61 @@ impl TuiClient {
         }
     }
 
+    /// Drives the background reconnect (never blocks the render loop) and expires a prompt the
+    /// daemon never acknowledged.
+    fn poll_connection(&mut self) {
+        let now = std::time::Instant::now();
+        if !self.pending_send {
+            self.conn.pending_since = None;
+        } else if self
+            .conn
+            .pending_since
+            .is_some_and(|t| now.duration_since(t) > PENDING_SEND_TIMEOUT)
+        {
+            self.pending_send = false;
+            self.conn.pending_since = None;
+            self.local_notice = Some("No response from the daemon — prompt not sent".into());
+        }
+        if !self.conn.disconnected {
+            return;
+        }
+        if let Some(rx) = &self.conn.reconnect {
+            match rx.try_recv() {
+                Ok(Some((daemon, new_rx))) => {
+                    self.conn = ConnState::default();
+                    self.daemon = daemon;
+                    self.rx = new_rx;
+                    self.local_notice = Some("Reconnected to shared daemon".into());
+                    self.daemon.send(DaemonCmd::SelectConversation {
+                        conversation_id: self.snap.active_conversation_id,
+                    });
+                }
+                Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.conn.reconnect = None;
+                    self.conn.attempts = self.conn.attempts.saturating_add(1);
+                    let backoff = 250u64 << self.conn.attempts.min(5);
+                    self.conn.next_attempt = Some(now + Duration::from_millis(backoff));
+                    self.local_notice = Some(format!(
+                        "Daemon unavailable — retrying in {:.1}s",
+                        backoff as f64 / 1000.0
+                    ));
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+            return;
+        }
+        if self.conn.next_attempt.is_some_and(|t| now >= t) {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(connect_or_spawn_daemon(ClientKind::Tui).ok());
+            });
+            self.conn.reconnect = Some(rx);
+            self.conn.next_attempt = None;
+        }
+    }
+
     fn poll_server(&mut self) {
+        self.poll_connection();
         while let Ok(ev) = self.rx.try_recv() {
             match ev {
                 DaemonEvent::Hello { .. } => {}
@@ -841,6 +969,7 @@ impl TuiClient {
                     self.snap.zen_mode = gs.tui_config.zen_mode;
                     self.snap.start_mode = gs.tui_config.start_mode;
                     self.snap.show_tips = gs.tui_config.show_tips;
+                    self.snap.layout_names = gs.tui_config.layouts.keys().cloned().collect();
                     self.snap.history = gs.history;
                     self.snap.active_chat_ids = gs
                         .active_streams
@@ -975,6 +1104,8 @@ impl TuiClient {
                                 stats: None,
                             });
                             self.local_notice = Some(format!("Request error: {err}"));
+                        } else if final_text.trim().is_empty() {
+                            self.local_notice = Some("Stopped".to_string());
                         } else {
                             self.snap.messages.push(WireMessage {
                                 role: "assistant".into(),
@@ -1004,15 +1135,9 @@ impl TuiClient {
                     self.pending_send = false;
                     self.snap.active_chat_ids.clear();
                     self.local_notice = Some("Daemon disconnected — reconnecting...".into());
-                    let prev_cid = self.snap.active_conversation_id;
-                    if let Ok((new_daemon, new_rx)) = connect_or_spawn_daemon(ClientKind::Tui) {
-                        self.daemon = new_daemon;
-                        self.rx = new_rx;
-                        self.local_notice = Some("Reconnected to shared daemon".into());
-                        self.daemon.send(DaemonCmd::SelectConversation {
-                            conversation_id: prev_cid,
-                        });
-                    }
+                    self.conn.disconnected = true;
+                    self.conn.attempts = 0;
+                    self.conn.next_attempt = Some(std::time::Instant::now());
                     break;
                 }
                 DaemonEvent::Shutdown => {
@@ -1151,7 +1276,14 @@ impl TuiClient {
                 self.local_notice = Some(notice.to_string());
             }
             Err(_) => {
-                self.local_notice = Some("wl-copy not available".into());
+                // No wl-copy (SSH, X11, minimal setups): ask the terminal itself via OSC 52.
+                let seq = format!("\x1b]52;c;{}\x07", base64_encode(owned.as_bytes()));
+                let mut out = io::stdout();
+                if out.write_all(seq.as_bytes()).and_then(|_| out.flush()).is_ok() {
+                    self.local_notice = Some(format!("{notice} (via terminal OSC 52)"));
+                } else {
+                    self.local_notice = Some("Clipboard unavailable (no wl-copy)".into());
+                }
             }
         }
     }
@@ -2025,6 +2157,7 @@ impl TuiClient {
                 let prompt = self.input.trim().to_string();
                 if !prompt.is_empty() && !self.snap.streaming && !self.pending_send {
                     self.pending_send = true;
+                    self.conn.pending_since = Some(std::time::Instant::now());
                     if self.prompt_history.last().map(String::as_str) != Some(prompt.as_str()) {
                         self.prompt_history.push(prompt.clone());
                         if self.prompt_history.len() > 50 {
@@ -2034,10 +2167,19 @@ impl TuiClient {
                     self.clear_input();
                     self.auto_scroll = true;
                     let cid = self.snap.active_conversation_id;
-                    self.send_cmd(DaemonCmd::SendPrompt {
-                        conversation_id: cid,
-                        prompt,
-                    });
+                    match self.branch_target.take() {
+                        Some((bcid, keep)) if Some(bcid) == cid => {
+                            self.send_cmd(DaemonCmd::BranchFrom {
+                                conversation_id: bcid,
+                                keep_messages: keep,
+                                prompt,
+                            });
+                        }
+                        _ => self.send_cmd(DaemonCmd::SendPrompt {
+                            conversation_id: cid,
+                            prompt,
+                        }),
+                    }
                 }
             }
             KeyCode::Left => {
@@ -2439,6 +2581,48 @@ impl TuiClient {
         }
     }
 
+    /// `:edit [N]`: loads your Nth prompt of this chat (1-based, default the last) into the
+    /// input; Enter then resends it as a new branch, keeping the original chat intact.
+    fn start_branch_edit(&mut self, arg: &str) {
+        let Some(cid) = self.snap.active_conversation_id else {
+            self.local_notice = Some("Open a chat first (:edit works on saved chats)".into());
+            return;
+        };
+        let user_idx: Vec<usize> = self
+            .snap
+            .messages
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.role == "user")
+            .map(|(i, _)| i)
+            .collect();
+        let n = if arg.is_empty() {
+            user_idx.len()
+        } else {
+            arg.parse::<usize>().unwrap_or(0)
+        };
+        let Some(&msg_i) = n.checked_sub(1).and_then(|k| user_idx.get(k)) else {
+            self.local_notice = Some(format!(
+                "Usage: :edit [N] — N between 1 and {}",
+                user_idx.len()
+            ));
+            return;
+        };
+        let text = self.snap.messages[msg_i].content.clone();
+        // Only user/assistant rows are stored; local error rows must not shift the count.
+        let keep = self.snap.messages[..msg_i]
+            .iter()
+            .filter(|m| m.role == "user" || m.role == "assistant")
+            .count();
+        self.input_cursor = text.chars().count();
+        self.input = text;
+        self.branch_target = Some((cid, keep));
+        self.vim_mode = VimMode::Insert;
+        self.focus = FocusPane::Chat;
+        self.local_notice =
+            Some(format!("Editing prompt {n} — Enter sends it as a new branch (Esc to keep editing)"));
+    }
+
     fn execute_vim_command(&mut self, raw: &str) {
         let mut parts = raw.split_whitespace();
         let Some(cmd) = parts.next() else {
@@ -2476,6 +2660,26 @@ impl TuiClient {
                     self.local_notice = Some("Usage: :side left | :side right".into());
                 }
             }
+            "layout" if matches!(arg, "save" | "load" | "delete" | "rm" | "list" | "ls") => {
+                let name = parts.next().unwrap_or("").to_string();
+                match (arg, name.is_empty()) {
+                    ("list" | "ls", _) => {
+                        self.local_notice = Some(if self.snap.layout_names.is_empty() {
+                            "No saved layouts — :layout save <name>".to_string()
+                        } else {
+                            format!("Layouts: {}", self.snap.layout_names.join(", "))
+                        });
+                    }
+                    (_, true) => {
+                        self.local_notice =
+                            Some("Usage: :layout save|load|delete <name>  ·  :layout list".into());
+                    }
+                    ("save", false) => self.send_cmd(DaemonCmd::SaveLayout { name }),
+                    ("load", false) => self.send_cmd(DaemonCmd::LoadLayout { name }),
+                    _ => self.send_cmd(DaemonCmd::DeleteLayout { name }),
+                }
+            }
+            "branch" | "edit" => self.start_branch_edit(arg),
             "layout" => {
                 let nums: Vec<u16> = raw
                     .split_whitespace()
@@ -3640,6 +3844,7 @@ impl TuiClient {
                 ))]
             };
 
+        let body_lines = prewrap_lines(body_lines, parts[2].width.saturating_sub(1) as usize);
         let body_len = body_lines.len();
         self.last_preview_max_scroll =
             u16::try_from(body_len).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
@@ -4456,7 +4661,7 @@ impl TuiClient {
             let ((r0, c0), (r1, c1)) = if a <= b { (a, b) } else { (b, a) };
             for (idx, line) in lines.iter_mut().enumerate() {
                 if idx >= r0 && idx <= r1 {
-                    let line_chars: usize = line.spans.iter().map(|s| s.content.chars().count()).sum();
+                    let line_chars: usize = line.spans.iter().map(|s| s.content.width()).sum();
                     let lo = if idx == r0 { c0 } else { 0 };
                     let hi = if idx == r1 {
                         c1.saturating_add(1).min(line_chars)
@@ -5032,6 +5237,8 @@ impl TuiClient {
                               - `:close` / `:pc`         Close Artifact Preview pane\n\
                               - `:side left | right`     Move Artifact Preview side (saved to `tui.toml`)\n\
                               - `:layout <L> <C> <R>`    Set pane percentages (sum=100, e.g. `:layout 20 60 20`)\n\
+                              - `:layout save|load|delete <name>`, `:layout list`  Named layout presets\n\
+                              - `:edit [N]`              Edit your Nth prompt (default: last) and resend it as a new branch\n\
                               - `:panes`                 Force-toggle 3-pane mode\n\
                               - `:model` / `:provider`   Open Model or Provider selector\n\
                               - `:history` / `:open`     Open History or `.md`/`.html`/`.pdf` file picker\n\
@@ -5042,7 +5249,10 @@ impl TuiClient {
                               - `:q` / `:quit`           Hide / Exit HyprPilot TUI",
                     };
                     let doc_w = parts[2].width.saturating_sub(2).max(24) as usize;
-                    let doc_lines = render_markdown_lines(doc_md, None, doc_w);
+                    let doc_lines = prewrap_lines(
+                        render_markdown_lines(doc_md, None, doc_w),
+                        parts[2].width.saturating_sub(1) as usize,
+                    );
                     let total_doc = doc_lines.len();
                     self.modal_max_scroll =
                         u16::try_from(total_doc).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
@@ -5571,6 +5781,7 @@ impl TuiClient {
                     parts[1],
                 );
 
+                let lines = prewrap_lines(lines.clone(), parts[2].width.saturating_sub(1) as usize);
                 let total_pv = lines.len();
                 self.modal_max_scroll =
                     u16::try_from(total_pv).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
@@ -5624,6 +5835,7 @@ impl TuiClient {
                         Constraint::Length(1),
                     ])
                     .split(inner);
+                let lines = prewrap_lines(lines.clone(), parts[0].width.saturating_sub(1) as usize);
                 let total_mv = lines.len();
                 self.modal_max_scroll =
                     u16::try_from(total_mv).unwrap_or(u16::MAX).saturating_sub(parts[0].height);
@@ -5744,7 +5956,7 @@ impl TuiClient {
                     .and_then(|idx| sections.get(idx))
                     .map(|s| s.content.as_str())
                     .unwrap_or("");
-                let pv_lines = preview_text.lines().count().max(1);
+                let pv_lines = wrapped_row_count(preview_text, parts[2].width.saturating_sub(1) as usize);
                 self.modal_max_scroll =
                     u16::try_from(pv_lines).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
                 self.modal_copy_preview_scroll =
@@ -5896,9 +6108,9 @@ impl TuiClient {
                 self.modal_max_scroll =
                     u16::try_from(total_cl).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
                 *scroll = (*scroll).min(self.modal_max_scroll);
-                let viewer = Paragraph::new(rendered)
-                    .wrap(Wrap { trim: false })
-                    .scroll((*scroll, 0));
+                // No wrapping: one row per source line keeps the cursor, the selection range
+                // and the scroll limit in step (long lines are clipped, not wrapped).
+                let viewer = Paragraph::new(rendered).scroll((*scroll, 0));
                 frame.render_widget(viewer, parts[2]);
                 render_inner_scrollbar(
                     frame,
@@ -5996,11 +6208,11 @@ fn wrap_styled_line_preserving_prefix(
     max_width: usize,
 ) -> Vec<Line<'static>> {
     let prefix: Vec<Span<'static>> = line.spans.iter().take(prefix_spans_count).cloned().collect();
-    let prefix_w: usize = prefix.iter().map(|s| s.content.chars().count()).sum();
+    let prefix_w: usize = prefix.iter().map(|s| s.content.width()).sum();
     let avail = max_width.saturating_sub(prefix_w).max(12);
 
     let body: Vec<Span<'static>> = line.spans.into_iter().skip(prefix_spans_count).collect();
-    let body_w: usize = body.iter().map(|s| s.content.chars().count()).sum();
+    let body_w: usize = body.iter().map(|s| s.content.width()).sum();
     if body_w <= avail {
         let mut all = prefix;
         all.extend(body);
@@ -6016,7 +6228,7 @@ fn wrap_styled_line_preserving_prefix(
         let mut chunk = String::new();
         // Split preserving spaces so words wrap cleanly without breaking style
         for token in sp.content.split_inclusive(char::is_whitespace) {
-            let tok_len = token.chars().count();
+            let tok_len = token.width();
             if cur_w + tok_len <= avail {
                 chunk.push_str(token);
                 cur_w += tok_len;
@@ -6028,13 +6240,14 @@ fn wrap_styled_line_preserving_prefix(
                     rows.push(Line::from(std::mem::replace(&mut cur_spans, prefix.clone())));
                     cur_w = 0;
                     let trimmed = token.trim_start();
-                    let tlen = trimmed.chars().count();
+                    let tlen = trimmed.width();
                     chunk.push_str(trimmed);
                     cur_w += tlen;
                 } else {
                     // Long unbroken token (e.g., URL or code identifier): char-wrap cleanly
                     for ch in token.chars() {
-                        if cur_w >= avail {
+                        let cw = ch.width().unwrap_or(0);
+                        if cur_w + cw > avail && cur_w > 0 {
                             if !chunk.is_empty() {
                                 cur_spans.push(Span::styled(std::mem::take(&mut chunk), style));
                             }
@@ -6042,7 +6255,7 @@ fn wrap_styled_line_preserving_prefix(
                             cur_w = 0;
                         }
                         chunk.push(ch);
-                        cur_w += 1;
+                        cur_w += cw;
                     }
                 }
             }
@@ -6055,6 +6268,30 @@ fn wrap_styled_line_preserving_prefix(
         rows.push(Line::from(cur_spans));
     }
     rows
+}
+
+/// Wraps every line to `width` columns up front so `lines.len()` equals the rendered row count
+/// (scroll limits computed from it then match what a wrapping `Paragraph` displays).
+fn prewrap_lines(lines: Vec<Line<'static>>, width: usize) -> Vec<Line<'static>> {
+    if width == 0 {
+        return lines;
+    }
+    lines
+        .into_iter()
+        .flat_map(|l| wrap_styled_line_preserving_prefix(l, 0, width))
+        .collect()
+}
+
+/// Rows `text` occupies when word-wrapped to `width` columns.
+fn wrapped_row_count(text: &str, width: usize) -> usize {
+    text.lines()
+        .map(|l| {
+            prewrap_lines(vec![Line::from(l.to_string())], width)
+                .len()
+                .max(1)
+        })
+        .sum::<usize>()
+        .max(1)
 }
 
 fn strip_transcript_row_prefix(row: &str) -> &str {
@@ -6249,7 +6486,7 @@ fn render_styled_message(
 
     let indent = Span::raw("  ");
     let md_lines =
-        render_markdown_lines(content, Some(indent), max_width.saturating_sub(3).max(30));
+        render_markdown_lines_cached(content, Some(indent), max_width.saturating_sub(3).max(30));
     for line in md_lines {
         let pfx_cnt = if line
             .spans
@@ -6508,19 +6745,20 @@ fn preview_file_terminal(target: &str) -> Result<()> {
 
 fn run_file_viewer(target: &str) -> Result<()> {
     let content = read_stdin_or_path_markdown(target)?;
-    enable_raw_mode()?;
-    let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen)?;
-    let _guard = TerminalGuard;
+    let _guard = TerminalGuard::enter(false)?;
 
-    let backend = CrosstermBackend::new(stdout);
+    let backend = CrosstermBackend::new(io::stdout());
     let mut terminal = Terminal::new(backend)?;
     let width = terminal.size()?.width.saturating_sub(4) as usize;
-    let lines = render_markdown_lines(&content, None, width);
+    // Inside the rounded border: terminal width - 2 columns, height - 2 rows.
+    let lines = prewrap_lines(render_markdown_lines(&content, None, width), width + 2);
     let mut scroll: u16 = 0;
 
     loop {
-        let max_s = (lines.len() as u16).saturating_sub(10);
+        let view_h = terminal.size()?.height.saturating_sub(2);
+        let max_s = u16::try_from(lines.len())
+            .unwrap_or(u16::MAX)
+            .saturating_sub(view_h);
         terminal.draw(|frame| {
             let area = frame.area();
             let widget = Paragraph::new(lines.clone())
@@ -6665,16 +6903,9 @@ fn main() -> Result<()> {
 
     let mut client = TuiClient::connect()?;
 
-    enable_raw_mode()?;
-    let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
-    let _ = execute!(
-        stdout,
-        PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
-    );
-    let _guard = TerminalGuard;
+    let _guard = TerminalGuard::enter(true)?;
 
-    let backend = CrosstermBackend::new(stdout);
+    let backend = CrosstermBackend::new(io::stdout());
     let mut terminal = Terminal::new(backend)?;
 
     while !client.should_quit {
@@ -6874,6 +7105,7 @@ mod tests {
             zen_mode: true,
             start_mode: "insert".into(),
             show_tips: true,
+            layout_names: Vec::new(),
             active_conversation_id: None,
             messages: Vec::new(),
             streaming: false,
@@ -6894,6 +7126,8 @@ mod tests {
             prompt_history_idx: None,
             first_global_sync: true,
             pending_send: false,
+            conn: ConnState::default(),
+            branch_target: None,
             scroll_offset: 0,
             last_max_scroll: 0,
             auto_scroll: true,
@@ -7062,6 +7296,70 @@ mod tests {
         assert_eq!(truncate_ellipsis("abcdef", 1), "…");
         assert_eq!(truncate_ellipsis("abcdef", 0), "");
         assert_eq!(truncate_ellipsis("✦ HyprPilot", 6), "✦ Hyp…");
+        // Wide characters take two columns each.
+        assert_eq!(truncate_ellipsis("日本語テキスト", 7), "日本語…");
+    }
+
+    #[test]
+    fn edit_command_branches_from_the_chosen_prompt() {
+        let (mut client, _tx, mut cmd_rx) = make_test_client();
+        client.snap.active_conversation_id = Some(7);
+        let msg = |role: &str, c: &str| WireMessage {
+            role: role.into(),
+            content: c.into(),
+            model: None,
+            stats: None,
+        };
+        client.snap.messages = vec![
+            msg("user", "first"),
+            msg("assistant", "a1"),
+            msg("error", "[Error: boom]"),
+            msg("user", "second"),
+            msg("assistant", "a2"),
+        ];
+        client.execute_vim_command("edit 2");
+        assert_eq!(client.input, "second");
+        // The local error row is not stored, so two saved messages precede prompt 2.
+        assert_eq!(client.branch_target, Some((7, 2)));
+        client.handle_insert_key(KeyCode::Enter);
+        match cmd_rx.try_recv().unwrap() {
+            DaemonCmd::BranchFrom {
+                conversation_id,
+                keep_messages,
+                prompt,
+            } => assert_eq!((conversation_id, keep_messages, prompt.as_str()), (7, 2, "second")),
+            other => panic!("expected BranchFrom, got {other:?}"),
+        }
+        assert!(client.branch_target.is_none());
+
+        client.execute_vim_command("edit 9");
+        assert!(client.local_notice.as_deref().unwrap_or("").starts_with("Usage: :edit"));
+
+        client.execute_vim_command("layout save focus");
+        assert!(matches!(cmd_rx.try_recv().unwrap(), DaemonCmd::SaveLayout { name } if name == "focus"));
+        client.execute_vim_command("layout 30 40 30");
+        assert!(matches!(
+            cmd_rx.try_recv().unwrap(),
+            DaemonCmd::SetPaneRatios { ratios: [30, 40, 30] }
+        ));
+    }
+
+    #[test]
+    fn base64_matches_rfc4648_vectors() {
+        assert_eq!(base64_encode(b""), "");
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+        assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn prewrap_counts_wrapped_rows_for_scroll_limits() {
+        let long = "word ".repeat(40);
+        let rows = prewrap_lines(vec![Line::from(long.clone())], 20);
+        assert!(rows.len() >= 10, "{}", rows.len());
+        assert_eq!(wrapped_row_count(&long, 20), rows.len());
+        assert_eq!(wrapped_row_count("a\nb", 20), 2);
     }
 
     #[test]

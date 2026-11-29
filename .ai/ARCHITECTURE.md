@@ -14,7 +14,8 @@
 - **Socket & Locks** (`$XDG_RUNTIME_DIR/hyprpilotd.sock` with `0o700` dir):
   - `hyprpilotd.daemon.lock` (PID lockfile via `O_CREAT | O_EXCL` + `LockFileGuard`) guarantees one active daemon.
   - `hyprpilotd.spawn.lock` serializes concurrent auto-spawns from GUI/TUI clients.
-- **Build Auto-Upgrade**: `build.rs` computes FNV-1a `HYPRPILOT_BUILD_ID` across `Cargo.toml` and `src/**/*.rs`. On client connect, if `DaemonEvent::Hello { build_id }` differs from `BUILD_ID`, the client sends `DaemonCmd::QuitDaemon`, waits for socket removal, and spawns the new daemon.
+- **Build Auto-Upgrade**: `build.rs` computes FNV-1a `HYPRPILOT_BUILD_ID` across `Cargo.toml` and `src/**/*.rs`. On client connect, if `DaemonEvent::Hello { build_id, replaceable }` differs from `BUILD_ID` **and** `replaceable` is true (daemon idle, or its binary replaced on disk), the client sends `DaemonCmd::QuitDaemon`, waits for socket removal, and spawns the new daemon. A busy daemon from another install is shared, never killed.
+- **Config single source of truth on disk**: the daemon re-reads `config.toml` / `tui.toml` before every config-changing command and every prompt; GUI Settings reloads from disk when it opens. Never save an in-memory config copy that may be stale.
 - **Lockstep Handshake**: Daemon sends **only** `DaemonEvent::Hello` on accept and waits for `DaemonCmd::Handshake { build_id, client_kind }` before streaming `GlobalSnapshot` and `ConversationSync`. Client probes read `Hello` with `read_line_unbuffered` so `BufReader` never swallows initial snapshot frames before cloning the stream.
 - **Graceful Shutdown**: `QuitDaemon` and `SIGTERM`/`SIGINT` (`tokio::signal`) set `shutdown_flag`, close active streams, broadcast `DaemonEvent::Shutdown`, checkpoint SQLite WAL (`checkpoint_wal`), unlink `hyprpilotd.sock`, and self-connect to unblock `listener.incoming()`.
 
@@ -31,4 +32,5 @@
 3. **Offline Crate Independence**: Never add external dependencies not already cached in `Cargo.lock` without verifying offline builds (`cargo test --offline`). Prefer pure Rust std primitives.
 4. **Libadwaita Markup Safety**: `adw::PreferencesGroup` and `adw::ActionRow` parse Pango markup by default. Either escape `&` as `&amp;` in static group titles/descriptions or call `.set_use_markup(false)` on dynamic row data (e.g. URLs, provider/portal names).
 5. **Single Source of Truth Across Clients**: Config updates from GUI Settings trigger `DaemonCmd::ReloadConfig`; Web Portal tab changes persist via `DaemonCmd::SetActivePortal`; deleted conversations guard `spawn_stream_task` against writing orphaned assistant rows.
-6. **Clean Child Process Reaping**: Any `wl-copy` or `hyprctl` process spawned without synchronous waiting must wait on a background thread (no `<defunct>` zombie accumulation).
+6. **Clean Child Process Reaping**: Any `wl-copy` or `hyprctl` process spawned without synchronous waiting must wait on a background thread (no `<defunct>` zombie accumulation). The GUI opens URLs with `gtk4::UriLauncher` (no child process); never spawn a bare `xdg-open`.
+7. **No blocking work on the GTK main thread**: daemon connect/spawn, `hyprctl reload` and other process or network waits run on a worker thread and report back with `glib::MainContext::spawn_local`.

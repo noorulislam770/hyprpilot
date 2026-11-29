@@ -71,22 +71,46 @@ pub async fn fetch_available_models(
         }
     };
 
-    let resp = client
-        .get(&url)
-        .headers(headers)
-        .send()
-        .await
-        .with_context(|| format!("failed to fetch models from {url}"))?;
+    // Anthropic (`has_more` / `last_id` -> `after_id`) and Gemini (`nextPageToken` ->
+    // `pageToken`) paginate their model lists; follow a bounded number of pages.
+    let mut entries = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..MAX_MODEL_PAGES {
+        let mut page_url = reqwest::Url::parse(&url).with_context(|| format!("invalid URL {url}"))?;
+        {
+            let (size_key, cursor_key) = match provider.kind {
+                ProviderKind::Anthropic => ("limit", "after_id"),
+                ProviderKind::Gemini => ("pageSize", "pageToken"),
+                ProviderKind::OpenAiCompatible => ("", ""),
+            };
+            if !size_key.is_empty() {
+                let mut q = page_url.query_pairs_mut();
+                q.append_pair(size_key, "1000");
+                if let Some(c) = &cursor {
+                    q.append_pair(cursor_key, c);
+                }
+            }
+        }
+        let req = client.get(page_url).headers(headers.clone());
+        let resp = req
+            .send()
+            .await
+            .with_context(|| format!("failed to fetch models from {url}"))?;
 
-    if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        let snippet: String = body.chars().take(300).collect();
-        anyhow::bail!("HTTP {status}: {snippet}");
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            let snippet: String = body.chars().take(300).collect();
+            anyhow::bail!("HTTP {status}: {snippet}");
+        }
+
+        let json: Value = resp.json().await.context("invalid models JSON response")?;
+        entries.extend(parse_model_entries(&json, &provider.kind, &provider.id));
+        cursor = next_page_cursor(&json, &provider.kind);
+        if cursor.is_none() {
+            break;
+        }
     }
-
-    let json: Value = resp.json().await.context("invalid models JSON response")?;
-    let mut entries = parse_model_entries(&json, &provider.kind, &provider.id);
 
     // Sort so lightweight/low-token models surface near the top while keeping list clean
     entries.sort_by_key(|e| (score_model(e, &provider.id), e.id.clone()));
@@ -98,6 +122,26 @@ pub async fn fetch_available_models(
         models,
         recommended,
     })
+}
+
+const MAX_MODEL_PAGES: usize = 10;
+
+/// The cursor for the next page of a model listing, if the provider reports one.
+fn next_page_cursor(json: &Value, kind: &ProviderKind) -> Option<String> {
+    let cursor = match kind {
+        ProviderKind::Anthropic => {
+            if json.get("has_more").and_then(Value::as_bool) != Some(true) {
+                return None;
+            }
+            json.get("last_id")
+        }
+        ProviderKind::Gemini => json.get("nextPageToken"),
+        ProviderKind::OpenAiCompatible => None,
+    }?;
+    cursor
+        .as_str()
+        .filter(|c| !c.is_empty())
+        .map(str::to_string)
 }
 
 #[derive(Debug, Clone)]
@@ -262,6 +306,19 @@ pub fn pick_lightweight_model(models: &[String], provider_id: &str) -> Option<St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn next_page_cursor_follows_anthropic_and_gemini_pagination() {
+        let a = serde_json::json!({ "data": [], "has_more": true, "last_id": "m-9" });
+        assert_eq!(next_page_cursor(&a, &ProviderKind::Anthropic).as_deref(), Some("m-9"));
+        let a_done = serde_json::json!({ "data": [], "has_more": false, "last_id": "m-9" });
+        assert_eq!(next_page_cursor(&a_done, &ProviderKind::Anthropic), None);
+        let g = serde_json::json!({ "models": [], "nextPageToken": "tok" });
+        assert_eq!(next_page_cursor(&g, &ProviderKind::Gemini).as_deref(), Some("tok"));
+        let g_done = serde_json::json!({ "models": [], "nextPageToken": "" });
+        assert_eq!(next_page_cursor(&g_done, &ProviderKind::Gemini), None);
+        assert_eq!(next_page_cursor(&g, &ProviderKind::OpenAiCompatible), None);
+    }
 
     #[test]
     fn picks_lightweight_gemini_model() {

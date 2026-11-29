@@ -665,16 +665,8 @@ impl PreviewPane {
         if let Some(wv) = existing {
             return wv;
         }
-        let settings = webkit6::Settings::new();
-        settings.set_enable_javascript(true);
-        settings.set_enable_webgl(true);
-        // Previewed pages (often model-generated) never share cookies or storage with the
-        // signed-in Web Portals session.
-        let session = webkit6::NetworkSession::new_ephemeral();
-        let wv = webkit6::WebView::builder()
-            .network_session(&session)
-            .settings(&settings)
-            .build();
+        // Previewed pages are often model-generated: same sandbox as inline artifacts.
+        let wv = crate::ui::markdown_gtk::sandboxed_preview_webview();
         wv.set_vexpand(true);
         wv.set_hexpand(true);
         let mut st = self.state.borrow_mut();

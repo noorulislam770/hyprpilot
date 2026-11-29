@@ -17,7 +17,7 @@ pub async fn stream(
     tx: &mpsc::UnboundedSender<StreamEvent>,
 ) -> Result<ResponseStats> {
     let token = provider.token.trim();
-    if token.is_empty() && provider.auth_mode != AuthMode::None {
+    if token.is_empty() && provider.auth_mode.requires_token() {
         anyhow::bail!(
             "No API key/token configured for '{}'. Open Settings to add one.",
             provider.name
@@ -35,7 +35,9 @@ pub async fn stream(
 
     let mut body = json!({
         "model": provider.model,
-        "max_tokens": 4096,
+        "max_tokens": provider
+            .max_output_tokens
+            .unwrap_or(crate::storage::config::DEFAULT_MAX_OUTPUT_TOKENS),
         "messages": api_msgs,
         "stream": true
     });

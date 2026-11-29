@@ -706,19 +706,64 @@ fn build_inline_preview(kind: PreviewKind, code: &str) -> gtk4::Widget {
     }
 }
 
+/// A WebView for untrusted (usually model-generated) pages. JavaScript stays on so interactive
+/// artifacts work, but the page is contained:
+/// - an ephemeral network session (no cookies/storage/cache shared with Web Portals);
+/// - no automatic popups and no cross-file reads from `file://` pages;
+/// - clicked links open in the user's browser instead of navigating the preview away.
 #[cfg(feature = "web-portal")]
-fn inline_web_preview(html: &str) -> gtk4::Widget {
+pub fn sandboxed_preview_webview() -> webkit6::WebView {
     use webkit6::prelude::*;
-    // Model-generated pages run in an ephemeral session: no cookies, storage, or cache shared
-    // with Web Portals or other previews.
     let session = webkit6::NetworkSession::new_ephemeral();
     let settings = webkit6::Settings::new();
     settings.set_enable_javascript(true);
     settings.set_enable_webgl(true);
+    settings.set_javascript_can_open_windows_automatically(false);
+    settings.set_allow_file_access_from_file_urls(false);
+    settings.set_allow_universal_access_from_file_urls(false);
     let wv = webkit6::WebView::builder()
         .network_session(&session)
         .settings(&settings)
         .build();
+    wv.connect_decide_policy(|view, decision, kind| {
+        if kind != webkit6::PolicyDecisionType::NavigationAction
+            && kind != webkit6::PolicyDecisionType::NewWindowAction
+        {
+            return false;
+        }
+        let Some(nav) = decision.downcast_ref::<webkit6::NavigationPolicyDecision>() else {
+            return false;
+        };
+        let Some(action) = nav.navigation_action() else {
+            return false;
+        };
+        let new_window = kind == webkit6::PolicyDecisionType::NewWindowAction;
+        if !new_window && action.navigation_type() != webkit6::NavigationType::LinkClicked {
+            return false;
+        }
+        let target = action
+            .request()
+            .and_then(|r| r.uri())
+            .map(|u| u.to_string())
+            .unwrap_or_default();
+        let strip = |u: &str| u.split('#').next().unwrap_or_default().to_string();
+        let current = view.uri().map(|u| u.to_string()).unwrap_or_default();
+        if !new_window && strip(&target) == strip(&current) {
+            return false; // in-page anchor
+        }
+        if target.starts_with("http://") || target.starts_with("https://") {
+            crate::ui::open_uri_external(&target);
+        }
+        decision.ignore();
+        true
+    });
+    wv
+}
+
+#[cfg(feature = "web-portal")]
+fn inline_web_preview(html: &str) -> gtk4::Widget {
+    use webkit6::prelude::*;
+    let wv = sandboxed_preview_webview();
     wv.set_size_request(-1, INLINE_PREVIEW_HEIGHT);
     wv.set_hexpand(true);
     wv.add_css_class("artifact-preview-canvas");

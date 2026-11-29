@@ -18,7 +18,9 @@ use crate::storage::config::{AuthMode, ProviderKind, ProviderProfile};
 pub fn build_http_client() -> reqwest::Client {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
-        .read_timeout(Duration::from_secs(90))
+        // Reasoning models can pause for minutes between SSE events; a short idle timeout
+        // would abort them mid-answer. Stop still cancels immediately.
+        .read_timeout(Duration::from_secs(300))
         .build()
         .unwrap_or_else(|_| reqwest::Client::new())
 }
@@ -207,8 +209,10 @@ where
                 agg_stats.merge(st);
             }
             if let Some(delta) = delta_opt {
-                if !delta.is_empty() {
-                    let _ = tx.send(StreamEvent::Delta(delta));
+                if !delta.is_empty() && tx.send(StreamEvent::Delta(delta)).is_err() {
+                    // The receiver is gone (Stop pressed or the chat was deleted): drop the
+                    // HTTP response now so the provider stops generating billed tokens.
+                    anyhow::bail!("stream cancelled");
                 }
             }
         }

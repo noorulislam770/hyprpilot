@@ -18,6 +18,9 @@ All adapters feed into [`consume_sse_stream_with_stats`](crate::ai::consume_sse_
 1. Fails fast with an HTTP status + 400-char body snippet on non-2xx responses.
 2. Parses UTF-8 line-buffered `data:` SSE payloads until `[DONE]` or EOF.
 3. Emits [`StreamEvent::Delta`](crate::ai::StreamEvent::Delta) incrementally and merges [`ResponseStats`](crate::ai::ResponseStats) across chunks, attaching `duration_ms` on completion.
+4. Stops reading as soon as the receiver is gone (Stop pressed or chat deleted): the response is dropped, which closes the connection. The daemon also aborts the provider task on Stop.
+
+The shared HTTP client ([`build_http_client`](crate::ai::build_http_client)) uses a 15 s connect timeout and a 300 s idle read timeout, so reasoning models that pause between events are not cut off.
 
 ### Model Discovery & Lightweight Auto-Pick ([`crate::ai::models`])
 

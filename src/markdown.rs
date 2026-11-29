@@ -4,9 +4,46 @@ use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, T
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use std::fmt::Write as _;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// Renders CommonMark / GFM Markdown into colorful Ratatui `Line`s.
 /// `line_prefix` (if provided) is prepended to every output line (e.g. a colored quote bar).
+/// [`render_markdown_lines`] with a small per-thread memo keyed by (content, prefix, width).
+///
+/// The TUI redraws every ~45 ms; re-parsing every stored message each frame made long
+/// transcripts sluggish. Finished messages never change, so their lines are reused until the
+/// width changes. The memo is bounded and simply cleared when full.
+pub fn render_markdown_lines_cached(
+    input: &str,
+    line_prefix: Option<Span<'static>>,
+    max_width: usize,
+) -> Vec<Line<'static>> {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::hash::{Hash, Hasher};
+    const MAX_ENTRIES: usize = 512;
+    thread_local! {
+        static MEMO: RefCell<HashMap<u64, Vec<Line<'static>>>> = RefCell::new(HashMap::new());
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    input.hash(&mut h);
+    line_prefix.as_ref().map(|p| p.content.to_string()).hash(&mut h);
+    max_width.hash(&mut h);
+    let key = h.finish();
+    if let Some(hit) = MEMO.with(|m| m.borrow().get(&key).cloned()) {
+        return hit;
+    }
+    let lines = render_markdown_lines(input, line_prefix, max_width);
+    MEMO.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() >= MAX_ENTRIES {
+            m.clear();
+        }
+        m.insert(key, lines.clone());
+    });
+    lines
+}
+
 pub fn render_markdown_lines(
     input: &str,
     line_prefix: Option<Span<'static>>,
@@ -591,11 +628,11 @@ impl Renderer {
         }
         let mut widths = vec![3usize; cols];
         for (i, h) in self.table_header.iter().enumerate() {
-            widths[i] = widths[i].max(h.chars().count());
+            widths[i] = widths[i].max(h.width());
         }
         for row in &self.table_rows {
             for (i, c) in row.iter().enumerate() {
-                widths[i] = widths[i].max(c.chars().count());
+                widths[i] = widths[i].max(c.width());
             }
         }
         // Clamp columns cleanly if table is wider than viewport
@@ -651,23 +688,50 @@ impl Renderer {
     }
 }
 
-fn pad_or_truncate(s: &str, width: usize) -> String {
-    let count = s.chars().count();
-    if count > width {
-        if width <= 1 {
-            return s.chars().take(width).collect();
-        }
-        let mut truncated: String = s.chars().take(width - 1).collect();
-        truncated.push('…');
-        truncated
-    } else {
-        format!("{s}{}", " ".repeat(width - count))
+/// Pads or truncates `s` to exactly `width` terminal columns (CJK and emoji count as two).
+pub fn pad_or_truncate(s: &str, width: usize) -> String {
+    let w = s.width();
+    if w <= width {
+        return format!("{s}{}", " ".repeat(width - w));
     }
+    let mut out = truncate_to_width(s, width.saturating_sub(1));
+    if width > 0 {
+        out.push('…');
+    }
+    let pad = width.saturating_sub(out.width());
+    out.push_str(&" ".repeat(pad));
+    out
+}
+
+/// The longest prefix of `s` that fits in `max` terminal columns.
+pub fn truncate_to_width(s: &str, max: usize) -> String {
+    let mut out = String::new();
+    let mut used = 0;
+    for ch in s.chars() {
+        let cw = ch.width().unwrap_or(0);
+        if used + cw > max {
+            break;
+        }
+        used += cw;
+        out.push(ch);
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pad_and_truncate_use_display_width() {
+        use unicode_width::UnicodeWidthStr;
+        assert_eq!(pad_or_truncate("ab", 4), "ab  ");
+        assert_eq!(pad_or_truncate("日本語テキスト", 6).width(), 6);
+        assert_eq!(truncate_to_width("日本語", 5), "日本");
+        let a = render_markdown_lines_cached("**hi** there", None, 40);
+        let b = render_markdown_lines_cached("**hi** there", None, 40);
+        assert_eq!(a, b);
+    }
 
     #[test]
     fn renders_gfm_tables_code_lists_and_quotes() {

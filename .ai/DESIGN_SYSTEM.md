@@ -18,6 +18,7 @@ Both **HyprPilot GUI** (`assets/style.css`, `assets/style_light.css`) and **Hypr
 ## 2. TUI Design Rules (`src/bin/hyprpilot-tui.rs` & `src/markdown.rs`)
 
 - **Quiet Chrome**: Reserve solid saturated badge fills strictly for the active Vim `Mode` pill and live background stream count; use subtle dark surfaces for provider/model header pills.
+- **Display Width**: Measure TUI layout in terminal columns (`unicode-width`), never `chars().count()`: CJK and emoji take two columns.
 - **Line-Wrap & Block Continuity**: Wrapped lines in both the transcript and composer preserve gutter borders (`" ┃ "`, `"▎ "`, `"▍ "`). Never clip mid-word or leak raw borders into clean copy/selection.
 - **Scrollbars**: Use `render_inner_scrollbar` directly on scrollable content rects and `render_scrollbar` only on outer `Block` borders so tracks never paint over modal headers, tabs, or footers.
 - **Modal Consistency**: Every modal uses `render_modal_shell` (single rounded outer frame) + top bar + hairline rule + scrollable body + bottom `render_modal_footer` keycap chips.
@@ -37,6 +38,7 @@ Both **HyprPilot GUI** (`assets/style.css`, `assets/style_light.css`) and **Hypr
   - Action bars (Copy, Regenerate, stats) show on hover or focus, and always on the newest reply.
   - The composer is a 22px-radius card: mode chips on the left; provider/model pickers and a round Terracotta Send (or neutral Stop) on the right; a muted model + key-hint line under it.
   - On an empty chat the composer sits centered under a time-of-day greeting.
+  - Editing an earlier prompt shows `.hypr-edit-banner` at the top of the composer card: a soft sky-blue tint (`rgba(105,190,225,0.10)`, 12px radius), the `hp-edit` icon, a one-line explanation, and a flat Cancel. Edits always branch; never rewrite history in place.
 - **Artifacts**: 14px-radius cards with an icon tile, title + meta line, a Preview / Code segmented control, Copy, and Expand. HTML previews sit on a white canvas, SVGs are never upscaled, and Markdown renders inline.
 - **Icons**: use only bundled `hp-*-symbolic` icons (`src/ui/icons.rs`; fill-only, 16px) for anything new. Theme icon names can render as broken images under non-Adwaita themes such as Breeze.
 - **Empty & Disabled Affordances**: Empty sidebars/modals display centered helpful states (`.hypr-empty-state`); the Send button stays disabled while the composer is empty, offline, or waiting on `pending_send`.

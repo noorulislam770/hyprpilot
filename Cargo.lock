@@ -1182,7 +1182,7 @@ dependencies = [
 
 [[package]]
 name = "hyprpilot"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1199,6 +1199,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "toml",
+ "unicode-width",
  "webkit6",
 ]
 

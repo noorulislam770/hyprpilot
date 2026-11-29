@@ -32,6 +32,14 @@ pub enum AuthMode {
     None,
 }
 
+impl AuthMode {
+    /// `ApiKey` / `BearerToken` cannot work without a token; `CustomHeaders` carries its
+    /// credentials in `extra_headers` and `None` needs none.
+    pub fn requires_token(&self) -> bool {
+        matches!(self, AuthMode::ApiKey | AuthMode::BearerToken)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProviderProfile {
     pub id: String,
@@ -46,7 +54,14 @@ pub struct ProviderProfile {
     pub token: String,
     #[serde(default)]
     pub extra_headers: BTreeMap<String, String>,
+    /// Output token cap sent to providers that require one (Anthropic). `None` uses the
+    /// built-in default ([`DEFAULT_MAX_OUTPUT_TOKENS`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_output_tokens: Option<u32>,
 }
+
+/// Default output cap for providers that require `max_tokens` (Anthropic).
+pub const DEFAULT_MAX_OUTPUT_TOKENS: u32 = 8192;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PortalEntry {
@@ -125,6 +140,12 @@ impl Default for AppConfig {
     }
 }
 
+/// Fallback model IDs, used for the seeded providers and for a provider whose `model` is blank.
+/// "Fetch models" in Settings replaces them with the provider's live list.
+pub const DEFAULT_ANTHROPIC_MODEL: &str = "claude-opus-5-5";
+pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.8-flash";
+pub const DEFAULT_OPENAI_MODEL: &str = "gpt-4o-mini";
+
 pub fn default_providers() -> Vec<ProviderProfile> {
     let mk = |id: &str,
               name: &str,
@@ -141,6 +162,7 @@ pub fn default_providers() -> Vec<ProviderProfile> {
         available_models: Vec::new(),
         token: String::new(),
         extra_headers: BTreeMap::new(),
+        max_output_tokens: None,
     };
     vec![
         mk(
@@ -149,7 +171,7 @@ pub fn default_providers() -> Vec<ProviderProfile> {
             ProviderKind::OpenAiCompatible,
             AuthMode::ApiKey,
             "https://api.openai.com/v1",
-            "gpt-4o-mini",
+            DEFAULT_OPENAI_MODEL,
         ),
         mk(
             "anthropic",
@@ -157,7 +179,7 @@ pub fn default_providers() -> Vec<ProviderProfile> {
             ProviderKind::Anthropic,
             AuthMode::ApiKey,
             "https://api.anthropic.com/v1",
-            "claude-sonnet-4-20250514",
+            DEFAULT_ANTHROPIC_MODEL,
         ),
         mk(
             "gemini",
@@ -165,7 +187,7 @@ pub fn default_providers() -> Vec<ProviderProfile> {
             ProviderKind::Gemini,
             AuthMode::ApiKey,
             "https://generativelanguage.googleapis.com/v1beta",
-            "gemini-3.8-flash",
+            DEFAULT_GEMINI_MODEL,
         ),
         mk(
             "deepseek",
@@ -205,7 +227,7 @@ pub fn default_providers() -> Vec<ProviderProfile> {
             ProviderKind::OpenAiCompatible,
             AuthMode::BearerToken,
             "https://api.openai.com/v1",
-            "gpt-4o-mini",
+            DEFAULT_OPENAI_MODEL,
         ),
     ]
 }
@@ -294,6 +316,49 @@ pub struct TuiConfig {
     pub start_mode: String,
     pub show_tips: bool,
     pub keybinds: TuiKeybinds,
+    /// Named layout presets (`:layout save <name>` / `:layout load <name>`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub layouts: BTreeMap<String, LayoutPreset>,
+}
+
+/// A saved TUI arrangement: pane split, preview side and Zen mode.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LayoutPreset {
+    pub pane_ratios: [u16; 3],
+    pub preview_side: String,
+    pub zen_mode: bool,
+}
+
+impl TuiConfig {
+    /// Lower-cased, trimmed preset name; `None` when empty or not `[a-z0-9_-]`.
+    pub fn normalize_layout_name(name: &str) -> Option<String> {
+        let n = name.trim().to_ascii_lowercase();
+        (!n.is_empty()
+            && n.len() <= 32
+            && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .then_some(n)
+    }
+
+    pub fn current_layout(&self) -> LayoutPreset {
+        LayoutPreset {
+            pane_ratios: self.pane_ratios,
+            preview_side: self.preview_side.clone(),
+            zen_mode: self.zen_mode,
+        }
+    }
+
+    pub fn apply_layout(&mut self, preset: &LayoutPreset) {
+        let r = preset.pane_ratios;
+        if r.iter().sum::<u16>() == 100 && r.iter().all(|&n| n >= 10) {
+            self.pane_ratios = r;
+        }
+        self.preview_side = if preset.preview_side.eq_ignore_ascii_case("left") {
+            "left".into()
+        } else {
+            "right".into()
+        };
+        self.zen_mode = preset.zen_mode;
+    }
 }
 
 impl Default for TuiConfig {
@@ -306,6 +371,7 @@ impl Default for TuiConfig {
             start_mode: "insert".to_string(),
             show_tips: true,
             keybinds: TuiKeybinds::default(),
+            layouts: BTreeMap::new(),
         }
     }
 }
@@ -384,9 +450,9 @@ impl AppConfig {
         for p in &mut cfg.providers {
             if p.model.trim().is_empty() {
                 p.model = match p.kind {
-                    ProviderKind::Gemini => "gemini-2.5-flash".to_string(),
-                    ProviderKind::Anthropic => "claude-3-5-haiku-latest".to_string(),
-                    ProviderKind::OpenAiCompatible => "gpt-4o-mini".to_string(),
+                    ProviderKind::Gemini => DEFAULT_GEMINI_MODEL.to_string(),
+                    ProviderKind::Anthropic => DEFAULT_ANTHROPIC_MODEL.to_string(),
+                    ProviderKind::OpenAiCompatible => DEFAULT_OPENAI_MODEL.to_string(),
                 };
             }
         }
@@ -547,6 +613,25 @@ pub fn format_hyprland_hotkey(raw: &str) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layout_presets_validate_names_and_ratios() {
+        assert_eq!(TuiConfig::normalize_layout_name(" Focus_1 ").as_deref(), Some("focus_1"));
+        assert_eq!(TuiConfig::normalize_layout_name("bad name"), None);
+        assert_eq!(TuiConfig::normalize_layout_name(""), None);
+        let mut cfg = TuiConfig::default();
+        let saved = cfg.current_layout();
+        cfg.apply_layout(&LayoutPreset {
+            pane_ratios: [5, 90, 5],
+            preview_side: "LEFT".into(),
+            zen_mode: false,
+        });
+        assert_eq!(cfg.pane_ratios, saved.pane_ratios, "invalid ratios are ignored");
+        assert_eq!(cfg.preview_side, "left");
+        assert!(!cfg.zen_mode);
+        let raw = toml::to_string_pretty(&cfg).unwrap();
+        assert!(!raw.contains("layouts"), "empty preset table is not written");
+    }
 
     #[test]
     fn hotkey_formatting_handles_common_variants() {

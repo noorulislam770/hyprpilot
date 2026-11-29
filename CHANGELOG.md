@@ -10,6 +10,70 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.5.0] - 2026-11-29
+
+Completes the 2026-11-29 review backlog: reliability fixes for Stop, config saving, daemon upgrades and reconnects, plus edit-and-branch and TUI layout presets.
+
+### Added
+
+- **Edit & branch**:
+  - Edit any earlier prompt and resend it. HyprPilot creates a new `"<title> (branch)"` chat with the conversation up to that point; the original chat is never modified.
+  - GUI: the Edit button on a user message, with a banner above the composer that has a Cancel button.
+  - TUI: `:edit [N]`.
+  - Implementation: new `DaemonCmd::BranchFrom` and `HistoryDb::branch_conversation`.
+- **TUI layout presets**: `:layout save <name>`, `:layout load <name>`, `:layout delete <name>` and `:layout list`. Each preset stores the pane split, preview side and Zen mode under `[layouts.<name>]` in `tui.toml`.
+- **App icon and launcher entries**:
+  - `assets/dev.noor.HyprPilot.svg` is installed into the user's `hicolor` theme.
+  - The new `dev.noor.HyprPilot.desktop` and `dev.noor.HyprPilotTui.desktop` match the Wayland app IDs. They replace the old `hyprpilot*.desktop` files.
+  - The icon ships in the release tarballs.
+- **Per-provider `max_output_tokens`** sets the output cap for providers that require one (Anthropic). The default is now 8192 (was a hard-coded 4096).
+- **TUI clipboard fallback**: without `wl-copy` (SSH, X11), copies go to the terminal clipboard via OSC 52.
+
+### Fixed
+
+- **Stop now cancels the provider request**: the HTTP connection closes, so no further tokens are generated or billed. Before, only the relay stopped while the request kept running. The partial answer is kept; a stop before the first token saves nothing (no `[Stopped]` placeholder).
+- **Config changes no longer overwrite each other**:
+  - The daemon re-reads `config.toml` and `tui.toml` before every change it saves.
+  - GUI Settings reloads from disk when it opens.
+  - Before, a model switch or quick-mode toggle could revert edits made in Settings or by hand.
+- **Two installs no longer kill each other's daemon**: a client from a different build replaces `hyprpilotd` only when the daemon is idle or its binary was upgraded on disk. Otherwise it shares the running daemon.
+- **GUI no longer freezes at startup** while the daemon is spawned; the connection is made in the background.
+- **TUI reconnects without freezing**: it retries forever with backoff. A prompt the daemon never acknowledges no longer locks the input.
+- **Settings stays responsive** while hotkeys are applied (`hyprctl reload` runs in the background).
+- **`hyprpilot --preview <relative path>`** now works when the GUI was started from another directory.
+- **Custom-header authentication** now works for Anthropic and Gemini providers without a token.
+- **Hyprland binds now work when the install path contains spaces or quotes** (the command is quoted and escaped).
+- **Failed or stopped requests no longer break the next request** to providers that require alternating turns.
+- **Long reasoning pauses no longer time out**: the idle read timeout went from 90 s to 300 s.
+- **Model lists are complete for Anthropic and Gemini** (paginated).
+- **TUI**:
+  - CJK text and emoji are measured as two columns, so they no longer overflow panes.
+  - Scroll limits in the viewers, the copy picker and the `--view` pager match the wrapped text.
+  - The terminal is always restored after an error or a panic.
+  - Long chats are no longer re-parsed every frame.
+- **GUI IPC**: a client that connects and never writes can no longer block later toggle requests.
+- **External links** open through GTK (`UriLauncher`) instead of a never-reaped `xdg-open` process.
+
+### Security
+
+- **Sandboxed previews**: HTML/SVG previews of model output run with:
+  - no automatic popups;
+  - no cross-file reads from `file://` pages;
+  - clicked links opened in the default browser instead of inside the preview.
+
+  The isolated web session from v0.4.0 is kept.
+
+### Changed
+
+- **Default Anthropic model** is now `claude-opus-5-5` (was `claude-sonnet-4-20250514`, with a `claude-3-5-haiku-latest` fallback).
+- **Minimum supported Rust** is now declared: `rust-version = "1.92"`.
+- **`unicode-width`** is now a direct dependency. It was already in the lockfile.
+- **Protocol**:
+  - `DaemonEvent::Hello` gained `replaceable` (default `true`, so older daemons are still replaced).
+  - New `DaemonCmd` variants: `BranchFrom`, `SaveLayout`, `LoadLayout`, `DeleteLayout`.
+
+---
+
 ## [0.4.1] - 2026-11-29
 
 The conversation column now uses the window width, and stale docs are corrected.
@@ -166,7 +230,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.2.1...v0.3.0

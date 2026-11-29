@@ -48,6 +48,16 @@ pub fn load_css() {
     });
 }
 
+/// Opens `uri` in the user's default handler through GTK (portal-aware, no child process left to
+/// reap, works outside Hyprland/xdg-utils setups).
+pub fn open_uri_external(uri: &str) {
+    gtk4::UriLauncher::new(uri).launch(
+        None::<&gtk4::Window>,
+        None::<&gtk4::gio::Cancellable>,
+        |_| {},
+    );
+}
+
 pub fn copy_to_clipboard(text: &str) {
     if let Some(display) = gdk::Display::default() {
         display.clipboard().set_text(text);

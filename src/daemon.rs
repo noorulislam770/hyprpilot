@@ -22,7 +22,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::ai::models::fetch_available_models;
 use crate::ai::{AiMessage, ResponseStats, StreamEvent, build_http_client, stream_chat};
 use crate::storage::config::{
-    AppConfig, AuthMode, TuiConfig, TuiKeybinds, daemon_socket_path,
+    AppConfig, TuiConfig, TuiKeybinds, daemon_socket_path,
 };
 use crate::storage::db::{ChatMessage, ConversationSummary, HistoryDb, derive_title_from_prompt};
 
@@ -140,6 +140,13 @@ pub enum DaemonCmd {
     StopStream {
         conversation_id: i64,
     },
+    /// Edit an earlier prompt: copy the first `keep_messages` messages of `conversation_id`
+    /// into a new branch chat, switch the sender to it, and send `prompt` there.
+    BranchFrom {
+        conversation_id: i64,
+        keep_messages: usize,
+        prompt: String,
+    },
     DeleteConversation {
         conversation_id: i64,
     },
@@ -171,6 +178,16 @@ pub enum DaemonCmd {
         key: String,
     },
     ResetKeybinds,
+    /// Save the current TUI pane split / preview side / Zen mode as a named preset.
+    SaveLayout {
+        name: String,
+    },
+    LoadLayout {
+        name: String,
+    },
+    DeleteLayout {
+        name: String,
+    },
     ToggleAutoPreview,
     ToggleZenMode,
     ToggleStartMode,
@@ -179,11 +196,41 @@ pub enum DaemonCmd {
     QuitDaemon,
 }
 
+impl DaemonCmd {
+    /// Commands that change `config.toml` / `tui.toml` (prompt starts reload on their own).
+    fn mutates_config(&self) -> bool {
+        matches!(
+            self,
+            DaemonCmd::SelectProvider { .. }
+                | DaemonCmd::SelectModel { .. }
+                | DaemonCmd::ToggleLinuxQuick
+                | DaemonCmd::SetLinuxQuick { .. }
+                | DaemonCmd::SetActivePortal { .. }
+                | DaemonCmd::SetPreviewSide { .. }
+                | DaemonCmd::SetPaneRatios { .. }
+                | DaemonCmd::UpdateKeybind { .. }
+                | DaemonCmd::ResetKeybinds
+                | DaemonCmd::SaveLayout { .. }
+                | DaemonCmd::LoadLayout { .. }
+                | DaemonCmd::DeleteLayout { .. }
+                | DaemonCmd::ToggleAutoPreview
+                | DaemonCmd::ToggleZenMode
+                | DaemonCmd::ToggleStartMode
+                | DaemonCmd::ToggleShowTips
+        )
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "ev", rename_all = "snake_case")]
 pub enum DaemonEvent {
     Hello {
         build_id: String,
+        /// Whether a client from a different build may replace this daemon: it is idle (no
+        /// other clients, no streams) or its own binary was upgraded on disk. Daemons older than
+        /// this field always allowed replacement, hence the `true` default.
+        #[serde(default = "default_true")]
+        replaceable: bool,
     },
     GlobalSnapshot(GlobalState),
     ConversationSync(ConversationView),
@@ -235,9 +282,36 @@ struct DaemonCore {
     status: String,
     clients: Vec<ClientSlot>,
     next_client_id: u64,
+    /// Read/write the real config files (false in unit tests).
+    persist_config: bool,
 }
 
 impl DaemonCore {
+    /// Re-reads `config.toml` and `tui.toml`; a file that fails to load keeps the in-memory copy.
+    fn refresh_configs_from_disk(&mut self) {
+        if !self.persist_config {
+            return;
+        }
+        if let Ok(fresh) = AppConfig::load() {
+            self.config = fresh;
+        }
+        if let Ok(fresh) = TuiConfig::load() {
+            self.tui_config = fresh;
+        }
+    }
+
+    fn save_app_config(&self) {
+        if self.persist_config {
+            let _ = self.config.save();
+        }
+    }
+
+    fn save_tui_config(&self) {
+        if self.persist_config {
+            let _ = self.tui_config.save();
+        }
+    }
+
     fn new(config: AppConfig, tui_config: TuiConfig, db: Option<HistoryDb>) -> Self {
         let status = if db.is_none() {
             "Warning: failed to open history database — chats will not persist".to_string()
@@ -252,6 +326,8 @@ impl DaemonCore {
             status,
             clients: Vec::new(),
             next_client_id: 1,
+            // Unit tests drive a DaemonCore directly and must never touch the user's files.
+            persist_config: !cfg!(test),
         }
     }
 
@@ -535,6 +611,7 @@ pub fn run_daemon() -> Result<()> {
         let _ = fs::set_permissions(&sock, fs::Permissions::from_mode(0o600));
     }
 
+    daemon_binary_replaced(); // record this binary's identity at startup
     let config = AppConfig::load_or_recover();
     let tui_config = TuiConfig::load_or_recover();
     let db = HistoryDb::open_default().ok();
@@ -603,6 +680,8 @@ pub fn run_daemon() -> Result<()> {
                 } else {
                     None
                 };
+                let replaceable = (guard.clients.is_empty() && guard.active_streams.is_empty())
+                    || daemon_binary_replaced();
                 guard.clients.push(ClientSlot {
                     id: cid,
                     tx: tx.clone(),
@@ -611,6 +690,7 @@ pub fn run_daemon() -> Result<()> {
                 // Lockstep handshake: send ONLY Hello until client replies with DaemonCmd::Handshake
                 let _ = tx.send(DaemonEvent::Hello {
                     build_id: BUILD_ID.to_string(),
+                    replaceable,
                 });
                 cid
             };
@@ -676,7 +756,7 @@ fn maybe_trigger_daemon_fetch(
             .active_provider()
             .filter(|p| {
                 p.available_models.is_empty()
-                    && (!p.token.trim().is_empty() || p.auth_mode == AuthMode::None)
+                    && (!p.token.trim().is_empty() || !p.auth_mode.requires_token())
             })
             .cloned()
     };
@@ -703,6 +783,7 @@ fn spawn_daemon_fetch(
     runtime.spawn(async move {
         let res = fetch_available_models(&client, &provider).await;
         let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+        guard.refresh_configs_from_disk();
         match res {
             Ok(fetched) => {
                 let count = fetched.models.len();
@@ -719,7 +800,7 @@ fn spawn_daemon_fetch(
                     }
                     active_model = p.model.clone();
                 }
-                let _ = guard.config.save();
+                guard.save_app_config();
                 guard.status = if count == 0 {
                     format!("No models returned for {prov_name}")
                 } else if active_model.is_empty() {
@@ -743,6 +824,13 @@ fn handle_daemon_cmd(
     client_id: u64,
     cmd: DaemonCmd,
 ) {
+    if cmd.mutates_config() {
+        // Clients (GUI Settings, TUI) also write the config files. Re-read them first so this
+        // change is applied on top of the latest on-disk state instead of a stale snapshot.
+        core.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .refresh_configs_from_disk();
+    }
     match cmd {
         DaemonCmd::Handshake { .. } => {
             let mut guard = core.lock().unwrap();
@@ -783,6 +871,51 @@ fn handle_daemon_cmd(
         DaemonCmd::RegenerateLast { conversation_id } => {
             regenerate_in_daemon(core, runtime, http, client_id, conversation_id);
         }
+        DaemonCmd::BranchFrom {
+            conversation_id,
+            keep_messages,
+            prompt,
+        } => {
+            if prompt.trim().is_empty() {
+                return;
+            }
+            let branched = {
+                let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+                let res = guard.db.as_ref().map(|db| {
+                    let base = db
+                        .get_conversation(conversation_id)
+                        .ok()
+                        .flatten()
+                        .map(|c| c.title)
+                        .unwrap_or_else(|| "Chat".into());
+                    let base = base.trim_end_matches(" (branch)").to_string();
+                    db.branch_conversation(conversation_id, keep_messages, &format!("{base} (branch)"))
+                });
+                match res {
+                    Some(Ok(new_id)) => {
+                        guard.set_client_view(client_id, Some(new_id));
+                        let cv = guard.conversation_view(Some(new_id));
+                        guard.send_to_client(client_id, DaemonEvent::ConversationSync(cv));
+                        guard.status = "Branched — sending edited prompt".to_string();
+                        guard.broadcast_global();
+                        Some(new_id)
+                    }
+                    Some(Err(e)) => {
+                        guard.status = format!("Could not branch chat: {e}");
+                        guard.broadcast_global();
+                        None
+                    }
+                    None => {
+                        guard.status = "History database unavailable".to_string();
+                        guard.broadcast_global();
+                        None
+                    }
+                }
+            };
+            if let Some(new_id) = branched {
+                start_prompt_in_daemon(core, runtime, http, client_id, Some(new_id), prompt);
+            }
+        }
         DaemonCmd::StopStream { conversation_id } => {
             let mut guard = core.lock().unwrap();
             if let Some(stream) = guard.active_streams.get_mut(&conversation_id) {
@@ -819,11 +952,11 @@ fn handle_daemon_cmd(
                 let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(p) = guard.config.providers.iter().find(|p| p.id == id).cloned() {
                     guard.config.active_provider_id = p.id.clone();
-                    let _ = guard.config.save();
+                    guard.save_app_config();
                     guard.status = format!("Switched to {} ({})", p.name, p.model);
                     guard.broadcast_global();
                     p.available_models.is_empty()
-                        && (!p.token.trim().is_empty() || p.auth_mode == AuthMode::None)
+                        && (!p.token.trim().is_empty() || !p.auth_mode.requires_token())
                 } else {
                     false
                 }
@@ -838,7 +971,7 @@ fn handle_daemon_cmd(
             if let Some(p) = guard.config.providers.iter_mut().find(|p| p.id == active_id) {
                 p.model = model.clone();
             }
-            let _ = guard.config.save();
+            guard.save_app_config();
             guard.status = format!("Selected model: {model}");
             guard.broadcast_global();
         }
@@ -854,9 +987,7 @@ fn handle_daemon_cmd(
         DaemonCmd::FetchModelsForProvider { id } => {
             let prov = {
                 let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
-                if let Ok(fresh) = AppConfig::load() {
-                    guard.config = fresh;
-                }
+                guard.refresh_configs_from_disk();
                 guard.config.providers.iter().find(|p| p.id == id).cloned()
             };
             if let Some(p) = prov {
@@ -866,7 +997,7 @@ fn handle_daemon_cmd(
         DaemonCmd::ToggleLinuxQuick => {
             let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.config.linux_quick_mode = !guard.config.linux_quick_mode;
-            let _ = guard.config.save();
+            guard.save_app_config();
             guard.status = format!(
                 "Linux Quick Mode: {}",
                 if guard.config.linux_quick_mode {
@@ -880,14 +1011,14 @@ fn handle_daemon_cmd(
         DaemonCmd::SetLinuxQuick { enabled } => {
             let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.config.linux_quick_mode = enabled;
-            let _ = guard.config.save();
+            guard.save_app_config();
             guard.broadcast_global();
         }
         DaemonCmd::SetActivePortal { id } => {
             let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             if guard.config.portals.iter().any(|p| p.id == id) {
                 guard.config.active_portal_id = id;
-                let _ = guard.config.save();
+                guard.save_app_config();
                 guard.broadcast_global();
             }
         }
@@ -898,7 +1029,7 @@ fn handle_daemon_cmd(
             } else {
                 "right".to_string()
             };
-            let _ = guard.tui_config.save();
+            guard.save_tui_config();
             guard.status = format!("Preview side: {}", guard.tui_config.preview_side);
             guard.broadcast_global();
         }
@@ -906,7 +1037,7 @@ fn handle_daemon_cmd(
             if ratios.iter().sum::<u16>() == 100 && ratios.iter().all(|&n| n >= 10) {
                 let mut guard = core.lock().unwrap();
                 guard.tui_config.pane_ratios = ratios;
-                let _ = guard.tui_config.save();
+                guard.save_tui_config();
                 guard.status = format!("Layout: {}/{}/{}", ratios[0], ratios[1], ratios[2]);
                 guard.broadcast_global();
             }
@@ -926,21 +1057,58 @@ fn handle_daemon_cmd(
                 "new_chat" => kb.new_chat = key.clone(),
                 _ => {}
             }
-            let _ = guard.tui_config.save();
+            guard.save_tui_config();
             guard.status = format!("Updated keybind {action} -> {key}");
+            guard.broadcast_global();
+        }
+        DaemonCmd::SaveLayout { name } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            guard.status = match TuiConfig::normalize_layout_name(&name) {
+                Some(n) => {
+                    let preset = guard.tui_config.current_layout();
+                    guard.tui_config.layouts.insert(n.clone(), preset);
+                    guard.save_tui_config();
+                    format!("Saved layout '{n}'")
+                }
+                None => "Layout names use letters, digits, '-' or '_' (max 32)".to_string(),
+            };
+            guard.broadcast_global();
+        }
+        DaemonCmd::LoadLayout { name } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            let key = TuiConfig::normalize_layout_name(&name).unwrap_or_default();
+            guard.status = match guard.tui_config.layouts.get(&key).cloned() {
+                Some(preset) => {
+                    guard.tui_config.apply_layout(&preset);
+                    guard.save_tui_config();
+                    format!("Loaded layout '{key}'")
+                }
+                None => format!("No saved layout named '{}'", name.trim()),
+            };
+            guard.broadcast_global();
+        }
+        DaemonCmd::DeleteLayout { name } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            let key = TuiConfig::normalize_layout_name(&name).unwrap_or_default();
+            guard.status = if guard.tui_config.layouts.remove(&key).is_some() {
+                guard.save_tui_config();
+                format!("Deleted layout '{key}'")
+            } else {
+                format!("No saved layout named '{}'", name.trim())
+            };
             guard.broadcast_global();
         }
         DaemonCmd::ResetKeybinds => {
             let mut guard = core.lock().unwrap();
             guard.tui_config.keybinds = TuiKeybinds::default();
-            let _ = guard.tui_config.save();
+            guard.save_tui_config();
             guard.status = "Reset TUI keybinds to defaults".to_string();
             guard.broadcast_global();
         }
         DaemonCmd::ToggleAutoPreview => {
             let mut guard = core.lock().unwrap();
             guard.tui_config.auto_preview_md = !guard.tui_config.auto_preview_md;
-            let _ = guard.tui_config.save();
+            guard.save_tui_config();
             guard.status = format!(
                 "Auto-preview MD artifacts: {}",
                 if guard.tui_config.auto_preview_md {
@@ -954,7 +1122,7 @@ fn handle_daemon_cmd(
         DaemonCmd::ToggleZenMode => {
             let mut guard = core.lock().unwrap();
             guard.tui_config.zen_mode = !guard.tui_config.zen_mode;
-            let _ = guard.tui_config.save();
+            guard.save_tui_config();
             guard.status = format!(
                 "Zen Mode (chat-only): {}",
                 if guard.tui_config.zen_mode {
@@ -972,14 +1140,14 @@ fn handle_daemon_cmd(
             } else {
                 "normal".to_string()
             };
-            let _ = guard.tui_config.save();
+            guard.save_tui_config();
             guard.status = format!("TUI start mode: {}", guard.tui_config.start_mode);
             guard.broadcast_global();
         }
         DaemonCmd::ToggleShowTips => {
             let mut guard = core.lock().unwrap();
             guard.tui_config.show_tips = !guard.tui_config.show_tips;
-            let _ = guard.tui_config.save();
+            guard.save_tui_config();
             guard.status = format!(
                 "Inspector Tips panel: {}",
                 if guard.tui_config.show_tips {
@@ -992,9 +1160,7 @@ fn handle_daemon_cmd(
         }
         DaemonCmd::ReloadConfig => {
             let mut guard = core.lock().unwrap();
-            if let Ok(fresh) = AppConfig::load() {
-                guard.config = fresh;
-            }
+            guard.refresh_configs_from_disk();
             guard.broadcast_global();
         }
         DaemonCmd::QuitDaemon => {}
@@ -1016,9 +1182,7 @@ fn start_prompt_in_daemon(
 
     let setup = {
         let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
-        if let Ok(fresh) = AppConfig::load() {
-            guard.config = fresh;
-        }
+        guard.refresh_configs_from_disk();
         if let Some(cid) = requested_conv_id {
             if guard.active_streams.contains_key(&cid) {
                 return;
@@ -1081,17 +1245,13 @@ fn start_prompt_in_daemon(
             );
         }
 
-        let history_msgs: Vec<AiMessage> = guard
-            .db
-            .as_ref()
-            .and_then(|db| db.get_messages(conv_id).ok())
-            .unwrap_or_default()
-            .into_iter()
-            .map(|m| AiMessage {
-                role: m.role,
-                content: m.content,
-            })
-            .collect();
+        let history_msgs = history_for_model(
+            guard
+                .db
+                .as_ref()
+                .and_then(|db| db.get_messages(conv_id).ok())
+                .unwrap_or_default(),
+        );
 
         // Bind sender AND any idle ("New chat") peers so both TUI & GUI stream together!
         for c in &mut guard.clients {
@@ -1142,9 +1302,7 @@ fn regenerate_in_daemon(
         if guard.active_streams.contains_key(&conv_id) {
             return;
         }
-        if let Ok(fresh) = AppConfig::load() {
-            guard.config = fresh;
-        }
+        guard.refresh_configs_from_disk();
         let Some(provider) = guard.config.active_provider().cloned() else {
             return;
         };
@@ -1159,13 +1317,7 @@ fn regenerate_in_daemon(
         if db_msgs.last().is_some_and(|m| m.role == "assistant") {
             db_msgs.pop();
         }
-        let history_msgs: Vec<AiMessage> = db_msgs
-            .into_iter()
-            .map(|m| AiMessage {
-                role: m.role,
-                content: m.content,
-            })
-            .collect();
+        let history_msgs = history_for_model(db_msgs);
         if history_msgs.is_empty() {
             return;
         }
@@ -1220,7 +1372,7 @@ fn spawn_stream_task(
     let (tx, mut rx) = mpsc::unbounded_channel();
     let client = http.clone();
     let model_name = provider.model.clone();
-    runtime.spawn(stream_chat(client, provider, system_prompt, history_msgs, tx));
+    let http_task = runtime.spawn(stream_chat(client, provider, system_prompt, history_msgs, tx));
 
     let st = Arc::clone(core);
     runtime.spawn(async move {
@@ -1260,6 +1412,11 @@ fn spawn_stream_task(
             }
         }
 
+        // Cancel the provider request itself (not just the relay): aborting the task drops the
+        // in-flight `reqwest` response, closing the connection so no further tokens are billed.
+        http_task.abort();
+        drop(rx);
+
         let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
         let Some(stream) = guard.active_streams.remove(&conv_id) else {
             // Conversation was deleted while streaming; do not pollute status or emit zombie events
@@ -1276,11 +1433,9 @@ fn spawn_stream_task(
             }
         } else if stopped_early {
             guard.status = "Stopped".to_string();
-            if accumulated.is_empty() {
-                "[Stopped]".to_string()
-            } else {
-                accumulated
-            }
+            // Partial tokens are kept as the reply; an empty stop stores nothing, so no
+            // placeholder text is ever persisted or sent back to the model.
+            accumulated
         } else {
             if let Some(ref s) = last_stats {
                 let summary = s.format_compact();
@@ -1300,15 +1455,15 @@ fn spawn_stream_task(
             .and_then(|s| serde_json::to_string(s).ok());
         if err_msg.is_none() {
             if let Some(db) = &guard.db {
-                if stream.is_regenerate {
-                    if !final_text.trim().is_empty() && final_text != "[Stopped]" {
-                        let _ = db.upsert_regenerated_assistant(
-                            conv_id,
-                            &final_text,
-                            Some(&model_name),
-                            stats_json.as_deref(),
-                        );
-                    }
+                if final_text.trim().is_empty() {
+                    // Stopped before the first token: nothing to persist.
+                } else if stream.is_regenerate {
+                    let _ = db.upsert_regenerated_assistant(
+                        conv_id,
+                        &final_text,
+                        Some(&model_name),
+                        stats_json.as_deref(),
+                    );
                 } else {
                     let _ = db.add_message_with_meta(
                         conv_id,
@@ -1332,6 +1487,24 @@ fn spawn_stream_task(
     });
 }
 
+/// Builds the message list sent to a provider from stored chat rows: drops legacy `[Stopped]`
+/// placeholders and empty turns, then merges consecutive same-role turns (left behind by failed
+/// or stopped requests) so every provider receives a strictly alternating conversation.
+fn history_for_model(rows: Vec<ChatMessage>) -> Vec<AiMessage> {
+    let msgs: Vec<AiMessage> = rows
+        .into_iter()
+        .filter(|m| {
+            let t = m.content.trim();
+            !t.is_empty() && !(m.role == "assistant" && t == "[Stopped]")
+        })
+        .map(|m| AiMessage {
+            role: m.role,
+            content: m.content,
+        })
+        .collect();
+    crate::ai::coalesce_same_role_messages(&msgs)
+}
+
 #[derive(Clone)]
 pub struct DaemonHandle {
     tx: mpsc::UnboundedSender<DaemonCmd>,
@@ -1345,6 +1518,30 @@ impl DaemonHandle {
     pub fn send(&self, cmd: DaemonCmd) {
         let _ = self.tx.send(cmd);
     }
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// True when the running daemon's executable was replaced or removed on disk since startup
+/// (an upgrade), so a newer client may restart it even while it is busy. The first call records
+/// the binary's identity.
+fn daemon_binary_replaced() -> bool {
+    use std::sync::OnceLock;
+    use std::time::SystemTime;
+    fn identity() -> Option<(PathBuf, Option<SystemTime>)> {
+        let exe = std::env::current_exe().ok()?;
+        let mtime = fs::metadata(&exe).and_then(|m| m.modified()).ok();
+        Some((exe, mtime))
+    }
+    static STARTUP: OnceLock<Option<(PathBuf, Option<SystemTime>)>> = OnceLock::new();
+    let startup = STARTUP.get_or_init(identity);
+    let Some((path, mtime)) = startup else {
+        return false;
+    };
+    // A rename-over install changes the mtime; a removed binary fails the lookup.
+    fs::metadata(path).and_then(|m| m.modified()).ok() != *mtime
 }
 
 pub fn connect_or_spawn_daemon(
@@ -1467,8 +1664,18 @@ fn try_connect_matching_build(sock: &std::path::Path) -> Result<Option<UnixStrea
     let Some(first) = first_opt else {
         return Ok(None);
     };
-    if let Ok(DaemonEvent::Hello { build_id }) = serde_json::from_str::<DaemonEvent>(first.trim()) {
+    if let Ok(DaemonEvent::Hello {
+        build_id,
+        replaceable,
+    }) = serde_json::from_str::<DaemonEvent>(first.trim())
+    {
         if build_id == BUILD_ID {
+            return Ok(Some(stream));
+        }
+        if !replaceable {
+            // A different install (e.g. a dev build next to ~/.local/bin) is serving other
+            // clients or streaming. Share it instead of killing their work; two builds would
+            // otherwise replace each other's daemon forever. Unknown events are ignored.
             return Ok(Some(stream));
         }
         // Stale daemon from an older build: ask it to shut down cleanly and wait for exit.
@@ -1519,6 +1726,49 @@ fn spawn_daemon_process() -> Result<()> {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    fn row(role: &str, content: &str) -> ChatMessage {
+        ChatMessage {
+            id: 0,
+            conversation_id: 1,
+            role: role.into(),
+            content: content.into(),
+            model: None,
+            stats_json: None,
+            created_at: String::new(),
+        }
+    }
+
+    #[test]
+    fn history_for_model_drops_placeholders_and_alternates_roles() {
+        let out = history_for_model(vec![
+            row("user", "first (request failed)"),
+            row("user", "retry"),
+            row("assistant", "[Stopped]"),
+            row("user", "again"),
+            row("assistant", "answer"),
+            row("assistant", "   "),
+        ]);
+        let roles: Vec<&str> = out.iter().map(|m| m.role.as_str()).collect();
+        assert_eq!(roles, ["user", "assistant"]);
+        assert_eq!(out[0].content, "first (request failed)\n\nretry\n\nagain");
+        assert_eq!(out[1].content, "answer");
+    }
+
+    #[test]
+    fn config_mutating_commands_are_flagged() {
+        assert!(DaemonCmd::SelectModel { model: "m".into() }.mutates_config());
+        assert!(DaemonCmd::ToggleZenMode.mutates_config());
+        assert!(!DaemonCmd::GetState.mutates_config());
+        assert!(!DaemonCmd::FetchModels.mutates_config());
+    }
+
+    #[test]
+    fn hello_without_replaceable_field_defaults_to_replaceable() {
+        let ev: DaemonEvent =
+            serde_json::from_str(r#"{"ev":"hello","build_id":"x"}"#).expect("old Hello parses");
+        assert!(matches!(ev, DaemonEvent::Hello { replaceable: true, .. }));
+    }
 
     #[test]
     fn multi_client_concurrent_chats_and_idle_auto_follow() {

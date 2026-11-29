@@ -16,10 +16,14 @@ The desktop GUI (`hyprpilot`, built from `src/main.rs` and [`crate::ui`]) is a p
   - `HIDE` -> saves geometry via [`snapshot_and_save_geometry`](crate::hyprland::snapshot_and_save_geometry) and hides window
   - `PREVIEW:<path>` -> opens file in `PreviewPane`, reveals the viewer sheet, and presents window
   - `QUIT` -> removes `hyprpilot.sock` and quits `adw::Application`
+  - Each connection is read on its own short-lived thread with a 2 s read timeout and a 16 KiB cap, so a client that connects and never writes cannot block later `SHOW`/toggle requests.
+  - `hyprpilot --preview <path>` canonicalizes the path before forwarding it, so a relative path works against a GUI started from another directory.
+- **Desktop integration**: the window uses the `dev.noor.HyprPilot` icon (`gtk4::Window::set_default_icon_name`). `sync_hyprland_config` installs `dev.noor.HyprPilot.desktop` / `dev.noor.HyprPilotTui.desktop` (named after the Wayland app IDs, with `StartupWMClass`) and the scalable icon `assets/dev.noor.HyprPilot.svg` into `~/.local/share/icons/hicolor/scalable/apps/`, replacing the pre-0.5 `hyprpilot*.desktop` files.
+- **External links**: opened with `gtk4::UriLauncher` ([`open_uri_external`](crate::ui::open_uri_external)), which needs no `xdg-open` child process.
 
 ## Native Chat Engine ([`crate::ui::native_chat`])
 
-[`NativeChatPane`](crate::ui::native_chat::NativeChatPane) connects via `connect_or_spawn_daemon(ClientKind::Gui)` (unless `enable_daemon == false` for `--self-test`) and drives a `glib::MainContext::default().spawn_local` event loop reading `DaemonEvent`s:
+[`NativeChatPane`](crate::ui::native_chat::NativeChatPane) connects via `connect_or_spawn_daemon(ClientKind::Gui)` (unless `enable_daemon == false` for `--self-test`). The first connection and every reconnect run on a worker thread (`connect_daemon_in_background`, with exponential backoff), so the window paints immediately even while `hyprpilotd` is being spawned; the status line shows "Connecting to hyprpilotd..." meanwhile. The pane drives a `glib::MainContext::default().spawn_local` event loop reading `DaemonEvent`s:
 
 - **Sidebar History & Live Animations (`refresh_history`)**:
   - Uses `state.history` for default listing and falls back to read-only `db_search` (`HistoryDb::list_conversations`) when the search box (`Ctrl+K`) is non-empty so full-text message search stays fast.
@@ -28,7 +32,7 @@ The desktop GUI (`hyprpilot`, built from `src/main.rs` and [`crate::ui`]) is a p
   - Opening a chat calls `set_on_conversation_opened` (the window switches to the Chat view and closes an overlaid sidebar). Without a daemon connection the thread is rendered from SQLite (`conversation_view_from_local_db`) while a reconnect runs.
 - **Chat Surface Layout**:
   - New chat: time-of-day greeting, the composer re-parented into the centered welcome slot, and suggestion chips. Once a thread is shown, `connect_visible_child_name_notify` moves the composer to the bottom dock.
-  - User turns: right-aligned bubbles (`.hypr-user-bubble`) with hover actions (Copy, Edit in composer via `load_into_composer`).
+  - User turns: right-aligned bubbles (`.hypr-user-bubble`) with hover actions: Copy, and **Edit**. Edit loads the prompt into the composer and arms branch mode (`set_branch_target`), shown by the `.hypr-edit-banner` above the composer ("Send starts a new branch; the original chat is kept", with Cancel). Send then issues `DaemonCmd::BranchFrom` with the number of messages before that prompt; switching chats clears the mode.
   - Assistant turns: unboxed reading text under an avatar + name + model chip row, with an action bar (Copy, Regenerate on the newest reply only, response stats). `demote_previous_latest_reply` hides older Regenerate buttons.
   - Streaming: animated "Thinking" dots until the first token. Markdown is then re-rendered live into the reply (`schedule_live_render`, throttled to ~90 ms, 300 ms past 12k chars); a hidden anchor label marks the card for `StreamFinished`.
   - A floating "jump to latest" button appears when scrolled more than 160 px above the bottom.
@@ -38,7 +42,8 @@ The desktop GUI (`hyprpilot`, built from `src/main.rs` and [`crate::ui`]) is a p
   - During `StreamDelta`, auto-scrolls only when `adj.value() + adj.page_size() >= adj.upper() - 48.0`, preventing the viewport from fighting the user if they scroll up to read earlier output.
 - **Config Sync**:
   - Dropdown changes (`provider_dropdown`, `model_dropdown`, `linux_btn`) guard against echo loops with `st.syncing` and dispatch `DaemonCmd::SelectProvider`, `DaemonCmd::SelectModel`, and `DaemonCmd::SetLinuxQuick`.
-  - Saving Settings (`Ctrl+,`, [`show_settings_dialog`](crate::ui::settings::show_settings_dialog)) invokes `notify_config_reloaded()` (`DaemonCmd::ReloadConfig`).
+  - Saving Settings (`Ctrl+,`, [`show_settings_dialog`](crate::ui::settings::show_settings_dialog)) invokes `notify_config_reloaded()` (`DaemonCmd::ReloadConfig`). The dialog reloads `config.toml` from disk when it opens, so it never saves over model/provider/portal changes the daemon made in the meantime. Without a daemon, the pickers write through `update_config_offline` (reload, apply, save).
+  - Applying hotkeys runs `sync_hyprland_config` + `hyprctl reload` on a worker thread (`sync_hyprland_in_background`); the Settings window stays responsive.
 
 ## Markdown Widget Renderer ([`crate::ui::markdown_gtk`])
 
@@ -46,12 +51,12 @@ The desktop GUI (`hyprpilot`, built from `src/main.rs` and [`crate::ui`]) is a p
 - Inline spans (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `[links](url)`) are escaped for Pango markup (`escape_pango`).
 - Code blocks render inside `.code-card` containers with a language label and a Copy button (`wl-copy` + GDK clipboard) that briefly shows a check mark.
 - Fences in `html`, `htm`, `svg`, `md`, or `markdown` become **inline artifact cards** (`build_artifact_card`) when an expand callback is supplied. Each card has a Preview / Code segmented switch, Copy, and Expand (opens the viewer sheet).
-  - Previews are built lazily: HTML in a `webkit6::WebView` on an **ephemeral `NetworkSession`** (no cookies or storage shared with Web Portals), SVG as a scale-down-only `gdk::Texture`, and Markdown as rendered widgets.
+  - Previews are built lazily: HTML in a sandboxed `webkit6::WebView` ([`sandboxed_preview_webview`](crate::ui::markdown_gtk::sandboxed_preview_webview): ephemeral `NetworkSession` with no cookies or storage shared with Web Portals, no automatic popups, no cross-file reads from `file://` pages, and clicked `http(s)` links opened in the default browser instead of navigating the preview; JavaScript stays on for interactive artifacts), SVG as a scale-down-only `gdk::Texture`, and Markdown as rendered widgets.
   - Only the newest reply (`live_artifacts = true`) opens on Preview; older replies start on Code, so long histories don't spawn a web view per artifact.
 
 ## Preview Pane & Web Portals
 
-- **[`PreviewPane`](crate::ui::preview::PreviewPane)** (the in-chat viewer sheet; its web view also uses an ephemeral session): Renders `PreviewKind::Html` / `Svg` (via `wrap_svg_as_html`) in a dedicated `webkit6::WebView` (with source fallback when compiled without `web-portal`), `PreviewKind::Pdf` via Poppler (`inspect_pdf` + `render_pdf_page_png` + `extract_pdf_text` toggle + zoom controls), `PreviewKind::Markdown` via `render_markdown_widgets`, `PreviewKind::Image` via `gtk4::Picture`, and `PreviewKind::CodeOrText` in a monospace `gtk4::TextView`.
+- **[`PreviewPane`](crate::ui::preview::PreviewPane)** (the in-chat viewer sheet; its web view uses the same sandbox): Renders `PreviewKind::Html` / `Svg` (via `wrap_svg_as_html`) in a dedicated `webkit6::WebView` (with source fallback when compiled without `web-portal`), `PreviewKind::Pdf` via Poppler (`inspect_pdf` + `render_pdf_page_png` + `extract_pdf_text` toggle + zoom controls), `PreviewKind::Markdown` via `render_markdown_widgets`, `PreviewKind::Image` via `gtk4::Picture`, and `PreviewKind::CodeOrText` in a monospace `gtk4::TextView`.
 - **[`WebPortalPane`](crate::ui::web_portal::WebPortalPane)**: Shares a persistent `webkit6::NetworkSession` backed by `~/.local/share/hyprpilot/webdata/` so cookies and logins for ChatGPT, Claude, Copilot, Gemini, and DeepSeek persist across restarts.
 
 ## Theme System ([`crate::ui::load_css`])

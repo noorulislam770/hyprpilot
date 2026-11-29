@@ -17,7 +17,7 @@ pub async fn stream(
     tx: &mpsc::UnboundedSender<StreamEvent>,
 ) -> Result<ResponseStats> {
     let token = provider.token.trim();
-    if token.is_empty() && provider.auth_mode != AuthMode::None {
+    if token.is_empty() && provider.auth_mode.requires_token() {
         anyhow::bail!(
             "No API key/token configured for '{}'. Open Settings to add one.",
             provider.name

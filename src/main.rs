@@ -40,6 +40,10 @@ fn main() -> Result<()> {
             if target.trim().is_empty() {
                 anyhow::bail!("usage: hyprpilot --preview <file>");
             }
+            // A running GUI resolves paths against its own cwd, so send an absolute path.
+            let target = std::fs::canonicalize(&target)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or(target);
             if send_ipc_command(&format!("PREVIEW:{target}")) {
                 restore_geometry_when_mapped();
                 return Ok(());

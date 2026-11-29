@@ -1,41 +1,40 @@
 # Active Tasks & Roadmap
 
-## Current Status (`v0.4.1`)
+## Current Status (`v0.5.0` released)
 - [x] **Cycle 1–3 Fixes** committed (`5cc8e28`) across backend daemon, TUI, Markdown, and GTK4 GUI
-- [x] **41/41 tests passing** (`cargo test --offline`) with zero compiler warnings
-- [x] **Maintainer Docs** verified (`./scripts/docs.sh check`, 26 files indexed)
+- [x] **Maintainer Docs** verified (`./scripts/docs.sh check`)
 - [x] **Live QA** verified (`--self-test`, live PTY `hyprpilot-tui`, multi-client `hyprpilotd` probe)
-- [x] **`.ai/` Workspace**, `CHANGELOG.md`, `v0.2.0` versioning + `--version` flags, and GitHub Release pipeline added
-- [x] **GitHub Release `v0.2.0`** published (tag pushed manually after Antigravity sandbox push failure)
-- [x] **`v0.2.1` full-code review fixes** (config data-loss guard, Settings edit preservation, TUI arg validation, model-click offset, `--locked` builds, README) — 44/44 tests
+- [x] **`.ai/` Workspace**, `CHANGELOG.md`, versioning + `--version` flags, and GitHub Release pipeline
+- [x] **Releases** `v0.2.0`, `v0.2.1` (full-code review fixes), `v0.3.0` (Recents redesign + recent-chat open fix), `v0.4.0` (chat window redesign + in-chat preview engine), `v0.4.1` (proportional column + doc sweep), `v0.5.0` (review backlog + edit & branch + layout presets)
+- [x] **2026-11-29 Known Issues Backlog — all items closed** (60/60 tests, zero compiler warnings; see `CHANGELOG.md` → `[0.5.0]`)
 
-## Next / Future Backlog (P2 Polish & Enhancements)
-- [x] **`v0.2.1` published** (GitHub Release, Latest at the time)
-- [x] **`v0.3.0`**: GUI Recents redesign + recent-chat open fix (3 root causes)
-- [x] **Main chat window redesign + in-chat preview engine** (`v0.4.0`)
-
-## Known Issues Backlog (from 2026-11-29 full-code review, target `v0.3.0`)
+## Known Issues Backlog (from the 2026-11-29 full-code review) — completed
 ### P1
-- [ ] **GUI startup blocks GTK main loop** on `connect_or_spawn_daemon` (`src/ui/native_chat.rs` ~L317 → `src/daemon.rs` spawn/poll loops); move to a worker thread.
-- [ ] **Stop does not cancel HTTP**: aborted stream tasks keep reading the provider body (`src/daemon.rs` ~L1209, `src/ai/mod.rs` ignores send errors) — tokens still billed. Propagate cancellation / bail on closed channel.
-- [ ] **Config split-brain**: daemon saves its in-memory `AppConfig` (`SelectModel`, `SelectProvider`, `SetActivePortal`, Quick Mode, model fetch) without reloading, so it can overwrite GUI Settings writes. Make the daemon the sole writer (GUI sends config patches) or reload-merge before save.
-- [ ] **Mixed-build daemon thrash**: any client with a different `BUILD_ID` sends `QuitDaemon`, killing other clients' streams (two installs on PATH fight forever).
-- [ ] **TUI daemon reconnect** runs synchronously in `poll_server` (freezes UI) and never retries after failure.
-- [ ] **`pending_send` can stick** in the TUI if the daemon drops a prompt silently.
-- [ ] **Settings `hyprctl reload`** runs synchronously on the GTK main thread (`src/ui/settings.rs` → `sync_hyprland_config`).
-- [ ] **`hyprpilot --preview <relative path>`** forwarded to a running GUI resolves against the GUI's cwd; canonicalize before sending.
-- [ ] **Anthropic/Gemini reject `CustomHeaders` auth** without a token (`src/ai/anthropic.rs`, `src/ai/gemini.rs` ~L19).
-- [ ] **Hyprland bind injection**: `toggle_cmd` / hotkey interpolated unquoted into Lua/`exec` (`src/hyprland/mod.rs` ~L589-606) — breaks with spaces in path.
+- [x] **GUI startup blocked the GTK main loop** on `connect_or_spawn_daemon` → first connect runs on a worker thread (`connect_daemon_in_background`, shared with reconnect).
+- [x] **Stop did not cancel HTTP** → the daemon aborts the provider task and the SSE reader bails when the receiver is gone. Live-verified: a local SSE server saw the connection close after 9 of 100 tokens.
+- [x] **Config split-brain** → the daemon re-reads `config.toml` / `tui.toml` before every config-changing command and every prompt; GUI Settings reloads from disk on open; offline GUI writes go through `update_config_offline`. Live-verified with an external edit plus `select_model`.
+- [x] **Mixed-build daemon thrash** → `Hello { replaceable }`: a different build only replaces an idle or upgraded-on-disk daemon; otherwise it shares it.
+- [x] **TUI reconnect froze the UI / never retried** → background reconnect with exponential backoff, retried forever (`poll_connection`).
+- [x] **`pending_send` could stick in the TUI** → released after 20 s (`PENDING_SEND_TIMEOUT`).
+- [x] **Settings `hyprctl reload` on the GTK main thread** → `sync_hyprland_in_background`.
+- [x] **`hyprpilot --preview <relative path>`** → canonicalized before forwarding over IPC.
+- [x] **Anthropic/Gemini rejected `CustomHeaders` auth without a token** → `AuthMode::requires_token`.
+- [x] **Hyprland bind injection** → toggle command shell-quoted and Lua-escaped; tests cover paths with spaces and quotes.
 ### P2
-- [ ] Per-frame full transcript markdown re-render in TUI (cache per message); quadratic GUI streaming label updates.
-- [ ] Model-generated HTML/SVG previews run with JavaScript enabled; consider disabling JS or isolating session.
-- [ ] Failed streams leave consecutive user turns; `"[Stopped]"` placeholder is stored and sent back to the model.
-- [ ] `max_tokens` hard-coded to 4096 (Anthropic); 90s read timeout may kill long reasoning pauses; model lists not paginated.
-- [ ] Display-width (CJK/emoji) handled as char count in TUI layout; scroll limits ignore wrapped rows in CopyPicker/CopyLines/MarkdownViewer/pager.
-- [ ] Raw mode enabled before `TerminalGuard` exists; no panic hook restoring the terminal.
-- [ ] Clipboard is `wl-copy` only (no OSC52 fallback); `xdg-open` children not reaped; GUI socket listener serial with no read timeout.
-- [ ] Default Gemini/Anthropic fallback model IDs may be stale (`src/storage/config.rs`).
-- [ ] No `.desktop` file / icon for `dev.noor.HyprPilot`; no `rust-version` in `Cargo.toml`.
-- [ ] **Inline GUI Edit & Branch/Retry**: Allow editing an earlier user prompt in GUI/TUI and branching from that message.
-- [ ] **TUI Config Export / Profiles**: Per-workspace or named TUI layout presets via `:layout save <name>`.
-- [ ] **Streaming Cancel Partial Save**: Optionally persist partial assistant tokens when clicking Stop (`■ Stop`) marked `[stopped]` instead of discarding them.
+- [x] Per-frame transcript Markdown re-render in TUI → `render_markdown_lines_cached`. (GUI streaming was already throttled in `v0.4.0`.)
+- [x] Model-generated HTML/SVG previews → `sandboxed_preview_webview` (ephemeral session, no popups, no file-URL cross reads, links open externally). JavaScript stays **on** on purpose so interactive artifacts work.
+- [x] Failed streams left consecutive user turns; `"[Stopped]"` stored and sent back → empty stops store nothing; `history_for_model` drops legacy placeholders and merges same-role turns for every provider.
+- [x] `max_tokens` hard-coded 4096 → per-provider `max_output_tokens` (default 8192); read timeout 90 s → 300 s; Anthropic/Gemini model lists paginated.
+- [x] Display width (CJK/emoji) in TUI → `unicode-width` in wrapping/truncation/table padding; modal/pager scroll limits use pre-wrapped rows (`prewrap_lines`); copy-lines picker clips instead of wrapping.
+- [x] Raw mode before `TerminalGuard`; no panic hook → `TerminalGuard::enter` + panic hook.
+- [x] Clipboard `wl-copy` only → OSC 52 fallback in the TUI; `xdg-open` → `gtk4::UriLauncher`; GUI socket listener → per-connection thread with read timeout and size cap.
+- [x] Stale default model IDs → `DEFAULT_*_MODEL` constants (Anthropic `claude-opus-5-5`).
+- [x] `.desktop` file / icon → `dev.noor.HyprPilot(.Tui).desktop` + `assets/dev.noor.HyprPilot.svg` (installed, shipped in release tarballs); `rust-version = "1.92"` (highest dependency MSRV: gtk4/pango/soup3).
+### Features
+- [x] **Edit & Branch**: GUI Edit button + banner and TUI `:edit [N]` → `DaemonCmd::BranchFrom` / `HistoryDb::branch_conversation`. The original chat is never modified. Live-verified.
+- [x] **TUI Layout Profiles**: `:layout save|load|delete <name>`, `:layout list` → `[layouts.<name>]` in `tui.toml`. Live-verified.
+- [x] **Streaming Cancel Partial Save**: partial tokens are kept as the reply on Stop (no marker is stored, so nothing extra is sent back to the model).
+
+## Next
+- [ ] **Cross-platform port** (user's next milestone): the platform-specific surfaces are Unix sockets (`std::os::unix::net`), `hyprctl`/Hyprland toggling and window rules, `wl-copy`, Kitty terminal launch, XDG paths, and `process_group`. Plan the abstraction before changing code.
+- [ ] Optional: TUI `:edit` picker UI (currently by number); GUI branch indicator in Recents.
