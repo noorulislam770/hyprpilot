@@ -41,7 +41,7 @@ pub fn build_http_client() -> reqwest::Client
 
 - **What it does**: Build a shared HTTP client with bounded connect and idle read timeouts.
 - **Calls**: *none (leaf)*
-- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-590)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-603)
 
 <a id="fn-src-ai-mod-rs-coalesce_same_role_messages-29"></a>
 
@@ -53,7 +53,7 @@ pub fn coalesce_same_role_messages(messages: &[AiMessage]) -> Vec<AiMessage>
 
 - **What it does**: Coalesce consecutive turns sharing the same role (required by Anthropic/Gemini after failed prompts).
 - **Calls**: *none (leaf)*
-- **Called by**: [`history_for_model`](../daemon/index.html#fn-src-daemon-rs-history_for_model-1493), [`[test] coalesces_consecutive_same_role_turns`](#fn-src-ai-mod-rs-coalesces_consecutive_same_role_turns-265), [`stream`](#fn-src-ai-gemini-rs-stream-12)
+- **Called by**: [`history_for_model`](../daemon/index.html#fn-src-daemon-rs-history_for_model-1514), [`[test] coalesces_consecutive_same_role_turns`](#fn-src-ai-mod-rs-coalesces_consecutive_same_role_turns-265), [`stream`](#fn-src-ai-gemini-rs-stream-12)
 
 <a id="fn-src-ai-mod-rs-responsestats-merge-68"></a>
 
@@ -77,7 +77,7 @@ pub fn format_compact(&self) -> String
 
 - **What it does**: Executes `format compact` on `ResponseStats`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1362), [`NativeChatPane::append_rendered_message`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-1769), [`render_styled_message`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6355)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1383), [`NativeChatPane::append_rendered_message`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-1769), [`render_styled_message`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6355)
 
 <a id="fn-src-ai-mod-rs-stream_chat-117"></a>
 
@@ -89,7 +89,7 @@ pub async fn stream_chat( client: reqwest::Client, provider: ProviderProfile, sy
 
 - **What it does**: Executes `stream chat`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1362), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6581), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-54), [`[test] gemini_and_anthropic_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-126)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1383), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-6581), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-54), [`[test] gemini_and_anthropic_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-126)
 
 <a id="fn-src-ai-mod-rs-build_common_headers-150"></a>
 
@@ -297,7 +297,7 @@ pub async fn fetch_available_models( client: &reqwest::Client, provider: &Provid
 
 - **What it does**: Asynchronously fetches `fetch available models`; calls `build_common_headers`, `parse_model_entries`, `next_page_cursor`, `score_model`.
 - **Calls**: [`build_common_headers`](#fn-src-ai-mod-rs-build_common_headers-150), [`parse_model_entries`](#fn-src-ai-models-rs-parse_model_entries-153), [`next_page_cursor`](#fn-src-ai-models-rs-next_page_cursor-130), [`score_model`](#fn-src-ai-models-rs-score_model-251)
-- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-768), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-511), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-54)
+- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-789), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-511), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-54)
 
 <a id="fn-src-ai-models-rs-next_page_cursor-130"></a>
 

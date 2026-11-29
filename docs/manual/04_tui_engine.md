@@ -8,7 +8,7 @@ The terminal frontend (`hyprpilot-tui`, `src/bin/hyprpilot-tui.rs`) combines a f
 | --- | --- |
 | `hyprpilot-tui` | Connects to (or spawns) `hyprpilotd` and launches the interactive Ratatui UI |
 | `hyprpilot-tui --daemon` | Runs [`run_daemon`](crate::daemon::run_daemon) directly (fallback daemon entry point) |
-| `hyprpilot-tui --quit` | Sends `DaemonCmd::QuitDaemon` over [`daemon_socket_path`](crate::storage::config::daemon_socket_path) |
+| `hyprpilot-tui --quit` | Sends `DaemonCmd::QuitDaemon { force: true }` over [`daemon_socket_path`](crate::storage::config::daemon_socket_path) |
 | `hyprpilot-tui --render <file \| ->` | Renders Markdown, HTML (via [`html_to_readable_markdown`](crate::preview::html_to_readable_markdown)), or PDF text with 24-bit ANSI colors to stdout |
 | `hyprpilot-tui --preview <file>` | Renders PDF pages/images via `kitty +kitten icat` (with ANSI text fallback) |
 | `hyprpilot-tui --view <file \| ->` | Opens a standalone scrollable Ratatui pager |

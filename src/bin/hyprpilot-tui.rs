@@ -6842,7 +6842,7 @@ fn main() -> Result<()> {
             "--daemon" => return run_daemon(),
             "--quit" => {
                 if let Ok(mut s) = UnixStream::connect(daemon_socket_path()) {
-                    let line = serde_json::to_string(&DaemonCmd::QuitDaemon)? + "\n";
+                    let line = serde_json::to_string(&DaemonCmd::QuitDaemon { force: true })? + "\n";
                     let _ = s.write_all(line.as_bytes());
                 }
                 return Ok(());

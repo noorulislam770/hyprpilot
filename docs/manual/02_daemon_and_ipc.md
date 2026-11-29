@@ -56,7 +56,7 @@ All messages are single-line UTF-8 JSON objects terminated by `\n`.
 | `set_preview_side` / `set_pane_ratios` / `update_keybind` / `reset_keybinds` / `toggle_auto_preview` / `toggle_zen_mode` / `toggle_start_mode` / `toggle_show_tips` | TUI config fields | Persists changes to `tui.toml` and broadcasts `GlobalSnapshot` |
 | `save_layout` / `load_layout` / `delete_layout` | `name: String` | Named TUI layout presets (`pane_ratios`, `preview_side`, `zen_mode`) stored under `[layouts.<name>]` in `tui.toml`. Names are lower-cased `[a-z0-9_-]`, max 32 characters |
 | `reload_config` | — | Reloads `config.toml` from disk (called after GUI Settings save) and broadcasts `GlobalSnapshot` |
-| `quit_daemon` | — | Broadcasts `DaemonEvent::Shutdown`, removes `hyprpilotd.sock`, and exits `0` |
+| `quit_daemon` | `force` (default `false`) | Broadcasts `DaemonEvent::Shutdown`, removes `hyprpilotd.sock`, and exits `0`. Without `force` (build-mismatch replacement, and every pre-v0.5.1 client) it is **ignored** while another client is connected or a stream is running, unless the daemon binary was replaced on disk. `hyprpilot-tui --quit` sends `force: true`. |
 
 ### Daemon -> Client ([`DaemonEvent`](crate::daemon::DaemonEvent))
 

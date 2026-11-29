@@ -4,6 +4,16 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.5.1` — Daemon killed by a stale GUI (2026-11-30, Claude Code)
+
+- **User report**: "the daemon is crashing" when chatting in the GUI with the TUI open.
+- **Root cause**: the GUI process was still v0.4.1 (started before the v0.5.0 install; `/proc/<pid>/exe` showed `(deleted)`), and it had 8 zombie `hyprpilotd` children. On reconnect, v0.4.1 clients ignore `replaceable` and send a bare `QuitDaemon` on any build mismatch. The v0.5.0 daemon obeyed, so the TUI's stream died. The GUI then spawned the on-disk v0.5.0 daemon, which also mismatched its own build, so the loop never ended.
+- **Fix**: `QuitDaemon { force }` (`#[serde(default)]`, so old clients parse as unforced). The daemon honors an unforced quit only when `quit_allowed` holds: no other client, no streams, or the binary was replaced. `hyprpilot-tui --quit` forces. `spawn_daemon_process` reaps its child on a thread.
+- **Live verification** (isolated `XDG_*`, local SSE server): client A streams, then client B sends the old-style `{"cmd":"quit_daemon"}`. Installed v0.5.0: A got `shutdown` plus EOF after 1 delta and the daemon exited. Fixed build: A received all 30 remaining deltas and `stream_finished`, and the daemon stayed up.
+- **User action**: a GUI process started before an upgrade keeps running the old code. Restart it (`hyprpilot --quit`, then relaunch) after installing.
+
+---
+
 ## `v0.5.0` — Backlog Completion (2026-11-29, Claude Code)
 
 - **Scope**: the user asked to finish the whole task list before porting HyprPilot to other platforms. All P1/P2 items and the three backlog features are done (see `.ai/TASKS.md`); 60/60 tests, zero compiler warnings, `--self-test` OK, docs check OK.

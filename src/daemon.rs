@@ -193,7 +193,14 @@ pub enum DaemonCmd {
     ToggleStartMode,
     ToggleShowTips,
     ReloadConfig,
-    QuitDaemon,
+    /// Ask the daemon to exit. Without `force` (what build-mismatch clients, including
+    /// pre-`v0.5.1` ones, send) it is honored only when no other client is connected and
+    /// nothing is streaming, or the daemon binary was replaced on disk; otherwise it is
+    /// ignored so a stale client cannot kill a daemon other windows are using.
+    QuitDaemon {
+        #[serde(default)]
+        force: bool,
+    },
 }
 
 impl DaemonCmd {
@@ -559,6 +566,12 @@ fn ensure_private_dir(dir: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Whether an unforced [`DaemonCmd::QuitDaemon`] from `requester` may stop the daemon.
+fn quit_allowed(core: &DaemonCore, requester: u64) -> bool {
+    let others_connected = core.clients.iter().any(|c| c.id != requester);
+    (!others_connected && core.active_streams.is_empty()) || daemon_binary_replaced()
+}
+
 fn trigger_daemon_shutdown(
     core: &Arc<Mutex<DaemonCore>>,
     shutdown: &Arc<AtomicBool>,
@@ -721,9 +734,17 @@ pub fn run_daemon() -> Result<()> {
                 }
                 let trimmed = buf.trim();
                 if let Ok(cmd) = serde_json::from_str::<DaemonCmd>(trimmed) {
-                    if matches!(cmd, DaemonCmd::QuitDaemon) {
-                        trigger_daemon_shutdown(&st, &shut_clone, &sock_clone);
-                        break;
+                    if let DaemonCmd::QuitDaemon { force } = cmd {
+                        let allowed = force || {
+                            let guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                            quit_allowed(&guard, client_id)
+                        };
+                        if allowed {
+                            trigger_daemon_shutdown(&st, &shut_clone, &sock_clone);
+                            break;
+                        }
+                        buf.clear();
+                        continue;
                     }
                     handle_daemon_cmd(&st, &rt, &client_http, client_id, cmd);
                 }
@@ -1163,7 +1184,7 @@ fn handle_daemon_cmd(
             guard.refresh_configs_from_disk();
             guard.broadcast_global();
         }
-        DaemonCmd::QuitDaemon => {}
+        DaemonCmd::QuitDaemon { .. } => {}
     }
 }
 
@@ -1679,7 +1700,7 @@ fn try_connect_matching_build(sock: &std::path::Path) -> Result<Option<UnixStrea
             return Ok(Some(stream));
         }
         // Stale daemon from an older build: ask it to shut down cleanly and wait for exit.
-        if let Ok(mut quit_line) = serde_json::to_string(&DaemonCmd::QuitDaemon) {
+        if let Ok(mut quit_line) = serde_json::to_string(&DaemonCmd::QuitDaemon { force: false }) {
             quit_line.push('\n');
             let _ = stream.write_all(quit_line.as_bytes());
             let _ = stream.flush();
@@ -1718,7 +1739,12 @@ fn spawn_daemon_process() -> Result<()> {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    cmd.spawn().context("failed to spawn hyprpilotd daemon")?;
+    let mut child = cmd.spawn().context("failed to spawn hyprpilotd daemon")?;
+    // Reap the child so a daemon that exits (e.g. because another one already holds the
+    // lock) does not linger as a zombie for the lifetime of this client.
+    thread::spawn(move || {
+        let _ = child.wait();
+    });
     Ok(())
 }
 
@@ -1768,6 +1794,30 @@ mod tests {
         let ev: DaemonEvent =
             serde_json::from_str(r#"{"ev":"hello","build_id":"x"}"#).expect("old Hello parses");
         assert!(matches!(ev, DaemonEvent::Hello { replaceable: true, .. }));
+    }
+
+    #[test]
+    fn unforced_quit_from_a_stale_client_spares_a_shared_daemon() {
+        // Pre-v0.5.1 clients send a bare quit on build mismatch; it must parse as unforced.
+        let cmd: DaemonCmd =
+            serde_json::from_str(r#"{"cmd":"quit_daemon"}"#).expect("old QuitDaemon parses");
+        assert!(matches!(cmd, DaemonCmd::QuitDaemon { force: false }));
+
+        let mut core = DaemonCore::new(AppConfig::default(), TuiConfig::default(), None);
+        let (tx_a, _rx_a) = mpsc::unbounded_channel();
+        let (tx_b, _rx_b) = mpsc::unbounded_channel();
+        core.clients.push(ClientSlot {
+            id: 1,
+            tx: tx_a,
+            viewed_conversation_id: None,
+        });
+        assert!(quit_allowed(&core, 1), "sole idle client may stop the daemon");
+        core.clients.push(ClientSlot {
+            id: 2,
+            tx: tx_b,
+            viewed_conversation_id: None,
+        });
+        assert!(!quit_allowed(&core, 2), "another client is still using the daemon");
     }
 
     #[test]

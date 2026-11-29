@@ -10,6 +10,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.5.1] - 2026-11-30
+
+### Fixed
+
+- **The daemon crashed when the GUI and TUI were open together after an upgrade.** A GUI still running the previous build saw the new daemon's build ID, sent `QuitDaemon`, and killed the daemon mid-chat. It then spawned a new daemon from disk, which also didn't match its build, and the loop repeated, disconnecting the TUI each time. An unforced `QuitDaemon` is now ignored while another client is connected or a reply is streaming. `hyprpilot-tui --quit` still always stops the daemon (`force: true`).
+- Clients reap the `hyprpilotd` process they spawn, so a daemon that exits early (for example because another one already owns the lock) no longer stays behind as a zombie.
+
+---
+
 ## [0.5.0] - 2026-11-29
 
 Completes the 2026-11-29 review backlog: reliability fixes for Stop, config saving, daemon upgrades and reconnects, plus edit-and-branch and TUI layout presets.
@@ -230,7 +239,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.3.0...v0.4.0
