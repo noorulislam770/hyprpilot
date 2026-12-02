@@ -10,6 +10,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.6.1] - 2026-12-02
+
+Finishes the visual QA pass that was interrupted during v0.6.0.
+
+### Fixed
+
+- **Header no longer overflows on narrow windows (`src/ui/window.rs`)**: an `adw::Breakpoint` at `max-width: 720sp` switches the sidebar to overlay mode, makes the Chat / Web Portals switcher icon-only, and caps the chat title at 10 characters. The default title cap drops from 28 to 20 characters.
+- **`Ctrl+U` (clear composer) could panic with a `RefCell` double borrow (`src/ui/native_chat.rs`)**: the buffer is now cleared after `borrow_mut()` is dropped, because the composer's `changed` handler borrows the pane state.
+- **`Ctrl+K` / `Ctrl+G` history search did not always focus the search entry**: focus is grabbed again on the next main-loop tick, after `OverlaySplitView` has mapped the revealed sidebar.
+- **Missing window icon when running without `make install` (`src/ui/icons.rs`)**: the bundled `dev.noor.HyprPilot.svg` is written to the runtime icon cache together with the `hp-*` symbolic icons.
+
+---
+
 ## [0.6.0] - 2026-12-02
 
 ### Added

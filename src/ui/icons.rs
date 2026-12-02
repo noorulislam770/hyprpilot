@@ -95,8 +95,10 @@ const ICONS: &[(&str, &str)] = &[
     ),
 ];
 
-/// Writes the bundled icons to `~/.cache/hyprpilot/icons/` (only when changed) and registers
-/// the directory with the default display's icon theme. Safe to call more than once.
+const APP_ICON_SVG: &str = include_str!("../../assets/dev.noor.HyprPilot.svg");
+
+/// Writes the bundled icons and app icon to `~/.cache/hyprpilot/icons/` (only when changed) and
+/// registers the directory with the default display's icon theme. Safe to call more than once.
 pub fn install() {
     let Some(display) = gdk::Display::default() else {
         return;
@@ -104,6 +106,10 @@ pub fn install() {
     let dir = icon_dir();
     if fs::create_dir_all(&dir).is_err() {
         return;
+    }
+    let app_icon_path = dir.join(format!("{}.svg", crate::APP_ID));
+    if fs::read_to_string(&app_icon_path).ok().as_deref() != Some(APP_ICON_SVG) {
+        let _ = fs::write(&app_icon_path, APP_ICON_SVG);
     }
     for (name, body) in ICONS {
         let svg = format!(

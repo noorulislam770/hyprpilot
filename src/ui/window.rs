@@ -137,7 +137,7 @@ fn build_main_window_inner(
     let chat_title_lbl = gtk4::Label::new(Some("New chat"));
     chat_title_lbl.add_css_class("claude-header-title");
     chat_title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    chat_title_lbl.set_max_width_chars(28);
+    chat_title_lbl.set_max_width_chars(20);
 
     let switcher = adw::ViewSwitcher::new();
     switcher.set_stack(Some(&view_stack));
@@ -228,6 +228,19 @@ fn build_main_window_inner(
     main_toolbar.set_content(Some(&view_stack));
     split.set_content(Some(&main_toolbar));
     window.set_content(Some(&split));
+
+    // Narrow windows: overlay the sidebar, icon-only view switcher, shorter chat title.
+    {
+        let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            720.0,
+            adw::LengthUnit::Sp,
+        ));
+        bp.add_setter(&split, "collapsed", Some(&true.to_value()));
+        bp.add_setter(&switcher, "policy", Some(&adw::ViewSwitcherPolicy::Narrow.to_value()));
+        bp.add_setter(&chat_title_lbl, "max-width-chars", Some(&10i32.to_value()));
+        window.add_breakpoint(bp);
+    }
 
     let set_preview_open: Rc<dyn Fn(bool)> = Rc::new({
         let pp = preview_pane.clone();

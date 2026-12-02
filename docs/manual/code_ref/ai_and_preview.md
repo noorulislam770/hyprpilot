@@ -77,7 +77,7 @@ pub fn format_compact(&self) -> String
 
 - **What it does**: Executes `format compact` on `ResponseStats`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1383), [`NativeChatPane::append_rendered_message`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-2090), [`render_styled_message`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6355)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1383), [`NativeChatPane::append_rendered_message`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-2099), [`render_styled_message`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6355)
 
 <a id="fn-src-ai-mod-rs-stream_chat-117"></a>
 
@@ -431,7 +431,7 @@ pub fn expand_user_path(raw: &str) -> PathBuf
 
 - **What it does**: Executes `expand user path`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-32), [`start_ipc_server`](../gui/index.html#fn-src-ui-window-rs-start_ipc_server-698), [`PreviewPane::wire_signals`](../gui/index.html#fn-src-ui-preview-rs-previewpane-wire_signals-315), [`TuiClient::open_markdown_viewer`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-2801), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-6679), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-6716), [`src/bin/hyprpilot-tui.rs::main`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-6838)
+- **Called by**: [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-32), [`start_ipc_server`](../gui/index.html#fn-src-ui-window-rs-start_ipc_server-711), [`PreviewPane::wire_signals`](../gui/index.html#fn-src-ui-preview-rs-previewpane-wire_signals-315), [`TuiClient::open_markdown_viewer`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-2801), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-6679), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-6716), [`src/bin/hyprpilot-tui.rs::main`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-6838)
 
 <a id="fn-src-preview-rs-inspect_pdf-50"></a>
 

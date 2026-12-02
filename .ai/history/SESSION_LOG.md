@@ -4,6 +4,14 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.6.1` — Finish the v0.6.0 visual QA pass (2026-12-02, Claude Code)
+
+- **Changes**: `adw::Breakpoint` (`max-width: 720sp`) in `build_main_window_inner` collapses the sidebar to overlay mode, sets the switcher to `ViewSwitcherPolicy::Narrow`, and caps the chat title at 10 chars (default 28 → 20); `NativeChatPane::clear_input` drops `borrow_mut()` before `set_text` (the `changed` handler re-borrows state); `focus_search` re-grabs focus on an idle tick; `icons::install` also writes the app icon into the runtime icon dir.
+- **Process note**: GUI testing must use **one** instance at a time (`--self-test` uses its own app ID and exits). Earlier multi-instance probing crashed the user's laptop twice. `examples/ui_probe.rs` (an untracked screenshot harness) writes "Probe Conversation" rows into the **real** history DB, so it is not committed and should not be run as-is.
+- **Verification**: `cargo test --offline --locked` (61 passed), `./scripts/docs.sh check` clean, `hyprpilot --self-test` → `GUI_SELF_TEST_OK`.
+
+---
+
 ## `v0.6.0` — GUI Keyboard Shortcuts (2026-12-02, Antigravity; released by Claude Code)
 
 - **Request**: bring every eligible non-Vim TUI shortcut to the GTK GUI (`Ctrl+G` history search, `Ctrl+P` provider switch, and so on).

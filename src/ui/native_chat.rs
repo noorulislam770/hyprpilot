@@ -1023,7 +1023,12 @@ impl NativeChatPane {
     }
 
     pub fn focus_search(&self) {
-        self.state.borrow().search_entry.grab_focus();
+        let entry = self.state.borrow().search_entry.clone();
+        entry.grab_focus();
+        // Wait one main-loop tick so OverlaySplitView maps the revealed sidebar before focusing.
+        gtk4::glib::idle_add_local_once(move || {
+            entry.grab_focus();
+        });
     }
 
     pub fn open_provider_picker(&self) {
@@ -1048,10 +1053,14 @@ impl NativeChatPane {
     }
 
     pub fn clear_input(&self) {
-        let mut st = self.state.borrow_mut();
-        st.composer.buffer().set_text("");
-        st.prompt_history_idx = None;
-        st.composer.grab_focus();
+        let composer = {
+            let mut st = self.state.borrow_mut();
+            st.prompt_history_idx = None;
+            st.composer.clone()
+        };
+        // Modify buffer only after dropping `borrow_mut()` because `connect_changed` borrows `state`.
+        composer.buffer().set_text("");
+        composer.grab_focus();
     }
 
     pub fn copy_last_reply(&self) {
