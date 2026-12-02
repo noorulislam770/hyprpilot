@@ -151,6 +151,8 @@ struct ChatState {
     /// The next Send then branches the chat instead of appending to it.
     branch_target: Option<(i64, usize)>,
     edit_banner: gtk4::Box,
+    prompt_history: Vec<String>,
+    prompt_history_idx: Option<usize>,
 }
 
 impl NativeChatPane {
@@ -200,6 +202,7 @@ impl NativeChatPane {
         let search_entry = gtk4::SearchEntry::new();
         search_entry.add_css_class("claude-sidebar-search");
         search_entry.set_placeholder_text(Some("Search chats"));
+        search_entry.set_tooltip_text(Some("Search chats (Ctrl+G / Ctrl+K / F4)"));
 
         // Recents: one activatable row per chat, grouped by recency (Today, Yesterday, ...).
         // Using row activation (not buttons inside rows) gives arrow-key + Enter navigation.
@@ -444,20 +447,23 @@ impl NativeChatPane {
 
         let provider_dropdown = gtk4::DropDown::from_strings(&[]);
         provider_dropdown.add_css_class("hypr-composer-picker");
-        provider_dropdown.set_tooltip_text(Some("Provider"));
+        provider_dropdown.set_tooltip_text(Some("Switch provider (Ctrl+P / F2)"));
+        provider_dropdown.set_enable_search(true);
         let model_dropdown = gtk4::DropDown::from_strings(&[]);
         model_dropdown.add_css_class("hypr-composer-picker");
-        model_dropdown.set_tooltip_text(Some("Model"));
+        model_dropdown.set_tooltip_text(Some("Switch model (Ctrl+M / F3)"));
         model_dropdown.set_enable_search(true);
 
         let fetch_models_btn = gtk4::Button::from_icon_name("hp-retry-symbolic");
-        fetch_models_btn.set_tooltip_text(Some("Refresh model list"));
+        fetch_models_btn.set_tooltip_text(Some("Refresh model list (Ctrl+R / F5)"));
         fetch_models_btn.add_css_class("flat");
         fetch_models_btn.add_css_class("hypr-icon-action");
 
         let linux_btn = gtk4::ToggleButton::with_label("Linux Quick");
         linux_btn.add_css_class("hypr-mode-chip");
-        linux_btn.set_tooltip_text(Some("Concise Arch / Linux answers with copyable commands"));
+        linux_btn.set_tooltip_text(Some(
+            "Concise Arch / Linux answers with copyable commands (Ctrl+L)",
+        ));
         linux_btn.set_active(config.borrow().linux_quick_mode);
 
         let controls_spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
@@ -466,7 +472,7 @@ impl NativeChatPane {
         let stop_btn = gtk4::Button::from_icon_name("hp-stop-symbolic");
         stop_btn.add_css_class("hypr-stop-btn");
         stop_btn.add_css_class("circular");
-        stop_btn.set_tooltip_text(Some("Stop generating"));
+        stop_btn.set_tooltip_text(Some("Stop generating (Ctrl+X)"));
         stop_btn.set_visible(false);
 
         let send_btn = gtk4::Button::from_icon_name("hp-send-symbolic");
@@ -612,6 +618,8 @@ impl NativeChatPane {
             status_lbl,
             branch_target: None,
             edit_banner,
+            prompt_history: Vec::new(),
+            prompt_history_idx: None,
         }));
 
         let pane = Self {
@@ -949,6 +957,53 @@ impl NativeChatPane {
             btn.connect_clicked(move |_| pane.send_prompt_text(prompt));
         }
 
+        // Capture composer-specific chords before GtkTextView consumes Ctrl+Y / Alt+Arrows.
+        let composer_capture = gtk4::EventControllerKey::new();
+        composer_capture.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        {
+            let pane = self.clone();
+            composer_capture.connect_key_pressed(move |_, key, _, mods| {
+                if mods.contains(gdk::ModifierType::ALT_MASK)
+                    && matches!(key, gdk::Key::Up | gdk::Key::KP_Up)
+                {
+                    if pane.recall_prompt_history(-1) {
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                }
+                if mods.contains(gdk::ModifierType::ALT_MASK)
+                    && matches!(key, gdk::Key::Down | gdk::Key::KP_Down)
+                {
+                    if pane.recall_prompt_history(1) {
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                }
+                if mods.contains(gdk::ModifierType::CONTROL_MASK)
+                    && !mods.contains(gdk::ModifierType::SHIFT_MASK)
+                {
+                    match key {
+                        gdk::Key::y | gdk::Key::Y => {
+                            pane.copy_last_reply();
+                            return gtk4::glib::Propagation::Stop;
+                        }
+                        gdk::Key::u | gdk::Key::U => {
+                            pane.clear_input();
+                            return gtk4::glib::Propagation::Stop;
+                        }
+                        gdk::Key::x | gdk::Key::X if pane.is_streaming() => {
+                            let has_sel = pane.state.borrow().composer.buffer().has_selection();
+                            if !has_sel {
+                                pane.stop_streaming();
+                                return gtk4::glib::Propagation::Stop;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                gtk4::glib::Propagation::Proceed
+            });
+        }
+        composer.add_controller(composer_capture);
+
         let key_ctrl = gtk4::EventControllerKey::new();
         let pane = self.clone();
         key_ctrl.connect_key_pressed(move |_, key, _, mods| {
@@ -969,6 +1024,129 @@ impl NativeChatPane {
 
     pub fn focus_search(&self) {
         self.state.borrow().search_entry.grab_focus();
+    }
+
+    pub fn open_provider_picker(&self) {
+        let dd = self.state.borrow().provider_dropdown.clone();
+        dd.grab_focus();
+        dd.activate();
+    }
+
+    pub fn open_model_picker(&self) {
+        let dd = self.state.borrow().model_dropdown.clone();
+        dd.grab_focus();
+        dd.activate();
+    }
+
+    pub fn toggle_linux_quick(&self) {
+        let btn = self.state.borrow().linux_btn.clone();
+        btn.set_active(!btn.is_active());
+    }
+
+    pub fn is_streaming(&self) -> bool {
+        self.state.borrow().current_streaming
+    }
+
+    pub fn clear_input(&self) {
+        let mut st = self.state.borrow_mut();
+        st.composer.buffer().set_text("");
+        st.prompt_history_idx = None;
+        st.composer.grab_focus();
+    }
+
+    pub fn copy_last_reply(&self) {
+        let (reply_opt, status_lbl) = {
+            let st = self.state.borrow();
+            let text = st
+                .messages
+                .iter()
+                .rev()
+                .find(|m| m.role == "assistant" && !m.content.trim().is_empty())
+                .map(|m| m.content.clone())
+                .or_else(|| {
+                    if !st.live_text.trim().is_empty() {
+                        Some(st.live_text.clone())
+                    } else {
+                        None
+                    }
+                });
+            (text, st.status_lbl.clone())
+        };
+        if let Some(text) = reply_opt {
+            crate::ui::copy_to_clipboard(&text);
+            status_lbl.set_text("Copied last reply to clipboard");
+            status_lbl.set_visible(true);
+            let pane = self.clone();
+            gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(1600), move || {
+                let st = pane.state.borrow();
+                if !st.current_streaming
+                    && st.status_lbl.text() == "Copied last reply to clipboard"
+                {
+                    st.status_lbl.set_visible(false);
+                }
+            });
+        } else {
+            status_lbl.set_text("No assistant reply to copy yet");
+            status_lbl.set_visible(true);
+        }
+    }
+
+    pub fn regenerate_last_reply(&self) {
+        self.regenerate_last();
+    }
+
+    pub fn edit_last_prompt(&self) {
+        let found = {
+            let st = self.state.borrow();
+            if st.current_streaming || st.pending_send {
+                return;
+            }
+            let cid = st.active_conversation_id;
+            st.messages
+                .iter()
+                .enumerate()
+                .rev()
+                .find(|(_, m)| m.role == "user")
+                .map(|(idx, m)| (cid.map(|c| (c, idx)), m.content.clone()))
+        };
+        if let Some((target, text)) = found {
+            self.set_branch_target(target);
+            self.load_into_composer(&text);
+        }
+    }
+
+    fn recall_prompt_history(&self, delta: isize) -> bool {
+        let (next_text, composer) = {
+            let mut st = self.state.borrow_mut();
+            if st.prompt_history.is_empty() {
+                return false;
+            }
+            let len = st.prompt_history.len();
+            let text = if delta < 0 {
+                let next = match st.prompt_history_idx {
+                    None => len - 1,
+                    Some(i) => i.saturating_sub(1),
+                };
+                st.prompt_history_idx = Some(next);
+                st.prompt_history[next].clone()
+            } else if let Some(i) = st.prompt_history_idx {
+                if i + 1 < len {
+                    st.prompt_history_idx = Some(i + 1);
+                    st.prompt_history[i + 1].clone()
+                } else {
+                    st.prompt_history_idx = None;
+                    String::new()
+                }
+            } else {
+                return false;
+            };
+            (text, st.composer.clone())
+        };
+        let buf = composer.buffer();
+        buf.set_text(&next_text);
+        let end = buf.end_iter();
+        buf.place_cursor(&end);
+        true
     }
 
     pub fn sync_providers_from_config(&self) {
@@ -1512,6 +1690,13 @@ impl NativeChatPane {
             if st.current_streaming || st.pending_send || st.daemon.is_none() {
                 return;
             }
+            if st.prompt_history.last().map(String::as_str) != Some(prompt.as_str()) {
+                st.prompt_history.push(prompt.clone());
+                if st.prompt_history.len() > 50 {
+                    st.prompt_history.remove(0);
+                }
+            }
+            st.prompt_history_idx = None;
             st.pending_send = true;
             st.send_btn.set_sensitive(false);
             (st.active_conversation_id, st.branch_target)

@@ -12,7 +12,7 @@ A lightweight, Windows Copilot-style AI assistant built specifically for **Arch 
   - **Stop really stops**: Stop closes the connection to the provider, so no more tokens are generated or billed. The partial answer is kept.
   - **Built-in Preview Engine, inside the chat**:
     - **Inline artifacts**: `html`, `svg`, and `markdown` code blocks in replies render as live previews right in the conversation, with Preview / Code tabs, Copy, and Expand.
-    - **Viewer sheet** (`Ctrl+P`, or Expand): a full in-window viewer for **HTML**, **SVG**, **PDF** (page-by-page, zoom, `pdftotext` extraction), **Markdown**, **Images** (`png`, `jpg`, `webp`, `gif`), and source/text files. Previewed pages run sandboxed: an isolated web session, no popups, and links open in your browser.
+    - **Viewer sheet** (`Ctrl+E`, or Expand): a full in-window viewer for **HTML**, **SVG**, **PDF** (page-by-page, zoom, `pdftotext` extraction), **Markdown**, **Images** (`png`, `jpg`, `webp`, `gif`), and source/text files. Previewed pages run sandboxed: an isolated web session, no popups, and links open in your browser.
     - Terminal CLI preview: `hyprpilot --preview <file>` (GUI), `hyprpilot-tui --preview <file>` (Kitty inline graphics / ANSI), `hyprpilot-tui --view <file>` (scrollable pager).
 - **Shared Session Daemon (`hyprpilotd`)**:
   - GUI and TUI are thin clients of one background daemon that owns all AI streams, SQLite history, and config. Watch the same reply stream live in both at once, or run several chats in parallel; the sidebar shows activity on chats streaming in the background.
@@ -57,7 +57,7 @@ sudo pacman -S --needed \
 Release binaries are built on Arch Linux, so they need an up-to-date Arch (or similarly current) system.
 
 ```bash
-VERSION=v0.5.2   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
+VERSION=v0.6.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
 curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot-${VERSION}-linux-x86_64.tar.gz"
 curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/SHA256SUMS.txt"
 sha256sum -c --ignore-missing SHA256SUMS.txt
@@ -178,19 +178,22 @@ All four binaries support `--version`; `hyprpilot` and `hyprpilot-tui` also supp
 | `Alt + Shift + Space` *(default, configurable)* | Toggle HyprPilot TUI terminal (`hyprpilot-toggle --tui`) |
 | `F11` | Toggle Fullscreen |
 | `Esc` | Hide window (configurable in Settings) |
-| `Ctrl + 1` / `Ctrl + 2` | Switch between Native Chat and Web Portals |
-| `Ctrl + P` / `Ctrl + 3` | Open / close the preview viewer |
-| `Ctrl + B` or `Ctrl + \` | Toggle Claude-style Recents sidebar |
-| `Ctrl + K` | Open sidebar & search chats |
+| `Ctrl + 1` (`Alt + 1`) / `Ctrl + 2` (`Alt + 2`) | *(GUI)* Switch between Native Chat and Web Portals |
+| `Ctrl + E` / `Ctrl + 3` | *(GUI)* Open / close the preview viewer sheet *(TUI: `Ctrl + E`)* |
+| `Ctrl + B` or `Ctrl + \` | Toggle Recents sidebar *(TUI: 3-pane layout)* |
+| `Ctrl + G` / `F4` / `Alt + H` / `Ctrl + K` | *(GUI)* Open sidebar & search chats *(TUI: `Ctrl + G` / `F4` browse history)* |
+| `Ctrl + P` (`F2` / `Alt + P`) / `Ctrl + M` (`F3` / `Alt + M`) / `Ctrl + R` (`F5`) | Switch Provider / Switch Model / Refresh Models |
+| `Ctrl + O` | Open & preview a local file |
 | `Ctrl + N` | Start a new chat |
-| `Ctrl + ,` | Open Settings |
-| `Ctrl + Q` | Quit background GUI process |
-| `Enter` / `Shift + Enter` | *(GUI)* Send prompt / Insert newline |
-| `Ctrl + P` / `Ctrl + M` / `Ctrl + R` | *(TUI)* Switch Provider / Switch Model / Fetch Models |
-| `Ctrl + G` or `F4` | *(TUI)* Browse & load SQLite chat history |
-| `Ctrl + O` | *(TUI)* Open & render a local `.md` file |
+| `Ctrl + Y` / `Ctrl + L` | Copy last reply / Toggle Linux Quick mode |
+| `Ctrl + U` / `Ctrl + X` | Clear composer input / Stop active generation |
+| `Ctrl + Shift + R` / `Ctrl + Shift + E` | *(GUI)* Regenerate last reply / Edit & branch last prompt |
+| `Alt + Up` / `Alt + Down` | Recall previous / next sent prompt in composer |
+| `F1` / `Ctrl + ?` | Open Keyboard Shortcuts / Help |
+| `Ctrl + ,` | *(GUI)* Open Settings |
+| `Ctrl + Q` | Quit HyprPilot |
+| `Enter` / `Shift + Enter` | Send prompt / Insert newline |
 | `Ctrl + Backspace` / `Ctrl + W` | *(TUI)* Delete previous word |
-| `Ctrl + Y` / `Ctrl + L` | *(TUI)* Copy last reply / Toggle Linux Quick mode |
 | `:edit [N]` | *(TUI)* Edit your Nth prompt (default: last) and resend it as a new branch |
 | `:layout save <name>` / `:layout load <name>` / `:layout list` / `:layout delete <name>` | *(TUI)* Named layout presets (pane split, preview side, Zen mode) |
 

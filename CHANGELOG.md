@@ -10,6 +10,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.6.0] - 2026-12-02
+
+### Added
+
+- **Unified non-Vim shortcuts in the GUI (`src/ui/window.rs`, `src/ui/native_chat.rs`, `src/ui/preview.rs`)**:
+  - Added `Ctrl+G` / `F4` / `Alt+H` (alongside `Ctrl+K`) to open the sidebar and focus chat history search.
+  - Added `Ctrl+P` / `F2` / `Alt+P` to switch AI provider and `Ctrl+M` / `F3` / `Alt+M` to switch AI model via searchable composer dropdowns.
+  - Added `Ctrl+R` / `F5` (refresh models), `Ctrl+L` (toggle Linux Quick mode), `Ctrl+O` (open local file chooser in Preview), `Ctrl+Y` (copy last assistant reply), `Ctrl+U` (clear composer), `Ctrl+X` (stop active stream when no text is selected), `Ctrl+Shift+R` (regenerate last reply), `Ctrl+Shift+E` (edit & branch last prompt), `Alt+Up`/`Down` (recall prompt history), `Alt+1`/`2` (view switch), and `F1` / `Ctrl+?` (**Keyboard Shortcuts** dialog + menu entry).
+
+### Changed
+
+- **GUI Preview toggle shortcut (`src/ui/window.rs`)**: Moved preview sheet toggle from `Ctrl+P` to `Ctrl+E` (matching the TUI) alongside `Ctrl+3`, freeing `Ctrl+P` for provider switching.
+
+---
+
 ## [0.5.2] - 2026-12-02
 
 GUI header logo, automatic sidebar open on startup & fullscreen, welcome recent chats, button hover tooltips across the GUI, and TUI `Ctrl+M` Insert-mode model switcher fix.

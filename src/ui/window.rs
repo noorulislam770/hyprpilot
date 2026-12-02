@@ -146,7 +146,7 @@ fn build_main_window_inner(
 
     let preview_toggle_btn = gtk4::ToggleButton::new();
     preview_toggle_btn.set_icon_name("hp-file-symbolic");
-    preview_toggle_btn.set_tooltip_text(Some("Preview a file (Ctrl+P)"));
+    preview_toggle_btn.set_tooltip_text(Some("Preview a file (Ctrl+E / Ctrl+3)"));
     preview_toggle_btn.add_css_class("flat");
     preview_toggle_btn.add_css_class("hypr-header-action");
     preview_toggle_btn.set_active(false);
@@ -178,6 +178,8 @@ fn build_main_window_inner(
     };
     let settings_btn = menu_row("emblem-system-symbolic", "Settings", "Ctrl ,");
     settings_btn.set_tooltip_text(Some("Open Settings (Ctrl+,)"));
+    let shortcuts_btn = menu_row("hp-code-symbolic", "Keyboard Shortcuts", "F1");
+    shortcuts_btn.set_tooltip_text(Some("View all keyboard shortcuts (F1)"));
     let fs_btn = menu_row("hp-expand-symbolic", "Fullscreen", "F11");
     fs_btn.set_tooltip_text(Some("Toggle Fullscreen (F11)"));
     menu_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
@@ -456,6 +458,10 @@ fn build_main_window_inner(
         let open = open_settings.clone();
         sidebar_settings_btn.connect_clicked(move |_| open());
     }
+    {
+        let win = window.clone();
+        shortcuts_btn.connect_clicked(move |_| show_shortcuts_dialog(&win));
+    }
 
     // Keyboard shortcuts (Bubble phase so modal dialogs & popovers handle Esc first)
     let key_ctrl = gtk4::EventControllerKey::new();
@@ -471,21 +477,53 @@ fn build_main_window_inner(
         let pp_key = preview_pane.clone();
         let spo_key = set_preview_open.clone();
         key_ctrl.connect_key_pressed(move |_, key, _, mods| {
-            if key == gdk::Key::F11 {
-                toggle_fullscreen(&win);
-                return gtk4::glib::Propagation::Stop;
-            }
-            if key == gdk::Key::Escape {
-                if pp_key.root.is_visible() {
-                    spo_key(false);
+            let has_ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
+            let has_shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
+            let has_alt = mods.contains(gdk::ModifierType::ALT_MASK);
+
+            match key {
+                gdk::Key::F1 => {
+                    show_shortcuts_dialog(&win);
                     return gtk4::glib::Propagation::Stop;
                 }
-                if cfg.borrow().hide_on_escape {
-                    hide_to_background(&win, &app_ref);
+                gdk::Key::F2 => {
+                    vs.set_visible_child_name("native");
+                    np.open_provider_picker();
                     return gtk4::glib::Propagation::Stop;
                 }
+                gdk::Key::F3 => {
+                    vs.set_visible_child_name("native");
+                    np.open_model_picker();
+                    return gtk4::glib::Propagation::Stop;
+                }
+                gdk::Key::F4 => {
+                    sp.set_show_sidebar(true);
+                    vs.set_visible_child_name("native");
+                    np.focus_search();
+                    return gtk4::glib::Propagation::Stop;
+                }
+                gdk::Key::F5 => {
+                    np.fetch_models_for_active();
+                    return gtk4::glib::Propagation::Stop;
+                }
+                gdk::Key::F11 => {
+                    toggle_fullscreen(&win);
+                    return gtk4::glib::Propagation::Stop;
+                }
+                gdk::Key::Escape => {
+                    if pp_key.root.is_visible() {
+                        spo_key(false);
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    if cfg.borrow().hide_on_escape {
+                        hide_to_background(&win, &app_ref);
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                }
+                _ => {}
             }
-            if mods.contains(gdk::ModifierType::CONTROL_MASK) {
+
+            if has_alt && !has_ctrl {
                 match key {
                     gdk::Key::_1 => {
                         vs.set_visible_child_name("native");
@@ -495,16 +533,102 @@ fn build_main_window_inner(
                         vs.set_visible_child_name("portal");
                         return gtk4::glib::Propagation::Stop;
                     }
-                    gdk::Key::_3 | gdk::Key::p | gdk::Key::P => {
+                    gdk::Key::p | gdk::Key::P => {
+                        vs.set_visible_child_name("native");
+                        np.open_provider_picker();
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::m | gdk::Key::M => {
+                        vs.set_visible_child_name("native");
+                        np.open_model_picker();
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::h | gdk::Key::H => {
+                        sp.set_show_sidebar(true);
+                        vs.set_visible_child_name("native");
+                        np.focus_search();
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    _ => {}
+                }
+            }
+
+            if has_ctrl {
+                if has_shift {
+                    match key {
+                        gdk::Key::r | gdk::Key::R => {
+                            vs.set_visible_child_name("native");
+                            np.regenerate_last_reply();
+                            return gtk4::glib::Propagation::Stop;
+                        }
+                        gdk::Key::e | gdk::Key::E => {
+                            vs.set_visible_child_name("native");
+                            np.edit_last_prompt();
+                            return gtk4::glib::Propagation::Stop;
+                        }
+                        gdk::Key::question | gdk::Key::slash => {
+                            show_shortcuts_dialog(&win);
+                            return gtk4::glib::Propagation::Stop;
+                        }
+                        _ => {}
+                    }
+                }
+                match key {
+                    gdk::Key::_1 => {
+                        vs.set_visible_child_name("native");
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::_2 => {
+                        vs.set_visible_child_name("portal");
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::_3 | gdk::Key::e | gdk::Key::E => {
                         let next_open = !pp_key.root.is_visible();
                         spo_key(next_open);
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::p | gdk::Key::P => {
+                        vs.set_visible_child_name("native");
+                        np.open_provider_picker();
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::m | gdk::Key::M => {
+                        vs.set_visible_child_name("native");
+                        np.open_model_picker();
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::r | gdk::Key::R => {
+                        np.fetch_models_for_active();
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::o | gdk::Key::O => {
+                        vs.set_visible_child_name("native");
+                        spo_key(true);
+                        pp_key.prompt_open_file();
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::l | gdk::Key::L => {
+                        np.toggle_linux_quick();
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::y | gdk::Key::Y => {
+                        np.copy_last_reply();
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::u | gdk::Key::U => {
+                        vs.set_visible_child_name("native");
+                        np.clear_input();
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::x | gdk::Key::X if np.is_streaming() => {
+                        np.stop_streaming();
                         return gtk4::glib::Propagation::Stop;
                     }
                     gdk::Key::b | gdk::Key::B | gdk::Key::backslash => {
                         sp.set_show_sidebar(!sp.shows_sidebar());
                         return gtk4::glib::Propagation::Stop;
                     }
-                    gdk::Key::k | gdk::Key::K => {
+                    gdk::Key::g | gdk::Key::G | gdk::Key::k | gdk::Key::K => {
                         sp.set_show_sidebar(true);
                         vs.set_visible_child_name("native");
                         np.focus_search();
@@ -521,6 +645,10 @@ fn build_main_window_inner(
                     }
                     gdk::Key::comma => {
                         open_set();
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::question => {
+                        show_shortcuts_dialog(&win);
                         return gtk4::glib::Propagation::Stop;
                     }
                     _ => {}
@@ -642,6 +770,98 @@ fn toggle_fullscreen(win: &adw::ApplicationWindow) {
     }
 }
 
+fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) {
+    let dialog = adw::Window::builder()
+        .title("Keyboard Shortcuts")
+        .transient_for(parent)
+        .modal(true)
+        .default_width(540)
+        .default_height(560)
+        .build();
+    dialog.set_application(parent.application().as_ref());
+    dialog.add_css_class("hypr-settings-window");
+
+    let header = adw::HeaderBar::new();
+    header.add_css_class("claude-header");
+
+    let page = adw::PreferencesPage::new();
+    let add_group = |title: &str, items: &[(&str, &str)]| {
+        let group = adw::PreferencesGroup::new();
+        group.set_title(title);
+        for (action, keys) in items {
+            let row = adw::ActionRow::new();
+            row.set_use_markup(false);
+            row.set_title(action);
+            let badge = gtk4::Label::new(Some(keys));
+            badge.add_css_class("hypr-keycap");
+            badge.set_valign(gtk4::Align::Center);
+            row.add_suffix(&badge);
+            group.add(&row);
+        }
+        page.add(&group);
+    };
+
+    add_group(
+        "Conversations &amp; History",
+        &[
+            ("Start new chat", "Ctrl + N"),
+            ("Search chat history", "Ctrl + G  /  Ctrl + K  /  F4  /  Alt + H"),
+            ("Toggle sidebar", "Ctrl + B  /  Ctrl + \\"),
+        ],
+    );
+    add_group(
+        "Model, Provider &amp; Modes",
+        &[
+            ("Switch AI provider", "Ctrl + P  /  F2  /  Alt + P"),
+            ("Switch AI model", "Ctrl + M  /  F3  /  Alt + M"),
+            ("Refresh available models", "Ctrl + R  /  F5"),
+            ("Toggle Linux Quick mode", "Ctrl + L"),
+        ],
+    );
+    add_group(
+        "Composer &amp; Replies",
+        &[
+            ("Send message / Newline", "Enter  /  Shift + Enter"),
+            ("Recall previous / next prompt", "Alt + Up  /  Alt + Down"),
+            ("Clear composer input", "Ctrl + U"),
+            ("Copy last assistant reply", "Ctrl + Y"),
+            ("Stop active generation", "Ctrl + X"),
+            ("Regenerate last reply", "Ctrl + Shift + R"),
+            ("Edit & branch last prompt", "Ctrl + Shift + E"),
+        ],
+    );
+    add_group(
+        "Views, Preview &amp; Window",
+        &[
+            ("Chat view / Web Portals", "Ctrl + 1 (Alt + 1)  /  Ctrl + 2 (Alt + 2)"),
+            ("Toggle preview viewer sheet", "Ctrl + E  /  Ctrl + 3"),
+            ("Open local file in preview", "Ctrl + O"),
+            ("Open Settings", "Ctrl + ,"),
+            ("Keyboard shortcuts", "F1  /  Ctrl + ?"),
+            ("Toggle fullscreen", "F11"),
+            ("Close sheet / Hide to background", "Esc"),
+            ("Quit HyprPilot", "Ctrl + Q"),
+        ],
+    );
+
+    let tv = adw::ToolbarView::new();
+    tv.add_top_bar(&header);
+    tv.set_content(Some(&page));
+    dialog.set_content(Some(&tv));
+
+    let kc = gtk4::EventControllerKey::new();
+    let dlg = dialog.clone();
+    kc.connect_key_pressed(move |_, key, _, _| {
+        if key == gdk::Key::Escape {
+            dlg.close();
+            return gtk4::glib::Propagation::Stop;
+        }
+        gtk4::glib::Propagation::Proceed
+    });
+    dialog.add_controller(kc);
+    dialog.present();
+}
+
 pub fn run_gui_self_test(app: &adw::Application) {
     let config = Rc::new(RefCell::new(AppConfig::load_or_recover()));
     let runtime = Rc::new(
@@ -670,8 +890,12 @@ pub fn run_gui_self_test(app: &adw::Application) {
 
     let pane = NativeChatPane::new_with_sync(config.clone(), runtime.clone(), false);
     pane.self_test_render_and_reset();
+    pane.toggle_linux_quick();
+    pane.toggle_linux_quick();
+    pane.clear_input();
 
-    // Exercise Settings modal open + close callback without RefCell re-entrancy panic
+    // Exercise Settings modal + Shortcuts dialog open without RefCell re-entrancy panic
+    show_shortcuts_dialog(&win);
     let portal = Rc::new(WebPortalPane::new(config.clone()));
     let pane2 = pane.clone();
     let portal2 = portal.clone();

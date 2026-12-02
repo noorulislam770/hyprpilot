@@ -20,6 +20,7 @@ pub struct PreviewPane {
 }
 
 struct PreviewState {
+    open_btn: gtk4::Button,
     path_entry: gtk4::Entry,
     mode_badge: gtk4::Label,
     stack: gtk4::Stack,
@@ -58,7 +59,9 @@ impl PreviewPane {
 
         let open_btn = gtk4::Button::with_label("Open");
         open_btn.add_css_class("claude-new-chat-btn");
-        open_btn.set_tooltip_text(Some("Open HTML, PDF, SVG, Markdown, Image, or Code file"));
+        open_btn.set_tooltip_text(Some(
+            "Open HTML, PDF, SVG, Markdown, Image, or Code file (Ctrl+O)",
+        ));
 
         let path_entry = gtk4::Entry::new();
         path_entry.add_css_class("claude-sidebar-search");
@@ -255,6 +258,7 @@ impl PreviewPane {
         root.append(&status_lbl);
 
         let state = Rc::new(RefCell::new(PreviewState {
+            open_btn: open_btn.clone(),
             path_entry: path_entry.clone(),
             mode_badge,
             stack,
@@ -299,6 +303,12 @@ impl PreviewPane {
 
     pub fn set_on_close(&self, cb: impl Fn() + 'static) {
         self.state.borrow_mut().on_close = Some(Box::new(cb));
+    }
+
+    /// Opens the native file chooser dialog for loading a local file into the preview sheet.
+    pub fn prompt_open_file(&self) {
+        let btn = self.state.borrow().open_btn.clone();
+        btn.activate();
     }
 
     #[allow(clippy::too_many_arguments)]

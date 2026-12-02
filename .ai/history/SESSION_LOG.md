@@ -4,6 +4,15 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.6.0` — GUI Keyboard Shortcuts (2026-12-02, Antigravity; released by Claude Code)
+
+- **Request**: bring every eligible non-Vim TUI shortcut to the GTK GUI (`Ctrl+G` history search, `Ctrl+P` provider switch, and so on).
+- **Changes (`src/ui/window.rs`, `src/ui/native_chat.rs`, `src/ui/preview.rs`)**: window-level key handler for `F1`–`F5`, `Ctrl`/`Alt` chords, and `Ctrl+Shift+R`/`E`; a capture-phase controller on the composer so `GtkTextView` does not eat `Ctrl+Y`, `Ctrl+U`, `Ctrl+X` and `Alt+Up`/`Down`; in-memory prompt history (last 50); a **Keyboard Shortcuts** dialog (`F1`, `Ctrl+?`, overflow menu). The preview toggle moved from `Ctrl+P` to `Ctrl+E` (matches the TUI).
+- **Process note**: Antigravity started the follow-up "interactive check + visual test" pass but stopped midway; those edits were set aside and are finished in the next release.
+- **Verification**: release script gates (tests, docs check, release build, `--self-test`).
+
+---
+
 ## `v0.5.2` — GUI Startup/Fullscreen Sidebar, Header Logo, Welcome Recents, Tooltips & TUI `Ctrl+M` (2026-12-02)
 
 - **GUI fixes (`src/ui/`, `assets/style*.css`)**:
