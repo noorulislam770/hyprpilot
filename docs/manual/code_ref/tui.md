@@ -6,11 +6,11 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 
 | File | Lines | Types / Consts | Functions & Methods | Tests |
 | --- | ---: | ---: | ---: | ---: |
-| [`src/bin/hyprpilot-tui.rs`](#file-src-bin-hyprpilot-tui-rs) ([src](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html)) | 7604 | 35 | 81 | 21 |
+| [`src/bin/hyprpilot-tui.rs`](#file-src-bin-hyprpilot-tui-rs) ([src](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html)) | 7612 | 35 | 81 | 21 |
 
 <a id="file-src-bin-hyprpilot-tui-rs"></a>
 
-## File: `src/bin/hyprpilot-tui.rs` (7604 lines) — [View Full Source](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html)
+## File: `src/bin/hyprpilot-tui.rs` (7612 lines) — [View Full Source](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html)
 
 ### Data Structures, Enums & Constants
 
@@ -1080,4 +1080,4 @@ fn main() -> Result<()>
 <a id="fn-src-bin-hyprpilot-tui-rs-all_modals_and_history_sidebar_render_with_valid_hitboxes-7427"></a>
 - **`all_modals_and_history_sidebar_render_with_valid_hitboxes`** ([L7427–L7522](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7427)) — Automated test verifying: all modals and history sidebar render with valid hitboxes. Exercises: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4154)
 <a id="fn-src-bin-hyprpilot-tui-rs-tui_config_search_cursor_and_fenced_copy_work_accurately-7525"></a>
-- **`tui_config_search_cursor_and_fenced_copy_work_accurately`** ([L7525–L7603](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7525)) — Automated test verifying: tui config search cursor and fenced copy work accurately. Exercises: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-950), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4154), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-1914)
+- **`tui_config_search_cursor_and_fenced_copy_work_accurately`** ([L7525–L7611](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7525)) — Automated test verifying: tui config search cursor and fenced copy work accurately. Exercises: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-950), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4154), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-1914)

@@ -354,9 +354,11 @@ fn build_general_page(
 
     let swap_btn = gtk4::Button::with_label("Swap GUI ↔ TUI");
     swap_btn.set_valign(gtk4::Align::Center);
+    swap_btn.set_tooltip_text(Some("Swap GUI and TUI toggle hotkeys"));
     let apply_btn = gtk4::Button::with_label("Reload Hyprland");
     apply_btn.add_css_class("suggested-action");
     apply_btn.set_valign(gtk4::Align::Center);
+    apply_btn.set_tooltip_text(Some("Write Hyprland config files and reload Hyprland"));
 
     let actions_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     actions_box.append(&swap_btn);
@@ -538,6 +540,7 @@ fn build_providers_page(
         open_btn.add_css_class("flat");
         open_btn.add_css_class("code-preview-btn");
         open_btn.set_valign(gtk4::Align::Center);
+        open_btn.set_tooltip_text(Some(&format!("Open {url} in browser")));
         let target = url.to_string();
         open_btn.connect_clicked(move |_| crate::ui::open_uri_external(&target));
         row.add_suffix(&open_btn);
@@ -583,6 +586,7 @@ fn build_providers_page(
 
     let fetch_btn = gtk4::Button::with_label("Fetch Models");
     fetch_btn.set_valign(gtk4::Align::Center);
+    fetch_btn.set_tooltip_text(Some("Fetch available models from this provider"));
     model_combo.add_suffix(&fetch_btn);
 
     let model_row = adw::EntryRow::new();
@@ -598,6 +602,7 @@ fn build_providers_page(
     let save_btn = gtk4::Button::with_label("Save & Activate");
     save_btn.add_css_class("suggested-action");
     save_btn.set_valign(gtk4::Align::Center);
+    save_btn.set_tooltip_text(Some("Save provider settings and fetch models"));
     let save_actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     save_actions.append(&del_prof_btn);
     save_actions.append(&save_btn);
@@ -906,6 +911,7 @@ fn build_providers_page(
     custom_model.set_title("Model ID");
     let add_btn = gtk4::Button::with_label("Add Provider");
     add_btn.set_valign(gtk4::Align::Center);
+    add_btn.set_tooltip_text(Some("Create and select this custom provider profile"));
     let add_row = adw::ActionRow::new();
     add_row.set_title("Create custom provider profile");
     add_row.add_suffix(&add_btn);
@@ -1038,6 +1044,7 @@ fn build_portals_page(
         let rm_btn = gtk4::Button::from_icon_name("user-trash-symbolic");
         rm_btn.set_valign(gtk4::Align::Center);
         rm_btn.add_css_class("flat");
+        rm_btn.set_tooltip_text(Some(&format!("Remove Web Portal {}", portal.name)));
         let pid = portal.id.clone();
         let cfg_rm = cfg_rc.clone();
         let row_ref = row.clone();
@@ -1078,6 +1085,7 @@ fn build_portals_page(
     let add_btn = gtk4::Button::with_label("Add Portal");
     add_btn.add_css_class("suggested-action");
     add_btn.set_valign(gtk4::Align::Center);
+    add_btn.set_tooltip_text(Some("Add this custom Web Portal tab"));
     let add_row = adw::ActionRow::new();
     add_row.set_title("Add to Web Portals bar");
     add_row.add_suffix(&add_btn);
@@ -1180,9 +1188,11 @@ fn build_hotkey_selector_row(
     items.push("Custom (use Record...)");
     let dd = gtk4::DropDown::from_strings(&items);
     dd.set_valign(gtk4::Align::Center);
+    dd.set_tooltip_text(Some("Select a preset Hyprland hotkey"));
 
     let rec_btn = gtk4::ToggleButton::with_label("Record...");
     rec_btn.set_valign(gtk4::Align::Center);
+    rec_btn.set_tooltip_text(Some("Click and press a key combo to record hotkey"));
 
     let suffix = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     suffix.append(&dd);

@@ -4,6 +4,19 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.5.2` — GUI Startup/Fullscreen Sidebar, Header Logo, Welcome Recents, Tooltips & TUI `Ctrl+M` (2026-12-02)
+
+- **GUI fixes (`src/ui/`, `assets/style*.css`)**:
+  - **Collapsed header logo**: added `header_brand` (`✦ HyprPilot ·`) next to the sidebar toggle button in the HeaderBar, synced via `connect_show_sidebar_notify` so the brand logo shows whenever the sidebar is closed.
+  - **Auto-open sidebar**: `OverlaySplitView` now starts open on launch (`set_show_sidebar(true)`) and automatically opens on `connect_fullscreened_notify` whenever entering fullscreen mode.
+  - **Welcome recent chats**: `NativeChatPane` seeds up to 3 recent conversations immediately from SQLite on startup (`db_search`) and renders clickable `.hypr-welcome-recent-card` cards above the time-of-day greeting (`greet_row`), inside a `ScrolledWindow` so short windows never clip.
+  - **Hover tooltips**: added missing tooltips across header/menu controls (`Sidebar toggle (Ctrl+B)`, `More options`, switcher, menu rows), inline artifact tabs, PDF preview toolbar, Web Portal tabs, edit-banner Cancel, and Settings actions/pickers.
+- **TUI fix (`src/bin/hyprpilot-tui.rs`)**:
+  - Removed `KeyCode::Char('m')` from the Insert-mode newline match arm (`Ctrl+J` / `Shift+Enter` / `Alt+Enter` still insert newlines), so `Ctrl+M` opens the Model switcher modal (`Modal::Model`) while typing in Insert mode.
+- **Verification**: `cargo test --offline --locked` (**61 passed**: 37 lib, 19 TUI, 5 integration), `./scripts/docs.sh check` clean, `cargo build --release --offline --locked --bins` clean, `./target/release/hyprpilot --self-test` (`GUI_SELF_TEST_OK`).
+
+---
+
 ## `v0.5.1` — Daemon killed by a stale GUI (2026-11-30, Claude Code)
 
 - **User report**: "the daemon is crashing" when chatting in the GUI with the TUI open.

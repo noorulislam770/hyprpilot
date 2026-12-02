@@ -94,19 +94,24 @@ impl PreviewPane {
         let pdf_prev_btn = gtk4::Button::from_icon_name("go-previous-symbolic");
         pdf_prev_btn.add_css_class("flat");
         pdf_prev_btn.add_css_class("hypr-action-pill");
+        pdf_prev_btn.set_tooltip_text(Some("Previous PDF page"));
         let pdf_page_lbl = gtk4::Label::new(Some("Page 1 / 1"));
         pdf_page_lbl.add_css_class("model-badge");
         let pdf_next_btn = gtk4::Button::from_icon_name("go-next-symbolic");
         pdf_next_btn.add_css_class("flat");
         pdf_next_btn.add_css_class("hypr-action-pill");
+        pdf_next_btn.set_tooltip_text(Some("Next PDF page"));
         let pdf_zoom_out = gtk4::Button::with_label("−");
         pdf_zoom_out.add_css_class("flat");
         pdf_zoom_out.add_css_class("hypr-action-pill");
+        pdf_zoom_out.set_tooltip_text(Some("Zoom out PDF"));
         let pdf_zoom_in = gtk4::Button::with_label("+");
         pdf_zoom_in.add_css_class("flat");
         pdf_zoom_in.add_css_class("hypr-action-pill");
+        pdf_zoom_in.set_tooltip_text(Some("Zoom in PDF"));
         let pdf_text_btn = gtk4::ToggleButton::with_label("Extract Text");
         pdf_text_btn.add_css_class("claude-pill-toggle");
+        pdf_text_btn.set_tooltip_text(Some("Extract plain text from PDF"));
 
         let spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         spacer.set_hexpand(true);
@@ -198,6 +203,7 @@ impl PreviewPane {
         let copy_text_btn = gtk4::Button::with_label("Copy All");
         copy_text_btn.add_css_class("flat");
         copy_text_btn.add_css_class("code-copy-btn");
+        copy_text_btn.set_tooltip_text(Some("Copy all text to clipboard"));
         text_toolbar.append(&text_lbl);
         text_toolbar.append(&text_spacer);
         text_toolbar.append(&copy_text_btn);

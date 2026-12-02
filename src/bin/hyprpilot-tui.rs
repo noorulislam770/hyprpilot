@@ -1969,7 +1969,7 @@ impl TuiClient {
                 KeyCode::Char('x') if self.snap.streaming => {
                     self.trigger_mouse_action(MouseAction::StopStream);
                 }
-                KeyCode::Char('j') | KeyCode::Char('m') if self.vim_mode == VimMode::Insert => {
+                KeyCode::Char('j') if self.vim_mode == VimMode::Insert => {
                     self.insert_char_at_cursor('\n');
                 }
                 KeyCode::Char('q') => self.should_quit = true,
@@ -7557,7 +7557,7 @@ mod tests {
         term.draw(|f| client.render(f)).unwrap();
         assert!(client.last_tips_rect.is_none());
 
-        // 3. Cursor editing & Shift+Enter newline
+        // 3. Cursor editing, Shift+Enter newline, and Ctrl+M model switcher in Insert mode
         client.vim_mode = VimMode::Insert;
         client.handle_key(KeyCode::Char('a'), KeyModifiers::NONE);
         client.handle_key(KeyCode::Char('c'), KeyModifiers::NONE);
@@ -7567,6 +7567,14 @@ mod tests {
         client.handle_key(KeyCode::Enter, KeyModifiers::SHIFT);
         client.handle_key(KeyCode::Char('d'), KeyModifiers::NONE);
         assert_eq!(client.input, "ab\ndc");
+        client.handle_key(KeyCode::Char('m'), KeyModifiers::CONTROL);
+        assert!(
+            matches!(client.modal, Modal::Model { .. }),
+            "Ctrl+M in Insert mode should open the Model modal instead of inserting a newline"
+        );
+        assert_eq!(client.input, "ab\ndc");
+        client.handle_key(KeyCode::Esc, KeyModifiers::NONE);
+        assert!(matches!(client.modal, Modal::None));
 
         // 4. Short + long fenced blocks align 1:1 with [Copy] hitboxes
         client.snap.messages = vec![WireMessage {

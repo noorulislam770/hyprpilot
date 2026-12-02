@@ -10,6 +10,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.5.2] - 2026-12-02
+
+GUI header logo, automatic sidebar open on startup & fullscreen, welcome recent chats, button hover tooltips across the GUI, and TUI `Ctrl+M` Insert-mode model switcher fix.
+
+### Added
+
+- **GUI welcome recent chats (`src/ui/native_chat.rs`, `assets/style*.css`)**: On a new chat, the welcome screen shows up to 3 most recent conversations above the time-of-day greeting (seeded immediately from SQLite history on startup and kept synced via `refresh_history`).
+- **GUI button hover tooltips (`src/ui/*.rs`)**: Added descriptive hover tooltips across remaining header/menu actions (`Sidebar toggle (Ctrl+B)`, `More options`, switcher, menu rows), inline artifact tabs, PDF preview controls, Web Portal tabs, edit-banner Cancel, and Settings buttons/pickers.
+
+### Changed
+
+- **GUI startup, fullscreen & header logo (`src/ui/window.rs`)**:
+  - The chat history sidebar now opens automatically on startup and whenever entering fullscreen mode (`connect_fullscreened_notify`).
+  - Added the `✦ HyprPilot` brand mark to the headerbar (`hypr-header-brand`) whenever the sidebar is collapsed/closed.
+
+### Fixed
+
+- **TUI `Ctrl+M` in Insert mode (`src/bin/hyprpilot-tui.rs`)**: Removed `KeyCode::Char('m')` from the Insert-mode newline shortcut (`Ctrl+J` / `Shift+Enter` / `Alt+Enter`) so `Ctrl+M` reliably opens the Model switcher modal while typing.
+
+---
+
 ## [0.5.1] - 2026-11-30
 
 ### Fixed
@@ -239,7 +260,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/noorulislam770/hyprpilot/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.4.0...v0.4.1

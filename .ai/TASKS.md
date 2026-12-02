@@ -1,11 +1,11 @@
 # Active Tasks & Roadmap
 
-## Current Status (`v0.5.1` released)
+## Current Status (`v0.5.2` released)
 - [x] **Cycle 1–3 Fixes** committed (`5cc8e28`) across backend daemon, TUI, Markdown, and GTK4 GUI
 - [x] **Maintainer Docs** verified (`./scripts/docs.sh check`)
 - [x] **Live QA** verified (`--self-test`, live PTY `hyprpilot-tui`, multi-client `hyprpilotd` probe)
 - [x] **`.ai/` Workspace**, `CHANGELOG.md`, versioning + `--version` flags, and GitHub Release pipeline
-- [x] **Releases** `v0.2.0`, `v0.2.1` (full-code review fixes), `v0.3.0` (Recents redesign + recent-chat open fix), `v0.4.0` (chat window redesign + in-chat preview engine), `v0.4.1` (proportional column + doc sweep), `v0.5.0` (review backlog + edit & branch + layout presets), `v0.5.1` (stale GUI no longer kills a shared daemon)
+- [x] **Releases** `v0.2.0`, `v0.2.1` (full-code review fixes), `v0.3.0` (Recents redesign + recent-chat open fix), `v0.4.0` (chat window redesign + in-chat preview engine), `v0.4.1` (proportional column + doc sweep), `v0.5.0` (review backlog + edit & branch + layout presets), `v0.5.1` (stale GUI no longer kills a shared daemon), `v0.5.2` (GUI header logo, auto-open sidebar on start/fullscreen, welcome recent chats, hover tooltips, TUI `Ctrl+M` fix)
 - [x] **2026-11-29 Known Issues Backlog — all items closed** (60/60 tests, zero compiler warnings; see `CHANGELOG.md` → `[0.5.0]`)
 
 ## Known Issues Backlog (from the 2026-11-29 full-code review) — completed

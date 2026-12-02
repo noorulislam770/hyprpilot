@@ -261,6 +261,7 @@ impl WebPortalPane {
                 let btn = gtk4::ToggleButton::with_label(&portal.name);
                 btn.add_css_class("flat");
                 btn.add_css_class("hypr-portal-tab");
+                btn.set_tooltip_text(Some(&format!("Switch to {} ({})", portal.name, portal.url)));
                 let pid = portal.id.clone();
                 let st_ref = self.inner.clone();
                 let cfg_ref = self.config.clone();

@@ -87,7 +87,7 @@ fn build_main_window_inner(
     split.set_min_sidebar_width(235.0);
     split.set_max_sidebar_width(290.0);
     split.set_sidebar_width_fraction(0.27);
-    split.set_show_sidebar(false);
+    split.set_show_sidebar(true);
 
     // Sidebar footer: single Settings launcher (view switching lives cleanly in HeaderBar ViewSwitcher)
     let sidebar_box = native_pane.sidebar.clone();
@@ -113,19 +113,36 @@ fn build_main_window_inner(
     // Cohesive top headerbar
     let sidebar_btn = gtk4::ToggleButton::new();
     sidebar_btn.set_icon_name("hp-sidebar-symbolic");
-    sidebar_btn.set_tooltip_text(Some("Toggle Sidebar (Ctrl+B)"));
+    sidebar_btn.set_tooltip_text(Some("Sidebar toggle (Ctrl+B)"));
     sidebar_btn.add_css_class("flat");
     sidebar_btn.add_css_class("hypr-header-action");
-    sidebar_btn.set_active(false);
+    sidebar_btn.set_active(true);
+
+    // Compact brand logo in the headerbar when the sidebar (which carries its own brand row) is closed.
+    let header_brand = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    header_brand.add_css_class("hypr-header-brand");
+    header_brand.set_valign(gtk4::Align::Center);
+    header_brand.set_tooltip_text(Some("HyprPilot"));
+    let hb_spark = gtk4::Label::new(Some("✦"));
+    hb_spark.add_css_class("claude-brand-spark");
+    let hb_name = gtk4::Label::new(Some("HyprPilot"));
+    hb_name.add_css_class("claude-brand");
+    let hb_sep = gtk4::Label::new(Some("·"));
+    hb_sep.add_css_class("hypr-header-brand-sep");
+    header_brand.append(&hb_spark);
+    header_brand.append(&hb_name);
+    header_brand.append(&hb_sep);
+    header_brand.set_visible(false);
 
     let chat_title_lbl = gtk4::Label::new(Some("New chat"));
     chat_title_lbl.add_css_class("claude-header-title");
     chat_title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    chat_title_lbl.set_max_width_chars(34);
+    chat_title_lbl.set_max_width_chars(28);
 
     let switcher = adw::ViewSwitcher::new();
     switcher.set_stack(Some(&view_stack));
     switcher.set_policy(adw::ViewSwitcherPolicy::Wide);
+    switcher.set_tooltip_text(Some("Switch between Chat (Ctrl+1) and Web Portals (Ctrl+2)"));
 
     let preview_toggle_btn = gtk4::ToggleButton::new();
     preview_toggle_btn.set_icon_name("hp-file-symbolic");
@@ -160,15 +177,19 @@ fn build_main_window_inner(
         btn
     };
     let settings_btn = menu_row("emblem-system-symbolic", "Settings", "Ctrl ,");
+    settings_btn.set_tooltip_text(Some("Open Settings (Ctrl+,)"));
     let fs_btn = menu_row("hp-expand-symbolic", "Fullscreen", "F11");
+    fs_btn.set_tooltip_text(Some("Toggle Fullscreen (F11)"));
     menu_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
     let hide_btn = menu_row("hp-hide-symbolic", "Hide to background", "Esc");
+    hide_btn.set_tooltip_text(Some("Hide window to background (Esc)"));
     let quit_btn = menu_row("hp-power-symbolic", "Quit HyprPilot", "Ctrl Q");
+    quit_btn.set_tooltip_text(Some("Quit HyprPilot completely (Ctrl+Q)"));
     quit_btn.add_css_class("hypr-menu-row-danger");
 
     let menu_btn = gtk4::MenuButton::new();
     menu_btn.set_icon_name("hp-menu-symbolic");
-    menu_btn.set_tooltip_text(Some("More"));
+    menu_btn.set_tooltip_text(Some("More options"));
     menu_btn.add_css_class("flat");
     menu_btn.add_css_class("hypr-header-action");
     menu_btn.set_popover(Some(&menu_popover));
@@ -189,6 +210,7 @@ fn build_main_window_inner(
 
     let left_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     left_box.append(&sidebar_btn);
+    left_box.append(&header_brand);
     left_box.append(&bg_activity_btn);
     left_box.append(&chat_title_lbl);
 
@@ -323,16 +345,28 @@ fn build_main_window_inner(
         });
     }
 
-    // Sync sidebar toggle button <-> OverlaySplitView
+    // Sync sidebar toggle button & collapsed header logo <-> OverlaySplitView
     {
         let sp = split.clone();
         sidebar_btn.connect_toggled(move |b| sp.set_show_sidebar(b.is_active()));
     }
     {
         let sb = sidebar_btn.clone();
+        let hb = header_brand.clone();
         split.connect_show_sidebar_notify(move |sp| {
-            if sb.is_active() != sp.shows_sidebar() {
-                sb.set_active(sp.shows_sidebar());
+            let shown = sp.shows_sidebar();
+            if sb.is_active() != shown {
+                sb.set_active(shown);
+            }
+            hb.set_visible(!shown);
+        });
+    }
+    // Automatically open the chat history sidebar whenever the window enters fullscreen mode.
+    {
+        let sp = split.clone();
+        window.connect_fullscreened_notify(move |w| {
+            if w.is_fullscreen() {
+                sp.set_show_sidebar(true);
             }
         });
     }
@@ -628,11 +662,11 @@ pub fn run_gui_self_test(app: &adw::Application) {
         .content()
         .and_then(|w| w.downcast::<adw::OverlaySplitView>().ok())
         .expect("OverlaySplitView root");
+    assert!(split.shows_sidebar(), "sidebar should open automatically on startup");
+    split.set_show_sidebar(false);
     assert!(!split.shows_sidebar());
     split.set_show_sidebar(true);
     assert!(split.shows_sidebar());
-    split.set_show_sidebar(false);
-    assert!(!split.shows_sidebar());
 
     let pane = NativeChatPane::new_with_sync(config.clone(), runtime.clone(), false);
     pane.self_test_render_and_reset();

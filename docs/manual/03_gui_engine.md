@@ -4,11 +4,11 @@ The desktop GUI (`hyprpilot`, built from `src/main.rs` and [`crate::ui`]) is a p
 
 ## Window Shell & Layout ([`crate::ui::window`])
 
-- **Root Container**: `adw::ApplicationWindow` (`default_width: 980`, `default_height: 640`, CSS class `.hyprpilot-window`) containing an `adw::OverlaySplitView` (`split`) with a collapsible left sidebar (`235..290 px`, initially collapsed).
+- **Root Container**: `adw::ApplicationWindow` (`default_width: 980`, `default_height: 640`, CSS class `.hyprpilot-window`) containing an `adw::OverlaySplitView` (`split`) with a collapsible left sidebar (`235..290 px`, open on startup and auto-opened on fullscreen).
 - **View Switcher (`adw::ViewStack`)**:
   - `"native"` (`Ctrl+1`): a `gtk4::Overlay` (`chat_area`) holding [`NativeChatPane`](crate::ui::native_chat::NativeChatPane), with [`PreviewPane`](crate::ui::preview::PreviewPane) as a full-area **viewer sheet** (`gtk4::Revealer` + opaque `.hypr-preview-backdrop`) shown by an artifact's Expand button, `Ctrl+P` / `Ctrl+3`, the header file button, or `--preview`. There is no side panel; `Esc` closes the sheet.
   - `"portal"` (`Ctrl+2`): [`WebPortalPane`](crate::ui::web_portal::WebPortalPane), lazy-loaded only when first opened.
-- **Header**: sidebar toggle, chat title, `Chat` / `Web Portals` switcher, a file-preview button, and one overflow menu (`hp-menu-symbolic`) holding Settings, Fullscreen, Hide to background, and Quit.
+- **Header**: sidebar toggle, collapsed `✦ HyprPilot` brand mark (shown whenever the sidebar is closed), chat title, `Chat` / `Web Portals` switcher, a file-preview button, and one overflow menu (`hp-menu-symbolic`) holding Settings, Fullscreen, Hide to background, and Quit.
 - **Bundled icons ([`crate::ui::icons`])**: `hp-*-symbolic` fill-only SVGs installed to `~/.cache/hyprpilot/icons/` and added to the icon search path, so the UI renders identically under any icon theme (GTK falls back only to `hicolor`, not Adwaita).
 - **Headerbar Activity Pill**: When `active_streams` contains conversations other than `active_conversation_id`, `bg_activity_btn` (`.claude-bg-activity-pill` with a spinning `gtk4::Spinner` and `"N live"` label) becomes visible next to the sidebar toggle button; clicking it opens the sidebar.
 - **GUI Control IPC (`hyprpilot.sock`)**: `start_ipc_server` listens for single-line commands:
@@ -31,7 +31,7 @@ The desktop GUI (`hyprpilot`, built from `src/main.rs` and [`crate::ui`]) is a p
   - The open chat gets `.hypr-recent-active`. A conversation present in `active_streams` gets `.hypr-recent-streaming` and a pulsing Terracotta dot (`.hypr-recent-live-dot`). Model and last-activity time are in the row tooltip, and delete appears on hover or focus.
   - Opening a chat calls `set_on_conversation_opened` (the window switches to the Chat view and closes an overlaid sidebar). Without a daemon connection the thread is rendered from SQLite (`conversation_view_from_local_db`) while a reconnect runs.
 - **Chat Surface Layout**:
-  - New chat: time-of-day greeting, the composer re-parented into the centered welcome slot, and suggestion chips. Once a thread is shown, `connect_visible_child_name_notify` moves the composer to the bottom dock.
+  - New chat: up to 3 recent chats (`hypr-welcome-recent`) above the time-of-day greeting, the composer re-parented into the centered welcome slot, and suggestion chips (inside a vertical `ScrolledWindow`). Once a thread is shown, `connect_visible_child_name_notify` moves the composer to the bottom dock.
   - User turns: right-aligned bubbles (`.hypr-user-bubble`) with hover actions: Copy, and **Edit**. Edit loads the prompt into the composer and arms branch mode (`set_branch_target`), shown by the `.hypr-edit-banner` above the composer ("Send starts a new branch; the original chat is kept", with Cancel). Send then issues `DaemonCmd::BranchFrom` with the number of messages before that prompt; switching chats clears the mode.
   - Assistant turns: unboxed reading text under an avatar + name + model chip row, with an action bar (Copy, Regenerate on the newest reply only, response stats). `demote_previous_latest_reply` hides older Regenerate buttons.
   - Streaming: animated "Thinking" dots until the first token. Markdown is then re-rendered live into the reply (`schedule_live_render`, throttled to ~90 ms, 300 ms past 12k chars); a hidden anchor label marks the card for `StreamFinished`.

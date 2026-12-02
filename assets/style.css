@@ -24,6 +24,12 @@
     color: #DCE3EE;
 }
 
+.hypr-header-brand-sep {
+    color: #6C788E;
+    font-weight: 600;
+    margin-left: 2px;
+}
+
 .hypr-header-action {
     border-radius: 9px;
     padding: 4px 8px;
@@ -504,7 +510,54 @@
 
 /* ---- Welcome (new chat) -------------------------------------------------- */
 .hypr-welcome {
-    padding: 0 20px 48px 20px;
+    padding: 18px 20px 36px 20px;
+}
+
+.hypr-welcome-recent {
+    margin-bottom: 22px;
+}
+
+.hypr-welcome-recent-heading {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    color: #6C788E;
+    padding-left: 2px;
+}
+
+.hypr-welcome-recent-grid flowboxchild {
+    padding: 0;
+    background: transparent;
+    border-radius: 12px;
+}
+
+.hypr-welcome-recent-card {
+    background-color: #1A202D;
+    border: 1px solid rgba(148, 175, 220, 0.12);
+    border-radius: 12px;
+    padding: 9px 12px;
+    transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.hypr-welcome-recent-card:hover {
+    background-color: rgba(105, 190, 225, 0.08);
+    border-color: rgba(105, 190, 225, 0.42);
+}
+
+.hypr-welcome-recent-icon {
+    color: #69BEE1;
+    opacity: 0.85;
+}
+
+.hypr-welcome-recent-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #ECF0F6;
+}
+
+.hypr-welcome-recent-meta {
+    font-size: 11px;
+    color: #6C788E;
 }
 
 .hypr-welcome-spark {

@@ -126,6 +126,8 @@ struct ChatState {
     live_render_pending: bool,
     syncing: bool,
     w_badge: gtk4::Label,
+    welcome_recent_box: gtk4::Box,
+    welcome_recent_flow: gtk4::FlowBox,
     history_list: gtk4::ListBox,
     /// Titles of the chats currently listed in the sidebar, keyed by conversation id.
     row_titles: std::collections::HashMap<i64, String>,
@@ -249,6 +251,27 @@ impl NativeChatPane {
         welcome_box.set_valign(gtk4::Align::Center);
         welcome_box.set_vexpand(true);
 
+        // Last few recent chats above the greeting when a new chat is open
+        let welcome_recent_box = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        welcome_recent_box.add_css_class("hypr-welcome-recent");
+        welcome_recent_box.set_visible(false);
+
+        let welcome_recent_lbl = gtk4::Label::new(Some("RECENT CHATS"));
+        welcome_recent_lbl.add_css_class("hypr-welcome-recent-heading");
+        welcome_recent_lbl.set_halign(gtk4::Align::Start);
+
+        let welcome_recent_flow = gtk4::FlowBox::new();
+        welcome_recent_flow.set_selection_mode(gtk4::SelectionMode::None);
+        welcome_recent_flow.set_homogeneous(true);
+        welcome_recent_flow.set_max_children_per_line(3);
+        welcome_recent_flow.set_min_children_per_line(1);
+        welcome_recent_flow.set_row_spacing(8);
+        welcome_recent_flow.set_column_spacing(8);
+        welcome_recent_flow.add_css_class("hypr-welcome-recent-grid");
+
+        welcome_recent_box.append(&welcome_recent_lbl);
+        welcome_recent_box.append(&welcome_recent_flow);
+
         let greet_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
         greet_row.set_halign(gtk4::Align::Center);
         let w_spark = gtk4::Label::new(Some("✦"));
@@ -286,11 +309,18 @@ impl NativeChatPane {
             chip_buttons.push((btn, *prompt));
         }
 
+        welcome_box.append(&welcome_recent_box);
         welcome_box.append(&greet_row);
         welcome_box.append(&w_sub);
         welcome_box.append(&welcome_composer_slot);
         welcome_box.append(&chips_flow);
         welcome_clamp.set_child(Some(&welcome_box));
+
+        let welcome_scroll = gtk4::ScrolledWindow::new();
+        welcome_scroll.set_vexpand(true);
+        welcome_scroll.set_hexpand(true);
+        welcome_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+        welcome_scroll.set_child(Some(&welcome_clamp));
 
         // Thread page
         let msg_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -342,7 +372,7 @@ impl NativeChatPane {
             });
         }
 
-        content_stack.add_named(&welcome_clamp, Some("welcome"));
+        content_stack.add_named(&welcome_scroll, Some("welcome"));
         content_stack.add_named(&thread_overlay, Some("thread"));
         content_stack.set_visible_child_name("welcome");
 
@@ -377,6 +407,7 @@ impl NativeChatPane {
         let edit_cancel = gtk4::Button::with_label("Cancel");
         edit_cancel.add_css_class("flat");
         edit_cancel.add_css_class("hypr-edit-banner-cancel");
+        edit_cancel.set_tooltip_text(Some("Cancel editing and return to current chat"));
         edit_banner.append(&edit_icon);
         edit_banner.append(&edit_lbl);
         edit_banner.append(&edit_cancel);
@@ -540,13 +571,18 @@ impl NativeChatPane {
         } else {
             None
         };
+        let initial_history: Vec<WireConversation> = db_search
+            .as_ref()
+            .and_then(|db| db.list_conversations("").ok())
+            .map(|rows| rows.into_iter().map(WireConversation::from).collect())
+            .unwrap_or_default();
 
         let state = Rc::new(RefCell::new(ChatState {
             daemon: None,
             db_search,
             active_conversation_id: None,
             messages: Vec::new(),
-            history: Vec::new(),
+            history: initial_history,
             active_streams: Vec::new(),
             current_streaming: false,
             pending_send: false,
@@ -555,6 +591,8 @@ impl NativeChatPane {
             live_render_pending: false,
             syncing: false,
             w_badge,
+            welcome_recent_box,
+            welcome_recent_flow,
             history_list: history_list.clone(),
             row_titles: std::collections::HashMap::new(),
             reconnecting: false,
@@ -1121,7 +1159,16 @@ impl NativeChatPane {
     }
 
     fn refresh_history(&self) {
-        let (query, active_cid, list, cached_history, active_streams, db_search) = {
+        let (
+            query,
+            active_cid,
+            list,
+            cached_history,
+            active_streams,
+            db_search,
+            welcome_recent_box,
+            welcome_recent_flow,
+        ) = {
             let st = self.state.borrow();
             (
                 st.search_entry.text().to_string(),
@@ -1130,8 +1177,18 @@ impl NativeChatPane {
                 st.history.clone(),
                 st.active_streams.clone(),
                 st.db_search.is_some(),
+                st.welcome_recent_box.clone(),
+                st.welcome_recent_flow.clone(),
             )
         };
+        let today = chrono::Local::now().date_naive();
+        self.refresh_welcome_recents(
+            &welcome_recent_box,
+            &welcome_recent_flow,
+            &cached_history,
+            &active_streams,
+            today,
+        );
         while let Some(child) = list.first_child() {
             list.remove(&child);
         }
@@ -1183,7 +1240,6 @@ impl NativeChatPane {
             return;
         }
 
-        let today = chrono::Local::now().date_naive();
         let mut current_group: Option<RecencyGroup> = None;
         for conv in summaries {
             let group = recency_group(&conv.updated_at, today);
@@ -1267,6 +1323,86 @@ impl NativeChatPane {
             list.append(&lb_row);
         }
         self.emit_bg_activity();
+    }
+
+    fn refresh_welcome_recents(
+        &self,
+        container: &gtk4::Box,
+        flow: &gtk4::FlowBox,
+        history: &[WireConversation],
+        active_streams: &[ActiveStreamSummary],
+        today: chrono::NaiveDate,
+    ) {
+        while let Some(child) = flow.first_child() {
+            flow.remove(&child);
+        }
+        if history.is_empty() {
+            container.set_visible(false);
+            return;
+        }
+        container.set_visible(true);
+        for conv in history.iter().take(3) {
+            let is_streaming = active_streams
+                .iter()
+                .any(|s| s.conversation_id == conv.id);
+
+            let card_inner = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+            let top_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+            if is_streaming {
+                let dot = gtk4::Label::new(Some("●"));
+                dot.add_css_class("hypr-recent-live-dot");
+                top_row.append(&dot);
+            } else {
+                let icon = gtk4::Image::from_icon_name("hp-chat-symbolic");
+                icon.add_css_class("hypr-welcome-recent-icon");
+                top_row.append(&icon);
+            }
+
+            let title_lbl = gtk4::Label::new(Some(&conv.title));
+            title_lbl.add_css_class("hypr-welcome-recent-title");
+            title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            title_lbl.set_xalign(0.0);
+            title_lbl.set_hexpand(true);
+            top_row.append(&title_lbl);
+            card_inner.append(&top_row);
+
+            let mut meta: Vec<String> = Vec::new();
+            if is_streaming {
+                meta.push("Generating…".to_string());
+            }
+            if let Some(when) = short_timestamp(&conv.updated_at, today) {
+                meta.push(when);
+            }
+            if !conv.model.trim().is_empty() {
+                meta.push(conv.model.clone());
+            }
+            let meta_text = if meta.is_empty() {
+                "Saved chat".to_string()
+            } else {
+                meta.join(" · ")
+            };
+            let meta_lbl = gtk4::Label::new(Some(&meta_text));
+            meta_lbl.add_css_class("hypr-welcome-recent-meta");
+            meta_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            meta_lbl.set_xalign(0.0);
+            card_inner.append(&meta_lbl);
+
+            let card_btn = gtk4::Button::new();
+            card_btn.add_css_class("flat");
+            card_btn.add_css_class("hypr-welcome-recent-card");
+            card_btn.set_child(Some(&card_inner));
+            card_btn.set_tooltip_text(Some(&format!("Open chat: {}\n{}", conv.title, meta_text)));
+            card_btn.update_property(&[gtk4::accessible::Property::Label(&format!(
+                "Open recent chat {}",
+                conv.title
+            ))]);
+
+            let pane = self.clone();
+            let cid = conv.id;
+            let title = conv.title.clone();
+            card_btn.connect_clicked(move |_| pane.load_conversation(cid, &title));
+            flow.insert(&card_btn, -1);
+        }
     }
 
     fn load_conversation(&self, id: i64, title: &str) {

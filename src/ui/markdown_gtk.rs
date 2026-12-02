@@ -603,7 +603,9 @@ fn build_artifact_card(
     let seg = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
     seg.add_css_class("artifact-segmented");
     let preview_tab = gtk4::ToggleButton::with_label("Preview");
+    preview_tab.set_tooltip_text(Some("Show rendered preview"));
     let code_tab = gtk4::ToggleButton::with_label("Code");
+    code_tab.set_tooltip_text(Some("Show raw source code"));
     code_tab.set_group(Some(&preview_tab));
     seg.append(&preview_tab);
     seg.append(&code_tab);
