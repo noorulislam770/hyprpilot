@@ -382,7 +382,7 @@ pub fn from_sender(tx: mpsc::UnboundedSender<DaemonCmd>) -> Self
 
 - **What it does**: Executes `from sender` on `DaemonHandle`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-7616)
+- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-7649)
 
 <a id="fn-src-daemon-rs-daemonhandle-send-1590"></a>
 
@@ -430,7 +430,7 @@ pub fn connect_or_spawn_daemon( role: ClientKind, ) -> Result<(DaemonHandle, mps
 
 - **What it does**: Establishes connection and initializes client state `connect or spawn daemon`; calls `daemon_socket_path`, `ensure_private_dir`, `try_connect_matching_build`, `try_acquire_pid_lock`.
 - **Calls**: [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-295), [`ensure_private_dir`](#fn-src-daemon-rs-ensure_private_dir-574), [`try_connect_matching_build`](#fn-src-daemon-rs-try_connect_matching_build-1729), [`try_acquire_pid_lock`](#fn-src-daemon-rs-try_acquire_pid_lock-540), [`spawn_daemon_process`](#fn-src-daemon-rs-spawn_daemon_process-1771)
-- **Called by**: [`NativeChatPane::connect_daemon_in_background`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-699), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-799), [`TuiClient::poll_connection`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_connection-1064)
+- **Called by**: [`NativeChatPane::connect_daemon_in_background`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-699), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-801), [`TuiClient::poll_connection`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_connection-1069)
 
 <a id="fn-src-daemon-rs-read_line_unbuffered-1709"></a>
 

@@ -4,6 +4,14 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.10.1` — Always-Visible Clickable Update Controls in GUI & TUI (2026-12-10, Antigravity)
+
+- **GUI (`src/ui/window.rs`, `assets/style.css`, `assets/style_light.css`)**: Added an always-visible version/update row (`vX.Y.Z` + `Check`/`Latest`/`→ vNEW`/`Restart`) in the sidebar footer and a compact `↑ vNEW` / `Restart vNEW` pill in the top `HeaderBar`; clicking downloads, verifies SHA-256, installs all four binaries, and offers one-click restart.
+- **TUI (`src/bin/hyprpilot-tui.rs`)**: Always shows `vX.Y.Z` (or `vX.Y.Z → vNEW` / `✓ Restart`) in the 1-row header with a `MouseAction::CheckOrInstallUpdate` hitbox so clicking checks, downloads & installs, or restarts (`exec`) in place.
+- **Docs & Verification**: Updated `README.md`, `CHANGELOG.md`, `.ai/TASKS.md`, `.ai/history/SESSION_LOG.md`, and `docs/manual/`; verified `cargo test --offline --locked` (65 passed, 0 warnings), `./scripts/docs.sh check`, and `--self-test` (`GUI_SELF_TEST_OK`).
+
+---
+
 ## `v0.10.0` — Built-in App Updater & Rich CLI `--help` Across All 4 Binaries (2026-12-10, Antigravity)
 
 - **Updater (`src/updater.rs`)**: Added GitHub Releases update checker, semantic version comparison, streaming tarball downloader, `SHA256SUMS.txt` verification, and atomic binary replacement across all 4 binaries + SVG icon.

@@ -109,7 +109,27 @@ fn build_main_window_inner(
     sidebar_settings_btn.add_css_class("flat");
     sidebar_settings_btn.add_css_class("claude-nav-pill");
 
+    let sidebar_update_btn = gtk4::Button::new();
+    let u_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    u_row.append(&gtk4::Image::from_icon_name("hp-refresh-symbolic"));
+    let sidebar_update_lbl = gtk4::Label::new(Some(&format!("v{}", crate::APP_VERSION)));
+    sidebar_update_lbl.set_hexpand(true);
+    sidebar_update_lbl.set_xalign(0.0);
+    sidebar_update_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    let sidebar_update_badge = gtk4::Label::new(Some("Check"));
+    sidebar_update_badge.add_css_class("hypr-keycap");
+    u_row.append(&sidebar_update_lbl);
+    u_row.append(&sidebar_update_badge);
+    sidebar_update_btn.set_child(Some(&u_row));
+    sidebar_update_btn.set_tooltip_text(Some(&format!(
+        "HyprPilot v{} — click to check for updates",
+        crate::APP_VERSION
+    )));
+    sidebar_update_btn.add_css_class("flat");
+    sidebar_update_btn.add_css_class("claude-nav-pill");
+
     footer_box.append(&sidebar_settings_btn);
+    footer_box.append(&sidebar_update_btn);
     sidebar_box.append(&footer_box);
 
     split.set_sidebar(Some(&sidebar_box));
@@ -226,12 +246,19 @@ fn build_main_window_inner(
     left_box.append(&bg_activity_btn);
     left_box.append(&chat_title_lbl);
 
+    let header_update_btn = gtk4::Button::new();
+    header_update_btn.add_css_class("flat");
+    header_update_btn.add_css_class("hypr-header-update-pill");
+    header_update_btn.set_visible(false);
+    header_update_btn.set_tooltip_text(Some("Click to download and install the latest HyprPilot update"));
+
     let header = adw::HeaderBar::new();
     header.add_css_class("claude-header");
     header.pack_start(&left_box);
     header.set_title_widget(Some(&switcher));
     header.pack_end(&menu_btn);
     header.pack_end(&preview_toggle_btn);
+    header.pack_end(&header_update_btn);
 
     // In-app Update Notification Banner (revealed when a newer GitHub release is found)
     let update_revealer = gtk4::Revealer::new();
@@ -293,14 +320,18 @@ fn build_main_window_inner(
         });
     }
 
-    {
+    let start_update_install: Rc<dyn Fn()> = Rc::new({
         let pending = pending_update.clone();
         let installed_bin = installed_binary_path.clone();
+        let rev = update_revealer.clone();
         let lbl = update_lbl.clone();
         let act_btn = update_action_btn.clone();
         let notes_btn = update_notes_btn.clone();
+        let sb_btn = sidebar_update_btn.clone();
+        let sb_badge = sidebar_update_badge.clone();
+        let hdr_btn = header_update_btn.clone();
         let app_ref = app.clone();
-        update_action_btn.connect_clicked(move |_| {
+        move || {
             // If already installed, relaunch the new binary and quit this process.
             if let Some(bin_path) = installed_bin.borrow().clone() {
                 let _ = std::process::Command::new(&bin_path)
@@ -314,8 +345,14 @@ fn build_main_window_inner(
             let Some(info) = pending.borrow().clone() else {
                 return;
             };
+            rev.set_reveal_child(true);
             act_btn.set_sensitive(false);
             act_btn.set_label("Updating...");
+            sb_btn.set_sensitive(false);
+            sb_badge.set_text("Updating…");
+            hdr_btn.set_sensitive(false);
+            hdr_btn.set_label("Updating…");
+            hdr_btn.set_visible(true);
             lbl.set_text(&format!("Downloading HyprPilot {}...", info.tag_name));
 
             let (tx, mut rx) =
@@ -332,6 +369,9 @@ fn build_main_window_inner(
             let lbl_ui = lbl.clone();
             let act_ui = act_btn.clone();
             let notes_ui = notes_btn.clone();
+            let sb_btn_ui = sb_btn.clone();
+            let sb_badge_ui = sb_badge.clone();
+            let hdr_btn_ui = hdr_btn.clone();
             let installed_ui = installed_bin.clone();
             gtk4::glib::MainContext::default().spawn_local(async move {
                 while let Some(msg) = rx.recv().await {
@@ -349,18 +389,40 @@ fn build_main_window_inner(
                             notes_ui.set_visible(false);
                             act_ui.set_label("Restart Now");
                             act_ui.set_sensitive(true);
+                            sb_badge_ui.remove_css_class("hypr-update-pill");
+                            sb_badge_ui.add_css_class("hypr-update-ready-pill");
+                            sb_badge_ui.set_text("Restart");
+                            sb_btn_ui.set_sensitive(true);
+                            sb_btn_ui.set_tooltip_text(Some(&format!(
+                                "Installed v{} — click to restart HyprPilot",
+                                outcome.installed_version
+                            )));
+                            hdr_btn_ui.remove_css_class("hypr-header-update-pill");
+                            hdr_btn_ui.add_css_class("hypr-header-update-ready");
+                            hdr_btn_ui.set_label(&format!("Restart v{}", outcome.installed_version));
+                            hdr_btn_ui.set_sensitive(true);
+                            hdr_btn_ui.set_visible(true);
                             break;
                         }
                         Err(Err(err)) => {
                             lbl_ui.set_text(&format!("Update failed: {err}"));
                             act_ui.set_label("Retry Update");
                             act_ui.set_sensitive(true);
+                            sb_badge_ui.set_text("Retry");
+                            sb_btn_ui.set_sensitive(true);
+                            hdr_btn_ui.set_label("Retry Update");
+                            hdr_btn_ui.set_sensitive(true);
                             break;
                         }
                     }
                 }
             });
-        });
+        }
+    });
+
+    {
+        let install = start_update_install.clone();
+        update_action_btn.connect_clicked(move |_| install());
     }
 
     let trigger_update_check: Rc<dyn Fn(bool)> = Rc::new({
@@ -368,6 +430,9 @@ fn build_main_window_inner(
         let lbl = update_lbl.clone();
         let act_btn = update_action_btn.clone();
         let notes_btn = update_notes_btn.clone();
+        let sb_btn = sidebar_update_btn.clone();
+        let sb_badge = sidebar_update_badge.clone();
+        let hdr_btn = header_update_btn.clone();
         let pending = pending_update.clone();
         let installed_bin = installed_binary_path.clone();
         move |manual: bool| {
@@ -380,6 +445,7 @@ fn build_main_window_inner(
                 act_btn.set_visible(false);
                 notes_btn.set_visible(false);
                 rev.set_reveal_child(true);
+                sb_badge.set_text("Checking…");
             }
             let (tx, rx) = tokio::sync::oneshot::channel();
             std::thread::spawn(move || {
@@ -389,6 +455,9 @@ fn build_main_window_inner(
             let lbl_ui = lbl.clone();
             let act_ui = act_btn.clone();
             let notes_ui = notes_btn.clone();
+            let sb_btn_ui = sb_btn.clone();
+            let sb_badge_ui = sb_badge.clone();
+            let hdr_btn_ui = hdr_btn.clone();
             let pending_ui = pending.clone();
             gtk4::glib::MainContext::default().spawn_local(async move {
                 let Ok(res) = rx.await else {
@@ -396,9 +465,10 @@ fn build_main_window_inner(
                 };
                 match res {
                     Ok(crate::updater::UpdateCheckResult::UpdateAvailable(info)) => {
+                        let tag = info.tag_name.clone();
+                        let cur = info.current_version.clone();
                         lbl_ui.set_text(&format!(
-                            "HyprPilot {} is available (current: v{})",
-                            info.tag_name, info.current_version
+                            "HyprPilot {tag} is available (current: v{cur})"
                         ));
                         *pending_ui.borrow_mut() = Some(info);
                         act_ui.set_label("Update Now");
@@ -406,10 +476,27 @@ fn build_main_window_inner(
                         act_ui.set_visible(true);
                         notes_ui.set_visible(true);
                         rev_ui.set_reveal_child(true);
+
+                        sb_badge_ui.add_css_class("hypr-update-pill");
+                        sb_badge_ui.set_text(&format!("→ {tag}"));
+                        sb_btn_ui.set_tooltip_text(Some(&format!(
+                            "Update available: v{cur} → {tag} — click to download & install"
+                        )));
+                        hdr_btn_ui.set_label(&format!("↑ {tag}"));
+                        hdr_btn_ui.set_tooltip_text(Some(&format!(
+                            "HyprPilot {tag} is available (current: v{cur}) — click to download & install"
+                        )));
+                        hdr_btn_ui.set_visible(true);
                     }
                     Ok(crate::updater::UpdateCheckResult::UpToDate {
                         current_version, ..
                     }) => {
+                        sb_badge_ui.remove_css_class("hypr-update-pill");
+                        sb_badge_ui.set_text("Latest");
+                        sb_btn_ui.set_tooltip_text(Some(&format!(
+                            "HyprPilot v{current_version} is up to date — click to check again"
+                        )));
+                        hdr_btn_ui.set_visible(false);
                         if manual {
                             lbl_ui.set_text(&format!(
                                 "HyprPilot v{current_version} is up to date."
@@ -420,6 +507,7 @@ fn build_main_window_inner(
                         }
                     }
                     Err(e) => {
+                        sb_badge_ui.set_text("Check");
                         if manual {
                             lbl_ui.set_text(&format!("Update check failed: {e}"));
                             act_ui.set_visible(false);
@@ -435,6 +523,32 @@ fn build_main_window_inner(
     {
         let check = trigger_update_check.clone();
         check_update_btn.connect_clicked(move |_| check(true));
+    }
+    {
+        let pending = pending_update.clone();
+        let installed = installed_binary_path.clone();
+        let install = start_update_install.clone();
+        let check = trigger_update_check.clone();
+        sidebar_update_btn.connect_clicked(move |_| {
+            if installed.borrow().is_some() || pending.borrow().is_some() {
+                install();
+            } else {
+                check(true);
+            }
+        });
+    }
+    {
+        let pending = pending_update.clone();
+        let installed = installed_binary_path.clone();
+        let install = start_update_install.clone();
+        let check = trigger_update_check.clone();
+        header_update_btn.connect_clicked(move |_| {
+            if installed.borrow().is_some() || pending.borrow().is_some() {
+                install();
+            } else {
+                check(true);
+            }
+        });
     }
 
     let main_toolbar = adw::ToolbarView::new();

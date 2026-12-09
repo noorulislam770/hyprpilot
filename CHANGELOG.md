@@ -10,6 +10,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.10.1] - 2026-12-10
+
+Always-Visible Version & One-Click Update Indicators in GUI Sidebar, GUI Top Bar, and TUI Header Bar.
+
+### Added
+
+- **GUI Sidebar Footer & Top Bar Update Controls (`src/ui/window.rs`, `assets/style.css`, `assets/style_light.css`)**:
+  - Added an always-visible version & update row (`vX.Y.Z` + `Check` / `Latest` / `→ vNEW` / `Restart` badge) in the sidebar footer right below `Settings`.
+  - Added a compact top-bar update pill (`↑ vNEW` / `Restart vNEW`) in the `HeaderBar` when a newer version is available so updates stay visible and one-click installable even when the sidebar is collapsed.
+  - Clicking either control when an update is available immediately downloads, SHA-256 verifies, and installs all four binaries with live progress, then switches to one-click `Restart`.
+- **Clickable TUI Header Version & Update Pill (`src/bin/hyprpilot-tui.rs`)**:
+  - Always displays the current version (`vX.Y.Z`) in the 1-row TUI header, transitioning to `vX.Y.Z → vNEW` in Terracotta when an update is available and `✓ Restart` once installed.
+  - Registered `MouseAction::CheckOrInstallUpdate` on the header pill so clicking it checks for updates, immediately downloads & installs when an update is available, or restarts (`exec`) into the newly installed TUI.
+
+---
+
 ## [0.10.0] - 2026-12-10
 
 Built-in App Updater (GUI, TUI & CLI) and Rich Friendly CLI `--help` Across All Four Binaries.
@@ -381,7 +397,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.7.0...v0.8.0

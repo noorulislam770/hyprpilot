@@ -23,6 +23,10 @@ A lightweight, Windows Copilot-style AI assistant built specifically for **Arch 
   - Remembers your **exact last floating position, size, and fullscreen state** (`~/.local/state/hyprpilot/window.json`) when toggled away and back.
   - Hides silently into `special:hyprpilot` so chats and logged-in web sessions stay warm in memory with zero reload.
   - Supports fullscreen (`F11` or headerbar button) and `Esc` to hide.
+- **Built-in Updater & Friendly CLI**:
+  - **GUI**: Always-visible version & update indicator in the sidebar footer (`vX.Y.Z` → `→ vNEW`) and top header bar (`↑ vNEW`), plus a slide-down update banner and **Settings → Updates**. Clicking downloads, SHA-256 verifies, installs all four binaries atomically, and offers one-click **Restart**.
+  - **TUI**: Always-visible clickable version & update pill in the 1-row header (`vX.Y.Z` → `vX.Y.Z → vNEW` → `✓ Restart`) plus `:update` modal with live progress and in-place restart.
+  - **CLI**: `hyprpilot --check-update` / `--update`, `hyprpilot-tui --check-update` / `--update`, and comprehensive `--help` on all four binaries (`hyprpilot`, `hyprpilot-tui`, `hyprpilot-toggle`, `hyprpilotd`).
 - **Dual-Mode AI Support**:
   - **Native Fast Chat**: Pure-Rust SSE streaming for **OpenAI**, **Claude (Anthropic)**, **Google Gemini**, **DeepSeek**, **Groq**, **OpenRouter**, **local Ollama**, and **Custom Bearer Token / Custom Header** endpoints. Includes local SQLite chat history (`~/.local/share/hyprpilot/history.db`), full-text search, "Linux Quick Mode", and one-click code block copy (`wl-copy`).
   - **Embedded Web Portals (WebKitGTK 6.0)**: Persistent, hardware-accelerated Wayland web tabs for **ChatGPT**, **Claude**, **Microsoft Copilot**, **Gemini**, **DeepSeek**, and custom URLs. Sign in once — cookies and sessions persist in `~/.local/share/hyprpilot/webdata/`.
@@ -57,7 +61,7 @@ sudo pacman -S --needed \
 Release binaries are built on Arch Linux, so they need an up-to-date Arch (or similarly current) system.
 
 ```bash
-VERSION=v0.10.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
+VERSION=v0.10.1   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
 curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot-${VERSION}-linux-x86_64.tar.gz"
 curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/SHA256SUMS.txt"
 sha256sum -c --ignore-missing SHA256SUMS.txt

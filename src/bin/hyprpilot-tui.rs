@@ -423,6 +423,7 @@ enum MouseAction {
     EnterSearch,
     EnterCommand,
     StopStream,
+    CheckOrInstallUpdate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -792,6 +793,7 @@ struct TuiClient {
     available_update: Option<hyprpilot::updater::UpdateInfo>,
     update_rx: Option<std::sync::mpsc::Receiver<TuiUpdateEvent>>,
     update_check_manual: bool,
+    installed_update_bin: Option<std::path::PathBuf>,
     restart_after_update: Option<std::path::PathBuf>,
 }
 
@@ -905,6 +907,7 @@ impl TuiClient {
             available_update: None,
             update_rx: None,
             update_check_manual: false,
+            installed_update_bin: None,
             restart_after_update: None,
         };
         client.send_cmd(DaemonCmd::GetState);
@@ -1017,16 +1020,18 @@ impl TuiClient {
                     }
                 }
                 TuiUpdateEvent::InstallFinished(Ok(outcome)) => {
+                    let bin_path = outcome.install_dir.join("hyprpilot-tui");
                     self.available_update = None;
+                    self.installed_update_bin = Some(bin_path.clone());
                     self.local_notice = Some(format!(
-                        "Updated to v{} — restart TUI to use it",
+                        "Updated to v{} — click Restart or press r",
                         outcome.installed_version
                     ));
                     self.modal = Modal::Update {
                         state: UpdateModalState::Installed {
                             version: outcome.installed_version,
                             install_dir: outcome.install_dir.display().to_string(),
-                            bin_path: outcome.install_dir.join("hyprpilot-tui"),
+                            bin_path,
                         },
                     };
                 }
@@ -1499,6 +1504,16 @@ impl TuiClient {
             MouseAction::EnterCommand => {
                 self.command_buf.clear();
                 self.vim_mode = VimMode::Command;
+            }
+            MouseAction::CheckOrInstallUpdate => {
+                if let Some(bin_path) = self.installed_update_bin.clone() {
+                    self.restart_after_update = Some(bin_path);
+                    self.should_quit = true;
+                } else if let Some(info) = self.available_update.clone() {
+                    self.start_update_install(info);
+                } else {
+                    self.start_update_check(true);
+                }
             }
             MouseAction::StopStream => {
                 if let Some(cid) = self.snap.active_conversation_id {
@@ -4712,6 +4727,31 @@ impl TuiClient {
             } else {
                 1 + bg_text.width()
             };
+        let (ver_text, ver_style) = if self.installed_update_bin.is_some() {
+            (
+                " ✓ Restart ".to_string(),
+                Style::default()
+                    .bg(theme::BG_COPY_PILL)
+                    .fg(theme::ACCENT_OK)
+                    .add_modifier(Modifier::BOLD),
+            )
+        } else if let Some(info) = &self.available_update {
+            (
+                format!(" v{} → {} ", hyprpilot::APP_VERSION, info.tag_name),
+                Style::default()
+                    .bg(theme::ACCENT_BRAND_BG)
+                    .fg(theme::TEXT_PRIMARY)
+                    .add_modifier(Modifier::BOLD),
+            )
+        } else {
+            (
+                format!(" v{} ", hyprpilot::APP_VERSION),
+                Style::default()
+                    .bg(theme::BG_CHIP_LABEL)
+                    .fg(theme::TEXT_MUTED),
+            )
+        };
+        let fixed_w = fixed_w + ver_text.width() + 1;
         let reserve_status = if self.snap.streaming || self.local_notice.is_some() {
             14usize
         } else {
@@ -4745,6 +4785,7 @@ impl TuiClient {
         if !bg_text.is_empty() {
             push_hdr_hitbox(bg_text.width(), Some(MouseAction::OpenHistory));
         }
+        push_hdr_hitbox(ver_text.width(), Some(MouseAction::CheckOrInstallUpdate));
 
         let rem_status_w = (hdr_end.saturating_sub(hx)) as usize;
         let status_span = if self.snap.streaming {
@@ -4803,16 +4844,8 @@ impl TuiClient {
                     .add_modifier(Modifier::BOLD),
             ));
         }
-        if let Some(info) = &self.available_update {
-            header_spans.push(Span::raw(" "));
-            header_spans.push(Span::styled(
-                format!(" ↑ {} ", info.tag_name),
-                Style::default()
-                    .bg(theme::ACCENT_BRAND_BG)
-                    .fg(theme::TEXT_PRIMARY)
-                    .add_modifier(Modifier::BOLD),
-            ));
-        }
+        header_spans.push(Span::raw(" "));
+        header_spans.push(Span::styled(ver_text, ver_style));
         header_spans.push(status_span);
 
         let header = Paragraph::new(Line::from(header_spans))
@@ -7727,6 +7760,7 @@ mod tests {
             available_update: None,
             update_rx: None,
             update_check_manual: false,
+            installed_update_bin: None,
             restart_after_update: None,
         };
         (client, tx, cmd_rx)
