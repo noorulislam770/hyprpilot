@@ -87,6 +87,7 @@ jobs:
             libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev \
             libsqlite3-dev poppler-utils
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked
       - run: cargo build --release --locked --bins
       - name: Build .deb package
@@ -104,10 +105,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Homebrew GTK4 & Libadwaita
-        run: |
-          brew update
-          brew install gtk4 libadwaita pkg-config poppler
+        run: brew install gtk4 libadwaita pkg-config poppler
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked --no-default-features --features gui
       - run: cargo build --release --locked --no-default-features --features gui --bins
       - name: Stage macOS release archive
@@ -136,6 +136,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked --no-default-features
       - run: cargo build --release --locked --no-default-features --bins
       - name: Stage Windows release archive

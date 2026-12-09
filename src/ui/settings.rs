@@ -94,8 +94,13 @@ pub fn show_settings_dialog<F>(
     let providers_page = build_providers_page(config.clone(), runtime, on_saved.clone());
     let portals_page = build_portals_page(config.clone(), on_saved.clone());
 
+    let general_title = if crate::platform::desktop::is_hyprland() {
+        "General & Hyprland"
+    } else {
+        "General"
+    };
     let view_stack = adw::ViewStack::new();
-    let p1 = view_stack.add_titled(&general_page, Some("general"), "General & Hyprland");
+    let p1 = view_stack.add_titled(&general_page, Some("general"), general_title);
     p1.set_icon_name(Some("hp-settings-symbolic"));
     let p2 = view_stack.add_titled(&providers_page, Some("providers"), "Native AI & Tokens");
     p2.set_icon_name(Some("hp-server-symbolic"));
@@ -167,7 +172,12 @@ fn build_general_page(
     app: Option<gtk4::Application>,
 ) -> (adw::PreferencesPage, RecordedCb) {
     let page = adw::PreferencesPage::new();
-    page.set_title("General & Hyprland");
+    let on_hyprland = crate::platform::desktop::is_hyprland();
+    page.set_title(if on_hyprland {
+        "General & Hyprland"
+    } else {
+        "General"
+    });
     page.set_icon_name(Some("hp-settings-symbolic"));
 
     // Hyprland Hotkey Group
@@ -702,7 +712,22 @@ fn build_general_page(
     updates_group.add(&version_row);
     updates_group.add(&update_status);
 
-    page.add(&hypr_group);
+    if on_hyprland {
+        page.add(&hypr_group);
+    } else {
+        let desktop_group = adw::PreferencesGroup::new();
+        desktop_group.set_title("Desktop Integration");
+        desktop_group.set_description(Some(&format!(
+            "Detected environment: {}. Bind system shortcuts to `hyprpilot-toggle` (GUI) or `hyprpilot-toggle --tui` (TUI).",
+            crate::platform::desktop::desktop_label()
+        )));
+        let info_row = adw::ActionRow::new();
+        info_row.set_use_markup(false);
+        info_row.set_title("Global Toggle Commands");
+        info_row.set_subtitle("GUI: hyprpilot-toggle   |   TUI: hyprpilot-toggle --tui");
+        desktop_group.add(&info_row);
+        page.add(&desktop_group);
+    }
     page.add(&behavior_group);
     page.add(&updates_group);
     (page, recorded_cb)

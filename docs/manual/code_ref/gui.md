@@ -13,7 +13,7 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 | [`src/ui/markdown_gtk.rs`](#file-src-ui-markdown_gtk-rs) ([src](../../../../src/hyprpilot/ui/markdown_gtk.rs.html)) | 882 | 4 | 16 | 1 |
 | [`src/ui/preview.rs`](#file-src-ui-preview-rs) ([src](../../../../src/hyprpilot/ui/preview.rs.html)) | 755 | 2 | 18 | 0 |
 | [`src/ui/web_portal.rs`](#file-src-ui-web_portal-rs) ([src](../../../../src/hyprpilot/ui/web_portal.rs.html)) | 476 | 2 | 7 | 0 |
-| [`src/ui/settings.rs`](#file-src-ui-settings-rs) ([src](../../../../src/hyprpilot/ui/settings.rs.html)) | 1603 | 3 | 12 | 1 |
+| [`src/ui/settings.rs`](#file-src-ui-settings-rs) ([src](../../../../src/hyprpilot/ui/settings.rs.html)) | 1628 | 3 | 12 | 1 |
 
 <a id="file-src-main-rs"></a>
 
@@ -56,7 +56,7 @@ pub fn apply_theme_mode(mode: &str)
 
 - **What it does**: Executes `apply theme mode`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-164)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-169)
 
 <a id="fn-src-ui-mod-rs-load_css-29"></a>
 
@@ -80,7 +80,7 @@ pub fn open_uri_external(uri: &str)
 
 - **What it does**: Opens `uri` in the user's default handler through GTK (portal-aware, no child process left to reap, works outside Hyprland/xdg-utils setups).
 - **Calls**: *none (leaf)*
-- **Called by**: [`sandboxed_preview_webview`](#fn-src-ui-markdown_gtk-rs-sandboxed_preview_webview-755), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-35), [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-711)
+- **Called by**: [`sandboxed_preview_webview`](#fn-src-ui-markdown_gtk-rs-sandboxed_preview_webview-755), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-35), [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-736)
 
 <a id="fn-src-ui-mod-rs-copy_to_clipboard-60"></a>
 
@@ -1561,14 +1561,14 @@ fn _keep_portal_entry_used(_: PortalEntry)
 
 <a id="file-src-ui-settings-rs"></a>
 
-## File: `src/ui/settings.rs` (1603 lines) — [View Full Source](../../../../src/hyprpilot/ui/settings.rs.html)
+## File: `src/ui/settings.rs` (1628 lines) — [View Full Source](../../../../src/hyprpilot/ui/settings.rs.html)
 
 ### Data Structures, Enums & Constants
 
 - **`const HOTKEY_PRESETS`** (`private`, [L16–L16](../../../../src/hyprpilot/ui/settings.rs.html#16))
 - **`enum RecordTarget`** (`private`, [L43–L47](../../../../src/hyprpilot/ui/settings.rs.html#43))
   - *Variants*: `None`, `Gui`, `Tui`
-- **`type RecordedCb`** (`private`, [L162–L162](../../../../src/hyprpilot/ui/settings.rs.html#162))
+- **`type RecordedCb`** (`private`, [L167–L167](../../../../src/hyprpilot/ui/settings.rs.html#167))
 
 ### Functions & Methods (with Call Graph)
 
@@ -1594,47 +1594,47 @@ fn sync_hyprland_in_background( snapshot: AppConfig, done: impl FnOnce(Result<st
 
 - **What it does**: Writes the Hyprland snippets and runs `hyprctl reload` on a worker thread (a reload can take a noticeable moment), then reports back on the GTK main loop.
 - **Calls**: [`sync_hyprland_config`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-sync_hyprland_config-690)
-- **Called by**: [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-164)
+- **Called by**: [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-169)
 
 <a id="fn-src-ui-settings-rs-show_settings_dialog-66"></a>
 
-#### `show_settings_dialog` — `pub` ([L66–L160](../../../../src/hyprpilot/ui/settings.rs.html#66))
+#### `show_settings_dialog` — `pub` ([L66–L165](../../../../src/hyprpilot/ui/settings.rs.html#66))
 
 ```rust,ignore
 pub fn show_settings_dialog<F>( parent: &adw::ApplicationWindow, config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>, on_saved: F, ) where F: Fn(&AppConfig) + 'static,
 ```
 
 - **What it does**: Executes `show settings dialog`; calls `AppConfig::save`, `AppConfig::load`, `build_general_page`, `build_providers_page`.
-- **Calls**: [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-475), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-424), [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-164), [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-711), [`build_portals_page`](#fn-src-ui-settings-rs-build_portals_page-1324), [`gdk_event_to_hyprland_combo`](#fn-src-ui-settings-rs-gdk_event_to_hyprland_combo-1519)
+- **Calls**: [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-475), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-424), [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-169), [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-736), [`build_portals_page`](#fn-src-ui-settings-rs-build_portals_page-1349), [`gdk_event_to_hyprland_combo`](#fn-src-ui-settings-rs-gdk_event_to_hyprland_combo-1544)
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239)
 
-<a id="fn-src-ui-settings-rs-build_general_page-164"></a>
+<a id="fn-src-ui-settings-rs-build_general_page-169"></a>
 
-#### `build_general_page` — `private` ([L164–L709](../../../../src/hyprpilot/ui/settings.rs.html#164))
+#### `build_general_page` — `private` ([L169–L734](../../../../src/hyprpilot/ui/settings.rs.html#169))
 
 ```rust,ignore
 fn build_general_page( config: Rc<RefCell<AppConfig>>, recording: Rc<Cell<RecordTarget>>, app: Option<gtk4::Application>, ) -> (adw::PreferencesPage, RecordedCb)
 ```
 
 - **What it does**: Constructs and wires `build general page`; calls `build_hotkey_selector_row`, `format_hyprland_hotkey`, `update_hotkey_row_widgets`, `sync_hyprland_in_background`.
-- **Calls**: [`build_hotkey_selector_row`](#fn-src-ui-settings-rs-build_hotkey_selector_row-1482), [`format_hyprland_hotkey`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-format_hyprland_hotkey-585), [`update_hotkey_row_widgets`](#fn-src-ui-settings-rs-update_hotkey_row_widgets-1510), [`sync_hyprland_in_background`](#fn-src-ui-settings-rs-sync_hyprland_in_background-51), [`apply_theme_mode`](#fn-src-ui-mod-rs-apply_theme_mode-19)
+- **Calls**: [`build_hotkey_selector_row`](#fn-src-ui-settings-rs-build_hotkey_selector_row-1507), [`format_hyprland_hotkey`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-format_hyprland_hotkey-585), [`update_hotkey_row_widgets`](#fn-src-ui-settings-rs-update_hotkey_row_widgets-1535), [`sync_hyprland_in_background`](#fn-src-ui-settings-rs-sync_hyprland_in_background-51), [`apply_theme_mode`](#fn-src-ui-mod-rs-apply_theme_mode-19)
 - **Called by**: [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66)
 
-<a id="fn-src-ui-settings-rs-build_providers_page-711"></a>
+<a id="fn-src-ui-settings-rs-build_providers_page-736"></a>
 
-#### `build_providers_page` — `private` ([L711–L1322](../../../../src/hyprpilot/ui/settings.rs.html#711))
+#### `build_providers_page` — `private` ([L736–L1347](../../../../src/hyprpilot/ui/settings.rs.html#736))
 
 ```rust,ignore
 fn build_providers_page( config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>, on_saved: Rc<dyn Fn(&AppConfig)>, ) -> adw::PreferencesPage
 ```
 
 - **What it does**: Constructs and wires `build providers page`; calls `AppConfig::save`, `AuthMode::requires_token`, `open_uri_external`, `auth_to_idx`.
-- **Calls**: [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-475), [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35), [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-52), [`auth_to_idx`](#fn-src-ui-settings-rs-auth_to_idx-1450), [`idx_to_auth`](#fn-src-ui-settings-rs-idx_to_auth-1459), [`parse_headers`](#fn-src-ui-settings-rs-parse_headers-1468), [`fetch_available_models`](../ai_and_preview/index.html#fn-src-ai-models-rs-fetch_available_models-14)
+- **Calls**: [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-475), [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35), [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-52), [`auth_to_idx`](#fn-src-ui-settings-rs-auth_to_idx-1475), [`idx_to_auth`](#fn-src-ui-settings-rs-idx_to_auth-1484), [`parse_headers`](#fn-src-ui-settings-rs-parse_headers-1493), [`fetch_available_models`](../ai_and_preview/index.html#fn-src-ai-models-rs-fetch_available_models-14)
 - **Called by**: [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66)
 
-<a id="fn-src-ui-settings-rs-build_portals_page-1324"></a>
+<a id="fn-src-ui-settings-rs-build_portals_page-1349"></a>
 
-#### `build_portals_page` — `private` ([L1324–L1448](../../../../src/hyprpilot/ui/settings.rs.html#1324))
+#### `build_portals_page` — `private` ([L1349–L1473](../../../../src/hyprpilot/ui/settings.rs.html#1349))
 
 ```rust,ignore
 fn build_portals_page( config: Rc<RefCell<AppConfig>>, on_saved: Rc<dyn Fn(&AppConfig)>, ) -> adw::PreferencesPage
@@ -1644,9 +1644,9 @@ fn build_portals_page( config: Rc<RefCell<AppConfig>>, on_saved: Rc<dyn Fn(&AppC
 - **Calls**: [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-475)
 - **Called by**: [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66)
 
-<a id="fn-src-ui-settings-rs-auth_to_idx-1450"></a>
+<a id="fn-src-ui-settings-rs-auth_to_idx-1475"></a>
 
-#### `auth_to_idx` — `private` ([L1450–L1457](../../../../src/hyprpilot/ui/settings.rs.html#1450))
+#### `auth_to_idx` — `private` ([L1475–L1482](../../../../src/hyprpilot/ui/settings.rs.html#1475))
 
 ```rust,ignore
 fn auth_to_idx(mode: &AuthMode) -> u32
@@ -1654,11 +1654,11 @@ fn auth_to_idx(mode: &AuthMode) -> u32
 
 - **What it does**: Executes `auth to idx`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-711)
+- **Called by**: [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-736)
 
-<a id="fn-src-ui-settings-rs-idx_to_auth-1459"></a>
+<a id="fn-src-ui-settings-rs-idx_to_auth-1484"></a>
 
-#### `idx_to_auth` — `private` ([L1459–L1466](../../../../src/hyprpilot/ui/settings.rs.html#1459))
+#### `idx_to_auth` — `private` ([L1484–L1491](../../../../src/hyprpilot/ui/settings.rs.html#1484))
 
 ```rust,ignore
 fn idx_to_auth(idx: u32) -> AuthMode
@@ -1666,11 +1666,11 @@ fn idx_to_auth(idx: u32) -> AuthMode
 
 - **What it does**: Executes `idx to auth`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-711)
+- **Called by**: [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-736)
 
-<a id="fn-src-ui-settings-rs-parse_headers-1468"></a>
+<a id="fn-src-ui-settings-rs-parse_headers-1493"></a>
 
-#### `parse_headers` — `private` ([L1468–L1480](../../../../src/hyprpilot/ui/settings.rs.html#1468))
+#### `parse_headers` — `private` ([L1493–L1505](../../../../src/hyprpilot/ui/settings.rs.html#1493))
 
 ```rust,ignore
 fn parse_headers(raw: &str) -> BTreeMap<String, String>
@@ -1678,23 +1678,23 @@ fn parse_headers(raw: &str) -> BTreeMap<String, String>
 
 - **What it does**: Parses input into structured types for `parse headers`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-711)
+- **Called by**: [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-736)
 
-<a id="fn-src-ui-settings-rs-build_hotkey_selector_row-1482"></a>
+<a id="fn-src-ui-settings-rs-build_hotkey_selector_row-1507"></a>
 
-#### `build_hotkey_selector_row` — `private` ([L1482–L1508](../../../../src/hyprpilot/ui/settings.rs.html#1482))
+#### `build_hotkey_selector_row` — `private` ([L1507–L1533](../../../../src/hyprpilot/ui/settings.rs.html#1507))
 
 ```rust,ignore
 fn build_hotkey_selector_row( title: &str, initial_hotkey: &str, ) -> (adw::ActionRow, gtk4::DropDown, gtk4::ToggleButton)
 ```
 
 - **What it does**: Constructs and wires `build hotkey selector row`; calls `format_hyprland_hotkey`, `update_hotkey_row_widgets`.
-- **Calls**: [`format_hyprland_hotkey`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-format_hyprland_hotkey-585), [`update_hotkey_row_widgets`](#fn-src-ui-settings-rs-update_hotkey_row_widgets-1510)
-- **Called by**: [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-164)
+- **Calls**: [`format_hyprland_hotkey`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-format_hyprland_hotkey-585), [`update_hotkey_row_widgets`](#fn-src-ui-settings-rs-update_hotkey_row_widgets-1535)
+- **Called by**: [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-169)
 
-<a id="fn-src-ui-settings-rs-update_hotkey_row_widgets-1510"></a>
+<a id="fn-src-ui-settings-rs-update_hotkey_row_widgets-1535"></a>
 
-#### `update_hotkey_row_widgets` — `private` ([L1510–L1517](../../../../src/hyprpilot/ui/settings.rs.html#1510))
+#### `update_hotkey_row_widgets` — `private` ([L1535–L1542](../../../../src/hyprpilot/ui/settings.rs.html#1535))
 
 ```rust,ignore
 fn update_hotkey_row_widgets(row: &adw::ActionRow, dd: &gtk4::DropDown, norm_hotkey: &str)
@@ -1702,11 +1702,11 @@ fn update_hotkey_row_widgets(row: &adw::ActionRow, dd: &gtk4::DropDown, norm_hot
 
 - **What it does**: Executes `update hotkey row widgets`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-164), [`build_hotkey_selector_row`](#fn-src-ui-settings-rs-build_hotkey_selector_row-1482)
+- **Called by**: [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-169), [`build_hotkey_selector_row`](#fn-src-ui-settings-rs-build_hotkey_selector_row-1507)
 
-<a id="fn-src-ui-settings-rs-gdk_event_to_hyprland_combo-1519"></a>
+<a id="fn-src-ui-settings-rs-gdk_event_to_hyprland_combo-1544"></a>
 
-#### `gdk_event_to_hyprland_combo` — `private` ([L1519–L1578](../../../../src/hyprpilot/ui/settings.rs.html#1519))
+#### `gdk_event_to_hyprland_combo` — `private` ([L1544–L1603](../../../../src/hyprpilot/ui/settings.rs.html#1544))
 
 ```rust,ignore
 fn gdk_event_to_hyprland_combo( key: gtk4::gdk::Key, mods: gtk4::gdk::ModifierType, ) -> Option<String>
@@ -1714,9 +1714,9 @@ fn gdk_event_to_hyprland_combo( key: gtk4::gdk::Key, mods: gtk4::gdk::ModifierTy
 
 - **What it does**: Executes `gdk event to hyprland combo`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66), [`[test] converts_gdk_combo_to_hyprland_format`](#fn-src-ui-settings-rs-converts_gdk_combo_to_hyprland_format-1586)
+- **Called by**: [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66), [`[test] converts_gdk_combo_to_hyprland_format`](#fn-src-ui-settings-rs-converts_gdk_combo_to_hyprland_format-1611)
 
 ### Unit / Integration Tests
 
-<a id="fn-src-ui-settings-rs-converts_gdk_combo_to_hyprland_format-1586"></a>
-- **`converts_gdk_combo_to_hyprland_format`** ([L1586–L1602](../../../../src/hyprpilot/ui/settings.rs.html#1586)) — Automated test verifying: converts gdk combo to hyprland format. Exercises: [`gdk_event_to_hyprland_combo`](#fn-src-ui-settings-rs-gdk_event_to_hyprland_combo-1519)
+<a id="fn-src-ui-settings-rs-converts_gdk_combo_to_hyprland_format-1611"></a>
+- **`converts_gdk_combo_to_hyprland_format`** ([L1611–L1627](../../../../src/hyprpilot/ui/settings.rs.html#1611)) — Automated test verifying: converts gdk combo to hyprland format. Exercises: [`gdk_event_to_hyprland_combo`](#fn-src-ui-settings-rs-gdk_event_to_hyprland_combo-1544)

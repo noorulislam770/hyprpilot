@@ -4,6 +4,15 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `feat/cross-platform` — Ubuntu/Debian, macOS & Windows Port + Fast Multi-OS CI (2026-12-10, Antigravity)
+
+- **Platform Layer (`src/platform/`)**: Added `ipc.rs` (Unix sockets + Windows authenticated loopback TCP), `process.rs` (detachment, `exec`/relaunch, multi-OS terminal launcher), `fs.rs` (private perms + atomic/Windows rename-aside executable replace), `clipboard.rs` (`wl-copy`/`xclip`/`xsel`/`pbcopy`/`clip.exe`), and `desktop.rs` (Hyprland/Wayland/X11/macOS/Windows detection & Poppler hints).
+- **Feature Decoupling & Compatibility (`Cargo.toml`, `src/ui/web_portal.rs`, `src/ui/settings.rs`)**: Made `gui` and `web-portal` optional Cargo features; targeted `libadwaita v1_5` for Ubuntu 24.04; added browser-launcher Web Portals fallback when `web-portal` is disabled and desktop-aware Settings/toggle outside Hyprland.
+- **Packaging & Updater (`scripts/build-deb.sh`, `src/updater.rs`)**: Added `.deb` package builder and pure-Rust FIPS 180-4 SHA-256 + `.tar.gz`/`.zip` cross-platform updater.
+- **CI Optimization (`.github/workflows/ci.yml`, `.github/workflows/release.yml`)**: Verified 4/4 green across Arch Linux, Ubuntu 24.04 (`.deb`), macOS Apple Silicon (GTK4 GUI + TUI), and Windows x86_64 (run `48407568104`); added `Swatinem/rust-cache@v2`, `concurrency` cancellation, `paths-ignore`, and smart heavy-job gating so normal commits only run cached Ubuntu + Windows while PRs/`main`/`[full-ci]` run all 4 OSes.
+
+---
+
 ## `v0.10.1` — Always-Visible Clickable Update Controls in GUI & TUI (2026-12-10, Antigravity)
 
 - **GUI (`src/ui/window.rs`, `assets/style.css`, `assets/style_light.css`)**: Added an always-visible version/update row (`vX.Y.Z` + `Check`/`Latest`/`→ vNEW`/`Restart`) in the sidebar footer and a compact `↑ vNEW` / `Restart vNEW` pill in the top `HeaderBar`; clicking downloads, verifies SHA-256, installs all four binaries, and offers one-click restart.

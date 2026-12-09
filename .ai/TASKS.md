@@ -37,5 +37,5 @@
 
 ## Next
 - [x] **Daemon killed by a stale (pre-upgrade) GUI** → unforced `QuitDaemon` refused while the daemon is shared; spawned daemons reaped.
-- [ ] **Cross-platform port** (user's next milestone): the platform-specific surfaces are Unix sockets (`std::os::unix::net`), `hyprctl`/Hyprland toggling and window rules, `wl-copy`, Kitty terminal launch, XDG paths, and `process_group`. Plan the abstraction before changing code.
+- [x] **Cross-platform port (`feat/cross-platform`)**: `src/platform/` abstraction layer (IPC, process, fs, clipboard, desktop), optional `gui` & `web-portal` Cargo features, `libadwaita v1_5` for Ubuntu 24.04, `scripts/build-deb.sh`, pure-Rust SHA-256 cross-platform updater, desktop-aware Settings/toggle, and 4-OS GitHub Actions CI/Release matrix (verified 4/4 green on Arch, Ubuntu 24.04, macOS Apple Silicon, and Windows x86_64).
 - [x] Optional: TUI `:edit` picker UI (`Modal::EditPicker` when `:edit` is run without `N` on 2+ prompts); GUI branch indicator (`⑂`) in Recents.
