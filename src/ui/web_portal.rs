@@ -26,6 +26,8 @@ struct PortalState {
     active_id: String,
     url_label: gtk4::Label,
     load_spinner: gtk4::Spinner,
+    back_btn: gtk4::Button,
+    fwd_btn: gtk4::Button,
     syncing: bool,
 }
 
@@ -60,11 +62,13 @@ impl WebPortalPane {
             back_btn.set_tooltip_text(Some("Back"));
             back_btn.add_css_class("flat");
             back_btn.add_css_class("hypr-header-action");
+            back_btn.set_sensitive(false);
 
             let fwd_btn = gtk4::Button::from_icon_name("hp-chevron-right-symbolic");
             fwd_btn.set_tooltip_text(Some("Forward"));
             fwd_btn.add_css_class("flat");
             fwd_btn.add_css_class("hypr-header-action");
+            fwd_btn.set_sensitive(false);
 
             let reload_btn = gtk4::Button::from_icon_name("hp-refresh-symbolic");
             reload_btn.set_tooltip_text(Some("Reload Portal"));
@@ -116,6 +120,8 @@ impl WebPortalPane {
                 active_id,
                 url_label: url_label.clone(),
                 load_spinner,
+                back_btn: back_btn.clone(),
+                fwd_btn: fwd_btn.clone(),
                 syncing: false,
             }));
 
@@ -338,16 +344,24 @@ impl WebPortalPane {
             webview.set_hexpand(true);
 
             let lbl_clone = url_lbl.clone();
+            let id_uri = id.to_string();
+            let st_uri = inner.clone();
             webview.connect_uri_notify(move |wv| {
-                if let Some(uri) = wv.uri() {
-                    lbl_clone.set_text(uri.as_str());
+                let st = st_uri.borrow();
+                if st.active_id == id_uri {
+                    if let Some(uri) = wv.uri() {
+                        lbl_clone.set_text(uri.as_str());
+                    }
+                    st.back_btn.set_sensitive(wv.can_go_back());
+                    st.fwd_btn.set_sensitive(wv.can_go_forward());
                 }
             });
             let spn_clone = spinner.clone();
             let id_owned = id.to_string();
             let st_loading = inner.clone();
             webview.connect_is_loading_notify(move |wv| {
-                if st_loading.borrow().active_id == id_owned {
+                let st = st_loading.borrow();
+                if st.active_id == id_owned {
                     let loading = wv.is_loading();
                     spn_clone.set_visible(loading);
                     if loading {
@@ -355,6 +369,8 @@ impl WebPortalPane {
                     } else {
                         spn_clone.stop();
                     }
+                    st.back_btn.set_sensitive(wv.can_go_back());
+                    st.fwd_btn.set_sensitive(wv.can_go_forward());
                 }
             });
 
@@ -383,6 +399,11 @@ impl WebPortalPane {
                 } else {
                     st.load_spinner.stop();
                 }
+                st.back_btn.set_sensitive(view.can_go_back());
+                st.fwd_btn.set_sensitive(view.can_go_forward());
+            } else {
+                st.back_btn.set_sensitive(false);
+                st.fwd_btn.set_sensitive(false);
             }
             st.buttons
                 .iter()

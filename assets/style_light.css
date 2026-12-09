@@ -248,6 +248,32 @@
     font-weight: 700;
 }
 
+.hypr-recent-pin-icon {
+    color: #9E4725;
+    opacity: 0.9;
+}
+
+.hypr-stream-cursor {
+    color: #C45A38;
+    font-size: 13px;
+    animation: hyprpilot-dot-pulse 0.9s ease-in-out infinite;
+}
+
+.md-table-th {
+    background-color: rgba(24, 38, 66, 0.06);
+    border-bottom: 1px solid rgba(24, 38, 66, 0.14);
+    padding: 7px 12px;
+}
+
+.md-table-td {
+    border-bottom: 1px solid rgba(24, 38, 66, 0.07);
+    padding: 6px 12px;
+}
+
+.md-table-row-alt {
+    background-color: rgba(24, 38, 66, 0.025);
+}
+
 /* Delete appears only on hover, keyboard focus, or for the open chat. */
 .hypr-row-delete {
     opacity: 0;
@@ -267,8 +293,8 @@
 
 .hypr-recents > row .hypr-row-delete:hover {
     opacity: 1;
-    background-color: rgba(196, 90, 56, 0.15);
-    color: #B44524;
+    background-color: rgba(24, 38, 66, 0.08);
+    color: #182030;
 }
 
 .hypr-recents-empty {

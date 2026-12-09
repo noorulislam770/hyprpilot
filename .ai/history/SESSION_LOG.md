@@ -4,6 +4,14 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.8.0` — Sprint 2: Rename & Pin, Editorial Thread/Tables & Settings Hardening (2026-12-10, Antigravity + Design Engineer)
+
+- **Backend (`src/storage/db.rs`, `src/daemon.rs`)**: Added idempotent `pinned` and `parent_conversation_id` migrations, `ORDER BY pinned DESC, updated_at DESC, id DESC`, `rename_conversation`, `set_conversation_pinned`, word-boundary `derive_title_from_prompt`, `WireConversation.pinned`/`is_branch`, and `DaemonCmd::RenameConversation`/`SetConversationPinned`.
+- **GUI & TUI**: Added `"Pinned"` Recents group, `hp-pin-symbolic`, hover `⋯` overflow menu (Pin/Rename/Delete) with neutral hover tint, TUI `:rename`/`:pin`/`p`; real `<title>`/`# H1` artifact titles, editorial table styling, one-click `Retry` inside error cards, Terracotta streaming cursor `▍`; Settings provider delete confirmation `adw::AlertDialog`, collapsible Add Custom Provider, `"Test"` connection latency check, individual `.hypr-keycap` pills in Shortcuts dialog, and Web Portal Back/Forward sensitivity.
+- **Verification**: `cargo test --offline --locked` (61 passed, 0 warnings), `./scripts/docs.sh check` clean, `./target/release/hyprpilot --self-test` (`GUI_SELF_TEST_OK`), Design Gatekeeper approved.
+
+---
+
 ## `v0.7.0` — Sprint 1 Design Engineering Overhaul (2026-12-10, Antigravity + Design Engineer)
 
 - **Process**: Spawned dedicated `design-engineer` subagent for a full GUI + TUI audit and strict post-sprint Gatekeeper review (`CARGO_BUILD_JOBS=2` for i5 11th gen / 16GB RAM).

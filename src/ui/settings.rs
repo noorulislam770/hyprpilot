@@ -384,11 +384,19 @@ fn build_general_page(
             let snapshot = cfg_swap.borrow().clone();
             let st_ref = st_ref.clone();
             sync_hyprland_in_background(snapshot.clone(), move |res| match res {
-                Ok(_) => st_ref.set_text(&format!(
-                    "Swapped! GUI: {} | TUI: {}",
-                    snapshot.toggle_hotkey, snapshot.tui_toggle_hotkey
-                )),
-                Err(e) => st_ref.set_text(&format!("Error: {e}")),
+                Ok(_) => {
+                    st_ref.remove_css_class("hypr-error-banner");
+                    st_ref.add_css_class("hypr-success-banner");
+                    st_ref.set_text(&format!(
+                        "Swapped! GUI: {} | TUI: {}",
+                        snapshot.toggle_hotkey, snapshot.tui_toggle_hotkey
+                    ));
+                }
+                Err(e) => {
+                    st_ref.remove_css_class("hypr-success-banner");
+                    st_ref.add_css_class("hypr-error-banner");
+                    st_ref.set_text(&format!("Error: {e}"));
+                }
             });
         });
     }
@@ -400,15 +408,25 @@ fn build_general_page(
             let snapshot = cfg_apply.borrow().clone();
             let _ = snapshot.save();
             let st_ref = st_ref.clone();
+            st_ref.remove_css_class("hypr-error-banner");
+            st_ref.remove_css_class("hypr-success-banner");
             st_ref.set_text("Reloading Hyprland...");
             sync_hyprland_in_background(snapshot.clone(), move |res| match res {
-                Ok(path) => st_ref.set_text(&format!(
-                    "Reloaded {} (GUI: {}, TUI: {})",
-                    path.display(),
-                    snapshot.toggle_hotkey,
-                    snapshot.tui_toggle_hotkey
-                )),
-                Err(e) => st_ref.set_text(&format!("Error: {e}")),
+                Ok(path) => {
+                    st_ref.remove_css_class("hypr-error-banner");
+                    st_ref.add_css_class("hypr-success-banner");
+                    st_ref.set_text(&format!(
+                        "Reloaded {} (GUI: {}, TUI: {})",
+                        path.display(),
+                        snapshot.toggle_hotkey,
+                        snapshot.tui_toggle_hotkey
+                    ));
+                }
+                Err(e) => {
+                    st_ref.remove_css_class("hypr-success-banner");
+                    st_ref.add_css_class("hypr-error-banner");
+                    st_ref.set_text(&format!("Error: {e}"));
+                }
             });
         });
     }
@@ -587,7 +605,14 @@ fn build_providers_page(
     let fetch_btn = gtk4::Button::with_label("Fetch Models");
     fetch_btn.set_valign(gtk4::Align::Center);
     fetch_btn.set_tooltip_text(Some("Fetch available models from this provider"));
-    model_combo.add_suffix(&fetch_btn);
+    let test_btn = gtk4::Button::with_label("Test");
+    test_btn.add_css_class("flat");
+    test_btn.set_valign(gtk4::Align::Center);
+    test_btn.set_tooltip_text(Some("Test API key & endpoint latency"));
+    let model_actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    model_actions.append(&test_btn);
+    model_actions.append(&fetch_btn);
+    model_combo.add_suffix(&model_actions);
 
     let model_row = adw::EntryRow::new();
     model_row.set_title("Selected / Custom Model ID");
@@ -815,38 +840,130 @@ fn build_providers_page(
     }
 
     {
+        let cfg_test = config.clone();
+        let sel_test = selector.clone();
+        let auth_test = auth_row.clone();
+        let tok_test = token_row.clone();
+        let url_test = base_url_row.clone();
+        let hdr_test = headers_row.clone();
+        let lbl_test = saved_lbl.clone();
+        let rt_test = runtime.clone();
+        let btn_test = test_btn.clone();
+        test_btn.connect_clicked(move |_| {
+            let idx = sel_test.selected() as usize;
+            let Some(mut profile) = cfg_test.borrow().providers.get(idx).cloned() else {
+                return;
+            };
+            profile.auth_mode = idx_to_auth(auth_test.selected());
+            profile.token = tok_test.text().trim().to_string();
+            profile.base_url = url_test.text().trim().to_string();
+            profile.extra_headers = parse_headers(&hdr_test.text());
+            btn_test.set_sensitive(false);
+            lbl_test.remove_css_class("hypr-error-banner");
+            lbl_test.remove_css_class("hypr-success-banner");
+            lbl_test.set_text(&format!("Testing {}...", profile.name));
+            let (tx, rx) = oneshot::channel();
+            let started = std::time::Instant::now();
+            rt_test.spawn(async move {
+                let client = reqwest::Client::builder()
+                    .connect_timeout(std::time::Duration::from_secs(10))
+                    .timeout(std::time::Duration::from_secs(20))
+                    .build()
+                    .unwrap_or_default();
+                let res = fetch_available_models(&client, &profile).await;
+                let _ = tx.send((res, started.elapsed().as_millis()));
+            });
+            let lbl_done = lbl_test.clone();
+            let btn_done = btn_test.clone();
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                if let Ok((res, ms)) = rx.await {
+                    match res {
+                        Ok(fetched) => {
+                            lbl_done.remove_css_class("hypr-error-banner");
+                            lbl_done.add_css_class("hypr-success-banner");
+                            lbl_done.set_text(&format!(
+                                "Connected ({} models, {} ms)",
+                                fetched.models.len(),
+                                ms
+                            ));
+                        }
+                        Err(e) => {
+                            lbl_done.remove_css_class("hypr-success-banner");
+                            lbl_done.add_css_class("hypr-error-banner");
+                            lbl_done.set_text(&format!("Connection failed ({ms} ms): {e}"));
+                        }
+                    }
+                }
+                btn_done.set_sensitive(true);
+            });
+        });
+    }
+
+    {
         let cfg_del = config.clone();
         let sel_del = selector.clone();
         let pop_del = populate.clone();
         let lbl_del = saved_lbl.clone();
         let sync_del = syncing.clone();
         let on_saved_del = on_saved.clone();
+        let anchor = del_prof_btn.clone();
         del_prof_btn.connect_clicked(move |_| {
             let idx = sel_del.selected() as usize;
-            let (removed_name, names, new_idx, snap_cfg) = {
-                let mut cfg = cfg_del.borrow_mut();
+            let target_name = {
+                let cfg = cfg_del.borrow();
                 if cfg.providers.len() <= 1 || idx >= cfg.providers.len() {
                     return;
                 }
-                let removed = cfg.providers.remove(idx);
-                if cfg.active_provider_id == removed.id {
-                    cfg.active_provider_id = cfg.providers[0].id.clone();
-                }
-                let _ = cfg.save();
-                let names: Vec<String> = cfg.providers.iter().map(|p| p.name.clone()).collect();
-                let next = idx.min(cfg.providers.len().saturating_sub(1));
-                (removed.name, names, next, cfg.clone())
+                cfg.providers[idx].name.clone()
             };
-            let refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
-            sync_del.set(true);
-            sel_del.set_model(Some(&gtk4::StringList::new(&refs)));
-            sel_del.set_selected(new_idx as u32);
-            sync_del.set(false);
-            pop_del(new_idx);
-            lbl_del.remove_css_class("hypr-error-banner");
-            lbl_del.add_css_class("hypr-success-banner");
-            lbl_del.set_text(&format!("Removed provider '{removed_name}'"));
-            on_saved_del(&snap_cfg);
+            let dialog = adw::AlertDialog::builder()
+                .heading("Delete provider profile?")
+                .body(format!(
+                    "Remove \"{target_name}\" and its stored credentials from config.toml?"
+                ))
+                .build();
+            dialog.add_response("cancel", "Cancel");
+            dialog.add_response("delete", "Delete");
+            dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+            dialog.set_default_response(Some("cancel"));
+            dialog.set_close_response("cancel");
+
+            let cfg_c = cfg_del.clone();
+            let sel_c = sel_del.clone();
+            let pop_c = pop_del.clone();
+            let lbl_c = lbl_del.clone();
+            let sync_c = sync_del.clone();
+            let on_saved_c = on_saved_del.clone();
+            dialog.connect_response(None, move |_, resp| {
+                if resp != "delete" {
+                    return;
+                }
+                let (removed_name, names, new_idx, snap_cfg) = {
+                    let mut cfg = cfg_c.borrow_mut();
+                    if cfg.providers.len() <= 1 || idx >= cfg.providers.len() {
+                        return;
+                    }
+                    let removed = cfg.providers.remove(idx);
+                    if cfg.active_provider_id == removed.id {
+                        cfg.active_provider_id = cfg.providers[0].id.clone();
+                    }
+                    let _ = cfg.save();
+                    let names: Vec<String> = cfg.providers.iter().map(|p| p.name.clone()).collect();
+                    let next = idx.min(cfg.providers.len().saturating_sub(1));
+                    (removed.name, names, next, cfg.clone())
+                };
+                let refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+                sync_c.set(true);
+                sel_c.set_model(Some(&gtk4::StringList::new(&refs)));
+                sel_c.set_selected(new_idx as u32);
+                sync_c.set(false);
+                pop_c(new_idx);
+                lbl_c.remove_css_class("hypr-error-banner");
+                lbl_c.add_css_class("hypr-success-banner");
+                lbl_c.set_text(&format!("Removed provider '{removed_name}'"));
+                on_saved_c(&snap_cfg);
+            });
+            dialog.present(Some(&anchor));
         });
     }
 
@@ -1007,11 +1124,16 @@ fn build_providers_page(
     group.add(&save_row);
     group.add(&saved_lbl);
 
-    add_group.add(&custom_name);
-    add_group.add(&custom_kind);
-    add_group.add(&custom_url);
-    add_group.add(&custom_model);
-    add_group.add(&add_row);
+    let add_expander = adw::ExpanderRow::new();
+    add_expander.set_title("Add Custom Provider");
+    add_expander.set_subtitle("Connect a self-hosted gateway, OpenAI-compatible, Anthropic, or Gemini endpoint");
+    add_expander.set_expanded(false);
+    add_expander.add_row(&custom_name);
+    add_expander.add_row(&custom_kind);
+    add_expander.add_row(&custom_url);
+    add_expander.add_row(&custom_model);
+    add_expander.add_row(&add_row);
+    add_group.add(&add_expander);
 
     page.add(&group);
     page.add(&add_group);

@@ -827,10 +827,19 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) {
             let row = adw::ActionRow::new();
             row.set_use_markup(false);
             row.set_title(action);
-            let badge = gtk4::Label::new(Some(keys));
-            badge.add_css_class("hypr-keycap");
-            badge.set_valign(gtk4::Align::Center);
-            row.add_suffix(&badge);
+            let pill_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+            pill_box.set_valign(gtk4::Align::Center);
+            for (idx, part) in keys.split("  /  ").enumerate() {
+                if idx > 0 {
+                    let sep = gtk4::Label::new(Some("/"));
+                    sep.add_css_class("dim-label");
+                    pill_box.append(&sep);
+                }
+                let badge = gtk4::Label::new(Some(part.trim()));
+                badge.add_css_class("hypr-keycap");
+                pill_box.append(&badge);
+            }
+            row.add_suffix(&pill_box);
             group.add(&row);
         }
         page.add(&group);

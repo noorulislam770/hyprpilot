@@ -1425,12 +1425,16 @@ impl NativeChatPane {
             return;
         }
 
-        let mut current_group: Option<RecencyGroup> = None;
+        let mut current_section: Option<&'static str> = None;
         for conv in summaries {
-            let group = recency_group(&conv.updated_at, today);
-            if current_group != Some(group) {
-                current_group = Some(group);
-                let header = gtk4::Label::new(Some(group.label()));
+            let section_label = if conv.pinned {
+                "Pinned"
+            } else {
+                recency_group(&conv.updated_at, today).label()
+            };
+            if current_section != Some(section_label) {
+                current_section = Some(section_label);
+                let header = gtk4::Label::new(Some(section_label));
                 header.add_css_class("hypr-recents-group");
                 header.set_xalign(0.0);
                 let header_row = gtk4::ListBoxRow::new();
@@ -1450,7 +1454,7 @@ impl NativeChatPane {
             let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
             row_box.add_css_class("hypr-recent-row-box");
 
-            let is_branch = conv.title.ends_with(" (branch)");
+            let is_branch = conv.is_branch || conv.title.ends_with(" (branch)");
             let display_title = conv
                 .title
                 .strip_suffix(" (branch)")
@@ -1461,6 +1465,12 @@ impl NativeChatPane {
                 dot.add_css_class("hypr-recent-live-dot");
                 dot.set_tooltip_text(Some("Generating a reply"));
                 row_box.append(&dot);
+            }
+            if conv.pinned {
+                let pin_ico = gtk4::Image::from_icon_name("hp-pin-symbolic");
+                pin_ico.add_css_class("hypr-recent-pin-icon");
+                pin_ico.set_tooltip_text(Some("Pinned conversation"));
+                row_box.append(&pin_ico);
             }
             if is_branch {
                 let branch_badge = gtk4::Label::new(Some("⑂"));
@@ -1476,20 +1486,75 @@ impl NativeChatPane {
             title_lbl.set_hexpand(true);
             row_box.append(&title_lbl);
 
-            let del_btn = gtk4::Button::from_icon_name("hp-trash-symbolic");
-            del_btn.add_css_class("flat");
-            del_btn.add_css_class("hypr-row-delete");
-            del_btn.set_valign(gtk4::Align::Center);
-            del_btn.set_tooltip_text(Some("Delete chat"));
-            del_btn.update_property(&[gtk4::accessible::Property::Label(&format!(
-                "Delete chat {}",
+            // Row overflow menu: Pin/Unpin, Rename, Delete (revealed on hover/focus/active).
+            let row_menu_box = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+            row_menu_box.add_css_class("hypr-menu");
+            let row_pop = gtk4::Popover::new();
+            row_pop.set_child(Some(&row_menu_box));
+            row_pop.set_has_arrow(false);
+
+            let make_action = |icon: &str, label: &str, danger: bool| -> gtk4::Button {
+                let btn = gtk4::Button::new();
+                btn.add_css_class("flat");
+                btn.add_css_class("hypr-menu-row");
+                if danger {
+                    btn.add_css_class("hypr-menu-row-danger");
+                }
+                let inner = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+                inner.append(&gtk4::Image::from_icon_name(icon));
+                let l = gtk4::Label::new(Some(label));
+                l.set_xalign(0.0);
+                inner.append(&l);
+                btn.set_child(Some(&inner));
+                let pop_ref = row_pop.clone();
+                btn.connect_clicked(move |_| pop_ref.popdown());
+                row_menu_box.append(&btn);
+                btn
+            };
+
+            let cid = conv.id;
+            let title_owned = conv.title.clone();
+            let pin_btn = make_action(
+                "hp-pin-symbolic",
+                if conv.pinned { "Unpin chat" } else { "Pin chat" },
+                false,
+            );
+            {
+                let pane_pin = self.clone();
+                let next_pinned = !conv.pinned;
+                pin_btn.connect_clicked(move |_| {
+                    pane_pin.send_daemon(DaemonCmd::SetConversationPinned {
+                        conversation_id: cid,
+                        pinned: next_pinned,
+                    });
+                });
+            }
+            let rename_btn = make_action("hp-edit-symbolic", "Rename", false);
+            {
+                let pane_ren = self.clone();
+                let t = title_owned.clone();
+                rename_btn.connect_clicked(move |_| pane_ren.rename_conversation(cid, &t));
+            }
+            row_menu_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+            let del_item = make_action("hp-trash-symbolic", "Delete", true);
+            {
+                let pane_del = self.clone();
+                let t = title_owned.clone();
+                del_item.connect_clicked(move |_| pane_del.delete_conversation(cid, &t));
+            }
+
+            let more_btn = gtk4::MenuButton::new();
+            more_btn.set_icon_name("hp-menu-symbolic");
+            more_btn.add_css_class("flat");
+            more_btn.add_css_class("hypr-row-delete");
+            more_btn.set_valign(gtk4::Align::Center);
+            more_btn.set_popover(Some(&row_pop));
+            more_btn.set_tooltip_text(Some("Chat actions (Pin, Rename, Delete)"));
+            more_btn.update_property(&[gtk4::accessible::Property::Label(&format!(
+                "Actions for chat {}",
                 conv.title
             ))]);
-            let pane_del = self.clone();
-            let cid = conv.id;
-            let title_del = conv.title.clone();
-            del_btn.connect_clicked(move |_| pane_del.delete_conversation(cid, &title_del));
-            row_box.append(&del_btn);
+            row_box.append(&more_btn);
 
             let lb_row = gtk4::ListBoxRow::new();
             lb_row.set_widget_name(&format!("{RECENT_ROW_PREFIX}{}", conv.id));
@@ -1502,6 +1567,12 @@ impl NativeChatPane {
             }
             let mut tip = conv.title.clone();
             let mut meta: Vec<String> = Vec::new();
+            if conv.pinned {
+                meta.push("Pinned".to_string());
+            }
+            if is_branch {
+                meta.push("Branch".to_string());
+            }
             if is_streaming {
                 meta.push("Generating…".to_string());
             }
@@ -1648,6 +1719,41 @@ impl NativeChatPane {
             streaming_model: None,
             streaming_reply: String::new(),
         })
+    }
+
+    fn rename_conversation(&self, id: i64, current_title: &str) {
+        let entry = gtk4::Entry::new();
+        entry.set_text(current_title);
+        entry.set_activates_default(true);
+        entry.add_css_class("claude-sidebar-search");
+
+        let dialog = adw::AlertDialog::builder()
+            .heading("Rename conversation")
+            .extra_child(&entry)
+            .build();
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("save", "Save");
+        dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("save"));
+        dialog.set_close_response("cancel");
+
+        let pane = self.clone();
+        let entry_ref = entry.clone();
+        dialog.connect_response(None, move |_, resp| {
+            if resp == "save" {
+                let new_title = entry_ref.text().trim().to_string();
+                if !new_title.is_empty() {
+                    pane.send_daemon(DaemonCmd::RenameConversation {
+                        conversation_id: id,
+                        title: new_title,
+                    });
+                }
+            }
+        });
+        let root_widget = self.root.clone();
+        dialog.present(Some(&root_widget));
+        entry.grab_focus();
+        entry.select_region(0, -1);
     }
 
     fn delete_conversation(&self, id: i64, title: &str) {
@@ -2078,6 +2184,12 @@ impl NativeChatPane {
         }
         // Artifacts stay as plain code cards until the reply is complete.
         render_markdown_widgets_with_preview(&live_md, &text, None, false);
+        if !text.is_empty() {
+            let cursor = gtk4::Label::new(Some("▍"));
+            cursor.add_css_class("hypr-stream-cursor");
+            cursor.set_halign(gtk4::Align::Start);
+            live_md.append(&cursor);
+        }
         live_md.set_visible(!text.is_empty());
         self.scroll_to_bottom_if_following();
     }
@@ -2103,6 +2215,14 @@ impl NativeChatPane {
         col.append(&lbl);
         card.append(&icon);
         card.append(&col);
+        let retry_btn = gtk4::Button::with_label("Retry");
+        retry_btn.add_css_class("flat");
+        retry_btn.add_css_class("hypr-action-pill");
+        retry_btn.set_valign(gtk4::Align::Center);
+        retry_btn.set_tooltip_text(Some("Retry last prompt"));
+        let pane_retry = self.clone();
+        retry_btn.connect_clicked(move |_| pane_retry.regenerate_last_reply());
+        card.append(&retry_btn);
         self.state.borrow().msg_box.append(&card);
     }
 

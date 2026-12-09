@@ -562,6 +562,42 @@ fn artifact_title(kind: PreviewKind) -> (&'static str, &'static str) {
     }
 }
 
+fn extract_artifact_title(kind: PreviewKind, code: &str) -> String {
+    let fallback = artifact_title(kind).0;
+    let extracted: Option<String> = match kind {
+        PreviewKind::Html | PreviewKind::Svg => {
+            let lower = code.to_ascii_lowercase();
+            lower.find("<title>").and_then(|start| {
+                let body_start = start + 7;
+                lower[body_start..].find("</title>").map(|rel_end| {
+                    code[body_start..body_start + rel_end]
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+            })
+        }
+        PreviewKind::Markdown => code
+            .lines()
+            .map(str::trim)
+            .find(|l| l.starts_with('#'))
+            .map(|l| l.trim_start_matches('#').trim().to_string()),
+        _ => None,
+    };
+    match extracted {
+        Some(t) if !t.is_empty() => {
+            let mut chars = t.chars();
+            let short: String = chars.by_ref().take(42).collect();
+            if chars.next().is_some() {
+                format!("{short}…")
+            } else {
+                short
+            }
+        }
+        _ => fallback.to_string(),
+    }
+}
+
 /// Claude-style inline artifact: a live preview of HTML / SVG / Markdown inside the message,
 /// with Preview / Code tabs, Copy, and Expand (opens the full in-window preview viewer).
 fn build_artifact_card(
@@ -574,7 +610,8 @@ fn build_artifact_card(
     let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     card.add_css_class("artifact-card");
 
-    let (title, badge) = artifact_title(kind);
+    let (_, badge) = artifact_title(kind);
+    let title = extract_artifact_title(kind, code);
     let header = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     header.add_css_class("artifact-header");
 
@@ -586,8 +623,9 @@ fn build_artifact_card(
     kind_icon.add_css_class("artifact-kind-icon");
     let title_col = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     title_col.set_hexpand(true);
-    let title_lbl = gtk4::Label::new(Some(title));
+    let title_lbl = gtk4::Label::new(Some(&title));
     title_lbl.add_css_class("artifact-title");
+    title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
     title_lbl.set_xalign(0.0);
     let lines = code.lines().count().max(1);
     let meta_lbl = gtk4::Label::new(Some(&format!(
@@ -793,24 +831,28 @@ fn build_table_card(headers: &[String], rows: &[Vec<String>]) -> gtk4::Frame {
     scroller.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Never);
 
     let grid = gtk4::Grid::new();
-    grid.set_column_spacing(16);
-    grid.set_row_spacing(6);
-    grid.set_margin_top(8);
-    grid.set_margin_bottom(8);
-    grid.set_margin_start(12);
-    grid.set_margin_end(12);
+    grid.set_column_spacing(0);
+    grid.set_row_spacing(0);
+    grid.add_css_class("md-table-grid");
 
     for (c, h) in headers.iter().enumerate() {
         let lbl = gtk4::Label::new(Some(h));
         lbl.add_css_class("md-table-header");
+        lbl.add_css_class("md-table-th");
         lbl.set_xalign(0.0);
+        lbl.set_hexpand(true);
         grid.attach(&lbl, c as i32, 0, 1, 1);
     }
 
     for (r, row) in rows.iter().enumerate() {
         for (c, cell) in row.iter().enumerate() {
             let lbl = gtk4::Label::new(Some(cell));
+            lbl.add_css_class("md-table-td");
+            if r % 2 == 1 {
+                lbl.add_css_class("md-table-row-alt");
+            }
             lbl.set_xalign(0.0);
+            lbl.set_hexpand(true);
             lbl.set_selectable(true);
             grid.attach(&lbl, c as i32, (r + 1) as i32, 1, 1);
         }

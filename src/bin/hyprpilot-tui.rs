@@ -2659,6 +2659,42 @@ impl TuiClient {
         let arg = parts.next().unwrap_or("");
         match cmd {
             "q" | "quit" | "wq" => self.should_quit = true,
+            "rename" => {
+                let rest: String = raw
+                    .trim_start()
+                    .strip_prefix("rename")
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if let Some(cid) = self.snap.active_conversation_id {
+                    if rest.is_empty() {
+                        self.local_notice = Some("Usage: :rename <new title>".into());
+                    } else {
+                        self.send_cmd(DaemonCmd::RenameConversation {
+                            conversation_id: cid,
+                            title: rest,
+                        });
+                    }
+                } else {
+                    self.local_notice = Some("Open a saved chat first to rename it".into());
+                }
+            }
+            "pin" => {
+                if let Some(cid) = self.snap.active_conversation_id {
+                    let currently_pinned = self
+                        .snap
+                        .history
+                        .iter()
+                        .find(|c| c.id == cid)
+                        .is_some_and(|c| c.pinned);
+                    self.send_cmd(DaemonCmd::SetConversationPinned {
+                        conversation_id: cid,
+                        pinned: !currently_pinned,
+                    });
+                } else {
+                    self.local_notice = Some("Open a saved chat first to pin it".into());
+                }
+            }
             "stop" => {
                 if let Some(cid) = self.snap.active_conversation_id {
                     self.send_cmd(DaemonCmd::StopStream {
@@ -3373,6 +3409,23 @@ impl TuiClient {
             }
             KeyCode::Char('r') if matches!(self.modal, Modal::Model(_)) => {
                 self.send_cmd(DaemonCmd::FetchModels);
+                return;
+            }
+            KeyCode::Char('p') if matches!(self.modal, Modal::History(_)) => {
+                let hist = self.filtered_history();
+                let target = if let Modal::History(ref st) = self.modal {
+                    st.selected()
+                        .and_then(|idx| hist.get(idx))
+                        .map(|c| (c.id, !c.pinned))
+                } else {
+                    None
+                };
+                if let Some((conversation_id, pinned)) = target {
+                    self.send_cmd(DaemonCmd::SetConversationPinned {
+                        conversation_id,
+                        pinned,
+                    });
+                }
                 return;
             }
             KeyCode::Char('d') | KeyCode::Delete if matches!(self.modal, Modal::History(_)) => {
@@ -7512,6 +7565,8 @@ mod tests {
                 .into(),
             updated_at: String::new(),
             model: client.snap.model.clone(),
+            pinned: false,
+            is_branch: false,
         }];
         client.snap.active_conversation_id = Some(1);
         client.snap.active_chat_ids = vec![1, 2];
@@ -7574,12 +7629,16 @@ mod tests {
                 title: "First Saved Chat With Long Name".into(),
                 updated_at: String::new(),
                 model: "test-model".into(),
+                pinned: false,
+                is_branch: false,
             },
             WireConversation {
                 id: 2,
                 title: "Active Generating Chat".into(),
                 updated_at: String::new(),
                 model: "llama-3:free".into(),
+                pinned: false,
+                is_branch: false,
             },
         ];
         client.snap.active_conversation_id = Some(1);

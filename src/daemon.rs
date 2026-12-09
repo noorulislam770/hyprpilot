@@ -53,15 +53,22 @@ pub struct WireConversation {
     /// Last activity time (RFC 3339, UTC) used to group chats by recency in the sidebar.
     #[serde(default)]
     pub updated_at: String,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub is_branch: bool,
 }
 
 impl From<ConversationSummary> for WireConversation {
     fn from(c: ConversationSummary) -> Self {
+        let is_branch = c.parent_conversation_id.is_some() || c.title.ends_with(" (branch)");
         Self {
             id: c.id,
             title: c.title,
             model: c.model,
             updated_at: c.updated_at,
+            pinned: c.pinned,
+            is_branch,
         }
     }
 }
@@ -149,6 +156,14 @@ pub enum DaemonCmd {
     },
     DeleteConversation {
         conversation_id: i64,
+    },
+    RenameConversation {
+        conversation_id: i64,
+        title: String,
+    },
+    SetConversationPinned {
+        conversation_id: i64,
+        pinned: bool,
     },
     SelectProvider {
         id: String,
@@ -965,6 +980,42 @@ fn handle_daemon_cmd(
                 guard.set_client_view(cid, None);
                 let empty_view = guard.conversation_view(None);
                 guard.send_to_client(cid, DaemonEvent::ConversationSync(empty_view));
+            }
+            guard.broadcast_global();
+        }
+        DaemonCmd::RenameConversation {
+            conversation_id,
+            title,
+        } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            let clean = title.trim().to_string();
+            if !clean.is_empty() {
+                if let Some(db) = &guard.db {
+                    let _ = db.rename_conversation(conversation_id, &clean);
+                }
+                if let Some(stream) = guard.active_streams.get_mut(&conversation_id) {
+                    stream.title = clean;
+                }
+                let affected: Vec<u64> = guard
+                    .clients
+                    .iter()
+                    .filter(|c| c.viewed_conversation_id == Some(conversation_id))
+                    .map(|c| c.id)
+                    .collect();
+                for cid in affected {
+                    let view = guard.conversation_view(Some(conversation_id));
+                    guard.send_to_client(cid, DaemonEvent::ConversationSync(view));
+                }
+                guard.broadcast_global();
+            }
+        }
+        DaemonCmd::SetConversationPinned {
+            conversation_id,
+            pinned,
+        } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(db) = &guard.db {
+                let _ = db.set_conversation_pinned(conversation_id, pinned);
             }
             guard.broadcast_global();
         }

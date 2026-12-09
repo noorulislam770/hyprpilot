@@ -13,6 +13,8 @@ pub struct ConversationSummary {
     pub provider_id: String,
     pub model: String,
     pub updated_at: String,
+    pub pinned: bool,
+    pub parent_conversation_id: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
@@ -97,6 +99,31 @@ impl HistoryDb {
             self.conn
                 .execute("ALTER TABLE messages ADD COLUMN stats_json TEXT", [])?;
         }
+        let mut has_pinned = false;
+        let mut has_parent = false;
+        {
+            let mut stmt = self.conn.prepare("PRAGMA table_info(conversations)")?;
+            let cols = stmt.query_map([], |row| row.get::<_, String>(1))?;
+            for name in cols.flatten() {
+                if name == "pinned" {
+                    has_pinned = true;
+                } else if name == "parent_conversation_id" {
+                    has_parent = true;
+                }
+            }
+        }
+        if !has_pinned {
+            self.conn.execute(
+                "ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
+        }
+        if !has_parent {
+            self.conn.execute(
+                "ALTER TABLE conversations ADD COLUMN parent_conversation_id INTEGER",
+                [],
+            )?;
+        }
         Ok(())
     }
 
@@ -121,10 +148,31 @@ impl HistoryDb {
 
     pub fn get_conversation(&self, id: i64) -> Result<Option<ConversationSummary>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, title, provider_id, model, updated_at FROM conversations WHERE id = ?1",
+            "SELECT id, title, provider_id, model, updated_at, pinned, parent_conversation_id
+             FROM conversations WHERE id = ?1",
         )?;
         let mut rows = stmt.query_map(params![id], map_summary)?;
         Ok(rows.next().transpose()?)
+    }
+
+    pub fn rename_conversation(&self, id: i64, title: &str) -> Result<()> {
+        let clean = title.trim();
+        if clean.is_empty() {
+            return Ok(());
+        }
+        self.conn.execute(
+            "UPDATE conversations SET title = ?1 WHERE id = ?2",
+            params![clean, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_conversation_pinned(&self, id: i64, pinned: bool) -> Result<()> {
+        self.conn.execute(
+            "UPDATE conversations SET pinned = ?1 WHERE id = ?2",
+            params![if pinned { 1i64 } else { 0i64 }, id],
+        )?;
+        Ok(())
     }
 
     pub fn update_conversation_meta(
@@ -191,9 +239,9 @@ impl HistoryDb {
         let mut out = Vec::new();
         if trimmed.is_empty() {
             let mut stmt = self.conn.prepare(
-                "SELECT id, title, provider_id, model, updated_at
+                "SELECT id, title, provider_id, model, updated_at, pinned, parent_conversation_id
                  FROM conversations
-                 ORDER BY updated_at DESC, id DESC
+                 ORDER BY pinned DESC, updated_at DESC, id DESC
                  LIMIT 100",
             )?;
             let rows = stmt.query_map([], map_summary)?;
@@ -203,11 +251,11 @@ impl HistoryDb {
         } else {
             let pattern = format!("%{trimmed}%");
             let mut stmt = self.conn.prepare(
-                "SELECT DISTINCT c.id, c.title, c.provider_id, c.model, c.updated_at
+                "SELECT DISTINCT c.id, c.title, c.provider_id, c.model, c.updated_at, c.pinned, c.parent_conversation_id
                  FROM conversations c
                  LEFT JOIN messages m ON m.conversation_id = c.id
                  WHERE c.title LIKE ?1 OR m.content LIKE ?1
-                 ORDER BY c.updated_at DESC, c.id DESC
+                 ORDER BY c.pinned DESC, c.updated_at DESC, c.id DESC
                  LIMIT 100",
             )?;
             let rows = stmt.query_map(params![pattern], map_summary)?;
@@ -253,6 +301,10 @@ impl HistoryDb {
         let msgs = self.get_messages(source)?;
         let tx = self.conn.unchecked_transaction()?;
         let new_id = self.create_conversation(title, &src.provider_id, &src.model)?;
+        self.conn.execute(
+            "UPDATE conversations SET parent_conversation_id = ?1 WHERE id = ?2",
+            params![source, new_id],
+        )?;
         for m in msgs.into_iter().take(keep) {
             self.add_message_with_meta(
                 new_id,
@@ -299,23 +351,38 @@ fn map_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConversationSummary>
         provider_id: row.get(2)?,
         model: row.get(3)?,
         updated_at: row.get(4)?,
+        pinned: row.get::<_, i64>(5).unwrap_or(0) != 0,
+        parent_conversation_id: row.get(6).unwrap_or(None),
     })
 }
 
 pub fn derive_title_from_prompt(prompt: &str) -> String {
-    let single_line: String = prompt
+    let cleaned = prompt
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with("```"))
+        .unwrap_or(prompt);
+    let stripped = cleaned
+        .trim_start_matches(|c: char| matches!(c, '#' | '>' | '-' | '*' | '`'))
+        .trim();
+    let single_line: String = stripped
+        .replace('`', "")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    let mut chars = single_line.chars();
-    let truncated: String = chars.by_ref().take(48).collect();
-    if chars.next().is_some() {
-        format!("{truncated}...")
-    } else if truncated.is_empty() {
-        "New Chat".to_string()
-    } else {
-        truncated
+    if single_line.is_empty() {
+        return "New Chat".to_string();
     }
+    if single_line.chars().count() <= 48 {
+        return single_line;
+    }
+    let prefix: String = single_line.chars().take(48).collect();
+    let cut = prefix
+        .rfind(' ')
+        .filter(|&idx| idx >= 24)
+        .map(|idx| prefix[..idx].trim_end())
+        .unwrap_or(prefix.trim_end());
+    format!("{cut}…")
 }
 
 #[cfg(test)]
@@ -373,7 +440,21 @@ mod tests {
         assert_eq!(copied[1].content, "a1");
         assert_eq!(copied[1].model.as_deref(), Some("gpt"));
         assert_eq!(db.get_messages(c).unwrap().len(), 4);
-        assert_eq!(db.get_conversation(b).unwrap().unwrap().title, "Topic (branch)");
+        let b_meta = db.get_conversation(b).unwrap().unwrap();
+        assert_eq!(b_meta.title, "Topic (branch)");
+        assert_eq!(b_meta.parent_conversation_id, Some(c));
         assert!(db.branch_conversation(9999, 1, "x").is_err());
+
+        // Rename & pin ordering
+        db.rename_conversation(c, "Renamed Topic").unwrap();
+        assert_eq!(db.get_conversation(c).unwrap().unwrap().title, "Renamed Topic");
+        db.set_conversation_pinned(c, true).unwrap();
+        let listed = db.list_conversations("").unwrap();
+        assert_eq!(listed[0].id, c);
+        assert!(listed[0].pinned);
+        assert_eq!(
+            derive_title_from_prompt("## `How to` debug systemd units cleanly"),
+            "How to debug systemd units cleanly"
+        );
     }
 }

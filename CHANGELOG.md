@@ -10,6 +10,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.8.0] - 2026-12-10
+
+Sprint 2 — Conversation Management (Rename & Pin), Thread/Table/Artifact Polish, and Settings & Web Portal Hardening.
+
+### Added
+
+- **Rename & Pin conversations across Daemon, GUI & TUI (`src/storage/db.rs`, `src/daemon.rs`, `src/ui/native_chat.rs`, `src/bin/hyprpilot-tui.rs`)**:
+  - Idempotent SQLite migration adds `pinned` and `parent_conversation_id` to `conversations`, sorting pinned threads first (`ORDER BY pinned DESC, updated_at DESC, id DESC`).
+  - Added `DaemonCmd::RenameConversation`, `DaemonCmd::SetConversationPinned`, and backward-compatible `WireConversation.pinned` / `is_branch` fields (`#[serde(default)]`).
+  - GUI Recents rows now include a `"Pinned"` group, a pin icon (`hp-pin-symbolic`), and a hover `⋯` overflow menu (`Pin/Unpin`, `Rename` dialog, `Delete`).
+  - TUI supports `:rename <title>`, `:pin`, and `p` to toggle pin in `Modal::History`.
+- **Settings `"Test"` connection button (`src/ui/settings.rs`)**: Tests the selected provider's credentials/endpoint in the background and reports model count and round-trip latency in ms.
+- **One-click `Retry` on failed replies & streaming cursor (`src/ui/native_chat.rs`)**: Error cards now include an inline `Retry` button (`regenerate_last_reply`), and active Markdown streams show a subtle pulsing Terracotta `▍` cursor.
+
+### Changed
+
+- **Thread tables, artifact titles & auto-titles (`src/ui/markdown_gtk.rs`, `src/storage/db.rs`, `assets/style*.css`)**:
+  - Inline artifacts now extract real titles from HTML/SVG `<title>` tags or Markdown `# Heading` lines instead of generic labels.
+  - GFM tables render with tinted header cells (`.md-table-th`), row dividers (`.md-table-td`), and subtle alternating row shading (`.md-table-row-alt`).
+  - `derive_title_from_prompt` strips leading markdown markers/code fences and trims cleanly on word boundaries.
+- **Settings safety & Shortcuts dialog (`src/ui/settings.rs`, `src/ui/window.rs`, `src/ui/web_portal.rs`)**:
+  - Deleting a provider profile now requires confirmation via `adw::AlertDialog`.
+  - Collapsed `"Add Custom Provider"` behind an `adw::ExpanderRow` and unified `.hypr-success-banner` / `.hypr-error-banner` classes on Hyprland hotkey actions.
+  - Split multi-shortcut entries in the Keyboard Shortcuts dialog into individual `.hypr-keycap` pills separated by `/`.
+  - Web Portal `Back` and `Forward` buttons automatically enable/disable based on `can_go_back()` / `can_go_forward()`.
+
+---
+
 ## [0.7.0] - 2026-12-10
 
 Sprint 1 Design Engineering Overhaul (GUI + TUI): fixes silent CSS breakage, unifies 100% bundled `hp-*-symbolic` icons, declutters the Welcome/Header/Composer chrome, adds the TUI `:edit` picker modal + GUI branch indicator, and upgrades TUI Markdown & layout to truecolor Obsidian Slate parity.
@@ -317,7 +345,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.5.2...v0.6.0
