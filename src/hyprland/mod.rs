@@ -4,11 +4,12 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
+
+use crate::platform::ipc::LocalStream;
 
 use crate::{APP_ID, APP_NAME, TUI_APP_ID};
 use crate::storage::config::{AppConfig, format_hyprland_hotkey, socket_path, state_dir};
@@ -256,7 +257,7 @@ fn snapshot_client_geometry(client: &HyprClient) -> SavedGeometry {
 
 pub fn send_ipc_command(cmd: &str) -> bool {
     let path = socket_path();
-    let Ok(mut stream) = UnixStream::connect(&path) else {
+    let Ok(mut stream) = LocalStream::connect(&path) else {
         return false;
     };
     let line = format!("{cmd}\n");
@@ -281,7 +282,9 @@ pub struct HyprClientSnapshot {
 }
 
 pub fn hide_window() -> Result<()> {
-    let _ = snapshot_and_save_geometry();
+    if crate::platform::desktop::is_hyprland() {
+        let _ = snapshot_and_save_geometry();
+    }
     if send_ipc_command("HIDE") {
         return Ok(());
     }
@@ -289,6 +292,9 @@ pub fn hide_window() -> Result<()> {
 }
 
 pub fn restore_geometry_when_mapped() {
+    if !crate::platform::desktop::is_hyprland() {
+        return;
+    }
     restore_geometry_for(APP_ID, Some(APP_NAME), "window.json");
 }
 
@@ -346,6 +352,13 @@ fn restore_geometry_for(class_id: &str, preferred_title: Option<&str>, geom_file
 }
 
 pub fn toggle_or_launch() -> Result<()> {
+    if !crate::platform::desktop::is_hyprland() {
+        if !send_ipc_command("TOGGLE") {
+            launch_hyprpilot_detached()?;
+        }
+        return Ok(());
+    }
+
     if find_hyprpilot_client()?.is_some() {
         let _ = snapshot_and_save_geometry();
         if send_ipc_command("HIDE") {
@@ -362,6 +375,12 @@ pub fn toggle_or_launch() -> Result<()> {
 }
 
 pub fn toggle_tui_or_launch() -> Result<()> {
+    if !crate::platform::desktop::is_hyprland() {
+        return crate::platform::process::spawn_terminal_for_tui(&resolve_sibling_bin(
+            "hyprpilot-tui",
+        ));
+    }
+
     if let Some(client) = find_client_by_class(TUI_APP_ID, None)? {
         let mut geom = snapshot_client_geometry(&client);
         let prev = load_geometry_file("tui-window.json");
@@ -477,11 +496,12 @@ pub fn compute_zoomed_font_size(prev_font: f64, prev_cell_h: f64, cur_cell_h: f6
 }
 
 fn resolve_sibling_bin(name: &str) -> PathBuf {
+    let bin_name = crate::platform::fs::binary_filename(name);
     std::env::current_exe()
         .ok()
-        .and_then(|p| p.parent().map(|dir| dir.join(name)))
+        .and_then(|p| p.parent().map(|dir| dir.join(&bin_name)))
         .filter(|p| p.exists())
-        .unwrap_or_else(|| PathBuf::from(name))
+        .unwrap_or_else(|| PathBuf::from(bin_name))
 }
 
 fn launch_hyprpilot_detached() -> Result<()> {
@@ -490,11 +510,7 @@ fn launch_hyprpilot_detached() -> Result<()> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
-    }
+    crate::platform::process::detach_command(&mut cmd);
     cmd.spawn()
         .context("failed to launch hyprpilot binary")?;
     Ok(())

@@ -2,12 +2,13 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feat/**']
   pull_request:
     branches: [main]
 
 jobs:
-  check-and-test:
+  arch-linux:
+    name: Arch Linux (GTK4 + WebKitGTK + TUI + Docs)
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
@@ -29,3 +30,72 @@ jobs:
 
       - name: Build release binaries
         run: cargo build --release --locked --bins
+
+  ubuntu-debian:
+    name: Ubuntu 24.04 / Debian (GTK4 + WebKitGTK + .deb)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Ubuntu/Debian build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev \
+            libsqlite3-dev poppler-utils
+
+      - name: Install Rust toolchain (1.92+)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run unit and integration tests
+        run: cargo test --locked
+
+      - name: Build release binaries
+        run: cargo build --release --locked --bins
+
+      - name: Verify .deb package build
+        run: |
+          ./scripts/build-deb.sh target/release dist/deb-test
+          dpkg-deb --info dist/deb-test/*.deb
+
+  macos:
+    name: macOS Apple Silicon (GTK4 GUI + TUI + Daemon)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Homebrew GTK4 / Libadwaita / Poppler
+        run: |
+          brew update
+          brew install gtk4 libadwaita pkg-config poppler
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run headless TUI & Daemon tests
+        run: cargo test --locked --no-default-features
+
+      - name: Run GTK4 GUI tests (without WebKitGTK)
+        run: cargo test --locked --no-default-features --features gui
+
+      - name: Build macOS release binaries (GUI + TUI + Daemon + Toggle)
+        run: cargo build --release --locked --no-default-features --features gui --bins
+
+  windows:
+    name: Windows x86_64 (TUI + Daemon + Toggle)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run unit and integration tests (headless cross-platform)
+        run: cargo test --locked --no-default-features
+
+      - name: Build Windows release binaries
+        run: cargo build --release --locked --no-default-features --bins

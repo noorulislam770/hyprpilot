@@ -21,8 +21,10 @@ pub mod hyprland;
 #[cfg(all(doc, not(doctest)))]
 pub mod manual;
 pub mod markdown;
+pub mod platform;
 pub mod preview;
 pub mod storage;
+#[cfg(feature = "gui")]
 pub mod ui;
 pub mod updater;
 
