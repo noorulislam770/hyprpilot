@@ -47,6 +47,45 @@
     border: 1px solid rgba(43, 122, 176, 0.42);
 }
 
+/* Sidebar toggle stays calm when open so it doesn't compete with composer focus. */
+.hypr-sidebar-toggle:checked {
+    background-color: transparent;
+    border-color: transparent;
+    color: #182030;
+}
+
+.hypr-sidebar-toggle:checked:hover {
+    background-color: rgba(24, 38, 66, 0.08);
+    color: #182030;
+}
+
+/* Linear/Raycast-style segmented track around the header ViewSwitcher. */
+.hypr-switcher-track {
+    background-color: rgba(24, 38, 66, 0.06);
+    border: 1px solid rgba(24, 38, 66, 0.10);
+    border-radius: 10px;
+    padding: 2px;
+}
+
+.hypr-switcher-track button {
+    border-radius: 8px;
+    min-height: 28px;
+    padding: 2px 10px;
+    color: #5B677E;
+    font-weight: 500;
+}
+
+.hypr-switcher-track button:hover {
+    color: #182030;
+}
+
+.hypr-switcher-track button:checked {
+    background-color: #FFFFFF;
+    color: #182030;
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(24, 38, 66, 0.10);
+}
+
 .hypr-header-close:hover {
     background-color: rgba(196, 90, 56, 0.16);
     color: #A84022;
@@ -82,11 +121,11 @@
     font-weight: 700;
 }
 
-/* Primary sidebar action: quiet surface, sky focus, keycap hint (no saturated fill). */
+/* Primary sidebar action: borderless flat nav row that illuminates on hover. */
 .claude-new-chat-btn {
-    background-color: #FFFFFF;
+    background-color: transparent;
     color: #182030;
-    border: 1px solid rgba(24, 38, 66, 0.14);
+    border: 1px solid transparent;
     border-radius: 9px;
     padding: 7px 10px;
     font-weight: 600;
@@ -94,8 +133,8 @@
 }
 
 .claude-new-chat-btn:hover {
-    background-color: rgba(43, 122, 176, 0.08);
-    border-color: rgba(43, 122, 176, 0.45);
+    background-color: rgba(27, 93, 140, 0.08);
+    border-color: rgba(27, 93, 140, 0.25);
 }
 
 .claude-new-chat-btn image {
@@ -113,16 +152,18 @@
 }
 
 .claude-sidebar-search {
-    background-color: #FFFFFF;
-    border: 1px solid rgba(24, 38, 66, 0.14);
+    background-color: rgba(24, 38, 66, 0.05);
+    border: 1px solid transparent;
     border-radius: 9px;
     color: #182030;
     padding: 1px 6px;
     min-height: 32px;
+    transition: background-color 120ms ease, border-color 120ms ease;
 }
 
 .claude-sidebar-search:focus-within {
-    border-color: rgba(43, 122, 176, 0.65);
+    background-color: #FFFFFF;
+    border-color: rgba(27, 93, 140, 0.55);
 }
 
 /* --------------------------------------------------------------------------
@@ -311,7 +352,8 @@
 }
 
 /* --------------------------------------------------------------------------
-
+ * Code Copy, Preview & Pill Toggles
+ * -------------------------------------------------------------------------- */
 .code-copy-btn {
     font-size: 11px;
     font-weight: 600;
@@ -337,8 +379,6 @@
 .code-preview-btn:hover {
     background-color: rgba(43, 122, 176, 0.24);
 }
-
-/* --------------------------------------------------------------------------
 
 .claude-pill-toggle {
     border-radius: 8px;
@@ -514,7 +554,8 @@
 }
 
 .hypr-welcome-recent {
-    margin-bottom: 22px;
+    margin-top: 24px;
+    margin-bottom: 0;
 }
 
 .hypr-welcome-recent-heading {

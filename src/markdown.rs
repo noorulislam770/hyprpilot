@@ -332,7 +332,7 @@ impl Renderer {
                         Span::styled(
                             s,
                             Style::default()
-                                .fg(Color::LightYellow)
+                                .fg(Color::Rgb(232, 186, 98))
                                 .add_modifier(Modifier::BOLD),
                         )
                     }
@@ -342,7 +342,7 @@ impl Renderer {
                             1 => "◦ ",
                             _ => "▪ ",
                         };
-                        Span::styled(sym, Style::default().fg(Color::LightMagenta))
+                        Span::styled(sym, Style::default().fg(Color::Rgb(105, 190, 225)))
                     }
                 };
                 self.pending_list_marker = Some(vec![Span::raw(indent), marker]);
@@ -451,15 +451,15 @@ impl Renderer {
     fn current_style(&self) -> Style {
         let mut style = if let Some(level) = self.heading {
             let color = match level {
-                HeadingLevel::H1 => Color::LightMagenta,
-                HeadingLevel::H2 => Color::LightCyan,
-                HeadingLevel::H3 => Color::LightBlue,
-                _ => Color::LightYellow,
+                HeadingLevel::H1 => Color::Rgb(217, 119, 87),
+                HeadingLevel::H2 => Color::Rgb(105, 190, 225),
+                HeadingLevel::H3 => Color::Rgb(196, 148, 232),
+                _ => Color::Rgb(232, 186, 98),
             };
             Style::default().fg(color).add_modifier(Modifier::BOLD)
         } else if self.link_url.is_some() {
             Style::default()
-                .fg(Color::LightCyan)
+                .fg(Color::Rgb(105, 190, 225))
                 .add_modifier(Modifier::UNDERLINED)
         } else if self.blockquote_depth > 0 {
             Style::default()
@@ -490,7 +490,7 @@ impl Renderer {
             if self.blockquote_depth > 0 {
                 let bars = "▎ ".repeat(self.blockquote_depth);
                 self.cur_spans
-                    .push(Span::styled(bars, Style::default().fg(Color::LightBlue)));
+                    .push(Span::styled(bars, Style::default().fg(Color::Rgb(105, 190, 225))));
             }
             if let Some(marker) = self.pending_list_marker.take() {
                 self.cur_spans.extend(marker);
@@ -523,8 +523,8 @@ impl Renderer {
         self.cur_spans.push(Span::styled(
             format!(" {code} "),
             Style::default()
-                .bg(Color::Rgb(42, 48, 62))
-                .fg(Color::LightYellow),
+                .bg(Color::Rgb(30, 38, 54))
+                .fg(Color::Rgb(232, 186, 98)),
         ));
     }
 
@@ -595,7 +595,7 @@ impl Renderer {
                     ) {
                     Color::Rgb(105, 190, 225)
                 } else if tok.contains('"') || tok.contains('\'') {
-                    Color::LightYellow
+                    Color::Rgb(232, 186, 98)
                 } else {
                     Color::Rgb(220, 230, 245)
                 };
@@ -604,11 +604,11 @@ impl Renderer {
         } else {
             for (idx, tok) in line.split_inclusive(' ').enumerate() {
                 let color = if idx == 0 && !tok.trim().starts_with('-') {
-                    Color::LightGreen
+                    Color::Rgb(118, 208, 152)
                 } else if tok.trim_start().starts_with('-') {
-                    Color::LightCyan
+                    Color::Rgb(105, 190, 225)
                 } else if tok.contains('"') || tok.contains('\'') {
-                    Color::LightYellow
+                    Color::Rgb(232, 186, 98)
                 } else {
                     Color::Rgb(220, 230, 245)
                 };
@@ -672,7 +672,7 @@ impl Renderer {
         let border_style = Style::default().fg(Color::Rgb(80, 110, 150));
         let cell_style = if is_header {
             Style::default()
-                .fg(Color::LightCyan)
+                .fg(Color::Rgb(105, 190, 225))
                 .add_modifier(Modifier::BOLD)
         } else {
             Style::default().fg(Color::Rgb(230, 235, 245))

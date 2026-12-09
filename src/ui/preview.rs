@@ -72,7 +72,7 @@ impl PreviewPane {
         mode_badge.add_css_class("hypr-preview-badge");
         mode_badge.set_valign(gtk4::Align::Center);
 
-        let go_btn = gtk4::Button::from_icon_name("go-next-symbolic");
+        let go_btn = gtk4::Button::from_icon_name("hp-chevron-right-symbolic");
         go_btn.add_css_class("flat");
         go_btn.add_css_class("hypr-header-action");
         go_btn.set_tooltip_text(Some("Load path"));
@@ -94,13 +94,13 @@ impl PreviewPane {
         pdf_bar.add_css_class("hypr-preview-subbar");
         pdf_bar.set_visible(false);
 
-        let pdf_prev_btn = gtk4::Button::from_icon_name("go-previous-symbolic");
+        let pdf_prev_btn = gtk4::Button::from_icon_name("hp-chevron-left-symbolic");
         pdf_prev_btn.add_css_class("flat");
         pdf_prev_btn.add_css_class("hypr-action-pill");
         pdf_prev_btn.set_tooltip_text(Some("Previous PDF page"));
         let pdf_page_lbl = gtk4::Label::new(Some("Page 1 / 1"));
         pdf_page_lbl.add_css_class("model-badge");
-        let pdf_next_btn = gtk4::Button::from_icon_name("go-next-symbolic");
+        let pdf_next_btn = gtk4::Button::from_icon_name("hp-chevron-right-symbolic");
         pdf_next_btn.add_css_class("flat");
         pdf_next_btn.add_css_class("hypr-action-pill");
         pdf_next_btn.set_tooltip_text(Some("Next PDF page"));
@@ -139,13 +139,13 @@ impl PreviewPane {
         empty_box.set_margin_start(24);
         empty_box.set_margin_end(24);
         let e_spark = gtk4::Label::new(Some("✦"));
-        e_spark.add_css_class("claude-welcome-spark");
+        e_spark.add_css_class("hypr-welcome-spark");
         let e_title = gtk4::Label::new(Some("Preview Engine"));
-        e_title.add_css_class("claude-welcome-title");
+        e_title.add_css_class("hypr-welcome-title");
         let e_sub = gtk4::Label::new(Some(
-            "Render HTML, SVG, PDFs, Markdown, Images, and source files.\nOr click Preview ↗ on any artifact inside Native Chat.",
+            "Render HTML, SVG, PDFs, Markdown, Images, and source files.\nOr click Expand on any artifact inside Native Chat.",
         ));
-        e_sub.add_css_class("claude-welcome-sub");
+        e_sub.add_css_class("hypr-welcome-sub");
         e_sub.set_justify(gtk4::Justification::Center);
         e_sub.set_wrap(true);
         let fmt_row = gtk4::FlowBox::new();

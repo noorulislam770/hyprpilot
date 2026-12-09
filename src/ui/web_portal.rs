@@ -56,22 +56,22 @@ impl WebPortalPane {
             scroller.set_hexpand(true);
             scroller.set_child(Some(&tab_bar));
 
-            let back_btn = gtk4::Button::from_icon_name("go-previous-symbolic");
+            let back_btn = gtk4::Button::from_icon_name("hp-chevron-left-symbolic");
             back_btn.set_tooltip_text(Some("Back"));
             back_btn.add_css_class("flat");
             back_btn.add_css_class("hypr-header-action");
 
-            let fwd_btn = gtk4::Button::from_icon_name("go-next-symbolic");
+            let fwd_btn = gtk4::Button::from_icon_name("hp-chevron-right-symbolic");
             fwd_btn.set_tooltip_text(Some("Forward"));
             fwd_btn.add_css_class("flat");
             fwd_btn.add_css_class("hypr-header-action");
 
-            let reload_btn = gtk4::Button::from_icon_name("view-refresh-symbolic");
+            let reload_btn = gtk4::Button::from_icon_name("hp-refresh-symbolic");
             reload_btn.set_tooltip_text(Some("Reload Portal"));
             reload_btn.add_css_class("flat");
             reload_btn.add_css_class("hypr-header-action");
 
-            let open_ext_btn = gtk4::Button::from_icon_name("external-link-symbolic");
+            let open_ext_btn = gtk4::Button::from_icon_name("hp-external-link-symbolic");
             open_ext_btn.set_tooltip_text(Some("Open current URL in external browser"));
             open_ext_btn.add_css_class("flat");
             open_ext_btn.add_css_class("hypr-header-action");
@@ -200,7 +200,7 @@ impl WebPortalPane {
         #[cfg(not(feature = "web-portal"))]
         {
             let status = libadwaita::StatusPage::new();
-            status.set_icon_name(Some("web-browser-symbolic"));
+            status.set_icon_name(Some("hp-globe-symbolic"));
             status.set_title("WebKitGTK Portals Disabled");
             status.set_description(Some(
                 "This binary was compiled without the 'web-portal' feature.\nInstall webkitgtk-6.0 on Arch (`sudo pacman -S webkitgtk-6.0`) and rebuild with default features.",

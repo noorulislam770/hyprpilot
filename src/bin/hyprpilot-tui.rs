@@ -25,7 +25,6 @@ mod theme {
     // Surface & border hierarchy
     pub const BORDER_IDLE: Color = Color::Rgb(58, 70, 92);
     pub const BORDER_ACTIVE: Color = Color::Rgb(105, 190, 225);
-    pub const BORDER_HEADER: Color = Color::Rgb(82, 96, 128);
     pub const BORDER_WARN: Color = Color::Rgb(217, 152, 74);
     pub const RULE_SUBTLE: Color = Color::Rgb(52, 62, 82);
 
@@ -48,6 +47,7 @@ mod theme {
     pub const BG_BADGE_LIVE: Color = Color::Rgb(116, 56, 30);
     pub const BG_CHIP_KEY: Color = Color::Rgb(40, 48, 66);
     pub const BG_CHIP_LABEL: Color = Color::Rgb(26, 32, 44);
+    pub const BG_HEADER: Color = Color::Rgb(16, 20, 29);
 
     pub const SCROLL_TRACK: Color = Color::Rgb(42, 50, 66);
     pub const SCROLL_THUMB: Color = Color::Rgb(110, 140, 182);
@@ -196,7 +196,7 @@ fn build_keycap_spans(defs: &[(&str, &str)], max_width: u16) -> Vec<Span<'static
     let mut spans = Vec::with_capacity(defs.len() * 3);
     let mut used = 0u16;
     for &(k, l) in defs {
-        let chip_w = (k.chars().count() + l.chars().count() + 3) as u16;
+        let chip_w = (k.width() + l.width() + 3) as u16;
         let sep_w = if spans.is_empty() { 0 } else { 1 };
         if used.saturating_add(sep_w + chip_w) > max_width {
             break;
@@ -3681,7 +3681,7 @@ impl TuiClient {
                     };
                     let title_txt = truncate_ellipsis(&c.title, text_max);
                     let title_pad = card_w
-                        .saturating_sub(gutter.chars().count() + title_txt.chars().count());
+                        .saturating_sub(gutter.width() + title_txt.width());
 
                     let sub_raw = if is_live {
                         format!("generating · {}", c.model)
@@ -3692,7 +3692,7 @@ impl TuiClient {
                     };
                     let sub_txt = truncate_ellipsis(&sub_raw, text_max);
                     let sub_pad = card_w
-                        .saturating_sub(sub_gutter.0.chars().count() + sub_txt.chars().count());
+                        .saturating_sub(sub_gutter.0.width() + sub_txt.width());
                     let sub_fg = if is_live {
                         pulse_color
                     } else if is_active || is_selected {
@@ -3816,11 +3816,11 @@ impl TuiClient {
         let copy_lbl = " Copy (y) ";
         let full_lbl = " Full ";
         let close_lbl = " × ";
-        let prev_w = prev_lbl.chars().count() as u16;
-        let next_w = next_lbl.chars().count() as u16;
-        let copy_w = copy_lbl.chars().count() as u16;
-        let full_w = full_lbl.chars().count() as u16;
-        let close_w = close_lbl.chars().count() as u16;
+        let prev_w = prev_lbl.width() as u16;
+        let next_w = next_lbl.width() as u16;
+        let copy_w = copy_lbl.width() as u16;
+        let full_w = full_lbl.width() as u16;
+        let close_w = close_lbl.width() as u16;
 
         self.last_preview_bar_rect = Some(parts[0]);
         let mut px = parts[0].x;
@@ -3875,7 +3875,7 @@ impl TuiClient {
             self.preview_close_x_range = Some((close_x0, pmax));
             let gap = close_x0.saturating_sub(px.saturating_sub(1)) as usize;
             let hint_txt = truncate_ellipsis("s:Side  p:Models", gap.saturating_sub(1));
-            let hint_pad = gap.saturating_sub(hint_txt.chars().count() + 1);
+            let hint_pad = gap.saturating_sub(hint_txt.width() + 1);
             if !hint_txt.is_empty() {
                 bar_spans.push(Span::raw(" "));
                 bar_spans.push(Span::styled(hint_txt, Style::default().fg(theme::TEXT_MUTED)));
@@ -4091,11 +4091,7 @@ impl TuiClient {
                     })
                     .collect()
             };
-            let switcher_raw = if focused {
-                " Models (Enter:Select | p:Preview) "
-            } else {
-                " Models (p:Preview) "
-            };
+            let switcher_raw = " Models ";
             let switcher_title =
                 truncate_ellipsis(switcher_raw, sections[1].width.saturating_sub(2) as usize);
             let model_list = List::new(model_items)
@@ -4388,7 +4384,7 @@ impl TuiClient {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([
-                Constraint::Length(3),
+                Constraint::Length(1),
                 Constraint::Min(6),
                 Constraint::Length(input_height),
                 Constraint::Length(1),
@@ -4450,22 +4446,22 @@ impl TuiClient {
             String::new()
         };
 
-        let inner_hdr_w = chunks[0].width.saturating_sub(2) as usize;
+        let inner_hdr_w = chunks[0].width as usize;
         let prov_budget = if chunks[0].width < 85 { 14 } else { 20 };
         let prov_name = truncate_ellipsis(&self.snap.provider_name, prov_budget);
         let prov_text = format!(" {prov_name} ");
 
-        let fixed_w = mode_text.chars().count()
+        let fixed_w = mode_text.width()
             + 1
-            + brand_text.chars().count()
+            + brand_text.width()
             + 1
-            + prov_text.chars().count()
+            + prov_text.width()
             + 1
-            + linux_text.chars().count()
+            + linux_text.width()
             + if bg_text.is_empty() {
                 0
             } else {
-                1 + bg_text.chars().count()
+                1 + bg_text.width()
             };
         let reserve_status = if self.snap.streaming || self.local_notice.is_some() {
             14usize
@@ -4479,8 +4475,8 @@ impl TuiClient {
         let model_text = format!(" {model_name} ");
 
         self.last_header_rect = chunks[0];
-        let hdr_start = chunks[0].x + 1;
-        let hdr_end = chunks[0].x + chunks[0].width.saturating_sub(1);
+        let hdr_start = chunks[0].x;
+        let hdr_end = chunks[0].x + chunks[0].width;
         let mut hx = hdr_start;
         let mut push_hdr_hitbox = |width: usize, act: Option<MouseAction>| {
             let x0 = hx;
@@ -4492,13 +4488,13 @@ impl TuiClient {
             }
             hx = x1.saturating_add(1);
         };
-        push_hdr_hitbox(mode_text.chars().count(), Some(MouseAction::ToggleMode));
-        push_hdr_hitbox(brand_text.chars().count(), None);
-        push_hdr_hitbox(prov_text.chars().count(), Some(MouseAction::OpenProvider));
-        push_hdr_hitbox(model_text.chars().count(), Some(MouseAction::OpenModel));
-        push_hdr_hitbox(linux_text.chars().count(), Some(MouseAction::ToggleLinux));
+        push_hdr_hitbox(mode_text.width(), Some(MouseAction::ToggleMode));
+        push_hdr_hitbox(brand_text.width(), None);
+        push_hdr_hitbox(prov_text.width(), Some(MouseAction::OpenProvider));
+        push_hdr_hitbox(model_text.width(), Some(MouseAction::OpenModel));
+        push_hdr_hitbox(linux_text.width(), Some(MouseAction::ToggleLinux));
         if !bg_text.is_empty() {
-            push_hdr_hitbox(bg_text.chars().count(), Some(MouseAction::OpenHistory));
+            push_hdr_hitbox(bg_text.width(), Some(MouseAction::OpenHistory));
         }
 
         let rem_status_w = (hdr_end.saturating_sub(hx)) as usize;
@@ -4560,12 +4556,8 @@ impl TuiClient {
         }
         header_spans.push(status_span);
 
-        let header = Paragraph::new(Line::from(header_spans)).block(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(theme::BORDER_HEADER)),
-        );
+        let header = Paragraph::new(Line::from(header_spans))
+            .style(Style::default().bg(theme::BG_HEADER));
         frame.render_widget(header, chunks[0]);
 
         // Chat Transcript (pre-wrapped so prefixes & span styles never break across lines)
@@ -4623,11 +4615,12 @@ impl TuiClient {
         } else {
             for m in &self.snap.messages {
                 let start = lines.len();
+                let msg_model = m.model.as_deref().unwrap_or(&self.snap.model);
                 render_styled_message(
                     &mut lines,
                     &m.role,
                     &m.content,
-                    &self.snap.model,
+                    msg_model,
                     false,
                     inner_width,
                     m.stats.as_ref(),
@@ -4642,7 +4635,7 @@ impl TuiClient {
                     if let Some(hdr) = lines.get(start) {
                         let plain: String = hdr.spans.iter().map(|s| s.content.as_ref()).collect();
                         if let Some(pos) = plain.find("[Copy]") {
-                            let x0 = plain[..pos].chars().count() as u16;
+                            let x0 = plain[..pos].width() as u16;
                             self.copy_button_hitboxes
                                 .push((start, x0, x0 + 6, m.content.clone()));
                         }
@@ -4668,7 +4661,7 @@ impl TuiClient {
                             if let Some(block_body) = code_blocks.get(code_idx) {
                                 let plain: String =
                                     line.spans.iter().map(|s| s.content.as_ref()).collect();
-                                let prefix_w = plain.chars().count() as u16;
+                                let prefix_w = plain.width() as u16;
                                 line.spans.push(Span::raw(" "));
                                 line.spans.push(Span::styled(
                                     "[Copy]",
@@ -4829,31 +4822,14 @@ impl TuiClient {
         }
 
         // Input Box (vertically expanding, wrapped)
-        let narrow_input = center_area.width < 72;
         let input_title = if self.snap.streaming {
-            if narrow_input {
-                " Streaming (Ctrl+G: Chats | :stop) "
-            } else {
-                " Streaming (Tab/Ctrl+G: Switch chat | :stop to cancel) "
-            }
+            " Streaming "
         } else {
             match self.vim_mode {
-                VimMode::Insert => {
-                    if narrow_input {
-                        " Ask (Enter: Send | Esc: Normal) "
-                    } else {
-                        " Ask (Enter: Send | Esc: Normal | Ctrl+Bksp: Del Word) "
-                    }
-                }
-                VimMode::Normal => {
-                    if narrow_input {
-                        " Normal (i: Insert | j/k | ?: Help) "
-                    } else {
-                        " Normal (i: Insert | j/k: Scroll | /: Search | :: Cmd | ?: Help) "
-                    }
-                }
-                VimMode::Search => " Search (Enter: Jump | Esc: Cancel) ",
-                VimMode::Command => " Command (Enter: Run | Esc: Cancel) ",
+                VimMode::Insert => " Prompt ",
+                VimMode::Normal => " Normal ",
+                VimMode::Search => " Search ",
+                VimMode::Command => " Command ",
             }
         };
         let input_border = if self.snap.streaming {
@@ -4885,7 +4861,7 @@ impl TuiClient {
         frame.render_widget(input_box, chunks[2]);
         if self.snap.streaming && chunks[2].width >= 20 {
             let stop_lbl = " ■ Stop (Ctrl+X) ";
-            let stop_w = stop_lbl.chars().count() as u16;
+            let stop_w = stop_lbl.width() as u16;
             let stop_x = (chunks[2].x + chunks[2].width).saturating_sub(stop_w + 1);
             if stop_x > chunks[2].x + 2 {
                 let srect = Rect {
@@ -4917,7 +4893,7 @@ impl TuiClient {
             let help_reserve = 8u16; // room for " +? " overflow pill when truncated
             let mut overflowed = false;
             for (i, &(k, l, act)) in defs.iter().enumerate() {
-                let chip_w = (k.chars().count() + l.chars().count() + 3) as u16;
+                let chip_w = (k.width() + l.width() + 3) as u16;
                 let sep_w = if spans.is_empty() { 0 } else { 1 };
                 let has_more = i + 1 < defs.len();
                 let limit = if has_more {
@@ -6535,7 +6511,13 @@ fn render_styled_message(
                 lead,
                 Span::styled(line.to_string(), Style::default().fg(theme::TEXT_PRIMARY)),
             ]);
-            out.extend(wrap_styled_line_preserving_prefix(raw, 1, max_width));
+            let mut wrapped = wrap_styled_line_preserving_prefix(raw, 2, max_width);
+            for cont in wrapped.iter_mut().skip(1) {
+                if cont.spans.len() > 1 {
+                    cont.spans[1] = Span::raw("  ");
+                }
+            }
+            out.extend(wrapped);
         }
         if !any_line {
             out.push(Line::from(vec![

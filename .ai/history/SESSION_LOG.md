@@ -4,6 +4,16 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.7.0` — Sprint 1 Design Engineering Overhaul (2026-12-10, Antigravity + Design Engineer)
+
+- **Process**: Spawned dedicated `design-engineer` subagent for a full GUI + TUI audit and strict post-sprint Gatekeeper review (`CARGO_BUILD_JOBS=2` for i5 11th gen / 16GB RAM).
+- **GUI & CSS**: Fixed P0 unclosed `/*` block comments in `assets/style.css` and `assets/style_light.css` that disabled `.code-copy-btn`, `.code-preview-btn`, and `.claude-pill-toggle`; achieved 100% bundled `hp-*-symbolic` icon coverage across all `src/ui/` files; added `.hypr-switcher-track` segmented header switcher; flattened `New chat` and recessed `Search chats`; hid redundant `"New chat"` header title on Welcome; removed permanent `:checked` border on `sidebar_btn`, duplicate model caption, and composer `↻` button; delayed startup connecting banner by 250ms; gated `.hypr-welcome-recent` below suggestion chips when sidebar is collapsed; added `⑂` branch indicator in Recents.
+- **TUI**: Added `Modal::EditPicker` for `:edit` without argument; replaced all raw 16-color `Color::Light*` ANSI constants in `src/markdown.rs` with Obsidian Slate truecolor RGBs; reduced TUI header to a 1-row borderless bar (`theme::BG_HEADER`); simplified Composer/Models border titles; fixed `m.model` per-message attribution, user-prompt hanging indent, and `.width()` display-width hitbox calculations.
+- **Gatekeeper Catch**: Caught and fixed a 2-span prefix wrap bug in `role == "error"` before sign-off.
+- **Verification**: `CARGO_BUILD_JOBS=2 cargo test --offline --locked` (61 passed, 0 warnings), `./scripts/docs.sh check` clean, `./target/release/hyprpilot --self-test` (`GUI_SELF_TEST_OK`).
+
+---
+
 ## `v0.6.1` — Finish the v0.6.0 visual QA pass (2026-12-02, Claude Code)
 
 - **Changes**: `adw::Breakpoint` (`max-width: 720sp`) in `build_main_window_inner` collapses the sidebar to overlay mode, sets the switcher to `ViewSwitcherPolicy::Narrow`, and caps the chat title at 10 chars (default 28 → 20); `NativeChatPane::clear_input` drops `borrow_mut()` before `set_text` (the `changed` handler re-borrows state); `focus_search` re-grabs focus on an idle tick; `icons::install` also writes the app icon into the runtime icon dir.

@@ -96,10 +96,14 @@ fn build_main_window_inner(
 
     let sidebar_settings_btn = gtk4::Button::new();
     let s_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    s_row.append(&gtk4::Image::from_icon_name("emblem-system-symbolic"));
-    let s_lbl = gtk4::Label::new(Some("Settings & Hotkeys"));
+    s_row.append(&gtk4::Image::from_icon_name("hp-settings-symbolic"));
+    let s_lbl = gtk4::Label::new(Some("Settings"));
+    s_lbl.set_hexpand(true);
     s_lbl.set_xalign(0.0);
+    let s_key = gtk4::Label::new(Some("Ctrl ,"));
+    s_key.add_css_class("hypr-keycap");
     s_row.append(&s_lbl);
+    s_row.append(&s_key);
     sidebar_settings_btn.set_child(Some(&s_row));
     sidebar_settings_btn.set_tooltip_text(Some("Open Settings (Ctrl+,)"));
     sidebar_settings_btn.add_css_class("flat");
@@ -116,6 +120,7 @@ fn build_main_window_inner(
     sidebar_btn.set_tooltip_text(Some("Sidebar toggle (Ctrl+B)"));
     sidebar_btn.add_css_class("flat");
     sidebar_btn.add_css_class("hypr-header-action");
+    sidebar_btn.add_css_class("hypr-sidebar-toggle");
     sidebar_btn.set_active(true);
 
     // Compact brand logo in the headerbar when the sidebar (which carries its own brand row) is closed.
@@ -129,19 +134,22 @@ fn build_main_window_inner(
     hb_name.add_css_class("claude-brand");
     let hb_sep = gtk4::Label::new(Some("·"));
     hb_sep.add_css_class("hypr-header-brand-sep");
+    hb_sep.set_visible(false);
     header_brand.append(&hb_spark);
     header_brand.append(&hb_name);
     header_brand.append(&hb_sep);
     header_brand.set_visible(false);
 
-    let chat_title_lbl = gtk4::Label::new(Some("New chat"));
+    let chat_title_lbl = gtk4::Label::new(Some(""));
     chat_title_lbl.add_css_class("claude-header-title");
     chat_title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    chat_title_lbl.set_max_width_chars(20);
+    chat_title_lbl.set_max_width_chars(34);
+    chat_title_lbl.set_visible(false);
 
     let switcher = adw::ViewSwitcher::new();
     switcher.set_stack(Some(&view_stack));
     switcher.set_policy(adw::ViewSwitcherPolicy::Wide);
+    switcher.add_css_class("hypr-switcher-track");
     switcher.set_tooltip_text(Some("Switch between Chat (Ctrl+1) and Web Portals (Ctrl+2)"));
 
     let preview_toggle_btn = gtk4::ToggleButton::new();
@@ -176,7 +184,7 @@ fn build_main_window_inner(
         menu_box.append(&btn);
         btn
     };
-    let settings_btn = menu_row("emblem-system-symbolic", "Settings", "Ctrl ,");
+    let settings_btn = menu_row("hp-settings-symbolic", "Settings", "Ctrl ,");
     settings_btn.set_tooltip_text(Some("Open Settings (Ctrl+,)"));
     let shortcuts_btn = menu_row("hp-code-symbolic", "Keyboard Shortcuts", "F1");
     shortcuts_btn.set_tooltip_text(Some("View all keyboard shortcuts (F1)"));
@@ -270,12 +278,23 @@ fn build_main_window_inner(
         preview_pane.set_on_close(move || spo(false));
     }
 
+    let apply_header_title: Rc<dyn Fn(&str)> = Rc::new({
+        let lbl = chat_title_lbl.clone();
+        let sep = hb_sep.clone();
+        move |t: &str| {
+            let show = !t.trim().is_empty() && t != "New chat";
+            lbl.set_text(if show { t } else { "" });
+            lbl.set_visible(show);
+            sep.set_visible(show);
+        }
+    });
+
     if let Some(path_str) = initial_preview {
         preview_pane.open_file(&expand_user_path(path_str));
         set_preview_open(true);
     } else if config.borrow().default_view == "portal" {
         view_stack.set_visible_child_name("portal");
-        chat_title_lbl.set_text("Web Portals");
+        apply_header_title("Web Portals");
         portal_pane.ensure_active_loaded();
     } else {
         view_stack.set_visible_child_name("native");
@@ -295,13 +314,13 @@ fn build_main_window_inner(
 
     // Update header title when active chat changes (preserving it across Portal switches)
     {
-        let lbl = chat_title_lbl.clone();
+        let set_title = apply_header_title.clone();
         let lnt = last_native_title.clone();
         let vs = view_stack.clone();
         native_pane.set_on_title_change(move |t| {
             *lnt.borrow_mut() = t.to_string();
             if vs.visible_child_name().as_deref() != Some("portal") {
-                lbl.set_text(t);
+                set_title(t);
             }
         });
     }
@@ -311,12 +330,12 @@ fn build_main_window_inner(
     {
         let vs = view_stack.clone();
         let sp = split.clone();
-        let lbl = chat_title_lbl.clone();
+        let set_title = apply_header_title.clone();
         let lnt = last_native_title.clone();
         native_pane.set_on_conversation_opened(move || {
             if vs.visible_child_name().as_deref() != Some("native") {
                 vs.set_visible_child_name("native");
-                lbl.set_text(&lnt.borrow());
+                set_title(&lnt.borrow());
             }
             if sp.is_collapsed() {
                 sp.set_show_sidebar(false);
@@ -368,14 +387,17 @@ fn build_main_window_inner(
     {
         let sb = sidebar_btn.clone();
         let hb = header_brand.clone();
+        let np = native_pane.clone();
         split.connect_show_sidebar_notify(move |sp| {
             let shown = sp.shows_sidebar();
             if sb.is_active() != shown {
                 sb.set_active(shown);
             }
             hb.set_visible(!shown);
+            np.set_sidebar_open(shown);
         });
     }
+    native_pane.set_sidebar_open(split.shows_sidebar());
     // Automatically open the chat history sidebar whenever the window enters fullscreen mode.
     {
         let sp = split.clone();
@@ -390,18 +412,18 @@ fn build_main_window_inner(
     {
         let pp = portal_pane.clone();
         let np = native_pane.clone();
-        let title_lbl = chat_title_lbl.clone();
+        let set_title = apply_header_title.clone();
         let lnt = last_native_title.clone();
         view_stack.connect_visible_child_name_notify(move |vs| {
             let name = vs.visible_child_name();
             let active = name.as_deref().unwrap_or("native");
             match active {
                 "portal" => {
-                    title_lbl.set_text("Web Portals");
+                    set_title("Web Portals");
                     pp.ensure_active_loaded();
                 }
                 _ => {
-                    title_lbl.set_text(&lnt.borrow());
+                    set_title(&lnt.borrow());
                     np.focus_input();
                 }
             }

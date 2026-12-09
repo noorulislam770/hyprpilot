@@ -10,6 +10,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.7.0] - 2026-12-10
+
+Sprint 1 Design Engineering Overhaul (GUI + TUI): fixes silent CSS breakage, unifies 100% bundled `hp-*-symbolic` icons, declutters the Welcome/Header/Composer chrome, adds the TUI `:edit` picker modal + GUI branch indicator, and upgrades TUI Markdown & layout to truecolor Obsidian Slate parity.
+
+### Added
+
+- **TUI `:edit` prompt picker modal (`src/bin/hyprpilot-tui.rs`)**: Running `:edit` without a number on chats with 2+ user prompts opens `Modal::EditPicker` (`↑/↓`, `1-9`, `Enter`, mouse click, `Esc`) to pick any earlier prompt to edit and branch.
+- **GUI branch indicator in Recents (`src/ui/native_chat.rs`, `assets/style*.css`)**: Branched conversations strip the noisy `" (branch)"` suffix in the Recents title and show a Sky Focus `⑂` badge (`.hypr-recent-branch-badge`).
+- **7 new bundled `hp-*-symbolic` icons (`src/ui/icons.rs`)**: Added `hp-settings-symbolic`, `hp-chevron-left-symbolic`, `hp-chevron-right-symbolic`, `hp-refresh-symbolic`, `hp-external-link-symbolic`, `hp-server-symbolic`, and `hp-pin-symbolic` so zero unbundled theme icons remain in `src/ui/`.
+
+### Changed
+
+- **GUI Header, Sidebar & Welcome Declutter (`src/ui/window.rs`, `src/ui/native_chat.rs`, `assets/style*.css`)**:
+  - Styled `adw::ViewSwitcher` inside a Linear/Raycast segmented track (`.hypr-switcher-track`) with an elevated active pill.
+  - Made `New chat` a borderless flat nav row and `Search chats` recessed until focus; updated sidebar footer to `"Settings [Ctrl ,]"` for visual symmetry.
+  - Hid redundant `"New chat"` header title on the empty Welcome page, removed the permanent `:checked` Sky Focus outline from `sidebar_btn` (`.hypr-sidebar-toggle`), removed duplicate model caption text and `↻` button from the composer cluster, and delayed the `"Connecting to hyprpilotd..."` banner by `250ms` to prevent startup flash.
+  - Gated `.hypr-welcome-recent` to only display when the sidebar is collapsed and positioned it below the suggestion chips so the hero greeting stays anchored.
+- **TUI Quiet Chrome & Truecolor Markdown (`src/markdown.rs`, `src/bin/hyprpilot-tui.rs`)**:
+  - Replaced all raw 16-color `Color::Light*` ANSI constants in `src/markdown.rs` with `.ai/DESIGN_SYSTEM.md` Obsidian Slate truecolor RGB tokens.
+  - Reduced the TUI header from a 3-row boxed bar to a sleek 1-row borderless bar (`theme::BG_HEADER`), reclaiming 2 vertical rows for the transcript.
+  - Simplified verbose parenthetical Composer and Models border titles to `" Prompt "`, `" Normal "`, `" Streaming "`, and `" Models "`.
+
+### Fixed
+
+- **Unclosed CSS block comments (`assets/style.css`, `assets/style_light.css`)**: Closed malformed `/* ---` headers that had silently disabled `.code-copy-btn`, `.code-preview-btn`, and `.claude-pill-toggle` in both dark and light themes.
+- **TUI historical model attribution & display-width hitboxes (`src/bin/hyprpilot-tui.rs`)**: Used `m.model` per historical message instead of always displaying the active model; aligned wrapped multi-line user prompt continuation rows with a clean hanging indent; replaced `.chars().count()` with `UnicodeWidthStr::width()` across header/footer/copy/preview/sidebar layout calculations.
+
+---
+
 ## [0.6.1] - 2026-12-02
 
 Finishes the visual QA pass that was interrupted during v0.6.0.
@@ -288,7 +317,10 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.6.1...v0.7.0
+[0.6.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.6.0...v0.6.1
+[0.6.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/noorulislam770/hyprpilot/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.4.1...v0.5.0

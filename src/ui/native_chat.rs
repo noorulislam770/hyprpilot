@@ -126,6 +126,7 @@ struct ChatState {
     live_render_pending: bool,
     syncing: bool,
     w_badge: gtk4::Label,
+    sidebar_open: bool,
     welcome_recent_box: gtk4::Box,
     welcome_recent_flow: gtk4::FlowBox,
     history_list: gtk4::ListBox,
@@ -140,7 +141,6 @@ struct ChatState {
     composer: gtk4::TextView,
     send_btn: gtk4::Button,
     stop_btn: gtk4::Button,
-    fetch_models_btn: gtk4::Button,
     provider_dropdown: gtk4::DropDown,
     provider_ids: Vec<String>,
     model_dropdown: gtk4::DropDown,
@@ -188,7 +188,7 @@ impl NativeChatPane {
         new_chat_btn.add_css_class("claude-new-chat-btn");
         new_chat_btn.set_tooltip_text(Some("Start a fresh conversation (Ctrl+N)"));
         let new_chat_inner = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        let new_chat_icon = gtk4::Image::from_icon_name("document-edit-symbolic");
+        let new_chat_icon = gtk4::Image::from_icon_name("hp-new-chat-symbolic");
         let new_chat_lbl = gtk4::Label::new(Some("New chat"));
         new_chat_lbl.set_hexpand(true);
         new_chat_lbl.set_xalign(0.0);
@@ -312,11 +312,11 @@ impl NativeChatPane {
             chip_buttons.push((btn, *prompt));
         }
 
-        welcome_box.append(&welcome_recent_box);
         welcome_box.append(&greet_row);
         welcome_box.append(&w_sub);
         welcome_box.append(&welcome_composer_slot);
         welcome_box.append(&chips_flow);
+        welcome_box.append(&welcome_recent_box);
         welcome_clamp.set_child(Some(&welcome_box));
 
         let welcome_scroll = gtk4::ScrolledWindow::new();
@@ -389,7 +389,7 @@ impl NativeChatPane {
 
         let status_lbl = gtk4::Label::new(None);
         status_lbl.add_css_class("hypr-composer-status");
-        status_lbl.set_halign(gtk4::Align::Start);
+        status_lbl.set_halign(gtk4::Align::Center);
         status_lbl.set_visible(false);
 
         let composer_card = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
@@ -454,11 +454,6 @@ impl NativeChatPane {
         model_dropdown.set_tooltip_text(Some("Switch model (Ctrl+M / F3)"));
         model_dropdown.set_enable_search(true);
 
-        let fetch_models_btn = gtk4::Button::from_icon_name("hp-retry-symbolic");
-        fetch_models_btn.set_tooltip_text(Some("Refresh model list (Ctrl+R / F5)"));
-        fetch_models_btn.add_css_class("flat");
-        fetch_models_btn.add_css_class("hypr-icon-action");
-
         let linux_btn = gtk4::ToggleButton::with_label("Linux Quick");
         linux_btn.add_css_class("hypr-mode-chip");
         linux_btn.set_tooltip_text(Some(
@@ -486,28 +481,22 @@ impl NativeChatPane {
         controls.append(&controls_spacer);
         controls.append(&provider_dropdown);
         controls.append(&model_dropdown);
-        controls.append(&fetch_models_btn);
         controls.append(&stop_btn);
         controls.append(&send_btn);
 
         composer_card.append(&composer_overlay);
         composer_card.append(&controls);
 
-        // Hint line under the composer (ChatGPT): active model + key hints.
-        let w_model_pill = config
-            .borrow()
-            .active_provider()
-            .map(|p| format!("{} · {}", p.name, p.model))
-            .unwrap_or_else(|| "No provider configured — open Settings".to_string());
-        let w_badge = gtk4::Label::new(Some(&w_model_pill));
+        // Quiet key hint under the composer; only warn when no provider is configured.
+        let has_provider = config.borrow().active_provider().is_some();
+        let w_badge = gtk4::Label::new(Some("No provider configured — open Settings (Ctrl+,)"));
         w_badge.add_css_class("hypr-composer-hint-model");
-        w_badge.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
+        w_badge.set_visible(!has_provider);
         let hint_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
         hint_row.add_css_class("hypr-composer-hint");
         hint_row.set_halign(gtk4::Align::Center);
         let hint_keys = gtk4::Label::new(Some("Enter to send · Shift+Enter for a new line"));
         hint_row.append(&w_badge);
-        hint_row.append(&gtk4::Label::new(Some("·")));
         hint_row.append(&hint_keys);
 
         composer_outer.append(&status_lbl);
@@ -597,6 +586,7 @@ impl NativeChatPane {
             live_render_pending: false,
             syncing: false,
             w_badge,
+            sidebar_open: true,
             welcome_recent_box,
             welcome_recent_flow,
             history_list: history_list.clone(),
@@ -609,7 +599,6 @@ impl NativeChatPane {
             composer: composer.clone(),
             send_btn: send_btn.clone(),
             stop_btn: stop_btn.clone(),
-            fetch_models_btn: fetch_models_btn.clone(),
             provider_dropdown: provider_dropdown.clone(),
             provider_ids: Vec::new(),
             model_dropdown: model_dropdown.clone(),
@@ -674,7 +663,6 @@ impl NativeChatPane {
             linux_btn,
             provider_dropdown,
             model_dropdown,
-            fetch_models_btn,
             chip_buttons,
         );
 
@@ -719,12 +707,21 @@ impl NativeChatPane {
             st.stop_btn.set_visible(false);
             st.send_btn.set_visible(true);
             st.send_btn.set_sensitive(false);
-            st.status_lbl.set_text(if initial {
-                "Connecting to hyprpilotd..."
+            if initial {
+                // Delay the startup connecting hint so fast local handshakes don't flash.
+                st.status_lbl.set_visible(false);
+                let pane_delay = self.clone();
+                gtk4::glib::timeout_add_local_once(Duration::from_millis(250), move || {
+                    let st = pane_delay.state.borrow();
+                    if st.reconnecting && st.daemon.is_none() {
+                        st.status_lbl.set_text("Connecting to hyprpilotd...");
+                        st.status_lbl.set_visible(true);
+                    }
+                });
             } else {
-                "Daemon disconnected — reconnecting..."
-            });
-            st.status_lbl.set_visible(true);
+                st.status_lbl.set_text("Daemon disconnected — reconnecting...");
+                st.status_lbl.set_visible(true);
+            }
         }
         let pane = self.clone();
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -862,7 +859,6 @@ impl NativeChatPane {
         linux_btn: gtk4::ToggleButton,
         provider_dropdown: gtk4::DropDown,
         model_dropdown: gtk4::DropDown,
-        fetch_models_btn: gtk4::Button,
         chip_buttons: Vec<(gtk4::Button, &'static str)>,
     ) {
         {
@@ -939,10 +935,6 @@ impl NativeChatPane {
                     }
                 }
             });
-        }
-        {
-            let pane = self.clone();
-            fetch_models_btn.connect_clicked(move |_| pane.fetch_models_for_active());
         }
         {
             let pane = self.clone();
@@ -1029,6 +1021,15 @@ impl NativeChatPane {
         gtk4::glib::idle_add_local_once(move || {
             entry.grab_focus();
         });
+    }
+
+    pub fn set_sidebar_open(&self, open: bool) {
+        let (box_w, has_history) = {
+            let mut st = self.state.borrow_mut();
+            st.sidebar_open = open;
+            (st.welcome_recent_box.clone(), !st.history.is_empty())
+        };
+        box_w.set_visible(!open && has_history);
     }
 
     pub fn open_provider_picker(&self) {
@@ -1246,7 +1247,7 @@ impl NativeChatPane {
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         let prov_list = gtk4::StringList::new(&refs);
 
-        let (dropdown, linux_btn, w_badge, fetch_btn, status_lbl, current_streaming) = {
+        let (dropdown, linux_btn, w_badge, status_lbl, current_streaming) = {
             let mut st = self.state.borrow_mut();
             st.syncing = true;
             st.provider_ids = ids;
@@ -1256,7 +1257,6 @@ impl NativeChatPane {
                 st.provider_dropdown.clone(),
                 st.linux_btn.clone(),
                 st.w_badge.clone(),
-                st.fetch_models_btn.clone(),
                 st.status_lbl.clone(),
                 st.current_streaming,
             )
@@ -1266,8 +1266,7 @@ impl NativeChatPane {
             dropdown.set_selected(active_idx as u32);
         }
         linux_btn.set_active(gs.linux_quick_mode);
-        w_badge.set_text(&format!("{} · {}", gs.provider_name, gs.model));
-        fetch_btn.set_sensitive(true);
+        w_badge.set_visible(gs.provider_name.trim().is_empty());
         if !current_streaming {
             // A failed reply is already shown as an error card in the thread; repeating it in
             // the status line above the composer is noise.
@@ -1299,7 +1298,6 @@ impl NativeChatPane {
     pub fn fetch_models_for_active(&self) {
         {
             let st = self.state.borrow();
-            st.fetch_models_btn.set_sensitive(false);
             st.status_lbl.set_text("Fetching available models...");
             st.status_lbl.set_visible(true);
         }
@@ -1478,7 +1476,7 @@ impl NativeChatPane {
             title_lbl.set_hexpand(true);
             row_box.append(&title_lbl);
 
-            let del_btn = gtk4::Button::from_icon_name("user-trash-symbolic");
+            let del_btn = gtk4::Button::from_icon_name("hp-trash-symbolic");
             del_btn.add_css_class("flat");
             del_btn.add_css_class("hypr-row-delete");
             del_btn.set_valign(gtk4::Align::Center);
@@ -1535,7 +1533,7 @@ impl NativeChatPane {
         while let Some(child) = flow.first_child() {
             flow.remove(&child);
         }
-        if history.is_empty() {
+        if history.is_empty() || self.state.borrow().sidebar_open {
             container.set_visible(false);
             return;
         }

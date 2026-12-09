@@ -96,11 +96,11 @@ pub fn show_settings_dialog<F>(
 
     let view_stack = adw::ViewStack::new();
     let p1 = view_stack.add_titled(&general_page, Some("general"), "General & Hyprland");
-    p1.set_icon_name(Some("preferences-system-symbolic"));
+    p1.set_icon_name(Some("hp-settings-symbolic"));
     let p2 = view_stack.add_titled(&providers_page, Some("providers"), "Native AI & Tokens");
-    p2.set_icon_name(Some("network-server-symbolic"));
+    p2.set_icon_name(Some("hp-server-symbolic"));
     let p3 = view_stack.add_titled(&portals_page, Some("portals"), "Web Portals");
-    p3.set_icon_name(Some("web-browser-symbolic"));
+    p3.set_icon_name(Some("hp-globe-symbolic"));
 
     let switcher = adw::ViewSwitcher::new();
     switcher.set_stack(Some(&view_stack));
@@ -167,7 +167,7 @@ fn build_general_page(
 ) -> (adw::PreferencesPage, RecordedCb) {
     let page = adw::PreferencesPage::new();
     page.set_title("General & Hyprland");
-    page.set_icon_name(Some("preferences-system-symbolic"));
+    page.set_icon_name(Some("hp-settings-symbolic"));
 
     // Hyprland Hotkey Group
     let hypr_group = adw::PreferencesGroup::new();
@@ -517,7 +517,7 @@ fn build_providers_page(
 ) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     page.set_title("Native AI & Tokens");
-    page.set_icon_name(Some("network-server-symbolic"));
+    page.set_icon_name(Some("hp-server-symbolic"));
 
     let guide_group = adw::PreferencesGroup::new();
     guide_group.set_title("Provider Key Links &amp; Web Sign-In");
@@ -595,7 +595,7 @@ fn build_providers_page(
     let headers_row = adw::EntryRow::new();
     headers_row.set_title("Extra Headers (comma-sep Key:Value)");
 
-    let del_prof_btn = gtk4::Button::from_icon_name("user-trash-symbolic");
+    let del_prof_btn = gtk4::Button::from_icon_name("hp-trash-symbolic");
     del_prof_btn.add_css_class("flat");
     del_prof_btn.set_valign(gtk4::Align::Center);
     del_prof_btn.set_tooltip_text(Some("Delete selected provider profile"));
@@ -1025,7 +1025,7 @@ fn build_portals_page(
 ) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     page.set_title("Web Portals");
-    page.set_icon_name(Some("web-browser-symbolic"));
+    page.set_icon_name(Some("hp-globe-symbolic"));
 
     let list_group = adw::PreferencesGroup::new();
     list_group.set_title("Configured AI Web Portals");
@@ -1041,7 +1041,7 @@ fn build_portals_page(
         row.set_use_markup(false);
         row.set_title(&portal.name);
         row.set_subtitle(&portal.url);
-        let rm_btn = gtk4::Button::from_icon_name("user-trash-symbolic");
+        let rm_btn = gtk4::Button::from_icon_name("hp-trash-symbolic");
         rm_btn.set_valign(gtk4::Align::Center);
         rm_btn.add_css_class("flat");
         rm_btn.set_tooltip_text(Some(&format!("Remove Web Portal {}", portal.name)));
