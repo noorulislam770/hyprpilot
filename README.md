@@ -57,7 +57,7 @@ sudo pacman -S --needed \
 Release binaries are built on Arch Linux, so they need an up-to-date Arch (or similarly current) system.
 
 ```bash
-VERSION=v0.8.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
+VERSION=v0.9.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
 curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot-${VERSION}-linux-x86_64.tar.gz"
 curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/SHA256SUMS.txt"
 sha256sum -c --ignore-missing SHA256SUMS.txt

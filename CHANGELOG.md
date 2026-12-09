@@ -10,6 +10,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.9.0] - 2026-12-10
+
+Sprint 3 — TUI Compact Sidebar, Curated Footer, Empty-State Harmony, and Dark/Light Focus Parity.
+
+### Changed
+
+- **TUI Compact History Sidebar (`src/bin/hyprpilot-tui.rs`)**:
+  - Replaced 3-row boxed cards with clean 2-row cards (showing ~50% more conversations at once) with a Sky Focus (`theme::ACCENT_PRIMARY`) active left gutter and bold title, plus inline `★` pin and `⑂` branch badges.
+  - Updated sidebar mouse hit-testing and scrollbar math to match the 2-row card stride.
+- **TUI Quiet Footer, Empty State & Tips Default (`src/bin/hyprpilot-tui.rs`, `src/storage/config.rs`)**:
+  - Curated the TUI footer to 5–6 context-relevant chips per mode (`Insert`, `Normal`, `Search`, `Command`) instead of a noisy 13-chip wall; removed unused `MouseAction` variants (`ToggleZen`, `CycleFocus`, `Quit`).
+  - Added a time-of-day greeting (`✦ Good morning/afternoon/evening`) to the TUI empty state for GUI parity without duplicating the header's `provider · model` metadata.
+  - Changed `TuiConfig.show_tips` default to `false` (still toggleable anytime via `:tips` or Help Tab 5).
+- **Light-Theme Token Alignment & `:focus-visible` Rings (`assets/style_light.css`, `assets/style.css`)**:
+  - Aligned Light-theme `.model-badge` (`#9E4725` Terracotta) and `.hypr-edit-banner` (`#1B5D8C` Sapphire Focus) to `.ai/DESIGN_SYSTEM.md`.
+  - Added keyboard `:focus-visible` Sky/Sapphire Focus outlines across `.hypr-header-action`, `.suggestion-chip`, `.hypr-mode-chip`, `.hypr-welcome-recent-card`, and `.hypr-recents > row`.
+
+---
+
 ## [0.8.0] - 2026-12-10
 
 Sprint 2 — Conversation Management (Rename & Pin), Thread/Table/Artifact Polish, and Settings & Web Portal Hardening.
@@ -345,7 +364,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.6.0...v0.6.1

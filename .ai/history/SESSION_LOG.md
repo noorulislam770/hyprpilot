@@ -4,6 +4,14 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.9.0` — Sprint 3: TUI Compact Sidebar, Curated Footer & Dark/Light Focus Parity (2026-12-10, Antigravity + Design Engineer)
+
+- **TUI (`src/bin/hyprpilot-tui.rs`, `src/storage/config.rs`)**: Compacted history sidebar from 3-row boxed cards to clean 2-row cards with Sky Focus (`theme::ACCENT_PRIMARY`) active left gutter/title and `★`/`⑂` badges (updating mouse hit-testing & scrollbar math); curated footer to 5–6 context-relevant chips per mode and removed 3 dead `MouseAction` variants; added time-of-day greeting (`✦ Good morning/afternoon/evening`) to TUI empty state; defaulted `TuiConfig.show_tips` to `false`.
+- **GUI CSS (`assets/style.css`, `assets/style_light.css`)**: Aligned Light-theme `.model-badge` (`#9E4725`) and `.hypr-edit-banner` (`#1B5D8C`) to `.ai/DESIGN_SYSTEM.md`; added `:focus-visible` Sky/Sapphire Focus outlines across interactive controls and Recents rows.
+- **Verification**: `cargo test --offline --locked` (61 passed, 0 warnings), `./scripts/docs.sh check` clean, `./target/release/hyprpilot --self-test` (`GUI_SELF_TEST_OK`), Design Gatekeeper approved.
+
+---
+
 ## `v0.8.0` — Sprint 2: Rename & Pin, Editorial Thread/Tables & Settings Hardening (2026-12-10, Antigravity + Design Engineer)
 
 - **Backend (`src/storage/db.rs`, `src/daemon.rs`)**: Added idempotent `pinned` and `parent_conversation_id` migrations, `ORDER BY pinned DESC, updated_at DESC, id DESC`, `rename_conversation`, `set_conversation_pinned`, word-boundary `derive_title_from_prompt`, `WireConversation.pinned`/`is_branch`, and `DaemonCmd::RenameConversation`/`SetConversationPinned`.

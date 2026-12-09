@@ -369,7 +369,7 @@ impl Default for TuiConfig {
             zen_mode: true,
             pane_ratios: [20, 60, 20],
             start_mode: "insert".to_string(),
-            show_tips: true,
+            show_tips: false,
             keybinds: TuiKeybinds::default(),
             layouts: BTreeMap::new(),
         }

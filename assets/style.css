@@ -91,6 +91,15 @@
     color: #F2A88E;
 }
 
+.hypr-header-action:focus-visible,
+.suggestion-chip:focus-visible,
+.hypr-mode-chip:focus-visible,
+.hypr-welcome-recent-card:focus-visible,
+.hypr-recents > row:focus-visible {
+    outline: 2px solid rgba(105, 190, 225, 0.65);
+    outline-offset: 2px;
+}
+
 /* --------------------------------------------------------------------------
  * Left Sidebar & Separated Chat Cards
  * -------------------------------------------------------------------------- */

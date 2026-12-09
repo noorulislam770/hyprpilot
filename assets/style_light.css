@@ -91,6 +91,15 @@
     color: #A84022;
 }
 
+.hypr-header-action:focus-visible,
+.suggestion-chip:focus-visible,
+.hypr-mode-chip:focus-visible,
+.hypr-welcome-recent-card:focus-visible,
+.hypr-recents > row:focus-visible {
+    outline: 2px solid rgba(27, 93, 140, 0.55);
+    outline-offset: 2px;
+}
+
 /* --------------------------------------------------------------------------
  * Left Sidebar & Separated Chat Cards
  * -------------------------------------------------------------------------- */
@@ -361,7 +370,7 @@
     border-radius: 7px;
     padding: 2px 8px;
     font-size: 10.5px;
-    color: #9E6914;
+    color: #9E4725;
     font-weight: 600;
 }
 
@@ -1165,7 +1174,7 @@
     border-radius: 12px;
     padding: 4px 6px 4px 10px;
     margin-bottom: 4px;
-    color: #1478AA;
+    color: #1B5D8C;
 }
 
 .hypr-edit-banner-text {

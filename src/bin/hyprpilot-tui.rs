@@ -415,7 +415,6 @@ enum MouseAction {
     OpenModel,
     ToggleLinux,
     TogglePreview,
-    ToggleZen,
     SwapSide,
     OpenHistory,
     OpenCopy,
@@ -423,9 +422,7 @@ enum MouseAction {
     EnterInsert,
     EnterSearch,
     EnterCommand,
-    CycleFocus,
     StopStream,
-    Quit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1305,7 +1302,6 @@ impl TuiClient {
             MouseAction::OpenModel => self.open_model_modal(),
             MouseAction::ToggleLinux => self.send_cmd(DaemonCmd::ToggleLinuxQuick),
             MouseAction::TogglePreview => self.toggle_artifact_preview(),
-            MouseAction::ToggleZen => self.send_cmd(DaemonCmd::ToggleZenMode),
             MouseAction::SwapSide => {
                 let next_side = if self.snap.preview_side == "left" {
                     "right"
@@ -1339,14 +1335,6 @@ impl TuiClient {
                 self.command_buf.clear();
                 self.vim_mode = VimMode::Command;
             }
-            MouseAction::CycleFocus => {
-                self.vim_mode = VimMode::Normal;
-                self.focus = match self.focus {
-                    FocusPane::History => FocusPane::Chat,
-                    FocusPane::Chat => FocusPane::Inspector,
-                    FocusPane::Inspector => FocusPane::History,
-                };
-            }
             MouseAction::StopStream => {
                 if let Some(cid) = self.snap.active_conversation_id {
                     self.pending_send = false;
@@ -1356,7 +1344,6 @@ impl TuiClient {
                     self.local_notice = Some("Stopping generation...".into());
                 }
             }
-            MouseAction::Quit => self.should_quit = true,
         }
     }
 
@@ -1690,7 +1677,7 @@ impl TuiClient {
                         if let Some(hlr) = self.last_history_list_rect {
                             if in_rect(hlr) {
                                 let idx =
-                                    self.history_state.offset() + ((me.row - hlr.y) / 3) as usize;
+                                    self.history_state.offset() + ((me.row - hlr.y) / 2) as usize;
                                 if let Some(conv) = self.snap.history.get(idx) {
                                     let id = conv.id;
                                     self.history_state.select(Some(idx));
@@ -3714,30 +3701,39 @@ impl TuiClient {
                     let (gutter, gutter_color) = if is_live {
                         (format!(" {spinner} "), pulse_color)
                     } else if is_active || is_selected {
-                        (" ┃ ".to_string(), theme::ACCENT_OK)
+                        (" ┃ ".to_string(), theme::ACCENT_PRIMARY)
+                    } else if c.pinned {
+                        (" ★ ".to_string(), theme::ACCENT_WARM)
                     } else {
                         ("   ".to_string(), theme::TEXT_MUTED)
                     };
                     let sub_gutter = if is_live {
                         (" ┃ ".to_string(), pulse_color)
                     } else if is_active || is_selected {
-                        (" ┃ ".to_string(), theme::ACCENT_OK)
+                        (" ┃ ".to_string(), theme::ACCENT_PRIMARY)
                     } else {
                         ("   ".to_string(), theme::TEXT_MUTED)
                     };
                     let title_fg = if is_live {
                         theme::ACCENT_WARM
                     } else if is_active {
-                        theme::ACCENT_OK
+                        theme::ACCENT_PRIMARY
                     } else {
                         theme::TEXT_PRIMARY
                     };
-                    let title_txt = truncate_ellipsis(&c.title, text_max);
+                    let raw_title = if c.is_branch {
+                        format!("⑂ {}", c.title.strip_suffix(" (branch)").unwrap_or(&c.title))
+                    } else {
+                        c.title.clone()
+                    };
+                    let title_txt = truncate_ellipsis(&raw_title, text_max);
                     let title_pad = card_w
                         .saturating_sub(gutter.width() + title_txt.width());
 
                     let sub_raw = if is_live {
                         format!("generating · {}", c.model)
+                    } else if c.pinned {
+                        format!("pinned · {}", c.model)
                     } else if is_active {
                         format!("active · {}", c.model)
                     } else {
@@ -3754,7 +3750,7 @@ impl TuiClient {
                         theme::TEXT_MUTED
                     };
 
-                    // 2-row card surface + 1 blank separator row so chats never pack together
+                    // Compact 2-row card surface (fits ~10+ chats on 24-row terminals)
                     ListItem::new(vec![
                         Line::from(vec![
                             Span::styled(
@@ -3782,13 +3778,12 @@ impl TuiClient {
                             Span::styled(sub_txt, Style::default().fg(sub_fg).bg(card_bg)),
                             Span::styled(" ".repeat(sub_pad), Style::default().bg(card_bg)),
                         ]),
-                        Line::from(""),
                     ])
                 })
                 .collect();
 
             frame.render_stateful_widget(List::new(items), list_area, &mut self.history_state);
-            let viewport_items = (list_area.height / 3).max(1) as usize;
+            let viewport_items = (list_area.height / 2).max(1) as usize;
             render_inner_scrollbar(
                 frame,
                 list_area,
@@ -4626,6 +4621,12 @@ impl TuiClient {
             for _ in 0..top_pad {
                 lines.push(Line::from(""));
             }
+            let greeting = match chrono::Timelike::hour(&chrono::Local::now()) {
+                5..=11 => "Good morning",
+                12..=16 => "Good afternoon",
+                17..=22 => "Good evening",
+                _ => "Burning the midnight oil?",
+            };
             lines.push(Line::from(vec![
                 Span::styled(
                     "✦ ",
@@ -4634,34 +4635,19 @@ impl TuiClient {
                         .add_modifier(Modifier::BOLD),
                 ),
                 Span::styled(
-                    "HyprPilot",
+                    greeting,
                     Style::default()
                         .fg(theme::TEXT_PRIMARY)
                         .add_modifier(Modifier::BOLD),
                 ),
             ]));
-            lines.push(Line::from(vec![
-                Span::styled(
-                    self.snap.provider_name.clone(),
-                    Style::default()
-                        .fg(theme::ACCENT_PRIMARY)
-                        .add_modifier(Modifier::BOLD),
-                ),
-                Span::styled("  •  ", Style::default().fg(theme::TEXT_MUTED)),
-                Span::styled(
-                    truncate_ellipsis(&self.snap.model, inner_width.saturating_sub(18).max(12)),
-                    Style::default()
-                        .fg(theme::ACCENT_WARM)
-                        .add_modifier(Modifier::BOLD),
-                ),
-            ]));
             lines.push(Line::from(""));
             lines.push(Line::from(Span::styled(
-                "Type a prompt below and press Enter to begin.",
+                "What can I help you with? Press Enter to send.",
                 Style::default().fg(theme::TEXT_SECONDARY),
             )));
             lines.push(Line::from(Span::styled(
-                "Esc: Normal mode  •  p: Preview  •  Ctrl+G: Chats  •  ?: Help",
+                "Esc: Normal  ·  Ctrl+G: Chats  ·  Ctrl+M: Model  ·  ?: Help",
                 Style::default().fg(theme::TEXT_MUTED),
             )));
             self.transcript_row_artifacts.resize(lines.len(), None);
@@ -5007,12 +4993,8 @@ impl TuiClient {
             (kb.search.as_str(), "Search", MouseAction::EnterSearch),
             (kb.command.as_str(), "Cmd", MouseAction::EnterCommand),
             (kb.toggle_preview.as_str(), "Preview", MouseAction::TogglePreview),
-            ("Alt+Z", "Zen", MouseAction::ToggleZen),
-            (kb.swap_side.as_str(), "Side", MouseAction::SwapSide),
             (kb.copy_section.as_str(), "Copy", MouseAction::OpenCopy),
-            ("Ctrl+W", "Pane", MouseAction::CycleFocus),
             (kb.help.as_str(), "Help", MouseAction::OpenHelp),
-            ("q", "Hide", MouseAction::Quit),
         ];
         let footer = match self.vim_mode {
             VimMode::Search => Paragraph::new(Line::from(vec![
@@ -5049,13 +5031,9 @@ impl TuiClient {
             VimMode::Insert => Paragraph::new(Line::from(build_chips(&[
                 ("Esc", "Normal", MouseAction::ToggleMode),
                 ("Ctrl+G", "Chats", MouseAction::OpenHistory),
-                ("Ctrl+P", "Provider", MouseAction::OpenProvider),
                 ("Ctrl+M", "Model", MouseAction::OpenModel),
                 ("Ctrl+E", "Preview", MouseAction::TogglePreview),
-                ("Alt+Z", "Zen", MouseAction::ToggleZen),
-                ("Ctrl+Y", "Copy", MouseAction::OpenCopy),
                 ("?", "Help", MouseAction::OpenHelp),
-                ("Ctrl+Q", "Quit", MouseAction::Quit),
             ]))),
         };
         frame.render_widget(footer, chunks[3]);
