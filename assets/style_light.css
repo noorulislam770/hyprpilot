@@ -201,6 +201,12 @@
     animation: hyprpilot-dot-pulse 1.0s ease-in-out infinite;
 }
 
+.hypr-recent-branch-badge {
+    color: #1B5D8C;
+    font-size: 11px;
+    font-weight: 700;
+}
+
 /* Delete appears only on hover, keyboard focus, or for the open chat. */
 .hypr-row-delete {
     opacity: 0;

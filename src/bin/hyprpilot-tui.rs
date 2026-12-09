@@ -598,6 +598,10 @@ enum Modal {
         anchor: Option<usize>,
         scroll: u16,
     },
+    EditPicker {
+        prompts: Vec<(usize, String)>,
+        list_state: ListState,
+    },
 }
 
 /// Owns raw mode + the alternate screen. Created *before* any terminal mode change so an early
@@ -1459,6 +1463,16 @@ impl TuiClient {
                             } => {
                                 let idx = list_state.offset() + rel;
                                 if idx < sections.len() {
+                                    list_state.select(Some(idx));
+                                    self.handle_modal_key(KeyCode::Enter);
+                                }
+                            }
+                            Modal::EditPicker {
+                                prompts,
+                                list_state,
+                            } => {
+                                let idx = list_state.offset() + rel;
+                                if idx < prompts.len() {
                                     list_state.select(Some(idx));
                                     self.handle_modal_key(KeyCode::Enter);
                                 }
@@ -2597,6 +2611,20 @@ impl TuiClient {
             .map(|(i, _)| i)
             .collect();
         let n = if arg.is_empty() {
+            if user_idx.len() >= 2 {
+                let prompts: Vec<(usize, String)> = user_idx
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &mi)| (i + 1, self.snap.messages[mi].content.clone()))
+                    .collect();
+                let mut list_state = ListState::default();
+                list_state.select(Some(prompts.len() - 1));
+                self.modal = Modal::EditPicker {
+                    prompts,
+                    list_state,
+                };
+                return;
+            }
             user_idx.len()
         } else {
             arg.parse::<usize>().unwrap_or(0)
@@ -2956,6 +2984,52 @@ impl TuiClient {
                 }
                 _ => return,
             }
+        }
+
+        if let Modal::EditPicker {
+            prompts,
+            list_state,
+        } = &mut self.modal
+        {
+            match code {
+                KeyCode::Esc | KeyCode::Char('q') => {
+                    self.modal = Modal::None;
+                }
+                KeyCode::Up | KeyCode::Char('k') => {
+                    if !prompts.is_empty() {
+                        let next = list_state.selected().map(|i| i.saturating_sub(1)).unwrap_or(0);
+                        list_state.select(Some(next));
+                    }
+                }
+                KeyCode::Down | KeyCode::Char('j') => {
+                    if !prompts.is_empty() {
+                        let next = list_state
+                            .selected()
+                            .map(|i| (i + 1).min(prompts.len() - 1))
+                            .unwrap_or(0);
+                        list_state.select(Some(next));
+                    }
+                }
+                KeyCode::Char(d @ '1'..='9') => {
+                    let idx = (d as u8 - b'1') as usize;
+                    if let Some((num, _)) = prompts.get(idx) {
+                        let num = *num;
+                        self.modal = Modal::None;
+                        self.start_branch_edit(&num.to_string());
+                    }
+                }
+                KeyCode::Enter => {
+                    if let Some(idx) = list_state.selected() {
+                        if let Some((num, _)) = prompts.get(idx) {
+                            let num = *num;
+                            self.modal = Modal::None;
+                            self.start_branch_edit(&num.to_string());
+                        }
+                    }
+                }
+                _ => {}
+            }
+            return;
         }
 
         if let Modal::CopyPicker {
@@ -3381,7 +3455,8 @@ impl TuiClient {
             | Modal::PreviewFull { .. }
             | Modal::ModelSpecs { .. }
             | Modal::CopyPicker { .. }
-            | Modal::CopyLines { .. } => {}
+            | Modal::CopyLines { .. }
+            | Modal::EditPicker { .. } => {}
         }
     }
 
@@ -3398,6 +3473,7 @@ impl TuiClient {
             Modal::History(_) => self.filtered_history().len(),
             Modal::MarkdownPicker { files, .. } => files.len(),
             Modal::CopyPicker { sections, .. } => sections.len(),
+            Modal::EditPicker { prompts, .. } => prompts.len(),
         }
     }
 
@@ -3413,7 +3489,8 @@ impl TuiClient {
             | Modal::Model(s)
             | Modal::History(s)
             | Modal::MarkdownPicker { list_state: s, .. }
-            | Modal::CopyPicker { list_state: s, .. } => Some(s),
+            | Modal::CopyPicker { list_state: s, .. }
+            | Modal::EditPicker { list_state: s, .. } => Some(s),
         }
     }
 
@@ -5859,6 +5936,79 @@ impl TuiClient {
                     &[("j/k", "Scroll"), ("PgUp/Dn", "Page"), ("Esc/q", "Close")],
                 );
             }
+            Modal::EditPicker {
+                prompts,
+                list_state,
+            } => {
+                let area = centered_rect(76, 65, frame.area());
+                self.last_modal_rect = Some(area);
+                let inner = render_modal_shell(
+                    frame,
+                    area,
+                    " Edit & Branch Prompt ",
+                    theme::BORDER_ACTIVE,
+                    theme::ACCENT_PRIMARY,
+                );
+                if inner.height < 5 || inner.width < 24 {
+                    return;
+                }
+                let parts = Layout::default()
+                    .direction(Direction::Vertical)
+                    .constraints([
+                        Constraint::Min(3),
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                    ])
+                    .split(inner);
+
+                let max_w = parts[0].width.saturating_sub(10).max(10) as usize;
+                let items: Vec<ListItem<'_>> = prompts
+                    .iter()
+                    .map(|(num, text)| {
+                        let single = text.replace('\n', " ");
+                        ListItem::new(Line::from(vec![
+                            Span::styled(
+                                format!(" [{num}] "),
+                                Style::default()
+                                    .fg(theme::ACCENT_PRIMARY)
+                                    .add_modifier(Modifier::BOLD),
+                            ),
+                            Span::styled(
+                                truncate_ellipsis(&single, max_w),
+                                Style::default().fg(theme::TEXT_PRIMARY),
+                            ),
+                        ]))
+                    })
+                    .collect();
+
+                self.last_modal_list_rect = Some(parts[0]);
+                let list = List::new(items).highlight_style(
+                    Style::default()
+                        .bg(theme::BG_SELECT)
+                        .fg(theme::TEXT_PRIMARY)
+                        .add_modifier(Modifier::BOLD),
+                );
+                frame.render_stateful_widget(list, parts[0], list_state);
+                render_inner_scrollbar(
+                    frame,
+                    parts[0],
+                    prompts.len(),
+                    parts[0].height as usize,
+                    list_state.selected().unwrap_or(0),
+                    theme::SCROLL_THUMB,
+                );
+                render_modal_footer(
+                    frame,
+                    parts[1],
+                    parts[2],
+                    &[
+                        ("↑/↓", "Select"),
+                        ("1-9", "Quick pick"),
+                        ("Enter", "Edit & branch"),
+                        ("Esc", "Cancel"),
+                    ],
+                );
+            }
             Modal::CopyPicker {
                 sections,
                 list_state,
@@ -7317,6 +7467,13 @@ mod tests {
             msg("user", "second"),
             msg("assistant", "a2"),
         ];
+        client.execute_vim_command("edit");
+        assert!(matches!(client.modal, Modal::EditPicker { .. }));
+        client.handle_key(KeyCode::Char('1'), KeyModifiers::NONE);
+        assert!(matches!(client.modal, Modal::None));
+        assert_eq!(client.input, "first");
+        assert_eq!(client.branch_target, Some((7, 0)));
+
         client.execute_vim_command("edit 2");
         assert_eq!(client.input, "second");
         // The local error row is not stored, so two saved messages precede prompt 2.

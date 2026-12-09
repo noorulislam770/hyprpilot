@@ -38,4 +38,4 @@
 ## Next
 - [x] **Daemon killed by a stale (pre-upgrade) GUI** → unforced `QuitDaemon` refused while the daemon is shared; spawned daemons reaped.
 - [ ] **Cross-platform port** (user's next milestone): the platform-specific surfaces are Unix sockets (`std::os::unix::net`), `hyprctl`/Hyprland toggling and window rules, `wl-copy`, Kitty terminal launch, XDG paths, and `process_group`. Plan the abstraction before changing code.
-- [ ] Optional: TUI `:edit` picker UI (currently by number); GUI branch indicator in Recents.
+- [x] Optional: TUI `:edit` picker UI (`Modal::EditPicker` when `:edit` is run without `N` on 2+ prompts); GUI branch indicator (`⑂`) in Recents.

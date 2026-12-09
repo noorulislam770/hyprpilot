@@ -1452,14 +1452,26 @@ impl NativeChatPane {
             let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
             row_box.add_css_class("hypr-recent-row-box");
 
+            let is_branch = conv.title.ends_with(" (branch)");
+            let display_title = conv
+                .title
+                .strip_suffix(" (branch)")
+                .unwrap_or(&conv.title);
+
             if is_streaming {
                 let dot = gtk4::Label::new(Some("●"));
                 dot.add_css_class("hypr-recent-live-dot");
                 dot.set_tooltip_text(Some("Generating a reply"));
                 row_box.append(&dot);
             }
+            if is_branch {
+                let branch_badge = gtk4::Label::new(Some("⑂"));
+                branch_badge.add_css_class("hypr-recent-branch-badge");
+                branch_badge.set_tooltip_text(Some("Branched conversation"));
+                row_box.append(&branch_badge);
+            }
 
-            let title_lbl = gtk4::Label::new(Some(&conv.title));
+            let title_lbl = gtk4::Label::new(Some(display_title));
             title_lbl.add_css_class("hypr-recent-title");
             title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             title_lbl.set_xalign(0.0);
