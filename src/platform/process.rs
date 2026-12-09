@@ -44,10 +44,11 @@ pub fn exec_or_relaunch(bin: &Path, args: &[&str]) -> Result<()> {
 pub fn spawn_terminal_for_tui(tui_bin: &Path) -> Result<()> {
     #[cfg(target_os = "macos")]
     {
+        let bin_str = tui_bin.to_string_lossy().into_owned();
         for (term, args) in [
-            ("kitty", vec!["--", tui_bin.to_string_lossy().into_owned()]),
-            ("wezterm", vec!["start".into(), "--".into(), tui_bin.to_string_lossy().into_owned()]),
-            ("alacritty", vec!["-e".into(), tui_bin.to_string_lossy().into_owned()]),
+            ("kitty", vec!["--".to_string(), bin_str.clone()]),
+            ("wezterm", vec!["start".into(), "--".into(), bin_str.clone()]),
+            ("alacritty", vec!["-e".into(), bin_str]),
         ] {
             let mut cmd = Command::new(term);
             cmd.args(&args)
