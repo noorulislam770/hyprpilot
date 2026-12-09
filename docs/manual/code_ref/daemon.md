@@ -7,7 +7,7 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 | File | Lines | Types / Consts | Functions & Methods | Tests |
 | --- | ---: | ---: | ---: | ---: |
 | [`src/daemon.rs`](#file-src-daemon-rs) ([src](../../../../src/hyprpilot/daemon.rs.html)) | 1956 | 14 | 35 | 6 |
-| [`src/bin/hyprpilotd.rs`](#file-src-bin-hyprpilotd-rs) ([src](../../../../src/hyprpilotd/hyprpilotd.rs.html)) | 14 | 0 | 1 | 0 |
+| [`src/bin/hyprpilotd.rs`](#file-src-bin-hyprpilotd-rs) ([src](../../../../src/hyprpilotd/hyprpilotd.rs.html)) | 26 | 0 | 1 | 0 |
 | [`build.rs`](#file-build-rs) ([src](../../../../src/hyprpilot_build/build.rs.html)) | 46 | 0 | 3 | 0 |
 
 <a id="file-src-daemon-rs"></a>
@@ -382,7 +382,7 @@ pub fn from_sender(tx: mpsc::UnboundedSender<DaemonCmd>) -> Self
 
 - **What it does**: Executes `from sender` on `DaemonHandle`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-7249)
+- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-7616)
 
 <a id="fn-src-daemon-rs-daemonhandle-send-1590"></a>
 
@@ -430,7 +430,7 @@ pub fn connect_or_spawn_daemon( role: ClientKind, ) -> Result<(DaemonHandle, mps
 
 - **What it does**: Establishes connection and initializes client state `connect or spawn daemon`; calls `daemon_socket_path`, `ensure_private_dir`, `try_connect_matching_build`, `try_acquire_pid_lock`.
 - **Calls**: [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-295), [`ensure_private_dir`](#fn-src-daemon-rs-ensure_private_dir-574), [`try_connect_matching_build`](#fn-src-daemon-rs-try_connect_matching_build-1729), [`try_acquire_pid_lock`](#fn-src-daemon-rs-try_acquire_pid_lock-540), [`spawn_daemon_process`](#fn-src-daemon-rs-spawn_daemon_process-1771)
-- **Called by**: [`NativeChatPane::connect_daemon_in_background`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-699), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-767), [`TuiClient::poll_connection`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_connection-900)
+- **Called by**: [`NativeChatPane::connect_daemon_in_background`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-699), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-799), [`TuiClient::poll_connection`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_connection-1064)
 
 <a id="fn-src-daemon-rs-read_line_unbuffered-1709"></a>
 
@@ -485,13 +485,13 @@ fn spawn_daemon_process() -> Result<()>
 
 <a id="file-src-bin-hyprpilotd-rs"></a>
 
-## File: `src/bin/hyprpilotd.rs` (14 lines) — [View Full Source](../../../../src/hyprpilotd/hyprpilotd.rs.html)
+## File: `src/bin/hyprpilotd.rs` (26 lines) — [View Full Source](../../../../src/hyprpilotd/hyprpilotd.rs.html)
 
 ### Functions & Methods (with Call Graph)
 
 <a id="fn-src-bin-hyprpilotd-rs-main-3"></a>
 
-#### `main` — `private` ([L3–L14](../../../../src/hyprpilotd/hyprpilotd.rs.html#3))
+#### `main` — `private` ([L3–L26](../../../../src/hyprpilotd/hyprpilotd.rs.html#3))
 
 ```rust,ignore
 fn main() -> Result<()>

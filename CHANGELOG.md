@@ -10,6 +10,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.10.0] - 2026-12-10
+
+Built-in App Updater (GUI, TUI & CLI) and Rich Friendly CLI `--help` Across All Four Binaries.
+
+### Added
+
+- **Built-in Self-Updater (`src/updater.rs`, `src/ui/window.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**:
+  - Checks GitHub Releases (`noorulislam770/hyprpilot`) against `CARGO_PKG_VERSION`, downloads the architecture-matched release tarball (`hyprpilot-<tag>-linux-<arch>.tar.gz`), verifies its SHA-256 digest against `SHA256SUMS.txt`, and atomically replaces all four binaries (`hyprpilot`, `hyprpilot-tui`, `hyprpilot-toggle`, `hyprpilotd`) plus the desktop SVG icon without corrupting running processes.
+  - **GUI**: Silent background check on launch reveals a sleek slide-down update banner (`.hypr-update-banner`) with `Update Now`, `Release Notes`, live download/verify/install progress, and one-click `Restart Now`; also accessible via the overflow menu (`Check for Updates`) and Settings → **Updates**.
+  - **TUI**: Silent background check on connect shows a subtle `↑ vX.Y.Z` header badge + status notice; `:update` opens `Modal::Update` with release notes, live progress, and one-key `r` in-place restart (`exec`).
+  - **CLI**: Added `--check-update` and `--update` flags to both `hyprpilot` and `hyprpilot-tui`.
+- **Rich, Friendly CLI `--help` for All 4 Binaries (`src/cli_help.rs`, `src/main.rs`, `src/bin/hyprpilot-tui.rs`, `src/bin/hyprpilot-toggle.rs`, `src/bin/hyprpilotd.rs`)**:
+  - Added comprehensive `--help` / `-h` output (overview, usage, every flag/mode, interactive commands, examples, config/data/socket paths, environment variables, and related binaries) to `hyprpilot`, `hyprpilot-tui`, `hyprpilot-toggle`, and `hyprpilotd`.
+  - Added clear error messages on unknown flags instead of silently ignoring them.
+
+---
+
 ## [0.9.0] - 2026-12-10
 
 Sprint 3 — TUI Compact Sidebar, Curated Footer, Empty-State Harmony, and Dark/Light Focus Parity.
@@ -364,7 +381,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.6.1...v0.7.0

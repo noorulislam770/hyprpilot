@@ -15,6 +15,7 @@
 //!   - [`preview`] & [`markdown`]: Format detection, Poppler PDF helpers, HTML/SVG helpers, Ratatui/ANSI Markdown
 
 pub mod ai;
+pub mod cli_help;
 pub mod daemon;
 pub mod hyprland;
 #[cfg(all(doc, not(doctest)))]
@@ -23,6 +24,7 @@ pub mod markdown;
 pub mod preview;
 pub mod storage;
 pub mod ui;
+pub mod updater;
 
 pub const APP_ID: &str = "dev.noor.HyprPilot";
 pub const TUI_APP_ID: &str = "dev.noor.HyprPilotTui";

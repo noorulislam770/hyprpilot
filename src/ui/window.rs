@@ -188,6 +188,8 @@ fn build_main_window_inner(
     settings_btn.set_tooltip_text(Some("Open Settings (Ctrl+,)"));
     let shortcuts_btn = menu_row("hp-code-symbolic", "Keyboard Shortcuts", "F1");
     shortcuts_btn.set_tooltip_text(Some("View all keyboard shortcuts (F1)"));
+    let check_update_btn = menu_row("hp-refresh-symbolic", "Check for Updates", "");
+    check_update_btn.set_tooltip_text(Some("Check GitHub Releases for a newer version of HyprPilot"));
     let fs_btn = menu_row("hp-expand-symbolic", "Fullscreen", "F11");
     fs_btn.set_tooltip_text(Some("Toggle Fullscreen (F11)"));
     menu_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
@@ -231,8 +233,213 @@ fn build_main_window_inner(
     header.pack_end(&menu_btn);
     header.pack_end(&preview_toggle_btn);
 
+    // In-app Update Notification Banner (revealed when a newer GitHub release is found)
+    let update_revealer = gtk4::Revealer::new();
+    update_revealer.set_transition_type(gtk4::RevealerTransitionType::SlideDown);
+    update_revealer.set_reveal_child(false);
+
+    let update_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
+    update_bar.add_css_class("hypr-update-banner");
+    update_bar.set_valign(gtk4::Align::Center);
+
+    let update_icon = gtk4::Image::from_icon_name("hp-sparkle-symbolic");
+    let update_lbl = gtk4::Label::new(None);
+    update_lbl.add_css_class("hypr-update-banner-text");
+    update_lbl.set_hexpand(true);
+    update_lbl.set_xalign(0.0);
+    update_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+
+    let update_notes_btn = gtk4::Button::with_label("Release Notes");
+    update_notes_btn.add_css_class("flat");
+    update_notes_btn.add_css_class("hypr-edit-banner-cancel");
+    update_notes_btn.set_visible(false);
+
+    let update_action_btn = gtk4::Button::with_label("Update Now");
+    update_action_btn.add_css_class("flat");
+    update_action_btn.add_css_class("hypr-update-action-btn");
+    update_action_btn.set_visible(false);
+
+    let update_dismiss_btn = gtk4::Button::from_icon_name("hp-close-symbolic");
+    update_dismiss_btn.add_css_class("flat");
+    update_dismiss_btn.add_css_class("hypr-header-action");
+    update_dismiss_btn.set_tooltip_text(Some("Dismiss update notification"));
+
+    update_bar.append(&update_icon);
+    update_bar.append(&update_lbl);
+    update_bar.append(&update_notes_btn);
+    update_bar.append(&update_action_btn);
+    update_bar.append(&update_dismiss_btn);
+    update_revealer.set_child(Some(&update_bar));
+
+    let pending_update: Rc<RefCell<Option<crate::updater::UpdateInfo>>> = Rc::new(RefCell::new(None));
+    let installed_binary_path: Rc<RefCell<Option<std::path::PathBuf>>> = Rc::new(RefCell::new(None));
+
+    {
+        let rev = update_revealer.clone();
+        update_dismiss_btn.connect_clicked(move |_| rev.set_reveal_child(false));
+    }
+
+    {
+        let pending = pending_update.clone();
+        let win = window.clone();
+        update_notes_btn.connect_clicked(move |_| {
+            if let Some(info) = pending.borrow().as_ref() {
+                gtk4::UriLauncher::new(&info.release_url).launch(
+                    Some(&win),
+                    gtk4::gio::Cancellable::NONE,
+                    |_| {},
+                );
+            }
+        });
+    }
+
+    {
+        let pending = pending_update.clone();
+        let installed_bin = installed_binary_path.clone();
+        let lbl = update_lbl.clone();
+        let act_btn = update_action_btn.clone();
+        let notes_btn = update_notes_btn.clone();
+        let app_ref = app.clone();
+        update_action_btn.connect_clicked(move |_| {
+            // If already installed, relaunch the new binary and quit this process.
+            if let Some(bin_path) = installed_bin.borrow().clone() {
+                let _ = std::process::Command::new(&bin_path)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn();
+                quit_app(&app_ref);
+                return;
+            }
+            let Some(info) = pending.borrow().clone() else {
+                return;
+            };
+            act_btn.set_sensitive(false);
+            act_btn.set_label("Updating...");
+            lbl.set_text(&format!("Downloading HyprPilot {}...", info.tag_name));
+
+            let (tx, mut rx) =
+                tokio::sync::mpsc::unbounded_channel::<Result<String, Result<crate::updater::InstallOutcome, String>>>();
+            std::thread::spawn(move || {
+                let tx_prog = tx.clone();
+                let res = crate::updater::download_and_install_blocking(&info, move |msg| {
+                    let _ = tx_prog.send(Ok(msg.to_string()));
+                })
+                .map_err(|e| format!("{e:#}"));
+                let _ = tx.send(Err(res));
+            });
+
+            let lbl_ui = lbl.clone();
+            let act_ui = act_btn.clone();
+            let notes_ui = notes_btn.clone();
+            let installed_ui = installed_bin.clone();
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                while let Some(msg) = rx.recv().await {
+                    match msg {
+                        Ok(progress) => {
+                            lbl_ui.set_text(&progress);
+                        }
+                        Err(Ok(outcome)) => {
+                            *installed_ui.borrow_mut() =
+                                Some(outcome.install_dir.join("hyprpilot"));
+                            lbl_ui.set_text(&format!(
+                                "Updated to v{} — click Restart Now to launch the new version",
+                                outcome.installed_version
+                            ));
+                            notes_ui.set_visible(false);
+                            act_ui.set_label("Restart Now");
+                            act_ui.set_sensitive(true);
+                            break;
+                        }
+                        Err(Err(err)) => {
+                            lbl_ui.set_text(&format!("Update failed: {err}"));
+                            act_ui.set_label("Retry Update");
+                            act_ui.set_sensitive(true);
+                            break;
+                        }
+                    }
+                }
+            });
+        });
+    }
+
+    let trigger_update_check: Rc<dyn Fn(bool)> = Rc::new({
+        let rev = update_revealer.clone();
+        let lbl = update_lbl.clone();
+        let act_btn = update_action_btn.clone();
+        let notes_btn = update_notes_btn.clone();
+        let pending = pending_update.clone();
+        let installed_bin = installed_binary_path.clone();
+        move |manual: bool| {
+            if installed_bin.borrow().is_some() {
+                rev.set_reveal_child(true);
+                return;
+            }
+            if manual {
+                lbl.set_text("Checking GitHub Releases for updates...");
+                act_btn.set_visible(false);
+                notes_btn.set_visible(false);
+                rev.set_reveal_child(true);
+            }
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(crate::updater::check_for_update_blocking().map_err(|e| format!("{e:#}")));
+            });
+            let rev_ui = rev.clone();
+            let lbl_ui = lbl.clone();
+            let act_ui = act_btn.clone();
+            let notes_ui = notes_btn.clone();
+            let pending_ui = pending.clone();
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                let Ok(res) = rx.await else {
+                    return;
+                };
+                match res {
+                    Ok(crate::updater::UpdateCheckResult::UpdateAvailable(info)) => {
+                        lbl_ui.set_text(&format!(
+                            "HyprPilot {} is available (current: v{})",
+                            info.tag_name, info.current_version
+                        ));
+                        *pending_ui.borrow_mut() = Some(info);
+                        act_ui.set_label("Update Now");
+                        act_ui.set_sensitive(true);
+                        act_ui.set_visible(true);
+                        notes_ui.set_visible(true);
+                        rev_ui.set_reveal_child(true);
+                    }
+                    Ok(crate::updater::UpdateCheckResult::UpToDate {
+                        current_version, ..
+                    }) => {
+                        if manual {
+                            lbl_ui.set_text(&format!(
+                                "HyprPilot v{current_version} is up to date."
+                            ));
+                            act_ui.set_visible(false);
+                            notes_ui.set_visible(false);
+                            rev_ui.set_reveal_child(true);
+                        }
+                    }
+                    Err(e) => {
+                        if manual {
+                            lbl_ui.set_text(&format!("Update check failed: {e}"));
+                            act_ui.set_visible(false);
+                            notes_ui.set_visible(false);
+                            rev_ui.set_reveal_child(true);
+                        }
+                    }
+                }
+            });
+        }
+    });
+
+    {
+        let check = trigger_update_check.clone();
+        check_update_btn.connect_clicked(move |_| check(true));
+    }
+
     let main_toolbar = adw::ToolbarView::new();
     main_toolbar.add_top_bar(&header);
+    main_toolbar.add_top_bar(&update_revealer);
     main_toolbar.set_content(Some(&view_stack));
     split.set_content(Some(&main_toolbar));
     window.set_content(Some(&split));
@@ -437,6 +644,11 @@ fn build_main_window_inner(
             preview_pane.clone(),
             set_preview_open.clone(),
         );
+        // Silent background update check shortly after launch (never blocks startup or --self-test).
+        let check = trigger_update_check.clone();
+        gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(1800), move || {
+            check(false);
+        });
     }
 
     // Clicking window close button hides to background rather than exiting

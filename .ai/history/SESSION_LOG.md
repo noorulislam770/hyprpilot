@@ -4,6 +4,15 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.10.0` — Built-in App Updater & Rich CLI `--help` Across All 4 Binaries (2026-12-10, Antigravity)
+
+- **Updater (`src/updater.rs`)**: Added GitHub Releases update checker, semantic version comparison, streaming tarball downloader, `SHA256SUMS.txt` verification, and atomic binary replacement across all 4 binaries + SVG icon.
+- **GUI & TUI Integration (`src/ui/window.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**: Added silent startup update check, slide-down GUI update banner (`Update Now`, `Release Notes`, live progress, `Restart Now`), overflow menu `Check for Updates`, Settings `Updates` group, TUI header `↑ vX.Y.Z` badge, `:update` modal (`Modal::Update`) with live progress and in-place `exec` restart, plus CLI `--check-update` and `--update`.
+- **CLI Help (`src/cli_help.rs`)**: Added comprehensive, friendly `--help` / `-h` and unknown-flag handling to `hyprpilot`, `hyprpilot-tui`, `hyprpilot-toggle`, and `hyprpilotd`.
+- **Verification**: `cargo test --offline --locked` (65 passed, 0 warnings), `./scripts/docs.sh check` clean, `./target/release/hyprpilot --self-test` (`GUI_SELF_TEST_OK`).
+
+---
+
 ## `v0.9.0` — Sprint 3: TUI Compact Sidebar, Curated Footer & Dark/Light Focus Parity (2026-12-10, Antigravity + Design Engineer)
 
 - **TUI (`src/bin/hyprpilot-tui.rs`, `src/storage/config.rs`)**: Compacted history sidebar from 3-row boxed cards to clean 2-row cards with Sky Focus (`theme::ACCENT_PRIMARY`) active left gutter/title and `★`/`⑂` badges (updating mouse hit-testing & scrollbar math); curated footer to 5–6 context-relevant chips per mode and removed 3 dead `MouseAction` variants; added time-of-day greeting (`✦ Good morning/afternoon/evening`) to TUI empty state; defaulted `TuiConfig.show_tips` to `false`.

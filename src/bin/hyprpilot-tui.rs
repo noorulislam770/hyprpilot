@@ -554,6 +554,31 @@ fn infer_model_specs(model: &str, provider_kind: &str) -> (&'static str, &'stati
     (ctx, tier, api)
 }
 
+enum TuiUpdateEvent {
+    CheckFinished(Result<hyprpilot::updater::UpdateCheckResult, String>),
+    InstallProgress(String),
+    InstallFinished(Result<hyprpilot::updater::InstallOutcome, String>),
+}
+
+enum UpdateModalState {
+    Checking,
+    UpToDate {
+        current: String,
+        latest: String,
+    },
+    Available(hyprpilot::updater::UpdateInfo),
+    Installing {
+        version: String,
+        progress: String,
+    },
+    Installed {
+        version: String,
+        install_dir: String,
+        bin_path: std::path::PathBuf,
+    },
+    Error(String),
+}
+
 enum Modal {
     None,
     Provider(ListState),
@@ -598,6 +623,9 @@ enum Modal {
     EditPicker {
         prompts: Vec<(usize, String)>,
         list_state: ListState,
+    },
+    Update {
+        state: UpdateModalState,
     },
 }
 
@@ -761,6 +789,10 @@ struct TuiClient {
     last_full_area: Rect,
     preview_split_pct: u16,
     live_pane_ratios: Option<[u16; 3]>,
+    available_update: Option<hyprpilot::updater::UpdateInfo>,
+    update_rx: Option<std::sync::mpsc::Receiver<TuiUpdateEvent>>,
+    update_check_manual: bool,
+    restart_after_update: Option<std::path::PathBuf>,
 }
 
 impl TuiClient {
@@ -870,9 +902,141 @@ impl TuiClient {
             last_full_area: Rect::default(),
             preview_split_pct: 46,
             live_pane_ratios: None,
+            available_update: None,
+            update_rx: None,
+            update_check_manual: false,
+            restart_after_update: None,
         };
         client.send_cmd(DaemonCmd::GetState);
+        client.start_update_check(false);
         Ok(client)
+    }
+
+    fn start_update_check(&mut self, manual: bool) {
+        self.update_check_manual = manual;
+        if manual {
+            self.modal = Modal::Update {
+                state: UpdateModalState::Checking,
+            };
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.update_rx = Some(rx);
+        std::thread::spawn(move || {
+            let res = hyprpilot::updater::check_for_update_blocking().map_err(|e| format!("{e:#}"));
+            let _ = tx.send(TuiUpdateEvent::CheckFinished(res));
+        });
+    }
+
+    fn start_update_install(&mut self, info: hyprpilot::updater::UpdateInfo) {
+        self.modal = Modal::Update {
+            state: UpdateModalState::Installing {
+                version: info.latest_version.clone(),
+                progress: format!("Downloading {}...", info.tag_name),
+            },
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.update_rx = Some(rx);
+        std::thread::spawn(move || {
+            let tx_prog = tx.clone();
+            let res = hyprpilot::updater::download_and_install_blocking(&info, move |msg| {
+                let _ = tx_prog.send(TuiUpdateEvent::InstallProgress(msg.to_string()));
+            })
+            .map_err(|e| format!("{e:#}"));
+            let _ = tx.send(TuiUpdateEvent::InstallFinished(res));
+        });
+    }
+
+    fn poll_updater(&mut self) {
+        let mut events = Vec::new();
+        let mut disconnected = false;
+        if let Some(rx) = &self.update_rx {
+            loop {
+                match rx.try_recv() {
+                    Ok(ev) => events.push(ev),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        disconnected = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if disconnected {
+            self.update_rx = None;
+        }
+        for ev in events {
+            match ev {
+                TuiUpdateEvent::CheckFinished(Ok(
+                    hyprpilot::updater::UpdateCheckResult::UpdateAvailable(info),
+                )) => {
+                    self.local_notice = Some(format!(
+                        "Update {} available — run :update to install",
+                        info.tag_name
+                    ));
+                    self.available_update = Some(info.clone());
+                    if matches!(self.modal, Modal::Update { .. }) {
+                        self.modal = Modal::Update {
+                            state: UpdateModalState::Available(info),
+                        };
+                    }
+                }
+                TuiUpdateEvent::CheckFinished(Ok(
+                    hyprpilot::updater::UpdateCheckResult::UpToDate {
+                        current_version,
+                        latest_version,
+                    },
+                )) => {
+                    if matches!(self.modal, Modal::Update { .. }) {
+                        self.modal = Modal::Update {
+                            state: UpdateModalState::UpToDate {
+                                current: current_version,
+                                latest: latest_version,
+                            },
+                        };
+                    } else if self.update_check_manual {
+                        self.local_notice = Some(format!(
+                            "HyprPilot v{current_version} is up to date."
+                        ));
+                    }
+                }
+                TuiUpdateEvent::CheckFinished(Err(err)) => {
+                    if matches!(self.modal, Modal::Update { .. }) {
+                        self.modal = Modal::Update {
+                            state: UpdateModalState::Error(err),
+                        };
+                    } else if self.update_check_manual {
+                        self.local_notice = Some(format!("Update check failed: {err}"));
+                    }
+                }
+                TuiUpdateEvent::InstallProgress(progress) => {
+                    if let Modal::Update {
+                        state: UpdateModalState::Installing { progress: p, .. },
+                    } = &mut self.modal
+                    {
+                        *p = progress;
+                    }
+                }
+                TuiUpdateEvent::InstallFinished(Ok(outcome)) => {
+                    self.available_update = None;
+                    self.local_notice = Some(format!(
+                        "Updated to v{} — restart TUI to use it",
+                        outcome.installed_version
+                    ));
+                    self.modal = Modal::Update {
+                        state: UpdateModalState::Installed {
+                            version: outcome.installed_version,
+                            install_dir: outcome.install_dir.display().to_string(),
+                            bin_path: outcome.install_dir.join("hyprpilot-tui"),
+                        },
+                    };
+                }
+                TuiUpdateEvent::InstallFinished(Err(err)) => {
+                    self.modal = Modal::Update {
+                        state: UpdateModalState::Error(err),
+                    };
+                }
+            }
+        }
     }
 
     fn send_cmd(&mut self, cmd: DaemonCmd) {
@@ -950,6 +1114,7 @@ impl TuiClient {
 
     fn poll_server(&mut self) {
         self.poll_connection();
+        self.poll_updater();
         while let Ok(ev) = self.rx.try_recv() {
             match ev {
                 DaemonEvent::Hello { .. } => {}
@@ -2666,6 +2831,15 @@ impl TuiClient {
                     self.local_notice = Some("Open a saved chat first to rename it".into());
                 }
             }
+            "update" | "check-update" | "upgrade" => {
+                if let Some(info) = self.available_update.clone() {
+                    self.modal = Modal::Update {
+                        state: UpdateModalState::Available(info),
+                    };
+                } else {
+                    self.start_update_check(true);
+                }
+            }
             "pin" => {
                 if let Some(cid) = self.snap.active_conversation_id {
                     let currently_pinned = self
@@ -3007,6 +3181,30 @@ impl TuiClient {
                 }
                 _ => return,
             }
+        }
+
+        if matches!(self.modal, Modal::Update { .. }) {
+            let action = match (&self.modal, code) {
+                (_, KeyCode::Esc | KeyCode::Char('q')) => Some(0u8),
+                (Modal::Update { state: UpdateModalState::Available(info) }, KeyCode::Enter | KeyCode::Char('y')) => {
+                    let info = info.clone();
+                    self.start_update_install(info);
+                    return;
+                }
+                (Modal::Update { state: UpdateModalState::Installed { bin_path, .. } }, KeyCode::Char('r') | KeyCode::Enter) => {
+                    self.restart_after_update = Some(bin_path.clone());
+                    self.should_quit = true;
+                    return;
+                }
+                (_, KeyCode::Char('c')) => Some(1u8),
+                _ => None,
+            };
+            match action {
+                Some(0) => self.modal = Modal::None,
+                Some(1) => self.start_update_check(true),
+                _ => {}
+            }
+            return;
         }
 
         if let Modal::EditPicker {
@@ -3496,7 +3694,8 @@ impl TuiClient {
             | Modal::ModelSpecs { .. }
             | Modal::CopyPicker { .. }
             | Modal::CopyLines { .. }
-            | Modal::EditPicker { .. } => {}
+            | Modal::EditPicker { .. }
+            | Modal::Update { .. } => {}
         }
     }
 
@@ -3507,7 +3706,8 @@ impl TuiClient {
             | Modal::MarkdownViewer { .. }
             | Modal::PreviewFull { .. }
             | Modal::ModelSpecs { .. }
-            | Modal::CopyLines { .. } => 0,
+            | Modal::CopyLines { .. }
+            | Modal::Update { .. } => 0,
             Modal::Provider(_) => self.filtered_providers().len(),
             Modal::Model(_) => self.filtered_models().len(),
             Modal::History(_) => self.filtered_history().len(),
@@ -3524,7 +3724,8 @@ impl TuiClient {
             | Modal::MarkdownViewer { .. }
             | Modal::PreviewFull { .. }
             | Modal::ModelSpecs { .. }
-            | Modal::CopyLines { .. } => None,
+            | Modal::CopyLines { .. }
+            | Modal::Update { .. } => None,
             Modal::Provider(s)
             | Modal::Model(s)
             | Modal::History(s)
@@ -4599,6 +4800,16 @@ impl TuiClient {
                 Style::default()
                     .bg(theme::BG_BADGE_LIVE)
                     .fg(theme::ACCENT_WARM)
+                    .add_modifier(Modifier::BOLD),
+            ));
+        }
+        if let Some(info) = &self.available_update {
+            header_spans.push(Span::raw(" "));
+            header_spans.push(Span::styled(
+                format!(" ↑ {} ", info.tag_name),
+                Style::default()
+                    .bg(theme::ACCENT_BRAND_BG)
+                    .fg(theme::TEXT_PRIMARY)
                     .add_modifier(Modifier::BOLD),
             ));
         }
@@ -6016,6 +6227,165 @@ impl TuiClient {
                     ],
                 );
             }
+            Modal::Update { state } => {
+                let area = centered_rect(72, 55, frame.area());
+                self.last_modal_rect = Some(area);
+                let inner = render_modal_shell(
+                    frame,
+                    area,
+                    " HyprPilot Updater ",
+                    theme::BORDER_ACTIVE,
+                    theme::ACCENT_BRAND,
+                );
+                if inner.height < 5 || inner.width < 28 {
+                    return;
+                }
+                let parts = Layout::default()
+                    .direction(Direction::Vertical)
+                    .constraints([
+                        Constraint::Min(3),
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                    ])
+                    .split(inner);
+
+                let (body_lines, footer_hints): (Vec<Line<'static>>, &[(&str, &str)]) = match state
+                {
+                    UpdateModalState::Checking => (
+                        vec![
+                            Line::from(""),
+                            Line::from(Span::styled(
+                                format!("  Current version: v{}", hyprpilot::APP_VERSION),
+                                Style::default().fg(theme::TEXT_SECONDARY),
+                            )),
+                            Line::from(Span::styled(
+                                "  Checking GitHub Releases for updates...",
+                                Style::default()
+                                    .fg(theme::ACCENT_PRIMARY)
+                                    .add_modifier(Modifier::BOLD),
+                            )),
+                        ],
+                        &[("Esc", "Close")],
+                    ),
+                    UpdateModalState::UpToDate { current, latest } => (
+                        vec![
+                            Line::from(""),
+                            Line::from(Span::styled(
+                                format!("  ✓ HyprPilot v{current} is up to date (latest: v{latest})."),
+                                Style::default()
+                                    .fg(theme::ACCENT_OK)
+                                    .add_modifier(Modifier::BOLD),
+                            )),
+                        ],
+                        &[("c", "Re-check"), ("Esc", "Close")],
+                    ),
+                    UpdateModalState::Available(info) => {
+                        let mut ls = vec![
+                            Line::from(vec![
+                                Span::styled("  Current: ", Style::default().fg(theme::TEXT_MUTED)),
+                                Span::styled(
+                                    format!("v{}", info.current_version),
+                                    Style::default().fg(theme::TEXT_SECONDARY),
+                                ),
+                                Span::styled("   →   Latest: ", Style::default().fg(theme::TEXT_MUTED)),
+                                Span::styled(
+                                    info.tag_name.clone(),
+                                    Style::default()
+                                        .fg(theme::ACCENT_OK)
+                                        .add_modifier(Modifier::BOLD),
+                                ),
+                            ]),
+                            Line::from(Span::styled(
+                                format!("  Release: {}", info.release_url),
+                                Style::default().fg(theme::ACCENT_PRIMARY),
+                            )),
+                            Line::from(""),
+                        ];
+                        if !info.release_notes.is_empty() {
+                            ls.push(Line::from(Span::styled(
+                                "  Release Notes:",
+                                Style::default()
+                                    .fg(theme::TEXT_PRIMARY)
+                                    .add_modifier(Modifier::BOLD),
+                            )));
+                            for note_line in info.release_notes.lines().take(10) {
+                                ls.push(Line::from(Span::styled(
+                                    format!("  {note_line}"),
+                                    Style::default().fg(theme::TEXT_SECONDARY),
+                                )));
+                            }
+                        }
+                        (
+                            ls,
+                            &[("Enter / y", "Download & Install"), ("c", "Re-check"), ("Esc", "Cancel")],
+                        )
+                    }
+                    UpdateModalState::Installing { version, progress } => (
+                        vec![
+                            Line::from(""),
+                            Line::from(Span::styled(
+                                format!("  Updating HyprPilot to v{version}..."),
+                                Style::default()
+                                    .fg(theme::ACCENT_BRAND)
+                                    .add_modifier(Modifier::BOLD),
+                            )),
+                            Line::from(""),
+                            Line::from(Span::styled(
+                                format!("  {progress}"),
+                                Style::default().fg(theme::ACCENT_PRIMARY),
+                            )),
+                        ],
+                        &[("Esc", "Hide (continues in background)")],
+                    ),
+                    UpdateModalState::Installed {
+                        version,
+                        install_dir,
+                        ..
+                    } => (
+                        vec![
+                            Line::from(""),
+                            Line::from(Span::styled(
+                                format!("  ✓ Installed HyprPilot v{version}!"),
+                                Style::default()
+                                    .fg(theme::ACCENT_OK)
+                                    .add_modifier(Modifier::BOLD),
+                            )),
+                            Line::from(Span::styled(
+                                format!("  Location: {install_dir}"),
+                                Style::default().fg(theme::TEXT_SECONDARY),
+                            )),
+                            Line::from(""),
+                            Line::from(Span::styled(
+                                "  Press 'r' or Enter to restart the TUI into the new version now.",
+                                Style::default().fg(theme::TEXT_PRIMARY),
+                            )),
+                        ],
+                        &[("r / Enter", "Restart TUI"), ("Esc", "Close")],
+                    ),
+                    UpdateModalState::Error(err) => (
+                        vec![
+                            Line::from(""),
+                            Line::from(Span::styled(
+                                "  ✗ Update failed:",
+                                Style::default()
+                                    .fg(theme::BORDER_WARN)
+                                    .add_modifier(Modifier::BOLD),
+                            )),
+                            Line::from(Span::styled(
+                                format!("  {err}"),
+                                Style::default().fg(theme::TEXT_SECONDARY),
+                            )),
+                        ],
+                        &[("c", "Retry Check"), ("Esc", "Close")],
+                    ),
+                };
+
+                frame.render_widget(
+                    Paragraph::new(body_lines).wrap(Wrap { trim: false }),
+                    parts[0],
+                );
+                render_modal_footer(frame, parts[1], parts[2], footer_hints);
+            }
             Modal::CopyPicker {
                 sections,
                 list_state,
@@ -7022,6 +7392,8 @@ fn main() -> Result<()> {
                 let target = args.get(1).context("usage: hyprpilot-tui --view <file | ->")?;
                 return run_file_viewer(target);
             }
+            "--check-update" => return hyprpilot::updater::run_cli_check_update(),
+            "--update" => return hyprpilot::updater::run_cli_update(),
             "--version" | "-V" => {
                 println!(
                     "hyprpilot-tui {} (build {})",
@@ -7031,22 +7403,7 @@ fn main() -> Result<()> {
                 return Ok(());
             }
             "--help" | "-h" => {
-                println!(
-                    "HyprPilot TUI v{} — Persistent Background Terminal AI Assistant & Preview Engine\n\n\
-                     USAGE:\n  \
-                       hyprpilot-tui                   Attach to persistent TUI session (auto-starts daemon)\n  \
-                       hyprpilot-tui --render <file>   Render Markdown/HTML/PDF text with ANSI colors to stdout\n  \
-                       hyprpilot-tui --preview <file>  Preview file in terminal (Kitty icat for PDF/images)\n  \
-                       hyprpilot-tui --view <file>     Open .md/.html/.pdf/.txt in scrollable TUI pager\n  \
-                       hyprpilot-tui <file.md>         Render existing .md file to stdout\n  \
-                       hyprpilot-tui <prompt...>       Stream a single AI answer to stdout\n  \
-                       hyprpilot-tui -- <prompt...>    Same, for prompts that start with '-'\n  \
-                       hyprpilot-tui --daemon          Run background TUI session daemon\n  \
-                       hyprpilot-tui --quit            Stop the background TUI daemon\n  \
-                       hyprpilot-tui --version         Show version and build hash\n  \
-                       hyprpilot-toggle --tui          Toggle floating TUI window on Hyprland",
-                    hyprpilot::APP_VERSION
-                );
+                println!("{}", hyprpilot::cli_help::tui_help());
                 return Ok(());
             }
             path if args.len() == 1
@@ -7087,6 +7444,16 @@ fn main() -> Result<()> {
                 _ => {}
             }
         }
+    }
+    let restart_path = client.restart_after_update.take();
+    drop(_guard);
+    if let Some(bin_path) = restart_path {
+        use std::os::unix::process::CommandExt;
+        let err = std::process::Command::new(&bin_path).exec();
+        anyhow::bail!(
+            "failed to relaunch updated TUI '{}': {err}",
+            bin_path.display()
+        );
     }
     Ok(())
 }
@@ -7357,6 +7724,10 @@ mod tests {
             last_full_area: Rect::default(),
             preview_split_pct: 46,
             live_pane_ratios: None,
+            available_update: None,
+            update_rx: None,
+            update_check_manual: false,
+            restart_after_update: None,
         };
         (client, tx, cmd_rx)
     }

@@ -62,23 +62,20 @@ fn main() -> Result<()> {
             let _ = send_ipc_command("QUIT");
             return Ok(());
         }
+        Some("--check-update") => return hyprpilot::updater::run_cli_check_update(),
+        Some("--update") => return hyprpilot::updater::run_cli_update(),
         Some("--version") | Some("-V") => {
             println!("hyprpilot {APP_VERSION} (build {BUILD_ID})");
             return Ok(());
         }
         Some("--help") | Some("-h") => {
-            println!(
-                "HyprPilot v{APP_VERSION} — Lightweight Copilot-style AI Assistant for Arch & Hyprland\n\n\
-                 USAGE:\n  \
-                   hyprpilot                     Launch or show the GUI window\n  \
-                   hyprpilot --preview <file>    Open HTML/PDF/SVG/MD/Image/Code in Preview tab\n  \
-                   hyprpilot-toggle              Toggle show/hide on Hyprland (bind to hotkey)\n  \
-                   hyprpilot --install-hyprland  Write ~/.config/hypr/hyprpilot.lua & .conf and reload\n  \
-                   hyprpilot --hide              Hide window to background\n  \
-                   hyprpilot --quit              Exit the background HyprPilot process\n  \
-                   hyprpilot --version           Show version and build hash"
-            );
+            println!("{}", hyprpilot::cli_help::gui_help());
             return Ok(());
+        }
+        Some(unknown) if unknown.starts_with('-') => {
+            anyhow::bail!(
+                "unknown option: '{unknown}'\nRun 'hyprpilot --help' to see available options."
+            );
         }
         _ => {}
     }

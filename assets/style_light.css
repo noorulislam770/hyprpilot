@@ -1188,3 +1188,33 @@
     border-radius: 8px;
     font-size: 12px;
 }
+
+.hypr-update-banner {
+    background-color: rgba(185, 92, 58, 0.10);
+    border-bottom: 1px solid rgba(185, 92, 58, 0.26);
+    padding: 6px 14px;
+}
+
+.hypr-update-banner-text {
+    color: #1F2937;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+.hypr-update-action-btn {
+    background-color: #B95C3A;
+    color: #FFFFFF;
+    border-radius: 8px;
+    padding: 3px 12px;
+    min-height: 26px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.hypr-update-action-btn:hover {
+    background-color: #9E4725;
+}
+
+.hypr-update-action-btn:disabled {
+    opacity: 0.55;
+}

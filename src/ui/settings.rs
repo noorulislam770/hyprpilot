@@ -90,7 +90,7 @@ pub fn show_settings_dialog<F>(
     let on_saved: Rc<dyn Fn(&AppConfig)> = Rc::new(on_saved);
     let recording = Rc::new(Cell::new(RecordTarget::None));
     let (general_page, apply_recorded) =
-        build_general_page(config.clone(), recording.clone());
+        build_general_page(config.clone(), recording.clone(), parent.application());
     let providers_page = build_providers_page(config.clone(), runtime, on_saved.clone());
     let portals_page = build_portals_page(config.clone(), on_saved.clone());
 
@@ -164,6 +164,7 @@ type RecordedCb = Rc<dyn Fn(RecordTarget, Option<String>)>;
 fn build_general_page(
     config: Rc<RefCell<AppConfig>>,
     recording: Rc<Cell<RecordTarget>>,
+    app: Option<gtk4::Application>,
 ) -> (adw::PreferencesPage, RecordedCb) {
     let page = adw::PreferencesPage::new();
     page.set_title("General & Hyprland");
@@ -523,8 +524,187 @@ fn build_general_page(
     behavior_group.add(&esc_row);
     behavior_group.add(&sys_row);
 
+    // Updates Group
+    let updates_group = adw::PreferencesGroup::new();
+    updates_group.set_title("Updates");
+    updates_group.set_description(Some(
+        "Check GitHub Releases and install new versions of all four HyprPilot binaries.",
+    ));
+
+    let version_row = adw::ActionRow::new();
+    version_row.set_title(&format!("HyprPilot v{}", crate::APP_VERSION));
+    version_row.set_subtitle("Checks github.com/noorulislam770/hyprpilot releases");
+
+    let update_actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    update_actions.set_valign(gtk4::Align::Center);
+
+    let check_btn = gtk4::Button::with_label("Check for Updates");
+    check_btn.add_css_class("flat");
+    check_btn.add_css_class("hypr-header-action");
+    check_btn.set_tooltip_text(Some("Query GitHub Releases for a newer version"));
+
+    let install_btn = gtk4::Button::with_label("Install Update");
+    install_btn.add_css_class("suggested-action");
+    install_btn.set_visible(false);
+
+    update_actions.append(&check_btn);
+    update_actions.append(&install_btn);
+    version_row.add_suffix(&update_actions);
+
+    let update_status = gtk4::Label::new(None);
+    update_status.set_halign(gtk4::Align::Start);
+    update_status.set_margin_top(6);
+    update_status.set_wrap(true);
+    update_status.set_visible(false);
+
+    let found_update: Rc<RefCell<Option<crate::updater::UpdateInfo>>> = Rc::new(RefCell::new(None));
+    let installed_bin: Rc<RefCell<Option<std::path::PathBuf>>> = Rc::new(RefCell::new(None));
+
+    {
+        let st = update_status.clone();
+        let cb = check_btn.clone();
+        let ib = install_btn.clone();
+        let found = found_update.clone();
+        check_btn.connect_clicked(move |_| {
+            cb.set_sensitive(false);
+            st.remove_css_class("hypr-error-banner");
+            st.remove_css_class("hypr-success-banner");
+            st.set_text("Checking GitHub Releases...");
+            st.set_visible(true);
+
+            let (tx, rx) = oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(
+                    crate::updater::check_for_update_blocking().map_err(|e| format!("{e:#}")),
+                );
+            });
+            let st_ui = st.clone();
+            let cb_ui = cb.clone();
+            let ib_ui = ib.clone();
+            let found_ui = found.clone();
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                cb_ui.set_sensitive(true);
+                let Ok(res) = rx.await else {
+                    return;
+                };
+                match res {
+                    Ok(crate::updater::UpdateCheckResult::UpdateAvailable(info)) => {
+                        st_ui.remove_css_class("hypr-error-banner");
+                        st_ui.add_css_class("hypr-success-banner");
+                        st_ui.set_text(&format!(
+                            "Update available: {} (current: v{})",
+                            info.tag_name, info.current_version
+                        ));
+                        ib_ui.set_label(&format!("Install {}", info.tag_name));
+                        ib_ui.set_visible(true);
+                        ib_ui.set_sensitive(true);
+                        *found_ui.borrow_mut() = Some(info);
+                    }
+                    Ok(crate::updater::UpdateCheckResult::UpToDate {
+                        current_version,
+                        latest_version,
+                    }) => {
+                        st_ui.remove_css_class("hypr-error-banner");
+                        st_ui.add_css_class("hypr-success-banner");
+                        st_ui.set_text(&format!(
+                            "HyprPilot is up to date (v{current_version}, latest: v{latest_version})."
+                        ));
+                        ib_ui.set_visible(false);
+                    }
+                    Err(e) => {
+                        st_ui.remove_css_class("hypr-success-banner");
+                        st_ui.add_css_class("hypr-error-banner");
+                        st_ui.set_text(&format!("Update check failed: {e}"));
+                    }
+                }
+            });
+        });
+    }
+
+    {
+        let st = update_status.clone();
+        let cb = check_btn.clone();
+        let ib = install_btn.clone();
+        let found = found_update.clone();
+        let installed = installed_bin.clone();
+        let app_ref = app.clone();
+        install_btn.connect_clicked(move |_| {
+            if let Some(bin_path) = installed.borrow().clone() {
+                let _ = std::process::Command::new(&bin_path)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn();
+                if let Some(a) = &app_ref {
+                    a.quit();
+                }
+                return;
+            }
+            let Some(info) = found.borrow().clone() else {
+                return;
+            };
+            ib.set_sensitive(false);
+            cb.set_sensitive(false);
+            st.remove_css_class("hypr-error-banner");
+            st.remove_css_class("hypr-success-banner");
+            st.set_text(&format!("Downloading {}...", info.tag_name));
+            st.set_visible(true);
+
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<
+                Result<String, Result<crate::updater::InstallOutcome, String>>,
+            >();
+            std::thread::spawn(move || {
+                let tx_prog = tx.clone();
+                let res = crate::updater::download_and_install_blocking(&info, move |msg| {
+                    let _ = tx_prog.send(Ok(msg.to_string()));
+                })
+                .map_err(|e| format!("{e:#}"));
+                let _ = tx.send(Err(res));
+            });
+
+            let st_ui = st.clone();
+            let cb_ui = cb.clone();
+            let ib_ui = ib.clone();
+            let installed_ui = installed.clone();
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                while let Some(msg) = rx.recv().await {
+                    match msg {
+                        Ok(progress) => st_ui.set_text(&progress),
+                        Err(Ok(outcome)) => {
+                            *installed_ui.borrow_mut() =
+                                Some(outcome.install_dir.join("hyprpilot"));
+                            st_ui.remove_css_class("hypr-error-banner");
+                            st_ui.add_css_class("hypr-success-banner");
+                            st_ui.set_text(&format!(
+                                "Installed v{} into {}. Click Restart Now to use the new version.",
+                                outcome.installed_version,
+                                outcome.install_dir.display()
+                            ));
+                            ib_ui.set_label("Restart Now");
+                            ib_ui.set_sensitive(true);
+                            cb_ui.set_sensitive(true);
+                            break;
+                        }
+                        Err(Err(e)) => {
+                            st_ui.remove_css_class("hypr-success-banner");
+                            st_ui.add_css_class("hypr-error-banner");
+                            st_ui.set_text(&format!("Update failed: {e}"));
+                            ib_ui.set_sensitive(true);
+                            cb_ui.set_sensitive(true);
+                            break;
+                        }
+                    }
+                }
+            });
+        });
+    }
+
+    updates_group.add(&version_row);
+    updates_group.add(&update_status);
+
     page.add(&hypr_group);
     page.add(&behavior_group);
+    page.add(&updates_group);
     (page, recorded_cb)
 }
 
