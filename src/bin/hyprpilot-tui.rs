@@ -1021,7 +1021,9 @@ impl TuiClient {
                     }
                 }
                 TuiUpdateEvent::InstallFinished(Ok(outcome)) => {
-                    let bin_path = outcome.install_dir.join("hyprpilot-tui");
+                    let bin_path = outcome
+                        .install_dir
+                        .join(hyprpilot::platform::fs::binary_filename("hyprpilot-tui"));
                     self.available_update = None;
                     self.installed_update_bin = Some(bin_path.clone());
                     self.local_notice = Some(format!(

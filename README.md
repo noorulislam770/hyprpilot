@@ -65,7 +65,7 @@ HyprPilot ships as **four binaries** that must sit together in the same director
   brew install gtk4 libadwaita pkg-config poppler
   ```
 - **Windows**:
-  - `hyprpilot-tui`, `hyprpilotd`, and `hyprpilot-toggle` are pure Rust with zero external runtime dependencies (use Windows Terminal `wt.exe` or PowerShell).
+  - Prebuilt `hyprpilot-<version>-windows-x86_64.zip` is **self-contained** — includes `hyprpilot.exe` (GTK4/Libadwaita GUI), `hyprpilot-tui.exe`, `hyprpilotd.exe`, `hyprpilot-toggle.exe`, and all required GTK4/Libadwaita DLLs and schemas (no MSYS2 install needed to run).
 
 - `poppler` provides `pdfinfo` / `pdftoppm` / `pdftotext` for PDF previews.
 - Clipboard auto-detects `wl-copy` (Wayland), `xclip`/`xsel` (X11), `pbcopy` (macOS), `clip.exe` (Windows), and falls back to terminal OSC 52.
@@ -90,7 +90,7 @@ HyprPilot ships as **four binaries** that must sit together in the same director
   install -Dm755 -t ~/.local/bin "hyprpilot-${VERSION}-linux-x86_64"/hyprpilot{,-tui,-toggle,d}
   ```
 - **macOS (`aarch64`)**: download `hyprpilot-${VERSION}-macos-aarch64.tar.gz` (includes GTK4 GUI + TUI + Daemon + Toggle; install `brew install gtk4 libadwaita`).
-- **Windows (`x86_64`)**: download `hyprpilot-${VERSION}-windows-x86_64.zip` and extract `hyprpilot-tui.exe`, `hyprpilotd.exe`, and `hyprpilot-toggle.exe` into a folder on your `PATH`.
+- **Windows (`x86_64`)**: download `hyprpilot-${VERSION}-windows-x86_64.zip`, extract it, and run `hyprpilot.exe` (GTK4 GUI) or `hyprpilot-tui.exe` (TUI) directly — all required GTK4/Libadwaita DLLs and schemas are bundled.
 
 ### Option B: Build from Source
 

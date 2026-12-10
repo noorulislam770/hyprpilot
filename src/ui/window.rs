@@ -381,8 +381,11 @@ fn build_main_window_inner(
                             lbl_ui.set_text(&progress);
                         }
                         Err(Ok(outcome)) => {
-                            *installed_ui.borrow_mut() =
-                                Some(outcome.install_dir.join("hyprpilot"));
+                            *installed_ui.borrow_mut() = Some(
+                                outcome
+                                    .install_dir
+                                    .join(crate::platform::fs::binary_filename("hyprpilot")),
+                            );
                             lbl_ui.set_text(&format!(
                                 "Updated to v{} — click Restart Now to launch the new version",
                                 outcome.installed_version

@@ -681,8 +681,11 @@ fn build_general_page(
                     match msg {
                         Ok(progress) => st_ui.set_text(&progress),
                         Err(Ok(outcome)) => {
-                            *installed_ui.borrow_mut() =
-                                Some(outcome.install_dir.join("hyprpilot"));
+                            *installed_ui.borrow_mut() = Some(
+                                outcome
+                                    .install_dir
+                                    .join(crate::platform::fs::binary_filename("hyprpilot")),
+                            );
                             st_ui.remove_css_class("hypr-error-banner");
                             st_ui.add_css_class("hypr-success-banner");
                             st_ui.set_text(&format!(

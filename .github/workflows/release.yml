@@ -130,26 +130,46 @@ jobs:
           path: dist/assets/*.tar.gz
 
   build-windows:
-    name: Build Windows x86_64
+    name: Build Windows x86_64 (GTK4 GUI + TUI + Daemon + DLLs)
     needs: meta
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - name: Setup MSYS2 MINGW64 with GTK4 & Libadwaita
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-gtk4
+            mingw-w64-x86_64-libadwaita
+            mingw-w64-x86_64-librsvg
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --locked --no-default-features
-      - run: cargo build --release --locked --no-default-features --bins
-      - name: Stage Windows release archive
+        with:
+          key: windows-gtk4-gnu
+      - run: cargo test --locked --target x86_64-pc-windows-gnu --no-default-features --features gui
+      - run: cargo build --release --locked --target x86_64-pc-windows-gnu --no-default-features --features gui --bins
+      - name: Bundle Windows GTK4 DLLs & schemas
+        run: |
+          TAG="${{ needs.meta.outputs.tag }}"
+          ./scripts/bundle-windows-gtk.sh \
+            target/x86_64-pc-windows-gnu/release \
+            "dist/hyprpilot-${TAG}-windows-x86_64"
+      - name: Zip self-contained Windows release archive
         shell: pwsh
         run: |
           $tag = "${{ needs.meta.outputs.tag }}"
-          $pkgDir = "dist/hyprpilot-$tag-windows-x86_64"
-          New-Item -ItemType Directory -Force -Path $pkgDir, "dist/assets" | Out-Null
-          foreach ($bin in @("hyprpilot-tui.exe", "hyprpilot-toggle.exe", "hyprpilotd.exe")) {
-            Copy-Item "target/release/$bin" "$pkgDir/$bin"
-          }
-          Copy-Item README.md, CHANGELOG.md $pkgDir
-          Compress-Archive -Path $pkgDir -DestinationPath "dist/assets/hyprpilot-$tag-windows-x86_64.zip" -Force
+          New-Item -ItemType Directory -Force -Path "dist/assets" | Out-Null
+          Compress-Archive -Path "dist/hyprpilot-$tag-windows-x86_64" -DestinationPath "dist/assets/hyprpilot-$tag-windows-x86_64.zip" -Force
           Copy-Item "dist/assets/hyprpilot-$tag-windows-x86_64.zip" "dist/assets/hyprpilot-windows-x86_64.zip"
 
       - uses: actions/upload-artifact@v4

@@ -137,3 +137,50 @@ jobs:
 
       - name: Build macOS release binaries (GUI + TUI + Daemon + Toggle)
         run: cargo build --release --locked --no-default-features --features gui --bins
+
+  windows-gui:
+    name: Windows x86_64 GTK4 GUI (MSYS2 + DLL Bundle)
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/main' ||
+      contains(github.event.head_commit.message, '[full-ci]')
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (x86_64-pc-windows-gnu)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - name: Setup MSYS2 MINGW64 with GTK4 & Libadwaita
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-gtk4
+            mingw-w64-x86_64-libadwaita
+            mingw-w64-x86_64-librsvg
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-gtk4-gnu
+
+      - name: Run GTK4 GUI tests on Windows
+        run: cargo test --locked --target x86_64-pc-windows-gnu --no-default-features --features gui
+
+      - name: Build & bundle self-contained Windows GTK4 GUI + TUI + Daemon
+        run: |
+          cargo build --release --locked --target x86_64-pc-windows-gnu --no-default-features --features gui --bins
+          ./scripts/bundle-windows-gtk.sh target/x86_64-pc-windows-gnu/release dist/windows-bundle-test
+          ls -lh dist/windows-bundle-test/*.exe
