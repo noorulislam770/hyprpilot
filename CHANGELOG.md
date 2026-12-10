@@ -8,6 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Cross-Platform Support (`feat/cross-platform`) — Ubuntu/Debian, macOS, and Windows**:
+  - Added `src/platform/` abstraction layer (`ipc.rs`, `process.rs`, `fs.rs`, `clipboard.rs`, `desktop.rs`) supporting Unix domain sockets on Linux/macOS, authenticated loopback TCP IPC on Windows, cross-platform process detachment/relaunch, private file permissions, Windows safe `.exe` rename-aside replacement, and OS clipboard auto-detection (`wl-copy`, `xclip`/`xsel`, `pbcopy`, `clip.exe`, OSC 52).
+  - Made `gui` (`gtk4`, `libadwaita`) and `web-portal` (`webkit6`) optional Cargo features (`default = ["gui", "web-portal"]`) and targeted `libadwaita v1_5` for Ubuntu 24.04 compatibility; added a browser-launcher Web Portals fallback when `web-portal` is disabled.
+  - Added non-Hyprland desktop integration (`hyprpilot-toggle` IPC `TOGGLE`, system terminal auto-detection, and desktop-aware Settings UI on GNOME/KDE/X11/macOS/Windows).
+  - Added `scripts/build-deb.sh` for Debian/Ubuntu `.deb` packaging.
+  - Upgraded `src/updater.rs` with pure-Rust FIPS 180-4 SHA-256 verification and OS/arch-aware `.tar.gz`/`.zip` extraction.
+  - Upgraded `.github/workflows/ci.yml` and `.github/workflows/release.yml` with multi-OS builds (Arch, Ubuntu 24.04 `.deb`, macOS Apple Silicon GTK4+TUI, Windows x86_64 TUI+Daemon), `Swatinem/rust-cache@v2`, `concurrency` cancellation, `paths-ignore`, and smart job gating so routine commits stay fast.
+
 ---
 
 ## [0.10.1] - 2026-12-10

@@ -241,11 +241,12 @@ fn render_modal_footer(
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{self, Write};
-use std::os::unix::net::UnixStream;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Duration;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
+
+use hyprpilot::platform::ipc::LocalStream;
 
 use hyprpilot::ai::{AiMessage, ResponseStats, StreamEvent, stream_chat};
 use hyprpilot::daemon::{
@@ -1430,31 +1431,16 @@ impl TuiClient {
     }
 
     fn copy_text_to_clipboard(&mut self, text: &str, notice: &str) {
-        let owned = text.to_string();
-        match Command::new("wl-copy")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-        {
-            Ok(mut child) => {
-                std::thread::spawn(move || {
-                    if let Some(mut stdin) = child.stdin.take() {
-                        let _ = stdin.write_all(owned.as_bytes());
-                    }
-                    let _ = child.wait();
-                });
-                self.local_notice = Some(notice.to_string());
-            }
-            Err(_) => {
-                // No wl-copy (SSH, X11, minimal setups): ask the terminal itself via OSC 52.
-                let seq = format!("\x1b]52;c;{}\x07", base64_encode(owned.as_bytes()));
-                let mut out = io::stdout();
-                if out.write_all(seq.as_bytes()).and_then(|_| out.flush()).is_ok() {
-                    self.local_notice = Some(format!("{notice} (via terminal OSC 52)"));
-                } else {
-                    self.local_notice = Some("Clipboard unavailable (no wl-copy)".into());
-                }
+        if hyprpilot::platform::clipboard::copy_text_native(text).is_some() {
+            self.local_notice = Some(notice.to_string());
+        } else {
+            // No native clipboard helper (SSH, minimal setups): ask the terminal itself via OSC 52.
+            let seq = format!("\x1b]52;c;{}\x07", base64_encode(text.as_bytes()));
+            let mut out = io::stdout();
+            if out.write_all(seq.as_bytes()).and_then(|_| out.flush()).is_ok() {
+                self.local_notice = Some(format!("{notice} (via terminal OSC 52)"));
+            } else {
+                self.local_notice = Some("Clipboard unavailable".into());
             }
         }
     }
@@ -7407,7 +7393,7 @@ fn main() -> Result<()> {
         match first.as_str() {
             "--daemon" => return run_daemon(),
             "--quit" => {
-                if let Ok(mut s) = UnixStream::connect(daemon_socket_path()) {
+                if let Ok(mut s) = LocalStream::connect(&daemon_socket_path()) {
                     let line = serde_json::to_string(&DaemonCmd::QuitDaemon { force: true })? + "\n";
                     let _ = s.write_all(line.as_bytes());
                 }
@@ -7481,12 +7467,7 @@ fn main() -> Result<()> {
     let restart_path = client.restart_after_update.take();
     drop(_guard);
     if let Some(bin_path) = restart_path {
-        use std::os::unix::process::CommandExt;
-        let err = std::process::Command::new(&bin_path).exec();
-        anyhow::bail!(
-            "failed to relaunch updated TUI '{}': {err}",
-            bin_path.display()
-        );
+        hyprpilot::platform::process::exec_or_relaunch(&bin_path, &[])?;
     }
     Ok(())
 }

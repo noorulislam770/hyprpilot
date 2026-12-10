@@ -10,6 +10,7 @@ use hyprpilot::hyprland::{render_hyprland_conf, render_hyprland_lua};
 use hyprpilot::markdown::render_markdown_ansi;
 use hyprpilot::storage::config::{AuthMode, ProviderKind, ProviderProfile};
 use hyprpilot::storage::db::HistoryDb;
+#[cfg(feature = "gui")]
 use hyprpilot::ui::markdown_gtk::{MdBlock, parse_markdown_blocks};
 
 async fn spawn_mock_server(routes: Vec<(&'static str, &'static str, String)>) -> String {
@@ -238,9 +239,12 @@ fn chat_history_regenerate_and_markdown_pipeline() {
 
     let msgs = db.get_messages(cid).unwrap();
     assert_eq!(msgs.len(), 2);
-    let blocks = parse_markdown_blocks(&msgs[1].content);
-    assert!(matches!(blocks[0], MdBlock::Heading { level: 1, .. }));
-    assert!(matches!(blocks[2], MdBlock::Code { ref lang, .. } if lang == "bash"));
+    #[cfg(feature = "gui")]
+    {
+        let blocks = parse_markdown_blocks(&msgs[1].content);
+        assert!(matches!(blocks[0], MdBlock::Heading { level: 1, .. }));
+        assert!(matches!(blocks[2], MdBlock::Code { ref lang, .. } if lang == "bash"));
+    }
 
     let ansi = render_markdown_ansi(&msgs[1].content, 80);
     assert!(ansi.contains("\x1b["));

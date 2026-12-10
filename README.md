@@ -44,55 +44,74 @@ HyprPilot ships as **four binaries** that must sit together in the same director
 | `hyprpilotd` | Shared background session daemon (auto-started) |
 | `hyprpilot-toggle` | Fast Hyprland hotkey launcher |
 
-### Runtime Dependencies (Arch Linux)
+### Runtime Dependencies
 
-```bash
-sudo pacman -S --needed \
-  gtk4 libadwaita webkitgtk-6.0 \
-  poppler sqlite wl-clipboard which hyprland
-```
+- **Arch Linux**:
+  ```bash
+  sudo pacman -S --needed \
+    gtk4 libadwaita webkitgtk-6.0 \
+    poppler sqlite wl-clipboard which hyprland
+  ```
+- **Ubuntu 24.04+ / Debian 13+ (Trixie)**:
+  ```bash
+  sudo apt update && sudo apt install -y \
+    libgtk-4-1 libadwaita-1-0 libwebkitgtk-6.0-4 \
+    libsqlite3-0 poppler-utils wl-clipboard xclip
+  # For building from source, install the -dev packages:
+  # sudo apt install -y build-essential pkg-config libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libsqlite3-dev
+  ```
+- **macOS (Homebrew)**:
+  ```bash
+  brew install gtk4 libadwaita pkg-config poppler
+  ```
+- **Windows**:
+  - `hyprpilot-tui`, `hyprpilotd`, and `hyprpilot-toggle` are pure Rust with zero external runtime dependencies (use Windows Terminal `wt.exe` or PowerShell).
 
 - `poppler` provides `pdfinfo` / `pdftoppm` / `pdftotext` for PDF previews.
-- `wl-clipboard` (`wl-copy`) is used for copy actions. Without it (SSH, X11) the TUI falls back to the terminal clipboard via OSC 52, if your terminal supports it.
-- The TUI toggle opens a floating terminal: **kitty** (recommended, enables inline image/PDF previews), `foot`, `alacritty`, or `wezterm`.
+- Clipboard auto-detects `wl-copy` (Wayland), `xclip`/`xsel` (X11), `pbcopy` (macOS), `clip.exe` (Windows), and falls back to terminal OSC 52.
+- On non-Hyprland desktops (GNOME, KDE, Sway, macOS, Windows), `hyprpilot-toggle` toggles the GUI via IPC or launches the TUI in your system terminal (`kitty`, `foot`, `alacritty`, `wezterm`, `gnome-terminal`, `konsole`, `Terminal.app`, `wt.exe`).
 
-### Option A: Prebuilt Binaries from GitHub Releases (x86_64)
+### Option A: Prebuilt Packages from GitHub Releases
 
-Release binaries are built on Arch Linux, so they need an up-to-date Arch (or similarly current) system.
+- **Ubuntu / Debian (`.deb`)**:
+  ```bash
+  VERSION=v0.10.1
+  curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot_${VERSION#v}_amd64.deb"
+  sudo apt install "./hyprpilot_${VERSION#v}_amd64.deb"
+  ```
+- **Arch Linux (`x86_64`)**:
+  ```bash
+  VERSION=v0.10.1   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
+  curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot-${VERSION}-linux-x86_64.tar.gz"
+  curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/SHA256SUMS.txt"
+  sha256sum -c --ignore-missing SHA256SUMS.txt
 
-```bash
-VERSION=v0.10.1   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
-curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot-${VERSION}-linux-x86_64.tar.gz"
-curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/SHA256SUMS.txt"
-sha256sum -c --ignore-missing SHA256SUMS.txt
-
-tar -xzf "hyprpilot-${VERSION}-linux-x86_64.tar.gz"
-install -Dm755 -t ~/.local/bin "hyprpilot-${VERSION}-linux-x86_64"/hyprpilot{,-tui,-toggle,d}
-```
-
-The rolling asset `hyprpilot-linux-x86_64.tar.gz` always points at the latest release. Each release also has standalone binaries (`hyprpilot-linux-x86_64`, `hyprpilotd-linux-x86_64`, ...). If you use those, **rename them** to `hyprpilot`, `hyprpilot-tui`, `hyprpilotd` and `hyprpilot-toggle`, because the clients find each other by name.
+  tar -xzf "hyprpilot-${VERSION}-linux-x86_64.tar.gz"
+  install -Dm755 -t ~/.local/bin "hyprpilot-${VERSION}-linux-x86_64"/hyprpilot{,-tui,-toggle,d}
+  ```
+- **macOS (`aarch64`)**: download `hyprpilot-${VERSION}-macos-aarch64.tar.gz` (includes GTK4 GUI + TUI + Daemon + Toggle; install `brew install gtk4 libadwaita`).
+- **Windows (`x86_64`)**: download `hyprpilot-${VERSION}-windows-x86_64.zip` and extract `hyprpilot-tui.exe`, `hyprpilotd.exe`, and `hyprpilot-toggle.exe` into a folder on your `PATH`.
 
 ### Option B: Build from Source
 
 ```bash
-sudo pacman -S --needed rust cargo pkgconf base-devel   # plus the runtime deps above (Rust 1.92+)
-
 git clone https://github.com/noorulislam770/hyprpilot.git
 cd hyprpilot
 
-# Full build (GUI + TUI + daemon + toggle)
-cargo build --release --locked
+# Full Linux build (GTK4 GUI + WebKitGTK Portals + TUI + daemon + toggle)
+cargo build --release --locked --bins
 
-# Install all four binaries into ~/.local/bin (make sure it is on your PATH)
-install -Dm755 -t ~/.local/bin target/release/{hyprpilot,hyprpilot-tui,hyprpilotd,hyprpilot-toggle}
+# GTK4 GUI without WebKitGTK (macOS, or minimal Linux without webkitgtk-6.0)
+cargo build --release --locked --no-default-features --features gui --bins
+
+# Headless / TUI + Daemon only (zero GTK/WebKit dependencies — Windows, macOS, SSH servers)
+cargo build --release --locked --no-default-features --bins
 ```
 
-#### Optional: Native-Only Build (without `webkitgtk-6.0`)
-
-Drops the embedded Web Portals; Native Chat, TUI and previews still work.
-
+To build a local `.deb` package on Linux:
 ```bash
-cargo build --release --locked --no-default-features
+./scripts/build-deb.sh target/release dist/
+```
 ```
 
 ### Verify

@@ -9,7 +9,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,6 +20,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::ai::models::fetch_available_models;
 use crate::ai::{AiMessage, ResponseStats, StreamEvent, build_http_client, stream_chat};
+use crate::platform::ipc::{LocalListener, LocalStream};
 use crate::storage::config::{
     AppConfig, TuiConfig, TuiKeybinds, daemon_socket_path,
 };
@@ -526,14 +526,30 @@ impl Drop for LockFileGuard {
 }
 
 fn pid_is_alive(pid: u32) -> bool {
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     {
         Path::new(&format!("/proc/{pid}")).exists()
     }
-    #[cfg(not(unix))]
+    #[cfg(all(unix, not(target_os = "linux")))]
     {
-        let _ = pid;
-        true
+        Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+    #[cfg(windows)]
+    {
+        Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .output()
+            .is_ok_and(|o| {
+                let s = String::from_utf8_lossy(&o.stdout);
+                s.contains(&pid.to_string())
+            })
     }
 }
 
@@ -573,11 +589,7 @@ fn try_acquire_pid_lock(lock_path: &Path) -> Result<bool> {
 
 fn ensure_private_dir(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
-    }
+    crate::platform::fs::set_private_dir_perms(dir);
     Ok(())
 }
 
@@ -611,8 +623,8 @@ fn trigger_daemon_shutdown(
         }
     }
     thread::sleep(Duration::from_millis(60));
-    // Wake blocking listener.incoming() immediately
-    let _ = UnixStream::connect(sock);
+    // Wake blocking listener.accept() immediately
+    let _ = LocalStream::connect(sock);
 }
 
 pub fn run_daemon() -> Result<()> {
@@ -630,14 +642,8 @@ pub fn run_daemon() -> Result<()> {
         sock_path: Some(sock.clone()),
     };
 
-    let _ = fs::remove_file(&sock);
-    let listener = UnixListener::bind(&sock)
+    let listener = LocalListener::bind(&sock)
         .with_context(|| format!("failed to bind shared daemon socket {}", sock.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&sock, fs::Permissions::from_mode(0o600));
-    }
 
     daemon_binary_replaced(); // record this binary's identity at startup
     let config = AppConfig::load_or_recover();
@@ -684,7 +690,18 @@ pub fn run_daemon() -> Result<()> {
         });
     }
 
-    for stream in listener.incoming().flatten() {
+    #[cfg(not(unix))]
+    {
+        let core_sig = Arc::clone(&core);
+        let shut_sig = Arc::clone(&shutdown);
+        let sock_sig = sock.clone();
+        runtime.spawn(async move {
+            let _ = tokio::signal::ctrl_c().await;
+            trigger_daemon_shutdown(&core_sig, &shut_sig, &sock_sig);
+        });
+    }
+
+    while let Ok(stream) = listener.accept() {
         if shutdown.load(Ordering::SeqCst) {
             break;
         }
@@ -1705,8 +1722,8 @@ pub fn connect_or_spawn_daemon(
     Ok((DaemonHandle { tx: cmd_tx }, ev_rx))
 }
 
-/// Read one newline-delimited line directly from `UnixStream` without `BufReader` over-read.
-fn read_line_unbuffered(stream: &mut UnixStream) -> Option<String> {
+/// Read one newline-delimited line directly from [`LocalStream`] without `BufReader` over-read.
+fn read_line_unbuffered(stream: &mut LocalStream) -> Option<String> {
     let mut bytes = Vec::with_capacity(128);
     let mut byte = [0u8; 1];
     loop {
@@ -1726,8 +1743,8 @@ fn read_line_unbuffered(stream: &mut UnixStream) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-fn try_connect_matching_build(sock: &std::path::Path) -> Result<Option<UnixStream>> {
-    let Ok(mut stream) = UnixStream::connect(sock) else {
+fn try_connect_matching_build(sock: &std::path::Path) -> Result<Option<LocalStream>> {
+    let Ok(mut stream) = LocalStream::connect(sock) else {
         return Ok(None);
     };
     let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
@@ -1770,9 +1787,10 @@ fn try_connect_matching_build(sock: &std::path::Path) -> Result<Option<UnixStrea
 
 fn spawn_daemon_process() -> Result<()> {
     let exe = std::env::current_exe()?;
+    let daemon_name = crate::platform::fs::binary_filename("hyprpilotd");
     let daemon_bin = exe
         .parent()
-        .map(|d| d.join("hyprpilotd"))
+        .map(|d| d.join(&daemon_name))
         .filter(|p| p.exists());
 
     let mut cmd = if let Some(bin) = daemon_bin {
@@ -1785,11 +1803,7 @@ fn spawn_daemon_process() -> Result<()> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
-    }
+    crate::platform::process::detach_command(&mut cmd);
     let mut child = cmd.spawn().context("failed to spawn hyprpilotd daemon")?;
     // Reap the child so a daemon that exits (e.g. because another one already holds the
     // lock) does not linger as a zombie for the lifetime of this client.

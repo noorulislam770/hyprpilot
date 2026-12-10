@@ -5,14 +5,17 @@ edition = "2024"
 rust-version = "1.92"
 description = "Lightweight Copilot-style AI assistant for Arch Linux & Hyprland with native API streaming and persistent WebKitGTK web portals"
 license = "MIT"
+autoexamples = false
 
 [features]
-default = ["web-portal"]
-web-portal = ["dep:webkit6"]
+default = ["gui", "web-portal"]
+gui = ["dep:gtk4", "dep:libadwaita"]
+web-portal = ["gui", "dep:webkit6"]
 
 [[bin]]
 name = "hyprpilot"
 path = "src/main.rs"
+required-features = ["gui"]
 
 [[bin]]
 name = "hyprpilot-toggle"
@@ -32,8 +35,8 @@ chrono = { version = "0.4", features = ["serde"] }
 crossterm = "0.29"
 dirs = "6"
 futures-util = "0.3"
-gtk4 = { version = "0.11", features = ["v4_14"] }
-libadwaita = { version = "0.9", features = ["v1_6"] }
+gtk4 = { version = "0.11", optional = true, features = ["v4_14"] }
+libadwaita = { version = "0.9", optional = true, features = ["v1_5"] }
 pulldown-cmark = "0.13"
 ratatui = { version = "0.30", features = ["crossterm_0_29"] }
 unicode-width = "0.2"

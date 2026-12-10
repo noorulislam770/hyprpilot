@@ -15,24 +15,15 @@ permissions:
   contents: write
 
 jobs:
-  build-and-release:
-    runs-on: ubuntu-latest
-    container:
-      image: archlinux:latest
+  meta:
+    name: Validate release metadata
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
     steps:
-      - name: Install Arch Linux build & packaging dependencies
-        run: |
-          pacman -Syu --noconfirm --needed \
-            git rust cargo pkgconf base-devel \
-            gtk4 libadwaita webkitgtk-6.0 poppler sqlite wl-clipboard python tar gzip
-
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Resolve version and validate Cargo.toml matches tag
-        id: meta
+      - uses: actions/checkout@v4
+      - id: meta
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           VERSION="${TAG#v}"
@@ -41,46 +32,150 @@ jobs:
             echo "Error: Tag version ($VERSION) does not match Cargo.toml version ($PKG_VERSION)" >&2
             exit 1
           fi
-          ARCH="$(uname -m)"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "arch=$ARCH" >> "$GITHUB_OUTPUT"
 
-      - name: Run full test suite
-        run: cargo test --locked
-
-      - name: Verify maintainer docs and intra-doc links
-        run: ./scripts/docs.sh check
-
-      - name: Build release binaries
-        run: cargo build --release --locked --bins
-
-      - name: Stage release bundles and SHA256 checksums
+  build-arch:
+    name: Build Arch Linux x86_64
+    needs: meta
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Install Arch Linux build dependencies
         run: |
-          TAG="${{ steps.meta.outputs.tag }}"
-          ARCH="${{ steps.meta.outputs.arch }}"
+          pacman -Syu --noconfirm --needed \
+            git rust cargo pkgconf base-devel \
+            gtk4 libadwaita webkitgtk-6.0 poppler sqlite wl-clipboard python tar gzip
+
+      - uses: actions/checkout@v4
+      - run: cargo test --locked
+      - run: ./scripts/docs.sh check
+      - run: cargo build --release --locked --bins
+
+      - name: Stage Arch Linux release assets
+        run: |
+          TAG="${{ needs.meta.outputs.tag }}"
+          ARCH="$(uname -m)"
           PKG_DIR="dist/hyprpilot-${TAG}-linux-${ARCH}"
           mkdir -p "$PKG_DIR" dist/assets
-          install -Dm755 target/release/hyprpilot "$PKG_DIR/hyprpilot"
-          install -Dm755 target/release/hyprpilot-tui "$PKG_DIR/hyprpilot-tui"
-          install -Dm755 target/release/hyprpilot-toggle "$PKG_DIR/hyprpilot-toggle"
-          install -Dm755 target/release/hyprpilotd "$PKG_DIR/hyprpilotd"
+          for bin in hyprpilot hyprpilot-tui hyprpilot-toggle hyprpilotd; do
+            install -Dm755 "target/release/${bin}" "${PKG_DIR}/${bin}"
+            install -Dm755 "target/release/${bin}" "dist/assets/${bin}-linux-${ARCH}"
+          done
           cp -f README.md CHANGELOG.md "$PKG_DIR/"
           install -Dm644 assets/dev.noor.HyprPilot.svg "$PKG_DIR/dev.noor.HyprPilot.svg"
-
           tar -C dist -czf "dist/assets/hyprpilot-${TAG}-linux-${ARCH}.tar.gz" "hyprpilot-${TAG}-linux-${ARCH}"
           cp -f "dist/assets/hyprpilot-${TAG}-linux-${ARCH}.tar.gz" "dist/assets/hyprpilot-linux-${ARCH}.tar.gz"
-          install -Dm755 target/release/hyprpilot "dist/assets/hyprpilot-linux-${ARCH}"
-          install -Dm755 target/release/hyprpilot-tui "dist/assets/hyprpilot-tui-linux-${ARCH}"
-          install -Dm755 target/release/hyprpilot-toggle "dist/assets/hyprpilot-toggle-linux-${ARCH}"
-          install -Dm755 target/release/hyprpilotd "dist/assets/hyprpilotd-linux-${ARCH}"
 
-          (cd dist/assets && sha256sum * > SHA256SUMS.txt)
-          ls -lh dist/assets/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assets-arch
+          path: dist/assets/*
+
+  build-ubuntu:
+    name: Build Ubuntu/Debian .deb (amd64)
+    needs: meta
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ubuntu/Debian build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev \
+            libsqlite3-dev poppler-utils
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked
+      - run: cargo build --release --locked --bins
+      - name: Build .deb package
+        run: ./scripts/build-deb.sh target/release dist/assets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assets-ubuntu
+          path: dist/assets/*.deb
+
+  build-macos:
+    name: Build macOS Apple Silicon (aarch64)
+    needs: meta
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Homebrew GTK4 & Libadwaita
+        run: brew install gtk4 libadwaita pkg-config poppler
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --no-default-features --features gui
+      - run: cargo build --release --locked --no-default-features --features gui --bins
+      - name: Stage macOS release archive
+        run: |
+          TAG="${{ needs.meta.outputs.tag }}"
+          ARCH="$(uname -m)"
+          [ "$ARCH" = "arm64" ] && ARCH="aarch64"
+          PKG_DIR="dist/hyprpilot-${TAG}-macos-${ARCH}"
+          mkdir -p "$PKG_DIR" dist/assets
+          for bin in hyprpilot hyprpilot-tui hyprpilot-toggle hyprpilotd; do
+            install -m755 "target/release/${bin}" "${PKG_DIR}/${bin}"
+          done
+          cp -f README.md CHANGELOG.md "$PKG_DIR/"
+          tar -C dist -czf "dist/assets/hyprpilot-${TAG}-macos-${ARCH}.tar.gz" "hyprpilot-${TAG}-macos-${ARCH}"
+          cp -f "dist/assets/hyprpilot-${TAG}-macos-${ARCH}.tar.gz" "dist/assets/hyprpilot-macos-${ARCH}.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assets-macos
+          path: dist/assets/*.tar.gz
+
+  build-windows:
+    name: Build Windows x86_64
+    needs: meta
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --no-default-features
+      - run: cargo build --release --locked --no-default-features --bins
+      - name: Stage Windows release archive
+        shell: pwsh
+        run: |
+          $tag = "${{ needs.meta.outputs.tag }}"
+          $pkgDir = "dist/hyprpilot-$tag-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path $pkgDir, "dist/assets" | Out-Null
+          foreach ($bin in @("hyprpilot-tui.exe", "hyprpilot-toggle.exe", "hyprpilotd.exe")) {
+            Copy-Item "target/release/$bin" "$pkgDir/$bin"
+          }
+          Copy-Item README.md, CHANGELOG.md $pkgDir
+          Compress-Archive -Path $pkgDir -DestinationPath "dist/assets/hyprpilot-$tag-windows-x86_64.zip" -Force
+          Copy-Item "dist/assets/hyprpilot-$tag-windows-x86_64.zip" "dist/assets/hyprpilot-windows-x86_64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assets-windows
+          path: dist/assets/*.zip
+
+  publish-release:
+    name: Publish Multi-Platform GitHub Release
+    needs: [meta, build-arch, build-ubuntu, build-macos, build-windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist/all
+          merge-multiple: true
+
+      - name: Generate unified SHA256SUMS.txt
+        run: |
+          (cd dist/all && sha256sum * > SHA256SUMS.txt)
+          ls -lh dist/all/
 
       - name: Extract CHANGELOG release notes
         run: |
-          python3 - "${{ steps.meta.outputs.version }}" > dist/RELEASE_NOTES.md <<'PY'
+          python3 - "${{ needs.meta.outputs.version }}" > dist/RELEASE_NOTES.md <<'PY'
           import re, sys
           from pathlib import Path
 
@@ -88,7 +183,6 @@ jobs:
           text = Path("CHANGELOG.md").read_text(encoding="utf-8")
           m = re.search(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
           if m:
-              # Drop the "---" rule that separates versions in CHANGELOG.md.
               body = re.sub(r"\n-{3,}\s*$", "", m.group(1).strip()).strip()
               print(f"## HyprPilot v{ver}\n")
               print(body)
@@ -96,18 +190,11 @@ jobs:
               print(f"Release v{ver}")
           PY
 
-      - name: Publish GitHub Release and update latest release binaries
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: HyprPilot ${{ steps.meta.outputs.tag }}
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: HyprPilot ${{ needs.meta.outputs.tag }}
           body_path: dist/RELEASE_NOTES.md
           make_latest: true
-          files: |
-            dist/assets/hyprpilot-${{ steps.meta.outputs.tag }}-linux-${{ steps.meta.outputs.arch }}.tar.gz
-            dist/assets/hyprpilot-linux-${{ steps.meta.outputs.arch }}.tar.gz
-            dist/assets/hyprpilot-linux-${{ steps.meta.outputs.arch }}
-            dist/assets/hyprpilot-tui-linux-${{ steps.meta.outputs.arch }}
-            dist/assets/hyprpilot-toggle-linux-${{ steps.meta.outputs.arch }}
-            dist/assets/hyprpilotd-linux-${{ steps.meta.outputs.arch }}
-            dist/assets/SHA256SUMS.txt
+          files: dist/all/*

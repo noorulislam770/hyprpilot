@@ -7,13 +7,13 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 | File | Lines | Types / Consts | Functions & Methods | Tests |
 | --- | ---: | ---: | ---: | ---: |
 | [`src/main.rs`](#file-src-main-rs) ([src](../../../../src/hyprpilot_bin/main.rs.html)) | 117 | 0 | 1 | 0 |
-| [`src/ui/mod.rs`](#file-src-ui-mod-rs) ([src](../../../../src/hyprpilot/ui/mod.rs.html)) | 81 | 2 | 4 | 0 |
-| [`src/ui/window.rs`](#file-src-ui-window-rs) ([src](../../../../src/hyprpilot/ui/window.rs.html)) | 1283 | 0 | 9 | 0 |
+| [`src/ui/mod.rs`](#file-src-ui-mod-rs) ([src](../../../../src/hyprpilot/ui/mod.rs.html)) | 69 | 2 | 4 | 0 |
+| [`src/ui/window.rs`](#file-src-ui-window-rs) ([src](../../../../src/hyprpilot/ui/window.rs.html)) | 1287 | 0 | 9 | 0 |
 | [`src/ui/native_chat.rs`](#file-src-ui-native_chat-rs) ([src](../../../../src/hyprpilot/ui/native_chat.rs.html)) | 2488 | 5 | 65 | 5 |
 | [`src/ui/markdown_gtk.rs`](#file-src-ui-markdown_gtk-rs) ([src](../../../../src/hyprpilot/ui/markdown_gtk.rs.html)) | 882 | 4 | 16 | 1 |
 | [`src/ui/preview.rs`](#file-src-ui-preview-rs) ([src](../../../../src/hyprpilot/ui/preview.rs.html)) | 755 | 2 | 18 | 0 |
-| [`src/ui/web_portal.rs`](#file-src-ui-web_portal-rs) ([src](../../../../src/hyprpilot/ui/web_portal.rs.html)) | 435 | 2 | 7 | 0 |
-| [`src/ui/settings.rs`](#file-src-ui-settings-rs) ([src](../../../../src/hyprpilot/ui/settings.rs.html)) | 1603 | 3 | 12 | 1 |
+| [`src/ui/web_portal.rs`](#file-src-ui-web_portal-rs) ([src](../../../../src/hyprpilot/ui/web_portal.rs.html)) | 476 | 2 | 7 | 0 |
+| [`src/ui/settings.rs`](#file-src-ui-settings-rs) ([src](../../../../src/hyprpilot/ui/settings.rs.html)) | 1628 | 3 | 12 | 1 |
 
 <a id="file-src-main-rs"></a>
 
@@ -30,25 +30,25 @@ fn main() -> Result<()>
 ```
 
 - **What it does**: Executes `main`; calls `run_daemon`, `load_css`, `run_gui_self_test`, `send_ipc_command`.
-- **Calls**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-618), [`load_css`](#fn-src-ui-mod-rs-load_css-30), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1235), [`send_ipc_command`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-send_ipc_command-257), [`restore_geometry_when_mapped`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-restore_geometry_when_mapped-291), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-427), [`sync_hyprland_config`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-sync_hyprland_config-674), [`toggle_or_launch`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-toggle_or_launch-348), [`hide_window`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-hide_window-283), [`build_main_window_with_preview`](#fn-src-ui-window-rs-build_main_window_with_preview-25)
+- **Calls**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-630), [`load_css`](#fn-src-ui-mod-rs-load_css-29), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239), [`send_ipc_command`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-send_ipc_command-258), [`restore_geometry_when_mapped`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-restore_geometry_when_mapped-294), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-424), [`sync_hyprland_config`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-sync_hyprland_config-690), [`toggle_or_launch`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-toggle_or_launch-354), [`hide_window`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-hide_window-284), [`build_main_window_with_preview`](#fn-src-ui-window-rs-build_main_window_with_preview-26)
 - **Called by**: *entry point / closure / external*
 
 <a id="file-src-ui-mod-rs"></a>
 
-## File: `src/ui/mod.rs` (81 lines) — [View Full Source](../../../../src/hyprpilot/ui/mod.rs.html)
+## File: `src/ui/mod.rs` (69 lines) — [View Full Source](../../../../src/hyprpilot/ui/mod.rs.html)
 
 > GTK4 / Libadwaita desktop GUI visual engine: chat surface, Markdown widgets with inline artifacts, the in-chat preview viewer, bundled icons, and WebKit portals.
 
 ### Data Structures, Enums & Constants
 
-- **`const DARK_CSS`** (`private`, [L17–L17](../../../../src/hyprpilot/ui/mod.rs.html#17))
-- **`const LIGHT_CSS`** (`private`, [L18–L18](../../../../src/hyprpilot/ui/mod.rs.html#18))
+- **`const DARK_CSS`** (`private`, [L16–L16](../../../../src/hyprpilot/ui/mod.rs.html#16))
+- **`const LIGHT_CSS`** (`private`, [L17–L17](../../../../src/hyprpilot/ui/mod.rs.html#17))
 
 ### Functions & Methods (with Call Graph)
 
-<a id="fn-src-ui-mod-rs-apply_theme_mode-20"></a>
+<a id="fn-src-ui-mod-rs-apply_theme_mode-19"></a>
 
-#### `apply_theme_mode` — `pub` ([L20–L28](../../../../src/hyprpilot/ui/mod.rs.html#20))
+#### `apply_theme_mode` — `pub` ([L19–L27](../../../../src/hyprpilot/ui/mod.rs.html#19))
 
 ```rust,ignore
 pub fn apply_theme_mode(mode: &str)
@@ -56,11 +56,11 @@ pub fn apply_theme_mode(mode: &str)
 
 - **What it does**: Executes `apply theme mode`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-164)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-169)
 
-<a id="fn-src-ui-mod-rs-load_css-30"></a>
+<a id="fn-src-ui-mod-rs-load_css-29"></a>
 
-#### `load_css` — `pub` ([L30–L49](../../../../src/hyprpilot/ui/mod.rs.html#30))
+#### `load_css` — `pub` ([L29–L48](../../../../src/hyprpilot/ui/mod.rs.html#29))
 
 ```rust,ignore
 pub fn load_css()
@@ -70,9 +70,9 @@ pub fn load_css()
 - **Calls**: *none (leaf)*
 - **Called by**: [`src/main.rs::main`](#fn-src-main-rs-main-19)
 
-<a id="fn-src-ui-mod-rs-open_uri_external-53"></a>
+<a id="fn-src-ui-mod-rs-open_uri_external-52"></a>
 
-#### `open_uri_external` — `pub` ([L53–L59](../../../../src/hyprpilot/ui/mod.rs.html#53))
+#### `open_uri_external` — `pub` ([L52–L58](../../../../src/hyprpilot/ui/mod.rs.html#52))
 
 ```rust,ignore
 pub fn open_uri_external(uri: &str)
@@ -80,11 +80,11 @@ pub fn open_uri_external(uri: &str)
 
 - **What it does**: Opens `uri` in the user's default handler through GTK (portal-aware, no child process left to reap, works outside Hyprland/xdg-utils setups).
 - **Calls**: *none (leaf)*
-- **Called by**: [`sandboxed_preview_webview`](#fn-src-ui-markdown_gtk-rs-sandboxed_preview_webview-755), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-35), [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-711)
+- **Called by**: [`sandboxed_preview_webview`](#fn-src-ui-markdown_gtk-rs-sandboxed_preview_webview-755), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-35), [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-736)
 
-<a id="fn-src-ui-mod-rs-copy_to_clipboard-61"></a>
+<a id="fn-src-ui-mod-rs-copy_to_clipboard-60"></a>
 
-#### `copy_to_clipboard` — `pub` ([L61–L81](../../../../src/hyprpilot/ui/mod.rs.html#61))
+#### `copy_to_clipboard` — `pub` ([L60–L69](../../../../src/hyprpilot/ui/mod.rs.html#60))
 
 ```rust,ignore
 pub fn copy_to_clipboard(text: &str)
@@ -96,85 +96,85 @@ pub fn copy_to_clipboard(text: &str)
 
 <a id="file-src-ui-window-rs"></a>
 
-## File: `src/ui/window.rs` (1283 lines) — [View Full Source](../../../../src/hyprpilot/ui/window.rs.html)
+## File: `src/ui/window.rs` (1287 lines) — [View Full Source](../../../../src/hyprpilot/ui/window.rs.html)
 
 ### Functions & Methods (with Call Graph)
 
-<a id="fn-src-ui-window-rs-build_main_window-21"></a>
+<a id="fn-src-ui-window-rs-build_main_window-22"></a>
 
-#### `build_main_window` — `pub` ([L21–L23](../../../../src/hyprpilot/ui/window.rs.html#21))
+#### `build_main_window` — `pub` ([L22–L24](../../../../src/hyprpilot/ui/window.rs.html#22))
 
 ```rust,ignore
 pub fn build_main_window(app: &adw::Application) -> adw::ApplicationWindow
 ```
 
 - **What it does**: Constructs and wires `build main window`; calls `build_main_window_inner`.
-- **Calls**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Calls**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-ui-window-rs-build_main_window_with_preview-25"></a>
+<a id="fn-src-ui-window-rs-build_main_window_with_preview-26"></a>
 
-#### `build_main_window_with_preview` — `pub` ([L25–L30](../../../../src/hyprpilot/ui/window.rs.html#25))
+#### `build_main_window_with_preview` — `pub` ([L26–L31](../../../../src/hyprpilot/ui/window.rs.html#26))
 
 ```rust,ignore
 pub fn build_main_window_with_preview( app: &adw::Application, initial_preview: Option<&str>, ) -> adw::ApplicationWindow
 ```
 
 - **What it does**: Constructs and wires `build main window with preview`; calls `build_main_window_inner`.
-- **Calls**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Calls**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 - **Called by**: [`src/main.rs::main`](#fn-src-main-rs-main-19)
 
-<a id="fn-src-ui-window-rs-build_main_window_inner-32"></a>
+<a id="fn-src-ui-window-rs-build_main_window_inner-33"></a>
 
-#### `build_main_window_inner` — `private` ([L32–L1036](../../../../src/hyprpilot/ui/window.rs.html#32))
+#### `build_main_window_inner` — `private` ([L33–L1037](../../../../src/hyprpilot/ui/window.rs.html#33))
 
 ```rust,ignore
 fn build_main_window_inner( app: &adw::Application, enable_ipc: bool, initial_preview: Option<&str>, ) -> adw::ApplicationWindow
 ```
 
 - **What it does**: Constructs and wires `build main window inner`; calls `PreviewPane::set_on_close`, `PreviewPane::open_file`, `WebPortalPane::ensure_active_loaded`, `NativeChatPane::set_on_preview`.
-- **Calls**: [`PreviewPane::set_on_close`](#fn-src-ui-preview-rs-previewpane-set_on_close-304), [`PreviewPane::open_file`](#fn-src-ui-preview-rs-previewpane-open_file-417), [`WebPortalPane::ensure_active_loaded`](#fn-src-ui-web_portal-rs-webportalpane-ensure_active_loaded-231), [`NativeChatPane::set_on_preview`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_preview-791), [`PreviewPane::preview_inline`](#fn-src-ui-preview-rs-previewpane-preview_inline-530), [`NativeChatPane::set_on_title_change`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_title_change-787), [`NativeChatPane::set_on_conversation_opened`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_conversation_opened-797), [`WebPortalPane::set_on_portal_change`](#fn-src-ui-web_portal-rs-webportalpane-set_on_portal_change-220), [`NativeChatPane::select_active_portal`](#fn-src-ui-native_chat-rs-nativechatpane-select_active_portal-821), [`NativeChatPane::set_on_bg_activity`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_bg_activity-808), [`NativeChatPane::set_sidebar_open`](#fn-src-ui-native_chat-rs-nativechatpane-set_sidebar_open-1026), [`NativeChatPane::focus_input`](#fn-src-ui-native_chat-rs-nativechatpane-focus_input-1013), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-1162), [`NativeChatPane::notify_config_reloaded`](#fn-src-ui-native_chat-rs-nativechatpane-notify_config_reloaded-813), [`WebPortalPane::rebuild_tabs`](#fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-239), [`NativeChatPane::open_provider_picker`](#fn-src-ui-native_chat-rs-nativechatpane-open_provider_picker-1035), [`NativeChatPane::open_model_picker`](#fn-src-ui-native_chat-rs-nativechatpane-open_model_picker-1041), [`NativeChatPane::focus_search`](#fn-src-ui-native_chat-rs-nativechatpane-focus_search-1017), [`NativeChatPane::fetch_models_for_active`](#fn-src-ui-native_chat-rs-nativechatpane-fetch_models_for_active-1298), [`NativeChatPane::regenerate_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last_reply-1104), [`NativeChatPane::edit_last_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-edit_last_prompt-1108), [`PreviewPane::prompt_open_file`](#fn-src-ui-preview-rs-previewpane-prompt_open_file-309), [`NativeChatPane::toggle_linux_quick`](#fn-src-ui-native_chat-rs-nativechatpane-toggle_linux_quick-1047), [`NativeChatPane::copy_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-copy_last_reply-1067), [`NativeChatPane::clear_input`](#fn-src-ui-native_chat-rs-nativechatpane-clear_input-1056), [`NativeChatPane::is_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-is_streaming-1052), [`NativeChatPane::stop_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-stop_streaming-1337), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-1307), [`AppConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load_or_recover-468), [`apply_theme_mode`](#fn-src-ui-mod-rs-apply_theme_mode-20), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-163), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-35), [`PreviewPane::new`](#fn-src-ui-preview-rs-previewpane-new-50), [`quit_app`](#fn-src-ui-window-rs-quit_app-1054), [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`start_ipc_server`](#fn-src-ui-window-rs-start_ipc_server-1059), [`hide_to_background`](#fn-src-ui-window-rs-hide_to_background-1038), [`toggle_fullscreen`](#fn-src-ui-window-rs-toggle_fullscreen-1126), [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66), [`show_shortcuts_dialog`](#fn-src-ui-window-rs-show_shortcuts_dialog-1134)
-- **Called by**: [`build_main_window`](#fn-src-ui-window-rs-build_main_window-21), [`build_main_window_with_preview`](#fn-src-ui-window-rs-build_main_window_with_preview-25), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1235)
+- **Calls**: [`PreviewPane::set_on_close`](#fn-src-ui-preview-rs-previewpane-set_on_close-304), [`PreviewPane::open_file`](#fn-src-ui-preview-rs-previewpane-open_file-417), [`WebPortalPane::ensure_active_loaded`](#fn-src-ui-web_portal-rs-webportalpane-ensure_active_loaded-272), [`NativeChatPane::set_on_preview`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_preview-791), [`PreviewPane::preview_inline`](#fn-src-ui-preview-rs-previewpane-preview_inline-530), [`NativeChatPane::set_on_title_change`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_title_change-787), [`NativeChatPane::set_on_conversation_opened`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_conversation_opened-797), [`WebPortalPane::set_on_portal_change`](#fn-src-ui-web_portal-rs-webportalpane-set_on_portal_change-261), [`NativeChatPane::select_active_portal`](#fn-src-ui-native_chat-rs-nativechatpane-select_active_portal-821), [`NativeChatPane::set_on_bg_activity`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_bg_activity-808), [`NativeChatPane::set_sidebar_open`](#fn-src-ui-native_chat-rs-nativechatpane-set_sidebar_open-1026), [`NativeChatPane::focus_input`](#fn-src-ui-native_chat-rs-nativechatpane-focus_input-1013), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-1162), [`NativeChatPane::notify_config_reloaded`](#fn-src-ui-native_chat-rs-nativechatpane-notify_config_reloaded-813), [`WebPortalPane::rebuild_tabs`](#fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-280), [`NativeChatPane::open_provider_picker`](#fn-src-ui-native_chat-rs-nativechatpane-open_provider_picker-1035), [`NativeChatPane::open_model_picker`](#fn-src-ui-native_chat-rs-nativechatpane-open_model_picker-1041), [`NativeChatPane::focus_search`](#fn-src-ui-native_chat-rs-nativechatpane-focus_search-1017), [`NativeChatPane::fetch_models_for_active`](#fn-src-ui-native_chat-rs-nativechatpane-fetch_models_for_active-1298), [`NativeChatPane::regenerate_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last_reply-1104), [`NativeChatPane::edit_last_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-edit_last_prompt-1108), [`PreviewPane::prompt_open_file`](#fn-src-ui-preview-rs-previewpane-prompt_open_file-309), [`NativeChatPane::toggle_linux_quick`](#fn-src-ui-native_chat-rs-nativechatpane-toggle_linux_quick-1047), [`NativeChatPane::copy_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-copy_last_reply-1067), [`NativeChatPane::clear_input`](#fn-src-ui-native_chat-rs-nativechatpane-clear_input-1056), [`NativeChatPane::is_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-is_streaming-1052), [`NativeChatPane::stop_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-stop_streaming-1337), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-1307), [`AppConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load_or_recover-465), [`apply_theme_mode`](#fn-src-ui-mod-rs-apply_theme_mode-19), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-163), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-35), [`PreviewPane::new`](#fn-src-ui-preview-rs-previewpane-new-50), [`quit_app`](#fn-src-ui-window-rs-quit_app-1055), [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`start_ipc_server`](#fn-src-ui-window-rs-start_ipc_server-1060), [`hide_to_background`](#fn-src-ui-window-rs-hide_to_background-1039), [`toggle_fullscreen`](#fn-src-ui-window-rs-toggle_fullscreen-1130), [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66), [`show_shortcuts_dialog`](#fn-src-ui-window-rs-show_shortcuts_dialog-1138)
+- **Called by**: [`build_main_window`](#fn-src-ui-window-rs-build_main_window-22), [`build_main_window_with_preview`](#fn-src-ui-window-rs-build_main_window_with_preview-26), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239)
 
-<a id="fn-src-ui-window-rs-hide_to_background-1038"></a>
+<a id="fn-src-ui-window-rs-hide_to_background-1039"></a>
 
-#### `hide_to_background` — `private` ([L1038–L1052](../../../../src/hyprpilot/ui/window.rs.html#1038))
+#### `hide_to_background` — `private` ([L1039–L1053](../../../../src/hyprpilot/ui/window.rs.html#1039))
 
 ```rust,ignore
 fn hide_to_background(win: &adw::ApplicationWindow, app: &adw::Application)
 ```
 
 - **What it does**: Executes `hide to background`; calls `snapshot_and_save_geometry`.
-- **Calls**: [`snapshot_and_save_geometry`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-snapshot_and_save_geometry-266)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`start_ipc_server`](#fn-src-ui-window-rs-start_ipc_server-1059)
+- **Calls**: [`snapshot_and_save_geometry`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-snapshot_and_save_geometry-267)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`start_ipc_server`](#fn-src-ui-window-rs-start_ipc_server-1060)
 
-<a id="fn-src-ui-window-rs-quit_app-1054"></a>
+<a id="fn-src-ui-window-rs-quit_app-1055"></a>
 
-#### `quit_app` — `private` ([L1054–L1057](../../../../src/hyprpilot/ui/window.rs.html#1054))
+#### `quit_app` — `private` ([L1055–L1058](../../../../src/hyprpilot/ui/window.rs.html#1055))
 
 ```rust,ignore
 fn quit_app(app: &adw::Application)
 ```
 
 - **What it does**: Executes `quit app`; calls `socket_path`.
-- **Calls**: [`socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-socket_path-283)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`start_ipc_server`](#fn-src-ui-window-rs-start_ipc_server-1059)
+- **Calls**: [`socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-socket_path-280)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`start_ipc_server`](#fn-src-ui-window-rs-start_ipc_server-1060)
 
-<a id="fn-src-ui-window-rs-start_ipc_server-1059"></a>
+<a id="fn-src-ui-window-rs-start_ipc_server-1060"></a>
 
-#### `start_ipc_server` — `private` ([L1059–L1124](../../../../src/hyprpilot/ui/window.rs.html#1059))
+#### `start_ipc_server` — `private` ([L1060–L1128](../../../../src/hyprpilot/ui/window.rs.html#1060))
 
 ```rust,ignore
 fn start_ipc_server( win: adw::ApplicationWindow, app: adw::Application, preview_pane: Rc<PreviewPane>, set_preview_open: Rc<dyn Fn(bool)>, )
 ```
 
 - **What it does**: Executes `start ipc server`; calls `PreviewPane::open_file`, `socket_path`, `expand_user_path`, `hide_to_background`.
-- **Calls**: [`PreviewPane::open_file`](#fn-src-ui-preview-rs-previewpane-open_file-417), [`socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-socket_path-283), [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`hide_to_background`](#fn-src-ui-window-rs-hide_to_background-1038), [`quit_app`](#fn-src-ui-window-rs-quit_app-1054)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Calls**: [`PreviewPane::open_file`](#fn-src-ui-preview-rs-previewpane-open_file-417), [`socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-socket_path-280), [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`hide_to_background`](#fn-src-ui-window-rs-hide_to_background-1039), [`quit_app`](#fn-src-ui-window-rs-quit_app-1055)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
-<a id="fn-src-ui-window-rs-toggle_fullscreen-1126"></a>
+<a id="fn-src-ui-window-rs-toggle_fullscreen-1130"></a>
 
-#### `toggle_fullscreen` — `private` ([L1126–L1132](../../../../src/hyprpilot/ui/window.rs.html#1126))
+#### `toggle_fullscreen` — `private` ([L1130–L1136](../../../../src/hyprpilot/ui/window.rs.html#1130))
 
 ```rust,ignore
 fn toggle_fullscreen(win: &adw::ApplicationWindow)
@@ -182,11 +182,11 @@ fn toggle_fullscreen(win: &adw::ApplicationWindow)
 
 - **What it does**: Toggles state for `toggle fullscreen`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
-<a id="fn-src-ui-window-rs-show_shortcuts_dialog-1134"></a>
+<a id="fn-src-ui-window-rs-show_shortcuts_dialog-1138"></a>
 
-#### `show_shortcuts_dialog` — `private` ([L1134–L1233](../../../../src/hyprpilot/ui/window.rs.html#1134))
+#### `show_shortcuts_dialog` — `private` ([L1138–L1237](../../../../src/hyprpilot/ui/window.rs.html#1138))
 
 ```rust,ignore
 fn show_shortcuts_dialog(parent: &adw::ApplicationWindow)
@@ -194,18 +194,18 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow)
 
 - **What it does**: Executes `show shortcuts dialog`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1235)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239)
 
-<a id="fn-src-ui-window-rs-run_gui_self_test-1235"></a>
+<a id="fn-src-ui-window-rs-run_gui_self_test-1239"></a>
 
-#### `run_gui_self_test` — `pub` ([L1235–L1283](../../../../src/hyprpilot/ui/window.rs.html#1235))
+#### `run_gui_self_test` — `pub` ([L1239–L1287](../../../../src/hyprpilot/ui/window.rs.html#1239))
 
 ```rust,ignore
 pub fn run_gui_self_test(app: &adw::Application)
 ```
 
 - **What it does**: Executes `run gui self test`; calls `PreviewPane::self_test_preview`, `NativeChatPane::self_test_render_and_reset`, `NativeChatPane::toggle_linux_quick`, `NativeChatPane::clear_input`.
-- **Calls**: [`PreviewPane::self_test_preview`](#fn-src-ui-preview-rs-previewpane-self_test_preview-722), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-2382), [`NativeChatPane::toggle_linux_quick`](#fn-src-ui-native_chat-rs-nativechatpane-toggle_linux_quick-1047), [`NativeChatPane::clear_input`](#fn-src-ui-native_chat-rs-nativechatpane-clear_input-1056), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-1162), [`WebPortalPane::rebuild_tabs`](#fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-239), [`AppConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load_or_recover-468), [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`PreviewPane::new`](#fn-src-ui-preview-rs-previewpane-new-50), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-163), [`show_shortcuts_dialog`](#fn-src-ui-window-rs-show_shortcuts_dialog-1134), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-35), [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66)
+- **Calls**: [`PreviewPane::self_test_preview`](#fn-src-ui-preview-rs-previewpane-self_test_preview-722), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-2382), [`NativeChatPane::toggle_linux_quick`](#fn-src-ui-native_chat-rs-nativechatpane-toggle_linux_quick-1047), [`NativeChatPane::clear_input`](#fn-src-ui-native_chat-rs-nativechatpane-clear_input-1056), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-1162), [`WebPortalPane::rebuild_tabs`](#fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-280), [`AppConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load_or_recover-465), [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`PreviewPane::new`](#fn-src-ui-preview-rs-previewpane-new-50), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-163), [`show_shortcuts_dialog`](#fn-src-ui-window-rs-show_shortcuts_dialog-1138), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-35), [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66)
 - **Called by**: [`src/main.rs::main`](#fn-src-main-rs-main-19)
 
 <a id="file-src-ui-native_chat-rs"></a>
@@ -309,7 +309,7 @@ pub fn new_with_sync( config: Rc<RefCell<AppConfig>>, _runtime: Rc<Runtime>, ena
 
 - **What it does**: Constructs a new instance `new with sync` on `NativeChatPane`; calls `HistoryDb::list_conversations`, `NativeChatPane::load_conversation`, `NativeChatPane::set_branch_target`, `NativeChatPane::sync_providers_from_config`.
 - **Calls**: [`HistoryDb::list_conversations`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-list_conversations-237), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-1676), [`NativeChatPane::set_branch_target`](#fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-2348), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-1162), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-1346), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-851), [`NativeChatPane::connect_daemon_in_background`](#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-699), [`greeting_for_hour`](#fn-src-ui-native_chat-rs-greeting_for_hour-77), [`thread_column_width`](#fn-src-ui-native_chat-rs-thread_column_width-89), [`HistoryDb::open_default`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-open_default-36)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1235)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-attach_daemon_receiver-676"></a>
 
@@ -332,7 +332,7 @@ fn connect_daemon_in_background(&self, initial: bool)
 ```
 
 - **What it does**: Connects (or reconnects) to `hyprpilotd` on a worker thread with exponential backoff. `initial` is the first connection at startup: it tries immediately and shows a neutral "Connecting" status instead of the disconnect warning.
-- **Calls**: [`NativeChatPane::attach_daemon_receiver`](#fn-src-ui-native_chat-rs-nativechatpane-attach_daemon_receiver-676), [`connect_or_spawn_daemon`](../daemon/index.html#fn-src-daemon-rs-connect_or_spawn_daemon-1619)
+- **Calls**: [`NativeChatPane::attach_daemon_receiver`](#fn-src-ui-native_chat-rs-nativechatpane-attach_daemon_receiver-676), [`connect_or_spawn_daemon`](../daemon/index.html#fn-src-daemon-rs-connect_or_spawn_daemon-1636)
 - **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-163), [`NativeChatPane::attach_daemon_receiver`](#fn-src-ui-native_chat-rs-nativechatpane-attach_daemon_receiver-676), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-1676)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-update_config_offline-778"></a>
@@ -344,7 +344,7 @@ fn update_config_offline(&self, change: impl FnOnce(&mut AppConfig))
 ```
 
 - **What it does**: Without a daemon the GUI writes `config.toml` itself: reload first so the change lands on the latest on-disk state rather than this window's possibly stale copy.
-- **Calls**: [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-427)
+- **Calls**: [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-424)
 - **Called by**: [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-851)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_title_change-787"></a>
@@ -357,7 +357,7 @@ pub fn set_on_title_change<F: Fn(&str) + 'static>(&self, cb: F)
 
 - **What it does**: Executes `set on title change` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_preview-791"></a>
 
@@ -369,7 +369,7 @@ pub fn set_on_preview<F: Fn(PreviewKind, String, String) + 'static>(&self, cb: F
 
 - **What it does**: Executes `set on preview` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_conversation_opened-797"></a>
 
@@ -381,7 +381,7 @@ pub fn set_on_conversation_opened<F: Fn() + 'static>(&self, cb: F)
 
 - **What it does**: Called whenever the user opens a chat (from Recents or New chat), so the window can bring the Chat view to the front and close an overlaid sidebar.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-emit_conversation_opened-801"></a>
 
@@ -405,7 +405,7 @@ pub fn set_on_bg_activity<F: Fn(usize) + 'static>(&self, cb: F)
 
 - **What it does**: Executes `set on bg activity` on `NativeChatPane`; calls `NativeChatPane::emit_bg_activity`.
 - **Calls**: [`NativeChatPane::emit_bg_activity`](#fn-src-ui-native_chat-rs-nativechatpane-emit_bg_activity-831)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-notify_config_reloaded-813"></a>
 
@@ -417,7 +417,7 @@ pub fn notify_config_reloaded(&self)
 
 - **What it does**: Executes `notify config reloaded` on `NativeChatPane`; calls `NativeChatPane::send_daemon`.
 - **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-825)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-send_daemon_cmd-817"></a>
 
@@ -441,7 +441,7 @@ pub fn select_active_portal(&self, id: &str)
 
 - **What it does**: Executes `select active portal` on `NativeChatPane`; calls `NativeChatPane::send_daemon`.
 - **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-825)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-send_daemon-825"></a>
 
@@ -501,7 +501,7 @@ pub fn focus_input(&self)
 
 - **What it does**: Executes `focus input` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-1307), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-1676)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-1307), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-1676)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-focus_search-1017"></a>
 
@@ -513,7 +513,7 @@ pub fn focus_search(&self)
 
 - **What it does**: Executes `focus search` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-set_sidebar_open-1026"></a>
 
@@ -525,7 +525,7 @@ pub fn set_sidebar_open(&self, open: bool)
 
 - **What it does**: Executes `set sidebar open` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-open_provider_picker-1035"></a>
 
@@ -537,7 +537,7 @@ pub fn open_provider_picker(&self)
 
 - **What it does**: Opens modal/resource for `open provider picker` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-open_model_picker-1041"></a>
 
@@ -549,7 +549,7 @@ pub fn open_model_picker(&self)
 
 - **What it does**: Opens modal/resource for `open model picker` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-toggle_linux_quick-1047"></a>
 
@@ -561,7 +561,7 @@ pub fn toggle_linux_quick(&self)
 
 - **What it does**: Toggles state for `toggle linux quick` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1235)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-is_streaming-1052"></a>
 
@@ -573,7 +573,7 @@ pub fn is_streaming(&self) -> bool
 
 - **What it does**: Executes `is streaming` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-851)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-851)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-clear_input-1056"></a>
 
@@ -585,7 +585,7 @@ pub fn clear_input(&self)
 
 - **What it does**: Executes `clear input` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1235), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-851)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-851)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-copy_last_reply-1067"></a>
 
@@ -596,8 +596,8 @@ pub fn copy_last_reply(&self)
 ```
 
 - **What it does**: Executes `copy last reply` on `NativeChatPane`; calls `copy_to_clipboard`.
-- **Calls**: [`copy_to_clipboard`](#fn-src-ui-mod-rs-copy_to_clipboard-61)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-851)
+- **Calls**: [`copy_to_clipboard`](#fn-src-ui-mod-rs-copy_to_clipboard-60)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-851)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-regenerate_last_reply-1104"></a>
 
@@ -609,7 +609,7 @@ pub fn regenerate_last_reply(&self)
 
 - **What it does**: Executes `regenerate last reply` on `NativeChatPane`; calls `NativeChatPane::regenerate_last`.
 - **Calls**: [`NativeChatPane::regenerate_last`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last-1848)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`NativeChatPane::append_error_bubble`](#fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-2197)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`NativeChatPane::append_error_bubble`](#fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-2197)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-edit_last_prompt-1108"></a>
 
@@ -621,7 +621,7 @@ pub fn edit_last_prompt(&self)
 
 - **What it does**: Executes `edit last prompt` on `NativeChatPane`; calls `NativeChatPane::set_branch_target`, `NativeChatPane::load_into_composer`.
 - **Calls**: [`NativeChatPane::set_branch_target`](#fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-2348), [`NativeChatPane::load_into_composer`](#fn-src-ui-native_chat-rs-nativechatpane-load_into_composer-2354)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-recall_prompt_history-1128"></a>
 
@@ -645,7 +645,7 @@ pub fn sync_providers_from_config(&self)
 
 - **What it does**: Synchronizes state for `sync providers from config` on `NativeChatPane`; calls `NativeChatPane::sync_models_from_active_provider`.
 - **Calls**: [`NativeChatPane::sync_models_from_active_provider`](#fn-src-ui-native_chat-rs-nativechatpane-sync_models_from_active_provider-1191)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1235), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-163), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-2382)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-163), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-2382)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-sync_models_from_active_provider-1191"></a>
 
@@ -656,7 +656,7 @@ fn sync_models_from_active_provider(&self)
 ```
 
 - **What it does**: Synchronizes state for `sync models from active provider` on `NativeChatPane`; calls `AppConfig::active_provider`, `NativeChatPane::apply_model_list`.
-- **Calls**: [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-486), [`NativeChatPane::apply_model_list`](#fn-src-ui-native_chat-rs-nativechatpane-apply_model_list-1209)
+- **Calls**: [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-483), [`NativeChatPane::apply_model_list`](#fn-src-ui-native_chat-rs-nativechatpane-apply_model_list-1209)
 - **Called by**: [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-1162)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-apply_model_list-1209"></a>
@@ -680,7 +680,7 @@ fn apply_global_state(&self, gs: GlobalState)
 ```
 
 - **What it does**: Executes `apply global state` on `NativeChatPane`; calls `NativeChatPane::apply_model_list`, `NativeChatPane::refresh_history`, `settings_dialog_open`, `AppConfig::load`.
-- **Calls**: [`NativeChatPane::apply_model_list`](#fn-src-ui-native_chat-rs-nativechatpane-apply_model_list-1209), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-1346), [`settings_dialog_open`](#fn-src-ui-settings-rs-settings_dialog_open-38), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-427)
+- **Calls**: [`NativeChatPane::apply_model_list`](#fn-src-ui-native_chat-rs-nativechatpane-apply_model_list-1209), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-1346), [`settings_dialog_open`](#fn-src-ui-settings-rs-settings_dialog_open-38), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-424)
 - **Called by**: [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-1929)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-fetch_models_for_active-1298"></a>
@@ -693,7 +693,7 @@ pub fn fetch_models_for_active(&self)
 
 - **What it does**: Asynchronously fetches `fetch models for active` on `NativeChatPane`; calls `NativeChatPane::send_daemon`.
 - **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-825)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-new_chat-1307"></a>
 
@@ -705,7 +705,7 @@ pub fn new_chat(&self)
 
 - **What it does**: Constructs a new instance `new chat` on `NativeChatPane`; calls `NativeChatPane::emit_title`, `NativeChatPane::emit_conversation_opened`, `NativeChatPane::send_daemon`, `NativeChatPane::refresh_history`.
 - **Calls**: [`NativeChatPane::emit_title`](#fn-src-ui-native_chat-rs-nativechatpane-emit_title-844), [`NativeChatPane::emit_conversation_opened`](#fn-src-ui-native_chat-rs-nativechatpane-emit_conversation_opened-801), [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-825), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-1346), [`NativeChatPane::focus_input`](#fn-src-ui-native_chat-rs-nativechatpane-focus_input-1013), [`clear_box`](#fn-src-ui-native_chat-rs-clear_box-2416)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-851), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-2382)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-851), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-2382)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-stop_streaming-1337"></a>
 
@@ -717,7 +717,7 @@ pub fn stop_streaming(&self)
 
 - **What it does**: Executes `stop streaming` on `NativeChatPane`; calls `NativeChatPane::send_daemon`.
 - **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-825)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-851)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-851)
 
 <a id="fn-src-ui-native_chat-rs-nativechatpane-refresh_history-1346"></a>
 
@@ -993,7 +993,7 @@ pub fn self_test_render_and_reset(&self)
 
 - **What it does**: Executes `self test render and reset` on `NativeChatPane`; calls `NativeChatPane::append_rendered_message`, `NativeChatPane::sync_providers_from_config`, `NativeChatPane::new_chat`.
 - **Calls**: [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-2229), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-1162), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-1307)
-- **Called by**: [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1235)
+- **Called by**: [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239)
 
 <a id="fn-src-ui-native_chat-rs-clear_box-2416"></a>
 
@@ -1046,7 +1046,7 @@ pub fn parse_markdown_blocks(input: &str) -> Vec<MdBlock>
 
 - **What it does**: Parses input into structured types for `parse markdown blocks`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-389), [`[test] parses_headings_lists_code_quotes_tables_and_escapes_xml`](#fn-src-ui-markdown_gtk-rs-parses_headings_lists_code_quotes_tables_and_escapes_xml-871), [`[test] chat_history_regenerate_and_markdown_pipeline`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-224)
+- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-389), [`[test] parses_headings_lists_code_quotes_tables_and_escapes_xml`](#fn-src-ui-markdown_gtk-rs-parses_headings_lists_code_quotes_tables_and_escapes_xml-871), [`[test] chat_history_regenerate_and_markdown_pipeline`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-225)
 
 <a id="fn-src-ui-markdown_gtk-rs-render_markdown_widgets-378"></a>
 
@@ -1105,7 +1105,7 @@ pub fn copy_button(text: &str, tooltip: &str, with_label: bool) -> gtk4::Button
 ```
 
 - **What it does**: Copy button that shows a check mark for a moment after copying `text`.
-- **Calls**: [`icon_action_button`](#fn-src-ui-markdown_gtk-rs-icon_action_button-488), [`copy_to_clipboard`](#fn-src-ui-mod-rs-copy_to_clipboard-61)
+- **Calls**: [`icon_action_button`](#fn-src-ui-markdown_gtk-rs-icon_action_button-488), [`copy_to_clipboard`](#fn-src-ui-mod-rs-copy_to_clipboard-60)
 - **Called by**: [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-2229), [`build_code_card`](#fn-src-ui-markdown_gtk-rs-build_code_card-536), [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-603)
 
 <a id="fn-src-ui-markdown_gtk-rs-code_scroller-523"></a>
@@ -1177,7 +1177,7 @@ fn build_inline_preview(kind: PreviewKind, code: &str) -> gtk4::Widget
 ```
 
 - **What it does**: Builds the live preview body of an artifact card.
-- **Calls**: [`wrap_svg_as_html`](../ai_and_preview/index.html#fn-src-preview-rs-wrap_svg_as_html-173), [`render_markdown_widgets`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets-378)
+- **Calls**: [`wrap_svg_as_html`](../ai_and_preview/index.html#fn-src-preview-rs-wrap_svg_as_html-188), [`render_markdown_widgets`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets-378)
 - **Called by**: [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-603)
 
 <a id="fn-src-ui-markdown_gtk-rs-sandboxed_preview_webview-755"></a>
@@ -1189,7 +1189,7 @@ pub fn sandboxed_preview_webview() -> webkit6::WebView
 ```
 
 - **What it does**: A WebView for untrusted (usually model-generated) pages. JavaScript stays on so interactive artifacts work, but the page is contained: - an ephemeral network session (no cookies/storage/cache shared with Web Portals); - no automatic popups and no cross-file reads from `file://` pages; - clicked links open in the user's browser instead of navigating the preview away.
-- **Calls**: [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-53)
+- **Calls**: [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-52)
 - **Called by**: [`inline_web_preview`](#fn-src-ui-markdown_gtk-rs-inline_web_preview-815), [`PreviewPane::ensure_webview`](#fn-src-ui-preview-rs-previewpane-ensure_webview-678)
 
 <a id="fn-src-ui-markdown_gtk-rs-inline_web_preview-804"></a>
@@ -1256,7 +1256,7 @@ pub fn new(parent_window: Option<gtk4::Window>) -> Self
 
 - **What it does**: Constructs a new instance `new` on `PreviewPane`; calls `NativeChatPane::wire_signals`.
 - **Calls**: [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-851)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1235)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239)
 
 <a id="fn-src-ui-preview-rs-previewpane-set_on_close-304"></a>
 
@@ -1268,7 +1268,7 @@ pub fn set_on_close(&self, cb: impl Fn() + 'static)
 
 - **What it does**: Executes `set on close` on `PreviewPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-preview-rs-previewpane-prompt_open_file-309"></a>
 
@@ -1280,7 +1280,7 @@ pub fn prompt_open_file(&self)
 
 - **What it does**: Opens the native file chooser dialog for loading a local file into the preview sheet.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
 <a id="fn-src-ui-preview-rs-previewpane-wire_signals-315"></a>
 
@@ -1291,7 +1291,7 @@ fn wire_signals( &self, parent_window: Option<gtk4::Window>, open_btn: gtk4::But
 ```
 
 - **What it does**: Executes `wire signals` on `PreviewPane`; calls `PreviewPane::open_file`, `PreviewPane::step_pdf_page`, `PreviewPane::adjust_pdf_dpi`, `PreviewPane::refresh_current_pdf`.
-- **Calls**: [`PreviewPane::open_file`](#fn-src-ui-preview-rs-previewpane-open_file-417), [`PreviewPane::step_pdf_page`](#fn-src-ui-preview-rs-previewpane-step_pdf_page-556), [`PreviewPane::adjust_pdf_dpi`](#fn-src-ui-preview-rs-previewpane-adjust_pdf_dpi-568), [`PreviewPane::refresh_current_pdf`](#fn-src-ui-preview-rs-previewpane-refresh_current_pdf-576), [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`copy_to_clipboard`](#fn-src-ui-mod-rs-copy_to_clipboard-61)
+- **Calls**: [`PreviewPane::open_file`](#fn-src-ui-preview-rs-previewpane-open_file-417), [`PreviewPane::step_pdf_page`](#fn-src-ui-preview-rs-previewpane-step_pdf_page-556), [`PreviewPane::adjust_pdf_dpi`](#fn-src-ui-preview-rs-previewpane-adjust_pdf_dpi-568), [`PreviewPane::refresh_current_pdf`](#fn-src-ui-preview-rs-previewpane-refresh_current_pdf-576), [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`copy_to_clipboard`](#fn-src-ui-mod-rs-copy_to_clipboard-60)
 - **Called by**: *entry point / closure / external*
 
 <a id="fn-src-ui-preview-rs-previewpane-next_gen-410"></a>
@@ -1315,8 +1315,8 @@ pub fn open_file(&self, path: &Path)
 ```
 
 - **What it does**: Opens modal/resource for `open file` on `PreviewPane`; calls `PreviewPane::next_gen`, `PreviewPane::show_error`, `PreviewPane::load_web_uri`, `PreviewPane::show_info`.
-- **Calls**: [`PreviewPane::next_gen`](#fn-src-ui-preview-rs-previewpane-next_gen-410), [`PreviewPane::show_error`](#fn-src-ui-preview-rs-previewpane-show_error-669), [`PreviewPane::load_web_uri`](#fn-src-ui-preview-rs-previewpane-load_web_uri-694), [`PreviewPane::show_info`](#fn-src-ui-preview-rs-previewpane-show_info-661), [`PreviewPane::load_web_html`](#fn-src-ui-preview-rs-previewpane-load_web_html-708), [`PreviewPane::render_markdown`](#fn-src-ui-preview-rs-previewpane-render_markdown-643), [`PreviewPane::render_plain_text`](#fn-src-ui-preview-rs-previewpane-render_plain_text-655), [`PreviewPane::refresh_current_pdf`](#fn-src-ui-preview-rs-previewpane-refresh_current_pdf-576), [`detect_preview_kind`](../ai_and_preview/index.html#fn-src-preview-rs-detect_preview_kind-24), [`wrap_svg_as_html`](../ai_and_preview/index.html#fn-src-preview-rs-wrap_svg_as_html-173), [`inspect_pdf`](../ai_and_preview/index.html#fn-src-preview-rs-inspect_pdf-50)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`start_ipc_server`](#fn-src-ui-window-rs-start_ipc_server-1059), [`PreviewPane::wire_signals`](#fn-src-ui-preview-rs-previewpane-wire_signals-315)
+- **Calls**: [`PreviewPane::next_gen`](#fn-src-ui-preview-rs-previewpane-next_gen-410), [`PreviewPane::show_error`](#fn-src-ui-preview-rs-previewpane-show_error-669), [`PreviewPane::load_web_uri`](#fn-src-ui-preview-rs-previewpane-load_web_uri-694), [`PreviewPane::show_info`](#fn-src-ui-preview-rs-previewpane-show_info-661), [`PreviewPane::load_web_html`](#fn-src-ui-preview-rs-previewpane-load_web_html-708), [`PreviewPane::render_markdown`](#fn-src-ui-preview-rs-previewpane-render_markdown-643), [`PreviewPane::render_plain_text`](#fn-src-ui-preview-rs-previewpane-render_plain_text-655), [`PreviewPane::refresh_current_pdf`](#fn-src-ui-preview-rs-previewpane-refresh_current_pdf-576), [`detect_preview_kind`](../ai_and_preview/index.html#fn-src-preview-rs-detect_preview_kind-24), [`wrap_svg_as_html`](../ai_and_preview/index.html#fn-src-preview-rs-wrap_svg_as_html-188), [`inspect_pdf`](../ai_and_preview/index.html#fn-src-preview-rs-inspect_pdf-50)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`start_ipc_server`](#fn-src-ui-window-rs-start_ipc_server-1060), [`PreviewPane::wire_signals`](#fn-src-ui-preview-rs-previewpane-wire_signals-315)
 
 <a id="fn-src-ui-preview-rs-previewpane-preview_inline-530"></a>
 
@@ -1327,8 +1327,8 @@ pub fn preview_inline(&self, kind: PreviewKind, title: &str, content: &str)
 ```
 
 - **What it does**: Executes `preview inline` on `PreviewPane`; calls `PreviewPane::next_gen`, `PreviewPane::load_web_html`, `PreviewPane::render_markdown`, `PreviewPane::render_plain_text`.
-- **Calls**: [`PreviewPane::next_gen`](#fn-src-ui-preview-rs-previewpane-next_gen-410), [`PreviewPane::load_web_html`](#fn-src-ui-preview-rs-previewpane-load_web_html-708), [`PreviewPane::render_markdown`](#fn-src-ui-preview-rs-previewpane-render_markdown-643), [`PreviewPane::render_plain_text`](#fn-src-ui-preview-rs-previewpane-render_plain_text-655), [`wrap_svg_as_html`](../ai_and_preview/index.html#fn-src-preview-rs-wrap_svg_as_html-173)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`PreviewPane::self_test_preview`](#fn-src-ui-preview-rs-previewpane-self_test_preview-722)
+- **Calls**: [`PreviewPane::next_gen`](#fn-src-ui-preview-rs-previewpane-next_gen-410), [`PreviewPane::load_web_html`](#fn-src-ui-preview-rs-previewpane-load_web_html-708), [`PreviewPane::render_markdown`](#fn-src-ui-preview-rs-previewpane-render_markdown-643), [`PreviewPane::render_plain_text`](#fn-src-ui-preview-rs-previewpane-render_plain_text-655), [`wrap_svg_as_html`](../ai_and_preview/index.html#fn-src-preview-rs-wrap_svg_as_html-188)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`PreviewPane::self_test_preview`](#fn-src-ui-preview-rs-previewpane-self_test_preview-722)
 
 <a id="fn-src-ui-preview-rs-previewpane-step_pdf_page-556"></a>
 
@@ -1363,7 +1363,7 @@ fn refresh_current_pdf(&self)
 ```
 
 - **What it does**: Rebuilds/refreshes `refresh current pdf` on `PreviewPane`; calls `PreviewPane::next_gen`, `PreviewPane::show_info`, `PreviewPane::render_plain_text`, `PreviewPane::show_error`.
-- **Calls**: [`PreviewPane::next_gen`](#fn-src-ui-preview-rs-previewpane-next_gen-410), [`PreviewPane::show_info`](#fn-src-ui-preview-rs-previewpane-show_info-661), [`PreviewPane::render_plain_text`](#fn-src-ui-preview-rs-previewpane-render_plain_text-655), [`PreviewPane::show_error`](#fn-src-ui-preview-rs-previewpane-show_error-669), [`extract_pdf_text`](../ai_and_preview/index.html#fn-src-preview-rs-extract_pdf_text-155), [`state_dir`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-state_dir-277), [`render_pdf_page_png`](../ai_and_preview/index.html#fn-src-preview-rs-render_pdf_page_png-81)
+- **Calls**: [`PreviewPane::next_gen`](#fn-src-ui-preview-rs-previewpane-next_gen-410), [`PreviewPane::show_info`](#fn-src-ui-preview-rs-previewpane-show_info-661), [`PreviewPane::render_plain_text`](#fn-src-ui-preview-rs-previewpane-render_plain_text-655), [`PreviewPane::show_error`](#fn-src-ui-preview-rs-previewpane-show_error-669), [`extract_pdf_text`](../ai_and_preview/index.html#fn-src-preview-rs-extract_pdf_text-165), [`state_dir`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-state_dir-274), [`render_pdf_page_png`](../ai_and_preview/index.html#fn-src-preview-rs-render_pdf_page_png-86)
 - **Called by**: [`PreviewPane::wire_signals`](#fn-src-ui-preview-rs-previewpane-wire_signals-315), [`PreviewPane::open_file`](#fn-src-ui-preview-rs-previewpane-open_file-417), [`PreviewPane::step_pdf_page`](#fn-src-ui-preview-rs-previewpane-step_pdf_page-556), [`PreviewPane::adjust_pdf_dpi`](#fn-src-ui-preview-rs-previewpane-adjust_pdf_dpi-568)
 
 <a id="fn-src-ui-preview-rs-previewpane-render_markdown-643"></a>
@@ -1460,11 +1460,11 @@ pub fn self_test_preview(&self)
 
 - **What it does**: Executes `self test preview` on `PreviewPane`; calls `PreviewPane::preview_inline`.
 - **Calls**: [`PreviewPane::preview_inline`](#fn-src-ui-preview-rs-previewpane-preview_inline-530)
-- **Called by**: [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1235)
+- **Called by**: [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239)
 
 <a id="file-src-ui-web_portal-rs"></a>
 
-## File: `src/ui/web_portal.rs` (435 lines) — [View Full Source](../../../../src/hyprpilot/ui/web_portal.rs.html)
+## File: `src/ui/web_portal.rs` (476 lines) — [View Full Source](../../../../src/hyprpilot/ui/web_portal.rs.html)
 
 ### Data Structures, Enums & Constants
 
@@ -1477,19 +1477,19 @@ pub fn self_test_preview(&self)
 
 <a id="fn-src-ui-web_portal-rs-webportalpane-new-35"></a>
 
-#### `WebPortalPane::new` — `pub` ([L35–L218](../../../../src/hyprpilot/ui/web_portal.rs.html#35))
+#### `WebPortalPane::new` — `pub` ([L35–L259](../../../../src/hyprpilot/ui/web_portal.rs.html#35))
 
 ```rust,ignore
 pub fn new(config: Rc<RefCell<AppConfig>>) -> Self
 ```
 
 - **What it does**: Constructs a new instance `new` on `WebPortalPane`; calls `WebPortalPane::rebuild_tabs`, `data_dir`, `copy_to_clipboard`, `open_uri_external`.
-- **Calls**: [`WebPortalPane::rebuild_tabs`](#fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-239), [`data_dir`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-data_dir-271), [`copy_to_clipboard`](#fn-src-ui-mod-rs-copy_to_clipboard-61), [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-53)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1235)
+- **Calls**: [`WebPortalPane::rebuild_tabs`](#fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-280), [`data_dir`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-data_dir-268), [`copy_to_clipboard`](#fn-src-ui-mod-rs-copy_to_clipboard-60), [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-52)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239)
 
-<a id="fn-src-ui-web_portal-rs-webportalpane-set_on_portal_change-220"></a>
+<a id="fn-src-ui-web_portal-rs-webportalpane-set_on_portal_change-261"></a>
 
-#### `WebPortalPane::set_on_portal_change` — `pub` ([L220–L229](../../../../src/hyprpilot/ui/web_portal.rs.html#220))
+#### `WebPortalPane::set_on_portal_change` — `pub` ([L261–L270](../../../../src/hyprpilot/ui/web_portal.rs.html#261))
 
 ```rust,ignore
 pub fn set_on_portal_change<F: Fn(&str) + 'static>(&self, cb: F)
@@ -1497,11 +1497,11 @@ pub fn set_on_portal_change<F: Fn(&str) + 'static>(&self, cb: F)
 
 - **What it does**: Executes `set on portal change` on `WebPortalPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
-<a id="fn-src-ui-web_portal-rs-webportalpane-ensure_active_loaded-231"></a>
+<a id="fn-src-ui-web_portal-rs-webportalpane-ensure_active_loaded-272"></a>
 
-#### `WebPortalPane::ensure_active_loaded` — `pub` ([L231–L237](../../../../src/hyprpilot/ui/web_portal.rs.html#231))
+#### `WebPortalPane::ensure_active_loaded` — `pub` ([L272–L278](../../../../src/hyprpilot/ui/web_portal.rs.html#272))
 
 ```rust,ignore
 pub fn ensure_active_loaded(&self)
@@ -1509,11 +1509,11 @@ pub fn ensure_active_loaded(&self)
 
 - **What it does**: Executes `ensure active loaded` on `WebPortalPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33)
 
-<a id="fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-239"></a>
+<a id="fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-280"></a>
 
-#### `WebPortalPane::rebuild_tabs` — `pub` ([L239–L307](../../../../src/hyprpilot/ui/web_portal.rs.html#239))
+#### `WebPortalPane::rebuild_tabs` — `pub` ([L280–L348](../../../../src/hyprpilot/ui/web_portal.rs.html#280))
 
 ```rust,ignore
 pub fn rebuild_tabs(&self)
@@ -1521,11 +1521,11 @@ pub fn rebuild_tabs(&self)
 
 - **What it does**: Executes `rebuild tabs` on `WebPortalPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1235), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-35)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-35)
 
-<a id="fn-src-ui-web_portal-rs-webportalpane-activate_portal-310"></a>
+<a id="fn-src-ui-web_portal-rs-webportalpane-activate_portal-351"></a>
 
-#### `WebPortalPane::activate_portal` — `private` ([L310–L424](../../../../src/hyprpilot/ui/web_portal.rs.html#310))
+#### `WebPortalPane::activate_portal` — `private` ([L351–L465](../../../../src/hyprpilot/ui/web_portal.rs.html#351))
 
 ```rust,ignore
 fn activate_portal( inner: &Rc<RefCell<PortalState>>, config: &Rc<RefCell<AppConfig>>, on_portal_change: &Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>, id: &str, )
@@ -1535,9 +1535,9 @@ fn activate_portal( inner: &Rc<RefCell<PortalState>>, config: &Rc<RefCell<AppCon
 - **Calls**: *none (leaf)*
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-ui-web_portal-rs-portalstate-current_view-429"></a>
+<a id="fn-src-ui-web_portal-rs-portalstate-current_view-470"></a>
 
-#### `PortalState::current_view` — `private` ([L429–L431](../../../../src/hyprpilot/ui/web_portal.rs.html#429))
+#### `PortalState::current_view` — `private` ([L470–L472](../../../../src/hyprpilot/ui/web_portal.rs.html#470))
 
 ```rust,ignore
 fn current_view(&self) -> Option<&webkit6::WebView>
@@ -1547,9 +1547,9 @@ fn current_view(&self) -> Option<&webkit6::WebView>
 - **Calls**: *none (leaf)*
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-ui-web_portal-rs-_keep_portal_entry_used-435"></a>
+<a id="fn-src-ui-web_portal-rs-_keep_portal_entry_used-476"></a>
 
-#### `_keep_portal_entry_used` — `private` ([L435–L435](../../../../src/hyprpilot/ui/web_portal.rs.html#435))
+#### `_keep_portal_entry_used` — `private` ([L476–L476](../../../../src/hyprpilot/ui/web_portal.rs.html#476))
 
 ```rust,ignore
 fn _keep_portal_entry_used(_: PortalEntry)
@@ -1561,14 +1561,14 @@ fn _keep_portal_entry_used(_: PortalEntry)
 
 <a id="file-src-ui-settings-rs"></a>
 
-## File: `src/ui/settings.rs` (1603 lines) — [View Full Source](../../../../src/hyprpilot/ui/settings.rs.html)
+## File: `src/ui/settings.rs` (1628 lines) — [View Full Source](../../../../src/hyprpilot/ui/settings.rs.html)
 
 ### Data Structures, Enums & Constants
 
 - **`const HOTKEY_PRESETS`** (`private`, [L16–L16](../../../../src/hyprpilot/ui/settings.rs.html#16))
 - **`enum RecordTarget`** (`private`, [L43–L47](../../../../src/hyprpilot/ui/settings.rs.html#43))
   - *Variants*: `None`, `Gui`, `Tui`
-- **`type RecordedCb`** (`private`, [L162–L162](../../../../src/hyprpilot/ui/settings.rs.html#162))
+- **`type RecordedCb`** (`private`, [L167–L167](../../../../src/hyprpilot/ui/settings.rs.html#167))
 
 ### Functions & Methods (with Call Graph)
 
@@ -1593,60 +1593,60 @@ fn sync_hyprland_in_background( snapshot: AppConfig, done: impl FnOnce(Result<st
 ```
 
 - **What it does**: Writes the Hyprland snippets and runs `hyprctl reload` on a worker thread (a reload can take a noticeable moment), then reports back on the GTK main loop.
-- **Calls**: [`sync_hyprland_config`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-sync_hyprland_config-674)
-- **Called by**: [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-164)
+- **Calls**: [`sync_hyprland_config`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-sync_hyprland_config-690)
+- **Called by**: [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-169)
 
 <a id="fn-src-ui-settings-rs-show_settings_dialog-66"></a>
 
-#### `show_settings_dialog` — `pub` ([L66–L160](../../../../src/hyprpilot/ui/settings.rs.html#66))
+#### `show_settings_dialog` — `pub` ([L66–L165](../../../../src/hyprpilot/ui/settings.rs.html#66))
 
 ```rust,ignore
 pub fn show_settings_dialog<F>( parent: &adw::ApplicationWindow, config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>, on_saved: F, ) where F: Fn(&AppConfig) + 'static,
 ```
 
 - **What it does**: Executes `show settings dialog`; calls `AppConfig::save`, `AppConfig::load`, `build_general_page`, `build_providers_page`.
-- **Calls**: [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-478), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-427), [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-164), [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-711), [`build_portals_page`](#fn-src-ui-settings-rs-build_portals_page-1324), [`gdk_event_to_hyprland_combo`](#fn-src-ui-settings-rs-gdk_event_to_hyprland_combo-1519)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-32), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1235)
+- **Calls**: [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-475), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-424), [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-169), [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-736), [`build_portals_page`](#fn-src-ui-settings-rs-build_portals_page-1349), [`gdk_event_to_hyprland_combo`](#fn-src-ui-settings-rs-gdk_event_to_hyprland_combo-1544)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-33), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-1239)
 
-<a id="fn-src-ui-settings-rs-build_general_page-164"></a>
+<a id="fn-src-ui-settings-rs-build_general_page-169"></a>
 
-#### `build_general_page` — `private` ([L164–L709](../../../../src/hyprpilot/ui/settings.rs.html#164))
+#### `build_general_page` — `private` ([L169–L734](../../../../src/hyprpilot/ui/settings.rs.html#169))
 
 ```rust,ignore
 fn build_general_page( config: Rc<RefCell<AppConfig>>, recording: Rc<Cell<RecordTarget>>, app: Option<gtk4::Application>, ) -> (adw::PreferencesPage, RecordedCb)
 ```
 
 - **What it does**: Constructs and wires `build general page`; calls `build_hotkey_selector_row`, `format_hyprland_hotkey`, `update_hotkey_row_widgets`, `sync_hyprland_in_background`.
-- **Calls**: [`build_hotkey_selector_row`](#fn-src-ui-settings-rs-build_hotkey_selector_row-1482), [`format_hyprland_hotkey`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-format_hyprland_hotkey-590), [`update_hotkey_row_widgets`](#fn-src-ui-settings-rs-update_hotkey_row_widgets-1510), [`sync_hyprland_in_background`](#fn-src-ui-settings-rs-sync_hyprland_in_background-51), [`apply_theme_mode`](#fn-src-ui-mod-rs-apply_theme_mode-20)
+- **Calls**: [`build_hotkey_selector_row`](#fn-src-ui-settings-rs-build_hotkey_selector_row-1507), [`format_hyprland_hotkey`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-format_hyprland_hotkey-585), [`update_hotkey_row_widgets`](#fn-src-ui-settings-rs-update_hotkey_row_widgets-1535), [`sync_hyprland_in_background`](#fn-src-ui-settings-rs-sync_hyprland_in_background-51), [`apply_theme_mode`](#fn-src-ui-mod-rs-apply_theme_mode-19)
 - **Called by**: [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66)
 
-<a id="fn-src-ui-settings-rs-build_providers_page-711"></a>
+<a id="fn-src-ui-settings-rs-build_providers_page-736"></a>
 
-#### `build_providers_page` — `private` ([L711–L1322](../../../../src/hyprpilot/ui/settings.rs.html#711))
+#### `build_providers_page` — `private` ([L736–L1347](../../../../src/hyprpilot/ui/settings.rs.html#736))
 
 ```rust,ignore
 fn build_providers_page( config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>, on_saved: Rc<dyn Fn(&AppConfig)>, ) -> adw::PreferencesPage
 ```
 
 - **What it does**: Constructs and wires `build providers page`; calls `AppConfig::save`, `AuthMode::requires_token`, `open_uri_external`, `auth_to_idx`.
-- **Calls**: [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-478), [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-38), [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-53), [`auth_to_idx`](#fn-src-ui-settings-rs-auth_to_idx-1450), [`idx_to_auth`](#fn-src-ui-settings-rs-idx_to_auth-1459), [`parse_headers`](#fn-src-ui-settings-rs-parse_headers-1468), [`fetch_available_models`](../ai_and_preview/index.html#fn-src-ai-models-rs-fetch_available_models-14)
+- **Calls**: [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-475), [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35), [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-52), [`auth_to_idx`](#fn-src-ui-settings-rs-auth_to_idx-1475), [`idx_to_auth`](#fn-src-ui-settings-rs-idx_to_auth-1484), [`parse_headers`](#fn-src-ui-settings-rs-parse_headers-1493), [`fetch_available_models`](../ai_and_preview/index.html#fn-src-ai-models-rs-fetch_available_models-14)
 - **Called by**: [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66)
 
-<a id="fn-src-ui-settings-rs-build_portals_page-1324"></a>
+<a id="fn-src-ui-settings-rs-build_portals_page-1349"></a>
 
-#### `build_portals_page` — `private` ([L1324–L1448](../../../../src/hyprpilot/ui/settings.rs.html#1324))
+#### `build_portals_page` — `private` ([L1349–L1473](../../../../src/hyprpilot/ui/settings.rs.html#1349))
 
 ```rust,ignore
 fn build_portals_page( config: Rc<RefCell<AppConfig>>, on_saved: Rc<dyn Fn(&AppConfig)>, ) -> adw::PreferencesPage
 ```
 
 - **What it does**: Constructs and wires `build portals page`; calls `AppConfig::save`.
-- **Calls**: [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-478)
+- **Calls**: [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-475)
 - **Called by**: [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66)
 
-<a id="fn-src-ui-settings-rs-auth_to_idx-1450"></a>
+<a id="fn-src-ui-settings-rs-auth_to_idx-1475"></a>
 
-#### `auth_to_idx` — `private` ([L1450–L1457](../../../../src/hyprpilot/ui/settings.rs.html#1450))
+#### `auth_to_idx` — `private` ([L1475–L1482](../../../../src/hyprpilot/ui/settings.rs.html#1475))
 
 ```rust,ignore
 fn auth_to_idx(mode: &AuthMode) -> u32
@@ -1654,11 +1654,11 @@ fn auth_to_idx(mode: &AuthMode) -> u32
 
 - **What it does**: Executes `auth to idx`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-711)
+- **Called by**: [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-736)
 
-<a id="fn-src-ui-settings-rs-idx_to_auth-1459"></a>
+<a id="fn-src-ui-settings-rs-idx_to_auth-1484"></a>
 
-#### `idx_to_auth` — `private` ([L1459–L1466](../../../../src/hyprpilot/ui/settings.rs.html#1459))
+#### `idx_to_auth` — `private` ([L1484–L1491](../../../../src/hyprpilot/ui/settings.rs.html#1484))
 
 ```rust,ignore
 fn idx_to_auth(idx: u32) -> AuthMode
@@ -1666,11 +1666,11 @@ fn idx_to_auth(idx: u32) -> AuthMode
 
 - **What it does**: Executes `idx to auth`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-711)
+- **Called by**: [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-736)
 
-<a id="fn-src-ui-settings-rs-parse_headers-1468"></a>
+<a id="fn-src-ui-settings-rs-parse_headers-1493"></a>
 
-#### `parse_headers` — `private` ([L1468–L1480](../../../../src/hyprpilot/ui/settings.rs.html#1468))
+#### `parse_headers` — `private` ([L1493–L1505](../../../../src/hyprpilot/ui/settings.rs.html#1493))
 
 ```rust,ignore
 fn parse_headers(raw: &str) -> BTreeMap<String, String>
@@ -1678,23 +1678,23 @@ fn parse_headers(raw: &str) -> BTreeMap<String, String>
 
 - **What it does**: Parses input into structured types for `parse headers`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-711)
+- **Called by**: [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-736)
 
-<a id="fn-src-ui-settings-rs-build_hotkey_selector_row-1482"></a>
+<a id="fn-src-ui-settings-rs-build_hotkey_selector_row-1507"></a>
 
-#### `build_hotkey_selector_row` — `private` ([L1482–L1508](../../../../src/hyprpilot/ui/settings.rs.html#1482))
+#### `build_hotkey_selector_row` — `private` ([L1507–L1533](../../../../src/hyprpilot/ui/settings.rs.html#1507))
 
 ```rust,ignore
 fn build_hotkey_selector_row( title: &str, initial_hotkey: &str, ) -> (adw::ActionRow, gtk4::DropDown, gtk4::ToggleButton)
 ```
 
 - **What it does**: Constructs and wires `build hotkey selector row`; calls `format_hyprland_hotkey`, `update_hotkey_row_widgets`.
-- **Calls**: [`format_hyprland_hotkey`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-format_hyprland_hotkey-590), [`update_hotkey_row_widgets`](#fn-src-ui-settings-rs-update_hotkey_row_widgets-1510)
-- **Called by**: [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-164)
+- **Calls**: [`format_hyprland_hotkey`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-format_hyprland_hotkey-585), [`update_hotkey_row_widgets`](#fn-src-ui-settings-rs-update_hotkey_row_widgets-1535)
+- **Called by**: [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-169)
 
-<a id="fn-src-ui-settings-rs-update_hotkey_row_widgets-1510"></a>
+<a id="fn-src-ui-settings-rs-update_hotkey_row_widgets-1535"></a>
 
-#### `update_hotkey_row_widgets` — `private` ([L1510–L1517](../../../../src/hyprpilot/ui/settings.rs.html#1510))
+#### `update_hotkey_row_widgets` — `private` ([L1535–L1542](../../../../src/hyprpilot/ui/settings.rs.html#1535))
 
 ```rust,ignore
 fn update_hotkey_row_widgets(row: &adw::ActionRow, dd: &gtk4::DropDown, norm_hotkey: &str)
@@ -1702,11 +1702,11 @@ fn update_hotkey_row_widgets(row: &adw::ActionRow, dd: &gtk4::DropDown, norm_hot
 
 - **What it does**: Executes `update hotkey row widgets`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-164), [`build_hotkey_selector_row`](#fn-src-ui-settings-rs-build_hotkey_selector_row-1482)
+- **Called by**: [`build_general_page`](#fn-src-ui-settings-rs-build_general_page-169), [`build_hotkey_selector_row`](#fn-src-ui-settings-rs-build_hotkey_selector_row-1507)
 
-<a id="fn-src-ui-settings-rs-gdk_event_to_hyprland_combo-1519"></a>
+<a id="fn-src-ui-settings-rs-gdk_event_to_hyprland_combo-1544"></a>
 
-#### `gdk_event_to_hyprland_combo` — `private` ([L1519–L1578](../../../../src/hyprpilot/ui/settings.rs.html#1519))
+#### `gdk_event_to_hyprland_combo` — `private` ([L1544–L1603](../../../../src/hyprpilot/ui/settings.rs.html#1544))
 
 ```rust,ignore
 fn gdk_event_to_hyprland_combo( key: gtk4::gdk::Key, mods: gtk4::gdk::ModifierType, ) -> Option<String>
@@ -1714,9 +1714,9 @@ fn gdk_event_to_hyprland_combo( key: gtk4::gdk::Key, mods: gtk4::gdk::ModifierTy
 
 - **What it does**: Executes `gdk event to hyprland combo`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66), [`[test] converts_gdk_combo_to_hyprland_format`](#fn-src-ui-settings-rs-converts_gdk_combo_to_hyprland_format-1586)
+- **Called by**: [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66), [`[test] converts_gdk_combo_to_hyprland_format`](#fn-src-ui-settings-rs-converts_gdk_combo_to_hyprland_format-1611)
 
 ### Unit / Integration Tests
 
-<a id="fn-src-ui-settings-rs-converts_gdk_combo_to_hyprland_format-1586"></a>
-- **`converts_gdk_combo_to_hyprland_format`** ([L1586–L1602](../../../../src/hyprpilot/ui/settings.rs.html#1586)) — Automated test verifying: converts gdk combo to hyprland format. Exercises: [`gdk_event_to_hyprland_combo`](#fn-src-ui-settings-rs-gdk_event_to_hyprland_combo-1519)
+<a id="fn-src-ui-settings-rs-converts_gdk_combo_to_hyprland_format-1611"></a>
+- **`converts_gdk_combo_to_hyprland_format`** ([L1611–L1627](../../../../src/hyprpilot/ui/settings.rs.html#1611)) — Automated test verifying: converts gdk combo to hyprland format. Exercises: [`gdk_event_to_hyprland_combo`](#fn-src-ui-settings-rs-gdk_event_to_hyprland_combo-1544)

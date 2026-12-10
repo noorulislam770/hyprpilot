@@ -205,14 +205,55 @@ impl WebPortalPane {
 
         #[cfg(not(feature = "web-portal"))]
         {
-            let status = libadwaita::StatusPage::new();
-            status.set_icon_name(Some("hp-globe-symbolic"));
-            status.set_title("WebKitGTK Portals Disabled");
-            status.set_description(Some(
-                "This binary was compiled without the 'web-portal' feature.\nInstall webkitgtk-6.0 on Arch (`sudo pacman -S webkitgtk-6.0`) and rebuild with default features.",
+            use libadwaita::prelude::*;
+            let scroller = gtk4::ScrolledWindow::new();
+            scroller.set_vexpand(true);
+            scroller.set_hexpand(true);
+
+            let clamp = libadwaita::Clamp::new();
+            clamp.set_maximum_size(560);
+            clamp.set_margin_top(36);
+            clamp.set_margin_bottom(36);
+            clamp.set_margin_start(24);
+            clamp.set_margin_end(24);
+
+            let col = gtk4::Box::new(gtk4::Orientation::Vertical, 16);
+            let title = gtk4::Label::new(Some("Web Portals"));
+            title.add_css_class("title-2");
+            title.set_halign(gtk4::Align::Start);
+            let desc = gtk4::Label::new(Some(
+                "Embedded WebKitGTK portals are Linux-only. On this platform, launch any portal directly in your default browser:",
             ));
-            status.set_vexpand(true);
-            root.append(&status);
+            desc.set_wrap(true);
+            desc.set_xalign(0.0);
+            desc.add_css_class("dim-label");
+
+            let list = gtk4::ListBox::new();
+            list.add_css_class("boxed-list");
+            list.set_selection_mode(gtk4::SelectionMode::None);
+
+            for portal in config.borrow().portals.iter() {
+                let row = libadwaita::ActionRow::new();
+                row.set_use_markup(false);
+                row.set_title(&portal.name);
+                row.set_subtitle(&portal.url);
+                let open_btn = gtk4::Button::from_icon_name("hp-external-link-symbolic");
+                open_btn.add_css_class("flat");
+                open_btn.set_valign(gtk4::Align::Center);
+                open_btn.set_tooltip_text(Some(&format!("Open {} in browser", portal.name)));
+                let url = portal.url.clone();
+                open_btn.connect_clicked(move |_| crate::ui::open_uri_external(&url));
+                row.add_suffix(&open_btn);
+                row.set_activatable_widget(Some(&open_btn));
+                list.append(&row);
+            }
+
+            col.append(&title);
+            col.append(&desc);
+            col.append(&list);
+            clamp.set_child(Some(&col));
+            scroller.set_child(Some(&clamp));
+            root.append(&scroller);
             Self { root, config }
         }
     }

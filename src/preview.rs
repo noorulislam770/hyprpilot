@@ -51,7 +51,12 @@ pub fn inspect_pdf(path: &Path) -> Result<PdfInfo> {
     let out = Command::new("pdfinfo")
         .arg(path)
         .output()
-        .context("failed to run pdfinfo (install poppler)")?;
+        .with_context(|| {
+            format!(
+                "failed to run pdfinfo ({})",
+                crate::platform::desktop::poppler_install_hint()
+            )
+        })?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         anyhow::bail!("pdfinfo failed: {}", err.trim());
@@ -140,7 +145,12 @@ pub fn render_pdf_page_png(
         .arg(pdf_path)
         .arg(&prefix)
         .output()
-        .context("failed to run pdftoppm (install poppler)")?;
+        .with_context(|| {
+            format!(
+                "failed to run pdftoppm ({})",
+                crate::platform::desktop::poppler_install_hint()
+            )
+        })?;
 
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
@@ -161,7 +171,12 @@ pub fn extract_pdf_text(pdf_path: &Path, page: Option<u32>) -> Result<String> {
     cmd.arg("-layout").arg(pdf_path).arg("-");
     let out = cmd
         .output()
-        .context("failed to run pdftotext (install poppler)")?;
+        .with_context(|| {
+            format!(
+                "failed to run pdftotext ({})",
+                crate::platform::desktop::poppler_install_hint()
+            )
+        })?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         anyhow::bail!("pdftotext failed: {}", err.trim());

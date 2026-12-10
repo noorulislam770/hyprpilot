@@ -4,9 +4,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
-
 pub const DEFAULT_TOGGLE_HOTKEY: &str = "ALT + SPACE";
 pub const DEFAULT_TUI_TOGGLE_HOTKEY: &str = "ALT + SHIFT + SPACE";
 
@@ -522,8 +519,7 @@ fn backup_unloadable_config(path: &Path, err: &anyhow::Error) {
     }
     match fs::copy(path, &backup) {
         Ok(_) => {
-            #[cfg(unix)]
-            let _ = fs::set_permissions(&backup, fs::Permissions::from_mode(0o600));
+            crate::platform::fs::set_private_file_perms(&backup);
             eprintln!(
                 "hyprpilot: could not load {} ({err:#}); using defaults. \
                  The original was preserved at {}",
@@ -572,9 +568,8 @@ fn write_atomic_file(path: &Path, contents: &str, private: bool) -> Result<()> {
     file.write_all(contents.as_bytes())?;
     let _ = file.sync_all();
     drop(file);
-    #[cfg(unix)]
     if private {
-        let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600));
+        crate::platform::fs::set_private_file_perms(&tmp_path);
     }
     fs::rename(&tmp_path, path)
         .with_context(|| format!("failed to atomically replace {}", path.display()))?;
@@ -676,10 +671,13 @@ mod tests {
         let backup_path = backups[0].path();
         assert_eq!(fs::read_to_string(&backup_path).unwrap(), broken);
         #[cfg(unix)]
-        assert_eq!(
-            fs::metadata(&backup_path).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&backup_path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
         // The original is left untouched for the caller.
         assert_eq!(fs::read_to_string(&path).unwrap(), broken);
         let _ = fs::remove_dir_all(&dir);

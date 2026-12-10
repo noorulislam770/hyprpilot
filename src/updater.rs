@@ -10,13 +10,13 @@ use anyhow::{Context, Result, bail};
 use futures_util::StreamExt;
 use serde::Deserialize;
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::APP_VERSION;
+use crate::platform::fs::{atomic_replace_file, binary_filename, set_private_dir_perms};
 
 pub const GITHUB_REPO: &str = "noorulislam770/hyprpilot";
 pub const RELEASES_API_URL: &str =
@@ -83,6 +83,15 @@ pub fn current_arch() -> &'static str {
     std::env::consts::ARCH
 }
 
+/// Returns the release OS slug (`linux`, `macos`, or `windows`).
+pub fn current_os() -> &'static str {
+    match std::env::consts::OS {
+        "macos" => "macos",
+        "windows" => "windows",
+        _ => "linux",
+    }
+}
+
 /// Parses a semantic version like `"v0.9.0"`, `"0.10.2"`, or `"0.9.0-rc.1"`.
 pub fn parse_semver(raw: &str) -> Option<(u64, u64, u64, bool)> {
     let trimmed = raw.trim().trim_start_matches(['v', 'V']);
@@ -115,8 +124,13 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     }
 }
 
-/// Parses a GitHub Releases API JSON payload and selects the tarball + checksum assets for `arch`.
+/// Parses a GitHub Releases API JSON payload and selects the archive + checksum assets for `arch` on Linux.
 pub fn parse_github_release_json(json: &str, arch: &str) -> Result<UpdateInfo> {
+    parse_github_release_json_for(json, "linux", arch)
+}
+
+/// Parses a GitHub Releases API JSON payload and selects the archive + checksum assets for `(os, arch)`.
+pub fn parse_github_release_json_for(json: &str, os: &str, arch: &str) -> Result<UpdateInfo> {
     let release: GitHubRelease =
         serde_json::from_str(json).context("failed to parse GitHub release JSON")?;
     let tag_name = release.tag_name.trim().to_string();
@@ -125,14 +139,15 @@ pub fn parse_github_release_json(json: &str, arch: &str) -> Result<UpdateInfo> {
         bail!("GitHub release response contained an empty tag_name");
     }
 
-    let versioned_tar = format!("hyprpilot-{tag_name}-linux-{arch}.tar.gz");
-    let generic_tar = format!("hyprpilot-linux-{arch}.tar.gz");
+    let ext = if os == "windows" { "zip" } else { "tar.gz" };
+    let versioned_pkg = format!("hyprpilot-{tag_name}-{os}-{arch}.{ext}");
+    let generic_pkg = format!("hyprpilot-{os}-{arch}.{ext}");
 
-    let tar_asset = release
+    let pkg_asset = release
         .assets
         .iter()
-        .find(|a| a.name == versioned_tar)
-        .or_else(|| release.assets.iter().find(|a| a.name == generic_tar));
+        .find(|a| a.name == versioned_pkg)
+        .or_else(|| release.assets.iter().find(|a| a.name == generic_pkg));
 
     let checksum_asset = release
         .assets
@@ -151,8 +166,8 @@ pub fn parse_github_release_json(json: &str, arch: &str) -> Result<UpdateInfo> {
         tag_name,
         release_url,
         release_notes: release.body.trim().to_string(),
-        tarball_url: tar_asset.map(|a| a.browser_download_url.clone()),
-        tarball_name: tar_asset.map(|a| a.name.clone()),
+        tarball_url: pkg_asset.map(|a| a.browser_download_url.clone()),
+        tarball_name: pkg_asset.map(|a| a.name.clone()),
         checksums_url: checksum_asset.map(|a| a.browser_download_url.clone()),
     })
 }
@@ -263,7 +278,7 @@ pub async fn check_for_update() -> Result<UpdateCheckResult> {
         .text()
         .await
         .context("failed to read GitHub Releases response")?;
-    let info = parse_github_release_json(&body, current_arch())?;
+    let info = parse_github_release_json_for(&body, current_os(), current_arch())?;
 
     if is_newer_version(&info.current_version, &info.latest_version) {
         Ok(UpdateCheckResult::UpdateAvailable(info))
@@ -300,27 +315,164 @@ fn make_temp_dir() -> Result<TempDirGuard> {
     let path = std::env::temp_dir().join(format!("hyprpilot-update-{}-{ts}", std::process::id()));
     fs::create_dir_all(&path)
         .with_context(|| format!("failed to create temp update dir {}", path.display()))?;
-    let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o700));
+    set_private_dir_perms(&path);
     Ok(TempDirGuard(path))
 }
 
-fn sha256_file(path: &Path) -> Result<String> {
-    let out = Command::new("sha256sum")
-        .arg(path)
-        .output()
-        .context("failed to run 'sha256sum' to verify download integrity")?;
-    if !out.status.success() {
-        bail!(
-            "sha256sum failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        );
+/// Pure-Rust FIPS 180-4 SHA-256 digest (lowercase hex), avoiding external CLI dependencies.
+pub fn sha256_bytes(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut padded = Vec::with_capacity((data.len() + 9).div_ceil(64) * 64);
+    padded.extend_from_slice(data);
+    padded.push(0x80);
+    while (padded.len() % 64) != 56 {
+        padded.push(0);
     }
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    stdout
-        .split_whitespace()
-        .next()
-        .map(|s| s.to_string())
-        .context("unexpected output from sha256sum")
+    padded.extend_from_slice(&bit_len.to_be_bytes());
+
+    for chunk in padded.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for (i, word) in chunk.chunks_exact(4).enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let temp1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let temp2 = s0.wrapping_add(maj);
+
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = temp1.wrapping_add(temp2);
+        }
+        for (slot, delta) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+            *slot = slot.wrapping_add(delta);
+        }
+    }
+    let mut out = String::with_capacity(64);
+    for word in h {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{word:08x}");
+    }
+    out
+}
+
+fn sha256_file(path: &Path) -> Result<String> {
+    let mut f = fs::File::open(path)
+        .with_context(|| format!("failed to open {} for SHA-256 verification", path.display()))?;
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf)?;
+    Ok(sha256_bytes(&buf))
+}
+
+fn extract_release_archive(archive_path: &Path, extract_dir: &Path) -> Result<()> {
+    let is_zip = archive_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
+
+    if is_zip {
+        // Windows 10/11 ships bsdtar (`tar -xf` handles .zip); fall back to PowerShell Expand-Archive.
+        let tar_res = Command::new("tar")
+            .arg("-xf")
+            .arg(archive_path)
+            .arg("-C")
+            .arg(extract_dir)
+            .output();
+        if tar_res.as_ref().is_ok_and(|o| o.status.success()) {
+            return Ok(());
+        }
+        #[cfg(windows)]
+        {
+            let ps_out = Command::new("powershell")
+                .args([
+                    "-NoProfile",
+                    "-Command",
+                    &format!(
+                        "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
+                        archive_path.display(),
+                        extract_dir.display()
+                    ),
+                ])
+                .output()
+                .context("failed to run PowerShell Expand-Archive")?;
+            if ps_out.status.success() {
+                return Ok(());
+            }
+            bail!(
+                "Expand-Archive failed: {}",
+                String::from_utf8_lossy(&ps_out.stderr).trim()
+            );
+        }
+        #[cfg(not(windows))]
+        {
+            let unzip_out = Command::new("unzip")
+                .arg("-qo")
+                .arg(archive_path)
+                .arg("-d")
+                .arg(extract_dir)
+                .output()
+                .context("failed to extract .zip archive (tried tar and unzip)")?;
+            if !unzip_out.status.success() {
+                bail!(
+                    "unzip failed: {}",
+                    String::from_utf8_lossy(&unzip_out.stderr).trim()
+                );
+            }
+            Ok(())
+        }
+    } else {
+        let tar_out = Command::new("tar")
+            .arg("-xzf")
+            .arg(archive_path)
+            .arg("-C")
+            .arg(extract_dir)
+            .output()
+            .context("failed to run 'tar' to extract release archive")?;
+        if !tar_out.status.success() {
+            bail!(
+                "tar extraction failed: {}",
+                String::from_utf8_lossy(&tar_out.stderr).trim()
+            );
+        }
+        Ok(())
+    }
 }
 
 /// Downloads, SHA-256 verifies, extracts, and atomically installs all HyprPilot binaries.
@@ -330,7 +482,8 @@ where
 {
     let tarball_url = info.tarball_url.as_deref().with_context(|| {
         format!(
-            "No prebuilt linux-{} tarball found for {}. Download manually from {}",
+            "No prebuilt {}-{} archive found for {}. Download manually from {}",
+            current_os(),
             current_arch(),
             info.tag_name,
             info.release_url
@@ -396,21 +549,9 @@ where
     }
 
     on_progress("Extracting release archive...");
-    let tar_out = Command::new("tar")
-        .arg("-xzf")
-        .arg(&tar_path)
-        .arg("-C")
-        .arg(&extract_dir)
-        .output()
-        .context("failed to run 'tar' to extract release archive")?;
-    if !tar_out.status.success() {
-        bail!(
-            "tar extraction failed: {}",
-            String::from_utf8_lossy(&tar_out.stderr).trim()
-        );
-    }
+    extract_release_archive(&tar_path, &extract_dir)?;
 
-    // Release tarballs contain a single top-level directory `hyprpilot-<tag>-linux-<arch>/`.
+    // Release archives contain a single top-level directory `hyprpilot-<tag>-<os>-<arch>/`.
     let source_root = find_extracted_root(&extract_dir);
 
     let install_dir = resolve_install_dir();
@@ -420,13 +561,14 @@ where
     on_progress(&format!("Installing binaries to {}...", install_dir.display()));
     let mut installed_binaries = Vec::new();
     for bin in RELEASE_BINARIES {
-        let src = source_root.join(bin);
+        let bin_file = binary_filename(bin);
+        let src = source_root.join(&bin_file);
         if !src.is_file() {
             continue;
         }
-        let dst = install_dir.join(bin);
-        atomic_install_file(&src, &dst, 0o755)?;
-        installed_binaries.push((*bin).to_string());
+        let dst = install_dir.join(&bin_file);
+        atomic_replace_file(&src, &dst, true)?;
+        installed_binaries.push(bin_file);
     }
 
     if installed_binaries.is_empty() {
@@ -436,13 +578,13 @@ where
         );
     }
 
-    // Also update the SVG icon if bundled in the release tarball.
+    // Also update the SVG icon if bundled in the release archive.
     let icon_src = source_root.join("dev.noor.HyprPilot.svg");
     if icon_src.is_file() {
         if let Some(data_dir) = dirs::data_local_dir() {
             let icon_dir = data_dir.join("icons/hicolor/scalable/apps");
             if fs::create_dir_all(&icon_dir).is_ok() {
-                let _ = atomic_install_file(&icon_src, &icon_dir.join("dev.noor.HyprPilot.svg"), 0o644);
+                let _ = atomic_replace_file(&icon_src, &icon_dir.join("dev.noor.HyprPilot.svg"), false);
             }
         }
     }
@@ -469,38 +611,19 @@ where
 }
 
 fn find_extracted_root(extract_dir: &Path) -> PathBuf {
-    if extract_dir.join("hyprpilot").is_file() {
+    let probe_bin = binary_filename("hyprpilot-tui");
+    if extract_dir.join(&probe_bin).is_file() {
         return extract_dir.to_path_buf();
     }
     if let Ok(entries) = fs::read_dir(extract_dir) {
         for entry in entries.flatten() {
             let p = entry.path();
-            if p.is_dir() && p.join("hyprpilot").is_file() {
+            if p.is_dir() && p.join(&probe_bin).is_file() {
                 return p;
             }
         }
     }
     extract_dir.to_path_buf()
-}
-
-/// Atomically installs `src` over `dst` using a sibling temp file + `rename`,
-/// avoiding `ETXTBSY` when replacing running Linux executables.
-fn atomic_install_file(src: &Path, dst: &Path, mode: u32) -> Result<()> {
-    let parent = dst.parent().unwrap_or_else(|| Path::new("."));
-    let file_name = dst
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("binary");
-    let staging = parent.join(format!(".{file_name}.new.{}", std::process::id()));
-    fs::copy(src, &staging)
-        .with_context(|| format!("failed to stage {} -> {}", src.display(), staging.display()))?;
-    fs::set_permissions(&staging, fs::Permissions::from_mode(mode))
-        .with_context(|| format!("failed to chmod {}", staging.display()))?;
-    fs::rename(&staging, dst).with_context(|| {
-        let _ = fs::remove_file(&staging);
-        format!("failed to replace {}", dst.display())
-    })?;
-    Ok(())
 }
 
 /// CLI helper for `--check-update` across `hyprpilot` and `hyprpilot-tui`.
@@ -599,6 +722,18 @@ mod tests {
             Some("https://example.com/SHA256SUMS.txt")
         );
         assert!(info.release_notes.contains("Built-in updater"));
+    }
+
+    #[test]
+    fn pure_rust_sha256_matches_nist_vectors() {
+        assert_eq!(
+            sha256_bytes(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_bytes(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 
     #[test]

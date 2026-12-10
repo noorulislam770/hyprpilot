@@ -5,9 +5,10 @@ use libadwaita::prelude::*;
 use std::cell::RefCell;
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
-use std::os::unix::net::UnixListener;
 use std::rc::Rc;
 use tokio::sync::mpsc;
+
+use crate::platform::ipc::LocalListener;
 
 use super::native_chat::NativeChatPane;
 use super::preview::PreviewPane;
@@ -1070,15 +1071,10 @@ fn start_ipc_server(
     let _ = fs::remove_file(&sock);
 
     std::thread::spawn(move || {
-        let Ok(listener) = UnixListener::bind(&sock) else {
+        let Ok(listener) = LocalListener::bind(&sock) else {
             return;
         };
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&sock, fs::Permissions::from_mode(0o600));
-        }
-        for stream in listener.incoming().flatten() {
+        while let Ok(stream) = listener.accept() {
             // One short-lived reader per client with a read timeout and size cap, so a client
             // that connects and never writes cannot block later SHOW/TOGGLE requests.
             let tx = tx.clone();
@@ -1106,6 +1102,14 @@ fn start_ipc_server(
                 continue;
             }
             match cmd.to_ascii_uppercase().as_str() {
+                "TOGGLE" => {
+                    if win.is_visible() {
+                        hide_to_background(&win, &app);
+                    } else {
+                        win.set_visible(true);
+                        win.present();
+                    }
+                }
                 "SHOW" => {
                     win.set_visible(true);
                     win.present();
