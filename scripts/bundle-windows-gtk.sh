@@ -28,6 +28,9 @@ cp -f README.md CHANGELOG.md "${OUT_DIR}/"
 if [[ -f scripts/install-windows.bat ]]; then
     cp -f scripts/install-windows.bat "${OUT_DIR}/install.bat"
 fi
+if [[ -f scripts/install-windows.ps1 ]]; then
+    cp -f scripts/install-windows.ps1 "${OUT_DIR}/install-windows.ps1"
+fi
 if [[ -f assets/dev.noor.HyprPilot.svg ]]; then
     cp -f assets/dev.noor.HyprPilot.svg "${OUT_DIR}/"
 fi

@@ -1,0 +1,105 @@
+# ==============================================================================
+#  HyprPilot — Animated Windows Installer (PowerShell)
+#  Installs self-contained HyprPilot (hyprpilot.exe GUI + TUI + Daemon + DLLs)
+#  into %ProgramFiles%\HyprPilot (Admin) or %LOCALAPPDATA%\Programs\HyprPilot,
+#  updates PATH, creates Start Menu shortcuts, and generates an AutoHotkey v2
+#  script for Win+Space (GUI) and Alt+Space (TUI).
+# ==============================================================================
+param(
+    [string]$SourceDir = $PSScriptRoot
+)
+
+$ErrorActionPreference = 'Stop'
+$src = $SourceDir.TrimEnd('\', '/')
+
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator
+)
+$installDir = if ($isAdmin) {
+    Join-Path $env:ProgramFiles 'HyprPilot'
+} else {
+    Join-Path $env:LOCALAPPDATA 'Programs\HyprPilot'
+}
+
+Write-Host ''
+Write-Host '  * HyprPilot Installer (Windows)' -ForegroundColor DarkYellow
+Write-Host '  ----------------------------------------------' -ForegroundColor DarkGray
+
+function Invoke-InstallStep {
+    param(
+        [int]$Percent,
+        [string]$Label,
+        [scriptblock]$Action
+    )
+    $width = 24
+    $filled = [int]($Percent * $width / 100)
+    $bar = ('#' * $filled) + ('-' * ($width - $filled))
+    Write-Host -NoNewline ("`r  [$bar] {0,3}%  {1}..." -f $Percent, $Label) -ForegroundColor Cyan
+    & $Action
+    Write-Host ("`r  [$bar] {0,3}%  {1} [OK]" -f $Percent, $Label) -ForegroundColor Green
+}
+
+Invoke-InstallStep -Percent 25 -Label 'Preparing install directory' -Action {
+    New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+}
+
+Invoke-InstallStep -Percent 55 -Label 'Copying binaries & GTK4 runtime' -Action {
+    Get-ChildItem -Path $src -Exclude 'install.bat', 'install-windows.ps1' | ForEach-Object {
+        Copy-Item -Path $_.FullName -Destination $installDir -Recurse -Force
+    }
+}
+
+Invoke-InstallStep -Percent 75 -Label 'Adding HyprPilot to PATH' -Action {
+    $scope = if ($isAdmin) { 'Machine' } else { 'User' }
+    $cur = [Environment]::GetEnvironmentVariable('Path', $scope)
+    if (-not $cur) { $cur = '' }
+    $parts = $cur -split ';' | Where-Object { $_ -ne '' }
+    if ($parts -notcontains $installDir) {
+        $newPath = ($parts + $installDir) -join ';'
+        [Environment]::SetEnvironmentVariable('Path', $newPath, $scope)
+    }
+}
+
+Invoke-InstallStep -Percent 100 -Label 'Creating shortcuts & hotkey helper' -Action {
+    $startMenu = if ($isAdmin) {
+        Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\HyprPilot'
+    } else {
+        Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\HyprPilot'
+    }
+    New-Item -ItemType Directory -Force -Path $startMenu | Out-Null
+
+    $ws = New-Object -ComObject WScript.Shell
+
+    $sGui = $ws.CreateShortcut((Join-Path $startMenu 'HyprPilot.lnk'))
+    $sGui.TargetPath = Join-Path $installDir 'hyprpilot.exe'
+    $sGui.WorkingDirectory = $installDir
+    $sGui.Hotkey = 'CTRL+ALT+G'
+    $sGui.Description = 'HyprPilot AI Assistant (GUI)'
+    $sGui.Save()
+
+    $sTui = $ws.CreateShortcut((Join-Path $startMenu 'HyprPilot TUI.lnk'))
+    $sTui.TargetPath = Join-Path $installDir 'hyprpilot-toggle.exe'
+    $sTui.Arguments = '--tui'
+    $sTui.WorkingDirectory = $installDir
+    $sTui.Hotkey = 'CTRL+ALT+T'
+    $sTui.Description = 'HyprPilot AI Assistant (TUI)'
+    $sTui.Save()
+
+    $toggleExe = Join-Path $installDir 'hyprpilot-toggle.exe'
+    $ahkLines = @(
+        '; HyprPilot AutoHotkey v2 global shortcuts',
+        '; Win+Space -> GUI, Alt+Space -> TUI',
+        '#Requires AutoHotkey v2.0',
+        ('#Space::Run("{0}")' -f $toggleExe),
+        ('!Space::Run("{0} --tui")' -f $toggleExe)
+    )
+    $ahkPath = Join-Path $installDir 'hyprpilot-hotkeys.ahk'
+    Set-Content -Path $ahkPath -Value $ahkLines -Encoding UTF8
+}
+
+Write-Host ''
+Write-Host '  [OK] HyprPilot installed successfully!' -ForegroundColor Green
+Write-Host ("  Location:   $installDir") -ForegroundColor Gray
+Write-Host '  Shortcuts:  Start Menu (Ctrl+Alt+G GUI, Ctrl+Alt+T TUI)' -ForegroundColor Gray
+Write-Host ("  Win+Space / Alt+Space: run $(Join-Path $installDir 'hyprpilot-hotkeys.ahk') with AutoHotkey v2") -ForegroundColor Yellow
+Write-Host ''

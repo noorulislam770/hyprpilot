@@ -2,7 +2,7 @@
 
 This index is automatically generated from the live Rust source tree (`scripts/gen_code_index.py`) every time `./scripts/docs.sh` builds or checks documentation.
 
-- **Total Files Indexed**: 26 (`22729` lines of Rust)
+- **Total Files Indexed**: 26 (`22839` lines of Rust)
 - **Data Types / Enums / Constants**: 107
 - **Production Functions & Methods**: 405
 - **Automated Tests**: 64
@@ -41,13 +41,13 @@ This index is automatically generated from the live Rust source tree (`scripts/g
 | [`build.rs`](../code_ref/daemon/index.html#file-build-rs) ([src](../../../src/hyprpilot_build/build.rs.html)) | 46 | 0 | 3 | 0 | [`daemon`](crate::manual::code_ref::daemon) |
 | [`src/main.rs`](../code_ref/gui/index.html#file-src-main-rs) ([src](../../../src/hyprpilot_bin/main.rs.html)) | 118 | 0 | 1 | 0 | [`gui`](crate::manual::code_ref::gui) |
 | [`src/ui/mod.rs`](../code_ref/gui/index.html#file-src-ui-mod-rs) ([src](../../../src/hyprpilot/ui/mod.rs.html)) | 69 | 2 | 4 | 0 | [`gui`](crate::manual::code_ref::gui) |
-| [`src/ui/window.rs`](../code_ref/gui/index.html#file-src-ui-window-rs) ([src](../../../src/hyprpilot/ui/window.rs.html)) | 1524 | 0 | 10 | 0 | [`gui`](crate::manual::code_ref::gui) |
+| [`src/ui/window.rs`](../code_ref/gui/index.html#file-src-ui-window-rs) ([src](../../../src/hyprpilot/ui/window.rs.html)) | 1610 | 0 | 10 | 0 | [`gui`](crate::manual::code_ref::gui) |
 | [`src/ui/native_chat.rs`](../code_ref/gui/index.html#file-src-ui-native_chat-rs) ([src](../../../src/hyprpilot/ui/native_chat.rs.html)) | 2488 | 5 | 65 | 5 | [`gui`](crate::manual::code_ref::gui) |
 | [`src/ui/markdown_gtk.rs`](../code_ref/gui/index.html#file-src-ui-markdown_gtk-rs) ([src](../../../src/hyprpilot/ui/markdown_gtk.rs.html)) | 882 | 4 | 16 | 1 | [`gui`](crate::manual::code_ref::gui) |
 | [`src/ui/preview.rs`](../code_ref/gui/index.html#file-src-ui-preview-rs) ([src](../../../src/hyprpilot/ui/preview.rs.html)) | 755 | 2 | 18 | 0 | [`gui`](crate::manual::code_ref::gui) |
 | [`src/ui/web_portal.rs`](../code_ref/gui/index.html#file-src-ui-web_portal-rs) ([src](../../../src/hyprpilot/ui/web_portal.rs.html)) | 476 | 2 | 7 | 0 | [`gui`](crate::manual::code_ref::gui) |
 | [`src/ui/settings.rs`](../code_ref/gui/index.html#file-src-ui-settings-rs) ([src](../../../src/hyprpilot/ui/settings.rs.html)) | 1631 | 3 | 12 | 1 | [`gui`](crate::manual::code_ref::gui) |
-| [`src/bin/hyprpilot-tui.rs`](../code_ref/tui/index.html#file-src-bin-hyprpilot-tui-rs) ([src](../../../src/hyprpilot_tui/hyprpilot-tui.rs.html)) | 8224 | 37 | 84 | 21 | [`tui`](crate::manual::code_ref::tui) |
+| [`src/bin/hyprpilot-tui.rs`](../code_ref/tui/index.html#file-src-bin-hyprpilot-tui-rs) ([src](../../../src/hyprpilot_tui/hyprpilot-tui.rs.html)) | 8248 | 37 | 84 | 21 | [`tui`](crate::manual::code_ref::tui) |
 | [`src/ai/mod.rs`](../code_ref/ai_and_preview/index.html#file-src-ai-mod-rs) ([src](../../../src/hyprpilot/ai/mod.rs.html)) | 286 | 3 | 8 | 1 | [`ai_and_preview`](crate::manual::code_ref::ai_and_preview) |
 | [`src/ai/openai_compat.rs`](../code_ref/ai_and_preview/index.html#file-src-ai-openai_compat-rs) ([src](../../../src/hyprpilot/ai/openai_compat.rs.html)) | 111 | 0 | 3 | 1 | [`ai_and_preview`](crate::manual::code_ref::ai_and_preview) |
 | [`src/ai/anthropic.rs`](../code_ref/ai_and_preview/index.html#file-src-ai-anthropic-rs) ([src](../../../src/hyprpilot/ai/anthropic.rs.html)) | 137 | 0 | 3 | 1 | [`ai_and_preview`](crate::manual::code_ref::ai_and_preview) |
@@ -71,15 +71,15 @@ This index is automatically generated from the live Rust source tree (`scripts/g
 | [`TuiClient::handle_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083) | `src/bin/hyprpilot-tui.rs:2083` | 21 | 4 |
 | [`handle_daemon_cmd`](../code_ref/daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-873) | `src/daemon.rs:873` | 23 | 1 |
 | [`start_prompt_in_daemon`](../code_ref/daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1259) | `src/daemon.rs:1259` | 16 | 1 |
-| [`TuiClient::handle_modal_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123) | `src/bin/hyprpilot-tui.rs:3123` | 14 | 2 |
-| [`TuiClient::render`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526) | `src/bin/hyprpilot-tui.rs:4526` | 12 | 4 |
-| [`TuiClient::render_active_modal`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326) | `src/bin/hyprpilot-tui.rs:5326` | 14 | 1 |
+| [`TuiClient::handle_modal_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3147) | `src/bin/hyprpilot-tui.rs:3147` | 14 | 2 |
+| [`TuiClient::render`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4550) | `src/bin/hyprpilot-tui.rs:4550` | 12 | 4 |
+| [`TuiClient::render_active_modal`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5350) | `src/bin/hyprpilot-tui.rs:5350` | 14 | 1 |
 | [`run_daemon`](../code_ref/daemon/index.html#fn-src-daemon-rs-run_daemon-630) | `src/daemon.rs:630` | 14 | 1 |
 | [`NativeChatPane::refresh_history`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-1346) | `src/ui/native_chat.rs:1346` | 8 | 7 |
 | [`TuiClient::execute_vim_command`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809) | `src/bin/hyprpilot-tui.rs:2809` | 12 | 2 |
-| [`main`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-7439) | `src/bin/hyprpilot-tui.rs:7439` | 14 | 0 |
+| [`main`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-7463) | `src/bin/hyprpilot-tui.rs:7463` | 14 | 0 |
 | [`PreviewPane::open_file`](../code_ref/gui/index.html#fn-src-ui-preview-rs-previewpane-open_file-417) | `src/ui/preview.rs:417` | 11 | 3 |
-| [`run_gui_self_test`](../code_ref/gui/index.html#fn-src-ui-window-rs-run_gui_self_test-1476) | `src/ui/window.rs:1476` | 13 | 1 |
+| [`run_gui_self_test`](../code_ref/gui/index.html#fn-src-ui-window-rs-run_gui_self_test-1562) | `src/ui/window.rs:1562` | 13 | 1 |
 | [`TuiClient::handle_insert_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289) | `src/bin/hyprpilot-tui.rs:2289` | 11 | 2 |
 | [`TuiClient::handle_normal_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376) | `src/bin/hyprpilot-tui.rs:2376` | 12 | 1 |
 | [`toggle_tui_or_launch`](../code_ref/storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377) | `src/hyprland/mod.rs:377` | 12 | 1 |

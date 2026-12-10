@@ -1294,7 +1294,7 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
     let form_group = adw::PreferencesGroup::new();
     form_group.set_title("Describe the Issue");
     form_group.set_description(Some(
-        "Sanitized diagnostics (OS, version, provider kind, daemon state — never API keys or chats) are attached automatically.",
+        "Works with or without `gh`: submits via `gh`/token, or opens a pre-filled GitHub form in your browser. Sanitized diagnostics (never API keys or chats) are attached automatically.",
     ));
 
     let title_row = adw::EntryRow::new();
@@ -1345,6 +1345,13 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
     diag_preview.set_margin_end(12);
     diag_exp.add_row(&diag_preview);
 
+    let token_exp = adw::ExpanderRow::new();
+    token_exp.set_title("Direct GitHub API Token (optional, if `gh` is not installed)");
+    token_exp.set_subtitle("Leave blank to use `gh` CLI or open a pre-filled browser form");
+    let token_row = adw::PasswordEntryRow::new();
+    token_row.set_title("GitHub Personal Access Token (not saved to disk)");
+    token_exp.add_row(&token_row);
+
     let status_lbl = gtk4::Label::new(None);
     status_lbl.set_halign(gtk4::Align::Start);
     status_lbl.set_wrap(true);
@@ -1361,32 +1368,105 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
     form_group.add(&steps_lbl);
     form_group.add(&steps_frame);
     form_group.add(&diag_exp);
+    form_group.add(&token_exp);
     form_group.add(&status_lbl);
     form_group.add(&submit_btn);
     page.add(&form_group);
 
-    let tracked = crate::bug_report::load_tracked_bugs();
-    if !tracked.is_empty() {
-        let hist_group = adw::PreferencesGroup::new();
-        hist_group.set_title("Your Reported Bugs");
-        for bug in tracked.iter().rev().take(6) {
-            let row = adw::ActionRow::new();
-            row.set_use_markup(false);
-            row.set_title(&format!("#{} — {}", bug.issue_number, bug.title));
-            row.set_subtitle(&format!("Status: {}", bug.last_status.label()));
-            let open_btn = gtk4::Button::from_icon_name("hp-external-link-symbolic");
-            open_btn.add_css_class("flat");
-            open_btn.set_valign(gtk4::Align::Center);
-            let url = bug.html_url.clone();
-            open_btn.connect_clicked(move |_| crate::ui::open_uri_external(&url));
-            row.add_suffix(&open_btn);
-            hist_group.add(&row);
-        }
-        page.add(&hist_group);
+    let hist_group = adw::PreferencesGroup::new();
+    hist_group.set_title("Your Reported Bugs");
+    hist_group.set_description(Some(
+        "HyprPilot checks these issues automatically and notifies you when they are marked Fixed or Rejected.",
+    ));
+
+    let track_row = adw::EntryRow::new();
+    track_row.set_title("Track a browser-submitted issue # (e.g. 12)");
+    let track_btn = gtk4::Button::with_label("Track");
+    track_btn.add_css_class("flat");
+    track_btn.set_valign(gtk4::Align::Center);
+    track_row.add_suffix(&track_btn);
+    hist_group.add(&track_row);
+
+    let track_status = gtk4::Label::new(None);
+    track_status.set_halign(gtk4::Align::Start);
+    track_status.set_wrap(true);
+    track_status.set_margin_top(4);
+    track_status.set_visible(false);
+    hist_group.add(&track_status);
+
+    {
+        let tr = track_row.clone();
+        let ts = track_status.clone();
+        let tb = track_btn.clone();
+        track_btn.connect_clicked(move |_| {
+            let raw = tr.text().to_string();
+            let cleaned = raw.trim().trim_start_matches('#');
+            let Ok(num) = cleaned.parse::<u64>() else {
+                ts.remove_css_class("hypr-success-banner");
+                ts.add_css_class("hypr-error-banner");
+                ts.set_text("Enter a numeric GitHub issue number (e.g. 12).");
+                ts.set_visible(true);
+                return;
+            };
+            tb.set_sensitive(false);
+            ts.remove_css_class("hypr-error-banner");
+            ts.remove_css_class("hypr-success-banner");
+            ts.set_text(&format!("Fetching GitHub Issue #{num}..."));
+            ts.set_visible(true);
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(
+                    crate::bug_report::track_existing_issue_blocking(num)
+                        .map_err(|e| format!("{e:#}")),
+                );
+            });
+            let ts_ui = ts.clone();
+            let tb_ui = tb.clone();
+            let tr_ui = tr.clone();
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                tb_ui.set_sensitive(true);
+                let Ok(res) = rx.await else { return };
+                match res {
+                    Ok(bug) => {
+                        tr_ui.set_text("");
+                        ts_ui.remove_css_class("hypr-error-banner");
+                        ts_ui.add_css_class("hypr-success-banner");
+                        ts_ui.set_text(&format!(
+                            "✓ Tracking #{} — '{}' (Status: {})",
+                            bug.issue_number,
+                            bug.title,
+                            bug.last_status.label()
+                        ));
+                    }
+                    Err(e) => {
+                        ts_ui.remove_css_class("hypr-success-banner");
+                        ts_ui.add_css_class("hypr-error-banner");
+                        ts_ui.set_text(&format!("Could not track issue: {e}"));
+                    }
+                }
+            });
+        });
     }
+
+    let tracked = crate::bug_report::load_tracked_bugs();
+    for bug in tracked.iter().rev().take(6) {
+        let row = adw::ActionRow::new();
+        row.set_use_markup(false);
+        row.set_title(&format!("#{} — {}", bug.issue_number, bug.title));
+        row.set_subtitle(&format!("Status: {}", bug.last_status.label()));
+        let open_btn = gtk4::Button::from_icon_name("hp-external-link-symbolic");
+        open_btn.add_css_class("flat");
+        open_btn.set_valign(gtk4::Align::Center);
+        let url = bug.html_url.clone();
+        open_btn.connect_clicked(move |_| crate::ui::open_uri_external(&url));
+        row.add_suffix(&open_btn);
+        hist_group.add(&row);
+    }
+    page.add(&hist_group);
 
     {
         let title_r = title_row.clone();
+        let token_r = token_row.clone();
         let d_buf = desc_tv.buffer();
         let s_buf = steps_tv.buffer();
         let st_lbl = status_lbl.clone();
@@ -1394,6 +1474,7 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
         let diag_c = diag.clone();
         submit_btn.connect_clicked(move |_| {
             let title = title_r.text().to_string();
+            let token_val = token_r.text().to_string();
             let desc = d_buf
                 .text(&d_buf.start_iter(), &d_buf.end_iter(), false)
                 .to_string();
@@ -1416,8 +1497,13 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
             let diag_bg = diag_c.clone();
             let (tx, rx) = tokio::sync::oneshot::channel();
             std::thread::spawn(move || {
-                let res = crate::bug_report::submit_bug_report_blocking(
-                    &title, &desc, &steps, &diag_bg,
+                let opt_tok = if token_val.trim().is_empty() {
+                    None
+                } else {
+                    Some(token_val.as_str())
+                };
+                let res = crate::bug_report::submit_bug_report_with_token_blocking(
+                    &title, &desc, &steps, &diag_bg, opt_tok,
                 )
                 .map_err(|e| format!("{e:#}"));
                 let _ = tx.send(res);
@@ -1442,7 +1528,7 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
                         st_ui.remove_css_class("hypr-error-banner");
                         st_ui.add_css_class("hypr-success-banner");
                         st_ui.set_text(
-                            "Opened pre-filled GitHub Issue form in your browser — click 'Create' to submit.",
+                            "Opened pre-filled GitHub Issue form in your browser — click 'Create', then enter the #number below to track its status.",
                         );
                     }
                     Err(e) => {

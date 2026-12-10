@@ -10,6 +10,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.12.1] - 2026-12-10
+
+Windows Installer Quoting Fix + Bug Reporting Without `gh` CLI (Fixes #1).
+
+### Fixed
+
+- **Windows Installer (`scripts/install-windows.bat`, `scripts/install-windows.ps1`, `scripts/bundle-windows-gtk.sh`)**:
+  - Moved the Windows installer logic out of an inline `cmd.exe` PowerShell string (where `cmd.exe` quote handling and `EnableDelayedExpansion` mangled `!Space` and nested quotes) into a dedicated `install-windows.ps1` invoked cleanly by `install.bat`.
+- **Bug Reporting Without `gh` CLI (`src/bug_report.rs`, `src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`) — Fixes #1**:
+  - Clarified zero-setup browser submission for users without `gh` CLI installed.
+  - Added an optional **Direct GitHub API Token** (`PasswordEntryRow`, never saved to disk) for 1-click submission without `gh`.
+  - Added **Track a browser-submitted issue #** in the GUI **Report a Bug** dialog and `:bugs track <N>` in the TUI (powered by GitHub's public unauthenticated Issues API) so users without `gh` still receive automatic in-app **Fixed** / **Rejected** notifications.
+
+---
+
 ## [0.12.0] - 2026-12-10
 
 Animated Cross-Platform Installers (Linux, macOS, Windows) with Default Keybindings + Built-in Bug Reporting, Diagnostics & Fix Notifications.
@@ -444,7 +459,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.10.1...v0.11.0

@@ -226,6 +226,8 @@ struct CreatedIssueResp {
 
 #[derive(Debug, Deserialize)]
 struct IssueStatusResp {
+    #[serde(default)]
+    title: String,
     state: String,
     #[serde(default)]
     state_reason: Option<String>,
@@ -286,19 +288,36 @@ pub fn submit_bug_report_blocking(
     steps: &str,
     diagnostics: &DiagnosticsSnapshot,
 ) -> Result<BugSubmitOutcome> {
+    submit_bug_report_with_token_blocking(title, description, steps, diagnostics, None)
+}
+
+/// Same as [`submit_bug_report_blocking`], accepting an optional explicit GitHub PAT for 1-click
+/// API submission without `gh` CLI installed.
+pub fn submit_bug_report_with_token_blocking(
+    title: &str,
+    description: &str,
+    steps: &str,
+    diagnostics: &DiagnosticsSnapshot,
+    explicit_token: Option<&str>,
+) -> Result<BugSubmitOutcome> {
     let clean_title = title.trim();
     if clean_title.is_empty() {
         bail!("Please enter a short bug title.");
     }
     let body = diagnostics.format_issue_body(description, steps);
 
-    // 1. Direct GitHub REST API if HYPRPILOT_GITHUB_TOKEN or GITHUB_TOKEN is set.
-    if let Some(token) = std::env::var("HYPRPILOT_GITHUB_TOKEN")
-        .or_else(|_| std::env::var("GITHUB_TOKEN"))
-        .ok()
+    // 1. Direct GitHub REST API if explicit PAT or HYPRPILOT_GITHUB_TOKEN / GITHUB_TOKEN is set.
+    let token = explicit_token
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
-    {
+        .or_else(|| {
+            std::env::var("HYPRPILOT_GITHUB_TOKEN")
+                .or_else(|_| std::env::var("GITHUB_TOKEN"))
+                .ok()
+                .map(|t| t.trim().to_string())
+                .filter(|t| !t.is_empty())
+        });
+    if let Some(token) = token {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
@@ -367,6 +386,67 @@ pub fn submit_bug_report_blocking(
     let prefilled_url = build_prefilled_issue_url(clean_title, &body);
     let _ = crate::platform::desktop::open_url_or_path(&prefilled_url);
     Ok(BugSubmitOutcome::OpenedPrefilledBrowser { prefilled_url })
+}
+
+/// Tracks an existing GitHub Issue (e.g. one submitted via the browser fallback without `gh`)
+/// using GitHub's public unauthenticated API so the user receives `Fixed` / `Rejected` alerts.
+pub fn track_existing_issue_blocking(issue_number: u64) -> Result<TrackedBug> {
+    if issue_number == 0 {
+        bail!("Issue number must be greater than 0.");
+    }
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let issue: IssueStatusResp = rt.block_on(async {
+        let client = reqwest::Client::builder()
+            .user_agent(format!("HyprPilot/{APP_VERSION}"))
+            .timeout(Duration::from_secs(12))
+            .build()?;
+        let url = format!("https://api.github.com/repos/{GITHUB_REPO}/issues/{issue_number}");
+        let resp = client
+            .get(&url)
+            .header("Accept", "application/vnd.github+json")
+            .send()
+            .await
+            .context("failed to reach GitHub Issues API")?;
+        if !resp.status().is_success() {
+            bail!(
+                "GitHub Issue #{issue_number} could not be fetched (HTTP {})",
+                resp.status()
+            );
+        }
+        resp.json::<IssueStatusResp>()
+            .await
+            .context("failed to parse GitHub issue metadata")
+    })?;
+    let label_refs: Vec<&str> = issue.labels.iter().map(|l| l.name.as_str()).collect();
+    let status = classify_issue_status(&issue.state, issue.state_reason.as_deref(), &label_refs);
+    let html_url = if issue.html_url.is_empty() {
+        format!("https://github.com/{GITHUB_REPO}/issues/{issue_number}")
+    } else {
+        issue.html_url
+    };
+    let title = if issue.title.trim().is_empty() {
+        format!("Issue #{issue_number}")
+    } else {
+        issue.title.trim().to_string()
+    };
+    let tracked = TrackedBug {
+        issue_number,
+        title: title.clone(),
+        html_url: html_url.clone(),
+        reported_at: chrono::Utc::now().to_rfc3339(),
+        last_status: status,
+        notified_terminal: status.is_terminal(),
+    };
+    let mut bugs = load_tracked_bugs();
+    if let Some(existing) = bugs.iter_mut().find(|b| b.issue_number == issue_number) {
+        *existing = tracked.clone();
+    } else {
+        bugs.push(tracked.clone());
+    }
+    save_tracked_bugs(&bugs)?;
+    Ok(tracked)
 }
 
 /// Polls GitHub's public Issues API for any locally tracked bug reports and returns newly

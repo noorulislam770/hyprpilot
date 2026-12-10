@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.12.1` — Windows Installer Fix + Bug Triage Cycle (#1 Fixed, #2 Rejected) (2026-12-10, Antigravity)
+
+- **Windows Installer (`scripts/install-windows.ps1`, `scripts/install-windows.bat`, `scripts/bundle-windows-gtk.sh`)**: Extracted PowerShell installer into `install-windows.ps1` invoked via `powershell -File` from `install.bat`, fixing `cmd.exe` quote/`!Space` delayed-expansion errors on Windows.
+- **Bug Triage**: Rejected & closed invalid Issue #2 (`rejected,invalid`, `not planned`); fixed valid Issue #1 by adding optional in-app GitHub PAT submission + **Track Issue #** (`track_existing_issue_blocking` via public GitHub API) in GUI & TUI (`:bugs track <N>`).
+
+---
+
 ## `v0.12.0` — Animated Cross-Platform Installers + Built-in Bug Reporting & Triage Pipeline (2026-12-10, Antigravity)
 
 - **Installers (`scripts/install-linux.sh`, `scripts/install-macos.sh`, `scripts/install-windows.bat`)**: Added animated TUI installers for Linux, macOS (`.app` bundle + Homebrew bin), and Windows (Program Files / LocalAppData + PATH + Start Menu + AutoHotkey helper), bundled into every release archive with default `Super+Space` (GUI) & `Alt+Space` (TUI) shortcut setup.

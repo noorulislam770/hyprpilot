@@ -2868,17 +2868,41 @@ impl TuiClient {
                 }
             }
             "bugs" => {
-                let tracked = hyprpilot::bug_report::load_tracked_bugs();
-                if tracked.is_empty() {
-                    self.local_notice = Some("No bugs reported from this machine yet (use :bug <title>)".into());
+                if arg.eq_ignore_ascii_case("track") {
+                    let num_str = parts.next().unwrap_or("").trim().trim_start_matches('#');
+                    match num_str.parse::<u64>() {
+                        Ok(num) => match hyprpilot::bug_report::track_existing_issue_blocking(num) {
+                            Ok(bug) => {
+                                self.local_notice = Some(format!(
+                                    "✓ Tracking #{} '{}' [{}]",
+                                    bug.issue_number,
+                                    bug.title,
+                                    bug.last_status.label()
+                                ));
+                            }
+                            Err(e) => {
+                                self.local_notice = Some(format!("Track failed: {e}"));
+                            }
+                        },
+                        Err(_) => {
+                            self.local_notice = Some("Usage: :bugs track <issue_number>".into());
+                        }
+                    }
                 } else {
-                    let summary: Vec<String> = tracked
-                        .iter()
-                        .rev()
-                        .take(3)
-                        .map(|b| format!("#{} [{}]", b.issue_number, b.last_status.label()))
-                        .collect();
-                    self.local_notice = Some(format!("Reported bugs: {}", summary.join(", ")));
+                    let tracked = hyprpilot::bug_report::load_tracked_bugs();
+                    if tracked.is_empty() {
+                        self.local_notice = Some(
+                            "No bugs tracked yet (use :bug <title> or :bugs track <N>)".into(),
+                        );
+                    } else {
+                        let summary: Vec<String> = tracked
+                            .iter()
+                            .rev()
+                            .take(3)
+                            .map(|b| format!("#{} [{}]", b.issue_number, b.last_status.label()))
+                            .collect();
+                        self.local_notice = Some(format!("Reported bugs: {}", summary.join(", ")));
+                    }
                 }
             }
             "update" | "check-update" | "upgrade" => {
