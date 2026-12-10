@@ -138,31 +138,25 @@ jobs:
         shell: msys2 {0}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-gnu
-      - name: Setup MSYS2 MINGW64 with GTK4 & Libadwaita
+      - name: Setup MSYS2 UCRT64 with Rust, GTK4 & Libadwaita
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
-          path-type: inherit
-          update: false
+          msystem: UCRT64
+          update: true
           install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-pkgconf
-            mingw-w64-x86_64-gtk4
-            mingw-w64-x86_64-libadwaita
-            mingw-w64-x86_64-librsvg
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: windows-gtk4-gnu
-      - run: cargo test --locked --target x86_64-pc-windows-gnu --no-default-features --features gui
-      - run: cargo build --release --locked --target x86_64-pc-windows-gnu --no-default-features --features gui --bins
+            mingw-w64-ucrt-x86_64-rust
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-libadwaita
+            mingw-w64-ucrt-x86_64-librsvg
+      - run: cargo test --locked --no-default-features --features gui
+      - run: cargo build --release --locked --no-default-features --features gui --bins
       - name: Bundle Windows GTK4 DLLs & schemas
         run: |
           TAG="${{ needs.meta.outputs.tag }}"
           ./scripts/bundle-windows-gtk.sh \
-            target/x86_64-pc-windows-gnu/release \
+            target/release \
             "dist/hyprpilot-${TAG}-windows-x86_64"
       - name: Zip self-contained Windows release archive
         shell: pwsh
