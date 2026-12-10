@@ -382,7 +382,7 @@ pub fn from_sender(tx: mpsc::UnboundedSender<DaemonCmd>) -> Self
 
 - **What it does**: Executes `from sender` on `DaemonHandle`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-7704)
+- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-7748)
 
 <a id="fn-src-daemon-rs-daemonhandle-send-1607"></a>
 

@@ -10,6 +10,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.12.2] - 2026-12-10
+
+Bundled Cross-Platform Getting Started Guide (`GETTING_STARTED.html` & `.txt`) + In-App API Key Onboarding (GUI & TUI).
+
+### Added
+
+- **Bundled Platform & API Key Guides (`docs/GETTING_STARTED.html`, `docs/GETTING_STARTED.txt`)**:
+  - Shipped alongside every platform release package (Arch Linux `.tar.gz`, Ubuntu/Debian `.deb` under `/usr/share/doc/hyprpilot/`, macOS `.tar.gz`, and Windows `.zip`).
+  - Covers step-by-step installation per OS, free & paid API key generation (Gemini, Groq, OpenRouter `:free`, local Ollama, OpenAI, Anthropic, DeepSeek), adding keys via GUI Settings or TUI `config.toml`, shortcuts, updater, and bug reporting.
+- **In-App Setup & API Key Guide (`src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`, `src/cli_help.rs`)**:
+  - **GUI**: Overflow menu → **Setup & API Key Guide** modal with direct browser links to provider key portals, a one-click **Open Settings** button, and the exact shared `config.toml` path.
+  - **TUI**: Added `:guide` (`:onboarding` / `:apikey`) command opening the formatted Markdown onboarding & API key guide directly in `Modal::MarkdownViewer`.
+
+---
+
 ## [0.12.1] - 2026-12-10
 
 Windows Installer Quoting Fix + Bug Reporting Without `gh` CLI (Fixes #1).
@@ -459,7 +474,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.11.0...v0.11.1

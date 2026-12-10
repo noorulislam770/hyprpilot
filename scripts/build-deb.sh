@@ -41,6 +41,8 @@ install -Dm644 assets/dev.noor.HyprPilot.svg \
     "${PKG_ROOT}/usr/share/icons/hicolor/scalable/apps/dev.noor.HyprPilot.svg"
 install -Dm644 README.md "${PKG_ROOT}/usr/share/doc/hyprpilot/README.md"
 install -Dm644 CHANGELOG.md "${PKG_ROOT}/usr/share/doc/hyprpilot/CHANGELOG.md"
+install -Dm644 docs/GETTING_STARTED.html "${PKG_ROOT}/usr/share/doc/hyprpilot/GETTING_STARTED.html"
+install -Dm644 docs/GETTING_STARTED.txt "${PKG_ROOT}/usr/share/doc/hyprpilot/GETTING_STARTED.txt"
 
 cat > "${PKG_ROOT}/usr/share/applications/dev.noor.HyprPilot.desktop" <<'EOF'
 [Desktop Entry]

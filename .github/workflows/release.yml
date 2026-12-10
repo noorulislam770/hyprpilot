@@ -63,7 +63,7 @@ jobs:
             install -Dm755 "target/release/${bin}" "${PKG_DIR}/${bin}"
             install -Dm755 "target/release/${bin}" "dist/assets/${bin}-linux-${ARCH}"
           done
-          cp -f README.md CHANGELOG.md "$PKG_DIR/"
+          cp -f README.md CHANGELOG.md docs/GETTING_STARTED.html docs/GETTING_STARTED.txt "$PKG_DIR/"
           install -Dm755 scripts/install-linux.sh "$PKG_DIR/install.sh"
           install -Dm644 assets/dev.noor.HyprPilot.svg "$PKG_DIR/dev.noor.HyprPilot.svg"
           tar -C dist -czf "dist/assets/hyprpilot-${TAG}-linux-${ARCH}.tar.gz" "hyprpilot-${TAG}-linux-${ARCH}"
@@ -121,7 +121,7 @@ jobs:
           for bin in hyprpilot hyprpilot-tui hyprpilot-toggle hyprpilotd; do
             install -m755 "target/release/${bin}" "${PKG_DIR}/${bin}"
           done
-          cp -f README.md CHANGELOG.md "$PKG_DIR/"
+          cp -f README.md CHANGELOG.md docs/GETTING_STARTED.html docs/GETTING_STARTED.txt "$PKG_DIR/"
           install -m755 scripts/install-macos.sh "$PKG_DIR/install.sh"
           tar -C dist -czf "dist/assets/hyprpilot-${TAG}-macos-${ARCH}.tar.gz" "hyprpilot-${TAG}-macos-${ARCH}"
           cp -f "dist/assets/hyprpilot-${TAG}-macos-${ARCH}.tar.gz" "dist/assets/hyprpilot-macos-${ARCH}.tar.gz"

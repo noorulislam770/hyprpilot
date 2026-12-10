@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HyprPilot — Getting Started &amp; API Key Guide</title>
+<style>
+  :root {
+    --bg: #0D1017;
+    --surface: #141924;
+    --surface-2: #1A2130;
+    --border: #263044;
+    --text: #ECEFF4;
+    --muted: #9AA6BC;
+    --brand: #D97757;
+    --sky: #69BEE1;
+    --ok: #76D098;
+    --warn: #E8BA62;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.62;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 36px 24px 64px; }
+  header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 20px;
+    margin-bottom: 28px;
+  }
+  .brand { color: var(--brand); font-weight: 700; letter-spacing: 0.02em; font-size: 14px; text-transform: uppercase; }
+  h1 { margin: 6px 0 8px; font-size: 32px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--muted); margin: 0; font-size: 15.5px; }
+  nav {
+    display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0;
+  }
+  nav a {
+    color: var(--sky); text-decoration: none; font-size: 13px; font-weight: 600;
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 5px 12px; border-radius: 999px;
+  }
+  nav a:hover { border-color: var(--sky); }
+  h2 {
+    margin-top: 36px; font-size: 22px; border-bottom: 1px solid var(--border);
+    padding-bottom: 8px; color: var(--text);
+  }
+  h3 { margin-top: 22px; font-size: 16.5px; color: var(--sky); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 14px 0; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px 18px;
+  }
+  .card h3 { margin-top: 0; font-size: 15.5px; }
+  .badge {
+    display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px;
+    border-radius: 999px; margin-left: 6px; vertical-align: middle;
+  }
+  .badge-free { background: rgba(118,208,152,0.16); color: var(--ok); border: 1px solid rgba(118,208,152,0.35); }
+  .badge-local { background: rgba(105,190,225,0.16); color: var(--sky); border: 1px solid rgba(105,190,225,0.35); }
+  .badge-paid { background: rgba(232,186,98,0.14); color: var(--warn); border: 1px solid rgba(232,186,98,0.35); }
+  pre {
+    background: #090C12; border: 1px solid var(--border); border-radius: 10px;
+    padding: 13px 16px; overflow-x: auto; font-size: 13px; line-height: 1.5;
+    color: #D8E2F0;
+  }
+  code {
+    font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+    background: var(--surface-2); padding: 1px 6px; border-radius: 5px; font-size: 0.9em;
+  }
+  pre code { background: none; padding: 0; }
+  a { color: var(--sky); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; background: var(--surface); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 14px; }
+  th { background: var(--surface-2); color: var(--muted); font-weight: 600; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .callout {
+    background: rgba(217,119,87,0.10); border: 1px solid rgba(217,119,87,0.32);
+    border-radius: 10px; padding: 12px 16px; margin: 16px 0; font-size: 14px;
+  }
+  .steps ol { padding-left: 20px; }
+  .steps li { margin: 8px 0; }
+  kbd {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px;
+    padding: 2px 7px; font-family: monospace; font-size: 12.5px; color: var(--text);
+  }
+  footer { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">✦ HyprPilot</div>
+    <h1>Getting Started &amp; API Key Guide</h1>
+    <p class="subtitle">Step-by-step installation, API key setup (GUI &amp; TUI), shortcuts, and built-in updater across Linux, macOS, and Windows.</p>
+    <nav>
+      <a href="#install">1. Install by Platform</a>
+      <a href="#apikeys">2. Get Free &amp; Paid API Keys</a>
+      <a href="#add-gui">3. Add Keys in GUI</a>
+      <a href="#add-tui">4. Add Keys in TUI</a>
+      <a href="#shortcuts">5. Shortcuts &amp; Commands</a>
+      <a href="#updates">6. Updates &amp; Bug Reports</a>
+    </nav>
+  </header>
+
+  <section id="install">
+    <h2>1. Step-by-Step Installation by Platform</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Arch Linux (Hyprland / Wayland)</h3>
+        <pre><code>sudo pacman -S --needed gtk4 libadwaita \
+  webkitgtk-6.0 poppler sqlite wl-clipboard
+tar -xzf hyprpilot-*-linux-x86_64.tar.gz
+cd hyprpilot-*-linux-x86_64
+./install.sh</code></pre>
+        <p class="subtitle">Installs into <code>~/.local/bin</code> (or <code>/usr/local/bin</code> with <code>sudo ./install.sh --system</code>) and binds <kbd>Super+Space</kbd> (GUI) &amp; <kbd>Alt+Space</kbd> (TUI).</p>
+      </div>
+
+      <div class="card">
+        <h3>Ubuntu 24.04+ / Debian 13+</h3>
+        <pre><code>sudo apt install ./hyprpilot_*_amd64.deb</code></pre>
+        <p class="subtitle">Or extract the tarball and run <code>./install.sh</code>. Automatically registers GNOME custom shortcuts when running on GNOME.</p>
+      </div>
+
+      <div class="card">
+        <h3>macOS (Apple Silicon)</h3>
+        <pre><code>brew install gtk4 libadwaita poppler
+tar -xzf hyprpilot-*-macos-aarch64.tar.gz
+cd hyprpilot-*-macos-aarch64
+./install.sh</code></pre>
+        <p class="subtitle">Installs binaries into <code>/opt/homebrew/bin</code> and creates <code>/Applications/HyprPilot.app</code>.</p>
+      </div>
+
+      <div class="card">
+        <h3>Windows 10 / 11 (x86_64)</h3>
+        <pre><code>1. Extract hyprpilot-*-windows-x86_64.zip
+2. Double-click install.bat
+   (or run .\install.bat in PowerShell)</code></pre>
+        <p class="subtitle">Self-contained GTK4 GUI (<code>hyprpilot.exe</code>) + TUI + Daemon + DLLs. Installs to <code>%LOCALAPPDATA%\Programs\HyprPilot</code> (or <code>Program Files</code> as Admin), adds to PATH, and creates Start Menu shortcuts.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="apikeys">
+    <h2>2. Where to Get API Keys (Free &amp; Paid)</h2>
+    <div class="callout">
+      <strong>No API key yet?</strong> Start free in 60 seconds with <strong>Google Gemini</strong>, <strong>Groq</strong>, or <strong>OpenRouter (<code>:free</code> models)</strong> — or run <strong>Ollama</strong> locally with zero API keys.
+    </div>
+    <table>
+      <thead>
+        <tr><th>Provider</th><th>Tier</th><th>How to Get a Key</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Google Gemini</strong></td>
+          <td><span class="badge badge-free">Free Tier</span></td>
+          <td>Open <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a> → <strong>Create API key</strong> → copy key.</td>
+        </tr>
+        <tr>
+          <td><strong>Groq</strong></td>
+          <td><span class="badge badge-free">Free Tier</span></td>
+          <td>Open <a href="https://console.groq.com/keys">console.groq.com/keys</a> → <strong>Create API Key</strong> → fast Llama/Mixtral inference.</td>
+        </tr>
+        <tr>
+          <td><strong>OpenRouter</strong></td>
+          <td><span class="badge badge-free">:free Models</span></td>
+          <td>Open <a href="https://openrouter.ai/keys">openrouter.ai/keys</a> → <strong>Create Key</strong> → HyprPilot auto-selects <code>:free</code> models.</td>
+        </tr>
+        <tr>
+          <td><strong>Ollama (Local)</strong></td>
+          <td><span class="badge badge-local">100% Local</span></td>
+          <td>Install <a href="https://ollama.com">ollama.com</a>, run <code>ollama pull llama3.2</code> &amp; <code>ollama serve</code> — no API key needed!</td>
+        </tr>
+        <tr>
+          <td><strong>OpenAI</strong></td>
+          <td><span class="badge badge-paid">Pay-as-you-go</span></td>
+          <td>Open <a href="https://platform.openai.com/api-keys">platform.openai.com/api-keys</a> → <strong>Create new secret key</strong>.</td>
+        </tr>
+        <tr>
+          <td><strong>Anthropic Claude</strong></td>
+          <td><span class="badge badge-paid">Pay-as-you-go</span></td>
+          <td>Open <a href="https://console.anthropic.com">console.anthropic.com</a> → <strong>API Keys</strong> → <strong>Create Key</strong>.</td>
+        </tr>
+        <tr>
+          <td><strong>DeepSeek</strong></td>
+          <td><span class="badge badge-paid">Low-cost</span></td>
+          <td>Open <a href="https://platform.deepseek.com">platform.deepseek.com</a> → <strong>API Keys</strong> → <strong>Create new API key</strong>.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="add-gui" class="steps">
+    <h2>3. Adding API Keys in the GUI</h2>
+    <ol>
+      <li>Launch <strong>HyprPilot</strong> (<code>hyprpilot</code> or your toggle hotkey).</li>
+      <li>Open <strong>Settings</strong> by pressing <kbd>Ctrl</kbd>+<kbd>,</kbd> or clicking <strong>Settings</strong> in the bottom-left sidebar.</li>
+      <li>Click the <strong>Native AI &amp; Tokens</strong> tab at the top.</li>
+      <li>Select your provider (e.g. <em>Google Gemini</em>, <em>Groq</em>, <em>OpenRouter</em>, <em>OpenAI</em>, <em>Anthropic</em>, or <em>Ollama</em>).</li>
+      <li>Paste your API key into the <strong>API Key / Bearer Token</strong> field and click <strong>Test</strong> to verify connectivity, latency, and available models.</li>
+      <li>Close Settings (saved automatically with private <code>0600</code> file permissions). Use the model picker in the composer or <kbd>Ctrl+P</kbd> / <kbd>Ctrl+M</kbd> anytime to switch providers &amp; models.</li>
+    </ol>
+  </section>
+
+  <section id="add-tui" class="steps">
+    <h2>4. Adding API Keys in the TUI (or Headless / SSH)</h2>
+    <p>Both the GUI and TUI share the exact same config file:</p>
+    <ul>
+      <li><strong>Linux</strong>: <code>~/.config/hyprpilot/config.toml</code></li>
+      <li><strong>macOS</strong>: <code>~/Library/Application Support/hyprpilot/config.toml</code></li>
+      <li><strong>Windows</strong>: <code>%APPDATA%\hyprpilot\config.toml</code></li>
+    </ul>
+    <ol>
+      <li>Launch <code>hyprpilot-tui</code> once to generate the default <code>config.toml</code> with all built-in provider blocks.</li>
+      <li>Open <code>config.toml</code> in your editor (e.g. <code>nvim ~/.config/hyprpilot/config.toml</code>) and paste your key into the matching <code>[[providers]]</code> entry:</li>
+    </ol>
+    <pre><code>active_provider_id = "gemini"
+
+[[providers]]
+id = "gemini"
+name = "Google Gemini"
+kind = "gemini"
+base_url = "https://generativelanguage.googleapis.com/v1beta"
+api_key = "YOUR_API_KEY_HERE"
+model = "gemini-2.5-flash"</code></pre>
+    <ol start="3">
+      <li>Save the file — <code>hyprpilotd</code> reloads <code>config.toml</code> automatically on your next prompt. Inside the TUI, press <kbd>Ctrl+P</kbd> to switch providers, <kbd>Ctrl+M</kbd> to switch models, or type <code>:guide</code> to view this guide anytime.</li>
+    </ol>
+  </section>
+
+  <section id="shortcuts">
+    <h2>5. Essential Shortcuts &amp; Commands</h2>
+    <table>
+      <thead>
+        <tr><th>Action</th><th>GUI Shortcut</th><th>TUI Shortcut / Command</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Switch AI Provider</td><td><kbd>Ctrl+P</kbd></td><td><kbd>Ctrl+P</kbd></td></tr>
+        <tr><td>Switch Model</td><td><kbd>Ctrl+M</kbd></td><td><kbd>Ctrl+M</kbd></td></tr>
+        <tr><td>New Chat / Search History</td><td><kbd>Ctrl+N</kbd> / <kbd>Ctrl+G</kbd></td><td><kbd>Ctrl+N</kbd> / <kbd>Ctrl+G</kbd></td></tr>
+        <tr><td>Toggle Preview Sheet / Pane</td><td><kbd>Ctrl+E</kbd></td><td><kbd>Ctrl+E</kbd></td></tr>
+        <tr><td>Open Settings / Help</td><td><kbd>Ctrl+,</kbd> / <kbd>F1</kbd></td><td><kbd>?</kbd> or <code>:help</code> / <code>:guide</code></td></tr>
+        <tr><td>Edit &amp; Branch Earlier Prompt</td><td><kbd>Ctrl+Shift+E</kbd></td><td><code>:edit</code> (or <code>:edit N</code>)</td></tr>
+        <tr><td>Rename / Pin Active Chat</td><td>Sidebar <code>⋯</code> menu</td><td><code>:rename &lt;title&gt;</code> / <code>:pin</code></td></tr>
+        <tr><td>Check &amp; Install Updates</td><td>Click version pill in sidebar/top bar</td><td>Click header version pill or <code>:update</code></td></tr>
+        <tr><td>Report a Bug</td><td>Menu (<code>⋯</code>) → <strong>Report a Bug</strong></td><td><code>:bug &lt;title&gt;</code> / <code>:bugs track &lt;N&gt;</code></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="updates">
+    <h2>6. Built-in Updater &amp; Bug Reporting</h2>
+    <p><strong>Updating HyprPilot:</strong> Both the GUI and TUI automatically check GitHub Releases on startup and display a clickable version badge (e.g. <code>v0.12.2 → v0.13.0</code>). Click it — or run <code>hyprpilot --update</code> / <code>hyprpilot-tui --update</code> — to download, SHA-256 verify, and install all four binaries atomically.</p>
+    <p><strong>Reporting Bugs:</strong> Open <strong>Menu → Report a Bug</strong> in the GUI, type <code>:bug &lt;title&gt;</code> in the TUI, or run <code>hyprpilot --report-bug "title" "details"</code>. Sanitized diagnostics (never API keys or chat text) are attached automatically. Even without <code>gh</code> CLI installed, HyprPilot opens a pre-filled GitHub form and lets you track any issue number to receive automatic in-app <strong>Fixed</strong> or <strong>Rejected</strong> alerts.</p>
+  </section>
+
+  <footer>
+    HyprPilot · Open Source (MIT) · <a href="https://github.com/noorulislam770/hyprpilot">github.com/noorulislam770/hyprpilot</a> · Run <code>hyprpilot --help</code> or <code>hyprpilot-tui --help</code> for full CLI reference.
+  </footer>
+</div>
+</body>
+</html>

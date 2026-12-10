@@ -1,0 +1,77 @@
+==============================================================================
+  HyprPilot — Getting Started & API Key Onboarding Guide
+==============================================================================
+
+1. INSTALLATION BY PLATFORM
+---------------------------
+  * Arch Linux (Hyprland / Wayland):
+      sudo pacman -S --needed gtk4 libadwaita webkitgtk-6.0 poppler sqlite wl-clipboard
+      tar -xzf hyprpilot-*-linux-x86_64.tar.gz && cd hyprpilot-*-linux-x86_64
+      ./install.sh
+      (Installs to ~/.local/bin, or /usr/local/bin with `sudo ./install.sh --system`.)
+
+  * Ubuntu 24.04+ / Debian 13+:
+      sudo apt install ./hyprpilot_*_amd64.deb
+      (Or extract tarball and run `./install.sh` — auto-binds GNOME shortcuts.)
+
+  * macOS (Apple Silicon):
+      brew install gtk4 libadwaita poppler
+      tar -xzf hyprpilot-*-macos-aarch64.tar.gz && cd hyprpilot-*-macos-aarch64
+      ./install.sh
+      (Installs into /opt/homebrew/bin and creates /Applications/HyprPilot.app.)
+
+  * Windows 10 / 11 (x86_64):
+      1. Extract hyprpilot-*-windows-x86_64.zip
+      2. Double-click install.bat (or run .\install.bat in PowerShell)
+      (Self-contained GUI hyprpilot.exe + TUI + Daemon + GTK4 DLLs; adds to PATH
+       and creates Start Menu shortcuts + hyprpilot-hotkeys.ahk for Win+Space/Alt+Space.)
+
+2. WHERE TO GET API KEYS (FREE & PAID)
+--------------------------------------
+  * Google Gemini (Free tier):      https://aistudio.google.com/apikey
+  * Groq (Fast + Free tier):        https://console.groq.com/keys
+  * OpenRouter (:free models):      https://openrouter.ai/keys
+  * Local Ollama (100% offline):    https://ollama.com  (no API key needed!)
+  * OpenAI (GPT models):            https://platform.openai.com/api-keys
+  * Anthropic (Claude models):      https://console.anthropic.com
+  * DeepSeek:                       https://platform.deepseek.com
+
+3. HOW TO ADD API KEYS IN THE GUI
+---------------------------------
+  1. Open HyprPilot (`hyprpilot` or your toggle shortcut).
+  2. Press Ctrl+, (or click Settings in the bottom-left sidebar).
+  3. Open the "Native AI & Tokens" tab.
+  4. Select a provider (e.g. Google Gemini, Groq, OpenRouter, OpenAI, Anthropic, Ollama).
+  5. Paste your API key into "API Key / Bearer Token" and click "Test" to verify.
+  6. Close Settings (auto-saved with private 0600 permissions).
+  7. Switch providers/models anytime with Ctrl+P and Ctrl+M.
+
+4. HOW TO ADD API KEYS IN THE TUI (OR HEADLESS / SSH)
+-----------------------------------------------------
+  GUI and TUI share the same config file:
+    Linux:   ~/.config/hyprpilot/config.toml
+    macOS:   ~/Library/Application Support/hyprpilot/config.toml
+    Windows: %APPDATA%\hyprpilot\config.toml
+
+  1. Run `hyprpilot-tui` once to generate the default config.toml.
+  2. Open config.toml and fill in `api_key = "YOUR_KEY"` under the matching [[providers]]
+     section, and set `active_provider_id = "gemini"` (or groq/openrouter/openai/anthropic).
+  3. Save — `hyprpilotd` automatically reloads config.toml on your next message.
+  4. In the TUI: Ctrl+P switches providers, Ctrl+M switches models, `:guide` opens this guide.
+
+5. ESSENTIAL SHORTCUTS & COMMANDS
+---------------------------------
+  GUI:  Ctrl+P (Provider) | Ctrl+M (Model) | Ctrl+N (New chat) | Ctrl+G (Search)
+        Ctrl+E (Preview)  | Ctrl+, (Settings) | F1 (Shortcuts) | Menu -> Report a Bug
+  TUI:  i (Insert) | Esc (Normal) | Ctrl+P (Provider) | Ctrl+M (Model) | Ctrl+E (Preview)
+        :guide (Onboarding) | :help (Help) | :update (Updater) | :bug <title> (Report Bug)
+        :bugs track <N> (Track browser-submitted issue) | :rename <t> | :pin | :edit
+
+6. CLI HELP & UPDATING
+----------------------
+  hyprpilot --help       | hyprpilot-tui --help
+  hyprpilot-toggle --help| hyprpilotd --help
+  hyprpilot --update     | hyprpilot-tui --update
+
+Open GETTING_STARTED.html in any browser (or `hyprpilot --preview GETTING_STARTED.html`)
+for the formatted visual guide.

@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.12.2` — Bundled Getting Started Guides & In-App API Key Onboarding (2026-12-10, Antigravity)
+
+- **Bundled Guides (`docs/GETTING_STARTED.html`, `docs/GETTING_STARTED.txt`)**: Created offline-ready HTML + plain-text step-by-step install, API key, shortcut, updater, and bug-report guides, bundled into Arch, Ubuntu/Debian `.deb`, macOS, and Windows release archives.
+- **In-App Onboarding (`src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`, `src/cli_help.rs`)**: Added **Setup & API Key Guide** dialog to GUI overflow menu (with clickable provider key links and 1-click **Open Settings**) and `:guide` command to TUI.
+
+---
+
 ## `v0.12.1` — Windows Installer Fix + Bug Triage Cycle (#1 Fixed, #2 Rejected) (2026-12-10, Antigravity)
 
 - **Windows Installer (`scripts/install-windows.ps1`, `scripts/install-windows.bat`, `scripts/bundle-windows-gtk.sh`)**: Extracted PowerShell installer into `install-windows.ps1` invoked via `powershell -File` from `install.bat`, fixing `cmd.exe` quote/`!Space` delayed-expansion errors on Windows.

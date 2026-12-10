@@ -209,6 +209,8 @@ fn build_main_window_inner(
     settings_btn.set_tooltip_text(Some("Open Settings (Ctrl+,)"));
     let shortcuts_btn = menu_row("hp-code-symbolic", "Keyboard Shortcuts", "F1");
     shortcuts_btn.set_tooltip_text(Some("View all keyboard shortcuts (F1)"));
+    let guide_btn = menu_row("hp-sparkle-symbolic", "Setup & API Key Guide", "");
+    guide_btn.set_tooltip_text(Some("Step-by-step guide to getting and adding AI API keys"));
     let check_update_btn = menu_row("hp-refresh-symbolic", "Check for Updates", "");
     check_update_btn.set_tooltip_text(Some("Check GitHub Releases for a newer version of HyprPilot"));
     let report_bug_btn = menu_row("hp-warning-symbolic", "Report a Bug", "");
@@ -860,6 +862,14 @@ fn build_main_window_inner(
         sidebar_settings_btn.connect_clicked(move |_| open());
     }
     {
+        let open = open_settings.clone();
+        let win = window.clone();
+        guide_btn.connect_clicked(move |_| {
+            let os = open.clone();
+            show_onboarding_dialog(&win, move || os());
+        });
+    }
+    {
         let win = window.clone();
         shortcuts_btn.connect_clicked(move |_| show_shortcuts_dialog(&win));
     }
@@ -1256,6 +1266,104 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) {
             ("Quit HyprPilot", "Ctrl + Q"),
         ],
     );
+
+    let tv = adw::ToolbarView::new();
+    tv.add_top_bar(&header);
+    tv.set_content(Some(&page));
+    dialog.set_content(Some(&tv));
+
+    let kc = gtk4::EventControllerKey::new();
+    let dlg = dialog.clone();
+    kc.connect_key_pressed(move |_, key, _, _| {
+        if key == gdk::Key::Escape {
+            dlg.close();
+            return gtk4::glib::Propagation::Stop;
+        }
+        gtk4::glib::Propagation::Proceed
+    });
+    dialog.add_controller(kc);
+    dialog.present();
+}
+
+fn show_onboarding_dialog<F: Fn() + 'static>(parent: &adw::ApplicationWindow, open_settings: F) {
+    let dialog = adw::Window::builder()
+        .title("HyprPilot Setup & API Key Guide")
+        .transient_for(parent)
+        .modal(true)
+        .default_width(600)
+        .default_height(600)
+        .build();
+    dialog.add_css_class("hypr-settings-window");
+
+    let header = adw::HeaderBar::new();
+    header.add_css_class("claude-header");
+
+    let page = adw::PreferencesPage::new();
+
+    let keys_group = adw::PreferencesGroup::new();
+    keys_group.set_title("Step 1 — Get a Free or Paid API Key");
+    keys_group.set_description(Some(
+        "Start free with Google Gemini, Groq, OpenRouter (:free models), or run Ollama locally with no key required.",
+    ));
+    let sources: &[(&str, &str, &str)] = &[
+        ("Google Gemini (Free Tier)", "aistudio.google.com/apikey — Create API key", "https://aistudio.google.com/apikey"),
+        ("Groq (Fast + Free Tier)", "console.groq.com/keys — Create API Key", "https://console.groq.com/keys"),
+        ("OpenRouter (:free Models)", "openrouter.ai/keys — Create Key", "https://openrouter.ai/keys"),
+        ("Ollama (100% Local, No Key)", "ollama.com — Run `ollama serve` locally", "https://ollama.com"),
+        ("OpenAI (GPT Models)", "platform.openai.com/api-keys — Create secret key", "https://platform.openai.com/api-keys"),
+        ("Anthropic (Claude Models)", "console.anthropic.com — API Keys → Create Key", "https://console.anthropic.com"),
+        ("DeepSeek", "platform.deepseek.com — API Keys → Create new key", "https://platform.deepseek.com"),
+    ];
+    for (name, sub, url) in sources {
+        let row = adw::ActionRow::new();
+        row.set_use_markup(false);
+        row.set_title(name);
+        row.set_subtitle(sub);
+        let btn = gtk4::Button::from_icon_name("hp-external-link-symbolic");
+        btn.add_css_class("flat");
+        btn.set_valign(gtk4::Align::Center);
+        btn.set_tooltip_text(Some(&format!("Open {url}")));
+        let u = (*url).to_string();
+        btn.connect_clicked(move |_| crate::ui::open_uri_external(&u));
+        row.add_suffix(&btn);
+        row.set_activatable_widget(Some(&btn));
+        keys_group.add(&row);
+    }
+    page.add(&keys_group);
+
+    let gui_group = adw::PreferencesGroup::new();
+    gui_group.set_title("Step 2 — Add Your Key in GUI Settings");
+    gui_group.set_description(Some(
+        "Open Settings (Ctrl+,) → Native AI & Tokens → pick your provider → paste your API key → click Test to verify.",
+    ));
+    let open_row = adw::ActionRow::new();
+    open_row.set_use_markup(false);
+    open_row.set_title("Configure Providers & API Keys");
+    open_row.set_subtitle("Keys are saved locally with private 0600 permissions");
+    let open_btn = gtk4::Button::with_label("Open Settings");
+    open_btn.add_css_class("suggested-action");
+    open_btn.set_valign(gtk4::Align::Center);
+    let dlg_close = dialog.clone();
+    open_btn.connect_clicked(move |_| {
+        dlg_close.close();
+        open_settings();
+    });
+    open_row.add_suffix(&open_btn);
+    gui_group.add(&open_row);
+    page.add(&gui_group);
+
+    let tui_group = adw::PreferencesGroup::new();
+    tui_group.set_title("Step 3 — Using Keys in the TUI (Shared Config)");
+    let cfg_path = crate::storage::config::config_path();
+    let cfg_row = adw::ActionRow::new();
+    cfg_row.set_use_markup(false);
+    cfg_row.set_title("Shared Config File (GUI + TUI)");
+    cfg_row.set_subtitle(&format!(
+        "{} — edit api_key directly or set via GUI; press Ctrl+P / Ctrl+M or :guide in TUI",
+        cfg_path.display()
+    ));
+    tui_group.add(&cfg_row);
+    page.add(&tui_group);
 
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&header);

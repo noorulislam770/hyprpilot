@@ -90,6 +90,7 @@ MODES & OPTIONS:
 
 INTERACTIVE TUI COMMANDS (press `:` in Normal mode):
   :help                   Open the 5-tab Help & TUI Configurator modal
+  :guide                  Open the Onboarding & API Key Setup Guide
   :update                 Check for and install the latest HyprPilot release
   :bug <title>            Report a bug with sanitized diagnostics to GitHub Issues
   :bugs                   Check status of your previously reported bugs

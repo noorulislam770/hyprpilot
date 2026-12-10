@@ -24,7 +24,7 @@ for bin in hyprpilot.exe hyprpilot-tui.exe hyprpilot-toggle.exe hyprpilotd.exe; 
     cp -f "${BIN_DIR}/${bin}" "${OUT_DIR}/${bin}"
 done
 
-cp -f README.md CHANGELOG.md "${OUT_DIR}/"
+cp -f README.md CHANGELOG.md docs/GETTING_STARTED.html docs/GETTING_STARTED.txt "${OUT_DIR}/"
 if [[ -f scripts/install-windows.bat ]]; then
     cp -f scripts/install-windows.bat "${OUT_DIR}/install.bat"
 fi

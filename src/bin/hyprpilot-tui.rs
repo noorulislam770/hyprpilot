@@ -2834,6 +2834,50 @@ impl TuiClient {
                     self.local_notice = Some("Open a saved chat first to rename it".into());
                 }
             }
+            "guide" | "onboarding" | "apikey" | "apikeys" => {
+                let cfg_path = hyprpilot::storage::config::config_path();
+                let md = format!(
+                    "# HyprPilot Onboarding & API Key Guide\n\n\
+                     ## 1. Where to Get API Keys (Free & Paid)\n\
+                     - **Google Gemini (Free Tier)**: https://aistudio.google.com/apikey\n\
+                     - **Groq (Fast + Free Tier)**: https://console.groq.com/keys\n\
+                     - **OpenRouter (:free Models)**: https://openrouter.ai/keys\n\
+                     - **Ollama (100% Local, No Key)**: https://ollama.com (`ollama serve`)\n\
+                     - **OpenAI**: https://platform.openai.com/api-keys\n\
+                     - **Anthropic Claude**: https://console.anthropic.com\n\
+                     - **DeepSeek**: https://platform.deepseek.com\n\n\
+                     ## 2. Add Your API Key (TUI / Shared Config)\n\
+                     Both GUI and TUI share one config file:\n\
+                     `{}`\n\n\
+                     Open it in your editor and paste your key under the matching `[[providers]]` block:\n\n\
+                     ```toml\n\
+                     active_provider_id = \"gemini\"\n\n\
+                     [[providers]]\n\
+                     id = \"gemini\"\n\
+                     name = \"Google Gemini\"\n\
+                     kind = \"gemini\"\n\
+                     api_key = \"YOUR_API_KEY_HERE\"\n\
+                     ```\n\n\
+                     `hyprpilotd` reloads `config.toml` automatically on your next prompt.\n\
+                     Or configure it visually in the GUI via **Settings (Ctrl+,) -> Native AI & Tokens -> Test**.\n\n\
+                     ## 3. Useful TUI Shortcuts & Commands\n\
+                     - `Ctrl+P` — Switch AI provider\n\
+                     - `Ctrl+M` — Switch model\n\
+                     - `Ctrl+G` — Search chat history\n\
+                     - `Ctrl+E` — Toggle artifact preview pane\n\
+                     - `:update` — Check for & install HyprPilot updates\n\
+                     - `:bug <title>` / `:bugs track <N>` — Report & track GitHub bugs\n\
+                     - `:help` — Full 5-tab interactive Help & Configurator",
+                    cfg_path.display()
+                );
+                let width = self.last_full_area.width.saturating_sub(14).max(40) as usize;
+                let lines = hyprpilot::markdown::render_markdown_lines(&md, None, width);
+                self.modal = Modal::MarkdownViewer {
+                    title: " Onboarding & API Key Guide ".into(),
+                    lines,
+                    scroll: 0,
+                };
+            }
             "bug" | "report" | "report-bug" => {
                 let title = raw
                     .trim_start()
