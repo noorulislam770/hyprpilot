@@ -4,7 +4,7 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
-## `feat/cross-platform` — Ubuntu/Debian, macOS & Windows Port + Fast Multi-OS CI (2026-12-10, Antigravity)
+## `v0.11.0` — Cross-Platform Release: Ubuntu/Debian, macOS & Windows + Fast Multi-OS CI (2026-12-10, Antigravity)
 
 - **Platform Layer (`src/platform/`)**: Added `ipc.rs` (Unix sockets + Windows authenticated loopback TCP), `process.rs` (detachment, `exec`/relaunch, multi-OS terminal launcher), `fs.rs` (private perms + atomic/Windows rename-aside executable replace), `clipboard.rs` (`wl-copy`/`xclip`/`xsel`/`pbcopy`/`clip.exe`), and `desktop.rs` (Hyprland/Wayland/X11/macOS/Windows detection & Poppler hints).
 - **Feature Decoupling & Compatibility (`Cargo.toml`, `src/ui/web_portal.rs`, `src/ui/settings.rs`)**: Made `gui` and `web-portal` optional Cargo features; targeted `libadwaita v1_5` for Ubuntu 24.04; added browser-launcher Web Portals fallback when `web-portal` is disabled and desktop-aware Settings/toggle outside Hyprland.
