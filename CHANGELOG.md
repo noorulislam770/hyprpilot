@@ -10,6 +10,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.11.1] - 2026-12-10
+
+Self-Contained Windows x86_64 GTK4 GUI Release (`hyprpilot.exe` + MSYS2 UCRT64 DLL/Schema Bundle).
+
+### Added
+
+- **Windows GTK4/Libadwaita GUI (`scripts/bundle-windows-gtk.sh`, `.github/workflows/release.yml`, `.github/workflows/ci.yml`)**:
+  - Builds all four Windows binaries (`hyprpilot.exe`, `hyprpilot-tui.exe`, `hyprpilot-toggle.exe`, `hyprpilotd.exe`) natively on MSYS2 UCRT64 with `--no-default-features --features gui`.
+  - Automatically bundles all transitive GTK4 / Libadwaita / GLib / Pango / Cairo / librsvg DLLs, compiled GSettings schemas, `gdk-pixbuf` loaders, and GLib helpers into a portable, zero-install `hyprpilot-v0.11.1-windows-x86_64.zip`.
+- **Windows `.exe` Updater Relaunch (`src/ui/window.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**:
+  - Uses `platform::fs::binary_filename` when relaunching `hyprpilot.exe` / `hyprpilot-tui.exe` after an in-app update.
+
+---
+
 ## [0.11.0] - 2026-12-10
 
 Cross-Platform Support — Ubuntu / Debian (`.deb`), macOS Apple Silicon (GTK4 GUI + TUI), Windows x86_64 (TUI + Daemon), and Fast Cached Multi-OS CI.
@@ -413,7 +427,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.9.0...v0.10.0

@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.11.1` — Self-Contained Windows x86_64 GTK4 GUI (`hyprpilot.exe`) (2026-12-10, Antigravity)
+
+- **Windows GUI & Bundler (`scripts/bundle-windows-gtk.sh`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`)**: Added MSYS2 UCRT64 GTK4/Libadwaita build producing `hyprpilot.exe`, `hyprpilot-tui.exe`, `hyprpilot-toggle.exe`, and `hyprpilotd.exe` with all transitive DLLs, compiled GSettings schemas, and `gdk-pixbuf` loaders in a portable `.zip`.
+- **Verification**: 5/5 green CI run `48491445707` (Ubuntu 24.04 `.deb`, Arch Linux, macOS Apple Silicon GTK4 GUI, Windows MSVC headless, and Windows UCRT64 GTK4 GUI).
+
+---
+
 ## `v0.11.0` — Cross-Platform Release: Ubuntu/Debian, macOS & Windows + Fast Multi-OS CI (2026-12-10, Antigravity)
 
 - **Platform Layer (`src/platform/`)**: Added `ipc.rs` (Unix sockets + Windows authenticated loopback TCP), `process.rs` (detachment, `exec`/relaunch, multi-OS terminal launcher), `fs.rs` (private perms + atomic/Windows rename-aside executable replace), `clipboard.rs` (`wl-copy`/`xclip`/`xsel`/`pbcopy`/`clip.exe`), and `desktop.rs` (Hyprland/Wayland/X11/macOS/Windows detection & Poppler hints).
