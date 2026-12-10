@@ -211,6 +211,8 @@ fn build_main_window_inner(
     shortcuts_btn.set_tooltip_text(Some("View all keyboard shortcuts (F1)"));
     let check_update_btn = menu_row("hp-refresh-symbolic", "Check for Updates", "");
     check_update_btn.set_tooltip_text(Some("Check GitHub Releases for a newer version of HyprPilot"));
+    let report_bug_btn = menu_row("hp-warning-symbolic", "Report a Bug", "");
+    report_bug_btn.set_tooltip_text(Some("Send a bug report with sanitized diagnostics to GitHub"));
     let fs_btn = menu_row("hp-expand-symbolic", "Fullscreen", "F11");
     fs_btn.set_tooltip_text(Some("Toggle Fullscreen (F11)"));
     menu_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
@@ -529,6 +531,10 @@ fn build_main_window_inner(
         check_update_btn.connect_clicked(move |_| check(true));
     }
     {
+        let win = window.clone();
+        report_bug_btn.connect_clicked(move |_| show_bug_report_dialog(&win));
+    }
+    {
         let pending = pending_update.clone();
         let installed = installed_binary_path.clone();
         let install = start_update_install.clone();
@@ -766,6 +772,36 @@ fn build_main_window_inner(
         let check = trigger_update_check.clone();
         gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(1800), move || {
             check(false);
+        });
+        // Silent background check for status updates on user's previously reported GitHub bugs.
+        let rev_bug = update_revealer.clone();
+        let lbl_bug = update_lbl.clone();
+        let act_bug = update_action_btn.clone();
+        let notes_bug = update_notes_btn.clone();
+        let pending_bug = pending_update.clone();
+        gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(2800), move || {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(crate::bug_report::poll_reported_bug_updates_blocking());
+            });
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                let Ok(Ok(updates)) = rx.await else {
+                    return;
+                };
+                if let Some(first) = updates.first() {
+                    if pending_bug.borrow().is_none() {
+                        lbl_bug.set_text(&format!(
+                            "Bug #{} ('{}') is now marked {}!",
+                            first.issue_number,
+                            first.title,
+                            first.new_status.label()
+                        ));
+                        act_bug.set_visible(false);
+                        notes_bug.set_visible(false);
+                        rev_bug.set_reveal_child(true);
+                    }
+                }
+            });
         });
     }
 
@@ -1220,6 +1256,204 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) {
             ("Quit HyprPilot", "Ctrl + Q"),
         ],
     );
+
+    let tv = adw::ToolbarView::new();
+    tv.add_top_bar(&header);
+    tv.set_content(Some(&page));
+    dialog.set_content(Some(&tv));
+
+    let kc = gtk4::EventControllerKey::new();
+    let dlg = dialog.clone();
+    kc.connect_key_pressed(move |_, key, _, _| {
+        if key == gdk::Key::Escape {
+            dlg.close();
+            return gtk4::glib::Propagation::Stop;
+        }
+        gtk4::glib::Propagation::Proceed
+    });
+    dialog.add_controller(kc);
+    dialog.present();
+}
+
+fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
+    let dialog = adw::Window::builder()
+        .title("Report a Bug")
+        .transient_for(parent)
+        .modal(true)
+        .default_width(580)
+        .default_height(560)
+        .build();
+    dialog.add_css_class("hypr-settings-window");
+
+    let header = adw::HeaderBar::new();
+    header.add_css_class("claude-header");
+
+    let page = adw::PreferencesPage::new();
+    let diag = crate::bug_report::DiagnosticsSnapshot::capture("gui", "");
+
+    let form_group = adw::PreferencesGroup::new();
+    form_group.set_title("Describe the Issue");
+    form_group.set_description(Some(
+        "Sanitized diagnostics (OS, version, provider kind, daemon state — never API keys or chats) are attached automatically.",
+    ));
+
+    let title_row = adw::EntryRow::new();
+    title_row.set_title("Short Bug Title");
+    form_group.add(&title_row);
+
+    let desc_lbl = gtk4::Label::new(Some("What happened?"));
+    desc_lbl.set_halign(gtk4::Align::Start);
+    desc_lbl.set_margin_top(10);
+    desc_lbl.add_css_class("dim-label");
+    let desc_tv = gtk4::TextView::new();
+    desc_tv.set_wrap_mode(gtk4::WrapMode::WordChar);
+    desc_tv.set_top_margin(8);
+    desc_tv.set_bottom_margin(8);
+    desc_tv.set_left_margin(10);
+    desc_tv.set_right_margin(10);
+    desc_tv.set_size_request(-1, 90);
+    let desc_frame = gtk4::Frame::new(None);
+    desc_frame.set_child(Some(&desc_tv));
+
+    let steps_lbl = gtk4::Label::new(Some("Steps to reproduce (optional)"));
+    steps_lbl.set_halign(gtk4::Align::Start);
+    steps_lbl.set_margin_top(8);
+    steps_lbl.add_css_class("dim-label");
+    let steps_tv = gtk4::TextView::new();
+    steps_tv.set_wrap_mode(gtk4::WrapMode::WordChar);
+    steps_tv.set_top_margin(8);
+    steps_tv.set_bottom_margin(8);
+    steps_tv.set_left_margin(10);
+    steps_tv.set_right_margin(10);
+    steps_tv.set_size_request(-1, 70);
+    let steps_frame = gtk4::Frame::new(None);
+    steps_frame.set_child(Some(&steps_tv));
+
+    let diag_exp = adw::ExpanderRow::new();
+    diag_exp.set_title("Attached Sanitized Diagnostics");
+    diag_exp.set_subtitle(&format!(
+        "v{} · {} ({}/{}) · daemon={}",
+        diag.app_version, diag.desktop, diag.os, diag.arch, diag.daemon_reachable
+    ));
+    let diag_preview = gtk4::Label::new(Some(&diag.format_issue_body("...", "...")));
+    diag_preview.set_wrap(true);
+    diag_preview.set_xalign(0.0);
+    diag_preview.set_selectable(true);
+    diag_preview.set_margin_top(6);
+    diag_preview.set_margin_bottom(6);
+    diag_preview.set_margin_start(12);
+    diag_preview.set_margin_end(12);
+    diag_exp.add_row(&diag_preview);
+
+    let status_lbl = gtk4::Label::new(None);
+    status_lbl.set_halign(gtk4::Align::Start);
+    status_lbl.set_wrap(true);
+    status_lbl.set_margin_top(8);
+    status_lbl.set_visible(false);
+
+    let submit_btn = gtk4::Button::with_label("Submit Bug Report to GitHub");
+    submit_btn.add_css_class("suggested-action");
+    submit_btn.set_margin_top(12);
+    submit_btn.set_halign(gtk4::Align::End);
+
+    form_group.add(&desc_lbl);
+    form_group.add(&desc_frame);
+    form_group.add(&steps_lbl);
+    form_group.add(&steps_frame);
+    form_group.add(&diag_exp);
+    form_group.add(&status_lbl);
+    form_group.add(&submit_btn);
+    page.add(&form_group);
+
+    let tracked = crate::bug_report::load_tracked_bugs();
+    if !tracked.is_empty() {
+        let hist_group = adw::PreferencesGroup::new();
+        hist_group.set_title("Your Reported Bugs");
+        for bug in tracked.iter().rev().take(6) {
+            let row = adw::ActionRow::new();
+            row.set_use_markup(false);
+            row.set_title(&format!("#{} — {}", bug.issue_number, bug.title));
+            row.set_subtitle(&format!("Status: {}", bug.last_status.label()));
+            let open_btn = gtk4::Button::from_icon_name("hp-external-link-symbolic");
+            open_btn.add_css_class("flat");
+            open_btn.set_valign(gtk4::Align::Center);
+            let url = bug.html_url.clone();
+            open_btn.connect_clicked(move |_| crate::ui::open_uri_external(&url));
+            row.add_suffix(&open_btn);
+            hist_group.add(&row);
+        }
+        page.add(&hist_group);
+    }
+
+    {
+        let title_r = title_row.clone();
+        let d_buf = desc_tv.buffer();
+        let s_buf = steps_tv.buffer();
+        let st_lbl = status_lbl.clone();
+        let btn = submit_btn.clone();
+        let diag_c = diag.clone();
+        submit_btn.connect_clicked(move |_| {
+            let title = title_r.text().to_string();
+            let desc = d_buf
+                .text(&d_buf.start_iter(), &d_buf.end_iter(), false)
+                .to_string();
+            let steps = s_buf
+                .text(&s_buf.start_iter(), &s_buf.end_iter(), false)
+                .to_string();
+            if title.trim().is_empty() {
+                st_lbl.remove_css_class("hypr-success-banner");
+                st_lbl.add_css_class("hypr-error-banner");
+                st_lbl.set_text("Please enter a short bug title first.");
+                st_lbl.set_visible(true);
+                return;
+            }
+            btn.set_sensitive(false);
+            st_lbl.remove_css_class("hypr-error-banner");
+            st_lbl.remove_css_class("hypr-success-banner");
+            st_lbl.set_text("Submitting bug report...");
+            st_lbl.set_visible(true);
+
+            let diag_bg = diag_c.clone();
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let res = crate::bug_report::submit_bug_report_blocking(
+                    &title, &desc, &steps, &diag_bg,
+                )
+                .map_err(|e| format!("{e:#}"));
+                let _ = tx.send(res);
+            });
+            let st_ui = st_lbl.clone();
+            let btn_ui = btn.clone();
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                btn_ui.set_sensitive(true);
+                let Ok(res) = rx.await else { return };
+                match res {
+                    Ok(crate::bug_report::BugSubmitOutcome::CreatedOnGitHub {
+                        issue_number,
+                        html_url,
+                    }) => {
+                        st_ui.remove_css_class("hypr-error-banner");
+                        st_ui.add_css_class("hypr-success-banner");
+                        st_ui.set_text(&format!(
+                            "✓ Submitted GitHub Issue #{issue_number} ({html_url}). HyprPilot will notify you when it's fixed or closed."
+                        ));
+                    }
+                    Ok(crate::bug_report::BugSubmitOutcome::OpenedPrefilledBrowser { .. }) => {
+                        st_ui.remove_css_class("hypr-error-banner");
+                        st_ui.add_css_class("hypr-success-banner");
+                        st_ui.set_text(
+                            "Opened pre-filled GitHub Issue form in your browser — click 'Create' to submit.",
+                        );
+                    }
+                    Err(e) => {
+                        st_ui.remove_css_class("hypr-success-banner");
+                        st_ui.add_css_class("hypr-error-banner");
+                        st_ui.set_text(&format!("Failed to submit bug report: {e}"));
+                    }
+                }
+            });
+        });
+    }
 
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&header);

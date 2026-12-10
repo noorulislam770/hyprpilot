@@ -25,6 +25,9 @@ for bin in hyprpilot.exe hyprpilot-tui.exe hyprpilot-toggle.exe hyprpilotd.exe; 
 done
 
 cp -f README.md CHANGELOG.md "${OUT_DIR}/"
+if [[ -f scripts/install-windows.bat ]]; then
+    cp -f scripts/install-windows.bat "${OUT_DIR}/install.bat"
+fi
 if [[ -f assets/dev.noor.HyprPilot.svg ]]; then
     cp -f assets/dev.noor.HyprPilot.svg "${OUT_DIR}/"
 fi

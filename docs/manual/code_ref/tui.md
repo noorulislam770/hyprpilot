@@ -6,11 +6,11 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 
 | File | Lines | Types / Consts | Functions & Methods | Tests |
 | --- | ---: | ---: | ---: | ---: |
-| [`src/bin/hyprpilot-tui.rs`](#file-src-bin-hyprpilot-tui-rs) ([src](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html)) | 8176 | 37 | 84 | 21 |
+| [`src/bin/hyprpilot-tui.rs`](#file-src-bin-hyprpilot-tui-rs) ([src](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html)) | 8224 | 37 | 84 | 21 |
 
 <a id="file-src-bin-hyprpilot-tui-rs"></a>
 
-## File: `src/bin/hyprpilot-tui.rs` (8176 lines) — [View Full Source](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html)
+## File: `src/bin/hyprpilot-tui.rs` (8224 lines) — [View Full Source](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html)
 
 ### Data Structures, Enums & Constants
 
@@ -79,7 +79,7 @@ fn truncate_ellipsis(s: &str, max_cols: usize) -> String
 
 - **What it does**: Truncate `s` to at most `max_chars` display characters, appending `'…'` when clipped. Truncates `s` to `max_cols` terminal columns, ending in `…` when shortened. Wide (CJK, emoji) characters count as two columns.
 - **Calls**: [`truncate_to_width`](../ai_and_preview/index.html#fn-src-markdown-rs-truncate_to_width-707)
-- **Called by**: [`render_modal_shell`](#fn-src-bin-hyprpilot-tui-rs-render_modal_shell-170), [`TuiClient::render_history_sidebar`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_history_sidebar-3741), [`TuiClient::render_preview_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-4015), [`TuiClient::render_inspector_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_inspector_panel-4195), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279), [`render_styled_message`](#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6903), [`[test] truncate_ellipsis_handles_bounds_and_unicode`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis_handles_bounds_and_unicode-7844)
+- **Called by**: [`render_modal_shell`](#fn-src-bin-hyprpilot-tui-rs-render_modal_shell-170), [`TuiClient::render_history_sidebar`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_history_sidebar-3788), [`TuiClient::render_preview_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-4062), [`TuiClient::render_inspector_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_inspector_panel-4242), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326), [`render_styled_message`](#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6950), [`[test] truncate_ellipsis_handles_bounds_and_unicode`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis_handles_bounds_and_unicode-7892)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-render_inner_scrollbar-72"></a>
 
@@ -91,7 +91,7 @@ fn render_inner_scrollbar( frame: &mut ratatui::Frame<'_>, inner_area: Rect, tot
 
 - **What it does**: Render a vertical right scrollbar directly along the right edge of `inner_area`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`render_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_scrollbar-96), [`TuiClient::render_history_sidebar`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_history_sidebar-3741), [`TuiClient::render_preview_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-4015), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279), [`render_modal_list`](#fn-src-bin-hyprpilot-tui-rs-render_modal_list-7069)
+- **Called by**: [`render_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_scrollbar-96), [`TuiClient::render_history_sidebar`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_history_sidebar-3788), [`TuiClient::render_preview_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-4062), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326), [`render_modal_list`](#fn-src-bin-hyprpilot-tui-rs-render_modal_list-7116)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-render_scrollbar-96"></a>
 
@@ -103,7 +103,7 @@ fn render_scrollbar( frame: &mut ratatui::Frame<'_>, area: Rect, total_items: us
 
 - **What it does**: Render a vertical right scrollbar inside a bordered `Block` (`area` includes top/bottom border rows).
 - **Calls**: [`render_inner_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_inner_scrollbar-72)
-- **Called by**: [`TuiClient::render_inspector_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_inspector_panel-4195), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479)
+- **Called by**: [`TuiClient::render_inspector_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_inspector_panel-4242), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-key_matches-116"></a>
 
@@ -127,7 +127,7 @@ fn extract_fenced_blocks(content: &str) -> Vec<String>
 
 - **What it does**: Extracts structured items from `extract fenced blocks`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479)
+- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-render_modal_shell-170"></a>
 
@@ -139,7 +139,7 @@ fn render_modal_shell( frame: &mut ratatui::Frame<'_>, area: Rect, title: &str, 
 
 - **What it does**: Clear a modal region, draw its single outer rounded frame, and return the inner rect.
 - **Calls**: [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59)
-- **Called by**: [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279), [`render_modal_list`](#fn-src-bin-hyprpilot-tui-rs-render_modal_list-7069)
+- **Called by**: [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326), [`render_modal_list`](#fn-src-bin-hyprpilot-tui-rs-render_modal_list-7116)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-build_keycap_spans-195"></a>
 
@@ -163,7 +163,7 @@ fn render_modal_footer( frame: &mut ratatui::Frame<'_>, rule_area: Rect, bar_are
 
 - **What it does**: Render a 1-row hairline rule and 1-row keycap bar inside a modal's bottom 2 rows.
 - **Calls**: [`build_keycap_spans`](#fn-src-bin-hyprpilot-tui-rs-build_keycap_spans-195)
-- **Called by**: [`TuiClient::render_history_sidebar`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_history_sidebar-3741), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279), [`render_modal_list`](#fn-src-bin-hyprpilot-tui-rs-render_modal_list-7069)
+- **Called by**: [`TuiClient::render_history_sidebar`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_history_sidebar-3788), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326), [`render_modal_list`](#fn-src-bin-hyprpilot-tui-rs-render_modal_list-7116)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-extract_copy_sections-309"></a>
 
@@ -175,7 +175,7 @@ fn extract_copy_sections(markdown: &str) -> Vec<CopySection>
 
 - **What it does**: Extracts structured items from `extract copy sections`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::open_copy_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_copy_modal-2056), [`[test] extracts_clean_copy_sections_without_tui_borders`](#fn-src-bin-hyprpilot-tui-rs-extracts_clean_copy_sections_without_tui_borders-7545)
+- **Called by**: [`TuiClient::open_copy_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_copy_modal-2056), [`[test] extracts_clean_copy_sections_without_tui_borders`](#fn-src-bin-hyprpilot-tui-rs-extracts_clean_copy_sections_without_tui_borders-7593)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-extract_artifacts-451"></a>
 
@@ -187,7 +187,7 @@ fn extract_artifacts(messages: &[WireMessage]) -> Vec<TuiArtifact>
 
 - **What it does**: Extracts structured items from `extract artifacts`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1123), [`TuiClient::toggle_artifact_preview`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-toggle_artifact_preview-2271), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479), [`[test] extracts_markdown_artifacts_and_infers_model_specs`](#fn-src-bin-hyprpilot-tui-rs-extracts_markdown_artifacts_and_infers_model_specs-7559), [`[test] render_narrow_and_wide_panes_keep_hitboxes_within_bounds`](#fn-src-bin-hyprpilot-tui-rs-render_narrow_and_wide_panes_keep_hitboxes_within_bounds-7924)
+- **Called by**: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1123), [`TuiClient::toggle_artifact_preview`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-toggle_artifact_preview-2271), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526), [`[test] extracts_markdown_artifacts_and_infers_model_specs`](#fn-src-bin-hyprpilot-tui-rs-extracts_markdown_artifacts_and_infers_model_specs-7607), [`[test] render_narrow_and_wide_panes_keep_hitboxes_within_bounds`](#fn-src-bin-hyprpilot-tui-rs-render_narrow_and_wide_panes_keep_hitboxes_within_bounds-7972)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-has_rich_md_artifact-508"></a>
 
@@ -199,7 +199,7 @@ fn has_rich_md_artifact(messages: &[WireMessage]) -> bool
 
 - **What it does**: Executes `has rich md artifact`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1123), [`[test] extracts_markdown_artifacts_and_infers_model_specs`](#fn-src-bin-hyprpilot-tui-rs-extracts_markdown_artifacts_and_infers_model_specs-7559)
+- **Called by**: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1123), [`[test] extracts_markdown_artifacts_and_infers_model_specs`](#fn-src-bin-hyprpilot-tui-rs-extracts_markdown_artifacts_and_infers_model_specs-7607)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-infer_model_specs-519"></a>
 
@@ -211,7 +211,7 @@ fn infer_model_specs(model: &str, provider_kind: &str) -> (&'static str, &'stati
 
 - **What it does**: Executes `infer model specs`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::render_inspector_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_inspector_panel-4195), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279), [`[test] extracts_markdown_artifacts_and_infers_model_specs`](#fn-src-bin-hyprpilot-tui-rs-extracts_markdown_artifacts_and_infers_model_specs-7559)
+- **Called by**: [`TuiClient::render_inspector_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_inspector_panel-4242), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326), [`[test] extracts_markdown_artifacts_and_infers_model_specs`](#fn-src-bin-hyprpilot-tui-rs-extracts_markdown_artifacts_and_infers_model_specs-7607)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-base64_encode-640"></a>
 
@@ -223,7 +223,7 @@ fn base64_encode(data: &[u8]) -> String
 
 - **What it does**: Standard (RFC 4648) base64, used for OSC 52 clipboard writes.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::copy_text_to_clipboard`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-copy_text_to_clipboard-1435), [`[test] base64_matches_rfc4648_vectors`](#fn-src-bin-hyprpilot-tui-rs-base64_matches_rfc4648_vectors-7906)
+- **Called by**: [`TuiClient::copy_text_to_clipboard`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-copy_text_to_clipboard-1435), [`[test] base64_matches_rfc4648_vectors`](#fn-src-bin-hyprpilot-tui-rs-base64_matches_rfc4648_vectors-7954)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-restore_terminal-654"></a>
 
@@ -247,7 +247,7 @@ fn enter(mouse_and_keys: bool) -> Result<Self>
 
 - **What it does**: Executes `enter` on `TerminalGuard`; calls `restore_terminal`.
 - **Calls**: [`restore_terminal`](#fn-src-bin-hyprpilot-tui-rs-restore_terminal-654)
-- **Called by**: [`run_file_viewer`](#fn-src-bin-hyprpilot-tui-rs-run_file_viewer-7300), [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7392)
+- **Called by**: [`run_file_viewer`](#fn-src-bin-hyprpilot-tui-rs-run_file_viewer-7347), [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7439)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-terminalguard-drop-690"></a>
 
@@ -271,7 +271,7 @@ fn connect() -> Result<Self>
 
 - **What it does**: Establishes connection and initializes client state `connect` on `TuiClient`; calls `TuiClient::send_cmd`, `TuiClient::start_update_check`, `connect_or_spawn_daemon`.
 - **Calls**: [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::start_update_check`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_check-919), [`connect_or_spawn_daemon`](../daemon/index.html#fn-src-daemon-rs-connect_or_spawn_daemon-1636)
-- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7392)
+- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7439)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_check-919"></a>
 
@@ -283,7 +283,7 @@ fn start_update_check(&mut self, manual: bool)
 
 - **What it does**: Executes `start update check` on `TuiClient`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::connect`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-802), [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076)
+- **Called by**: [`TuiClient::connect`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-802), [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_install-934"></a>
 
@@ -295,7 +295,7 @@ fn start_update_install(&mut self, info: hyprpilot::updater::UpdateInfo)
 
 - **What it does**: Executes `start update install` on `TuiClient`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076)
+- **Called by**: [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_updater-953"></a>
 
@@ -319,7 +319,7 @@ fn send_cmd(&mut self, cmd: DaemonCmd)
 
 - **What it does**: Serializes and transmits `send cmd` on `TuiClient`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::connect`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-802), [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::open_history_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3004), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076)
+- **Called by**: [`TuiClient::connect`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-802), [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::open_history_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3051), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_up-1054"></a>
 
@@ -331,7 +331,7 @@ fn scroll_chat_up(&mut self, lines: u16)
 
 - **What it does**: Updates scroll offset for `scroll chat up` on `TuiClient`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`[test] scrolling_up_during_stream_keeps_scroll_position`](#fn-src-bin-hyprpilot-tui-rs-scrolling_up_during_stream_keeps_scroll_position-7753)
+- **Called by**: [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`[test] scrolling_up_during_stream_keeps_scroll_position`](#fn-src-bin-hyprpilot-tui-rs-scrolling_up_during_stream_keeps_scroll_position-7801)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_down-1059"></a>
 
@@ -343,7 +343,7 @@ fn scroll_chat_down(&mut self, lines: u16)
 
 - **What it does**: Updates scroll offset for `scroll chat down` on `TuiClient`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`[test] scrolling_down_to_bottom_re_enables_auto_scroll`](#fn-src-bin-hyprpilot-tui-rs-scrolling_down_to_bottom_re_enables_auto_scroll-7776)
+- **Called by**: [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`[test] scrolling_down_to_bottom_re_enables_auto_scroll`](#fn-src-bin-hyprpilot-tui-rs-scrolling_down_to_bottom_re_enables_auto_scroll-7824)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_connection-1072"></a>
 
@@ -367,7 +367,7 @@ fn poll_server(&mut self)
 
 - **What it does**: Drains queued events and updates state `poll server` on `TuiClient`; calls `TuiClient::poll_connection`, `TuiClient::poll_updater`, `extract_artifacts`, `has_rich_md_artifact`.
 - **Calls**: [`TuiClient::poll_connection`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_connection-1072), [`TuiClient::poll_updater`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_updater-953), [`extract_artifacts`](#fn-src-bin-hyprpilot-tui-rs-extract_artifacts-451), [`has_rich_md_artifact`](#fn-src-bin-hyprpilot-tui-rs-has_rich_md_artifact-508)
-- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7392), [`[test] scrolling_up_during_stream_keeps_scroll_position`](#fn-src-bin-hyprpilot-tui-rs-scrolling_up_during_stream_keeps_scroll_position-7753), [`[test] client_mirrors_idle_stream_and_allows_switching_chats`](#fn-src-bin-hyprpilot-tui-rs-client_mirrors_idle_stream_and_allows_switching_chats-7792), [`[test] tui_config_search_cursor_and_fenced_copy_work_accurately`](#fn-src-bin-hyprpilot-tui-rs-tui_config_search_cursor_and_fenced_copy_work_accurately-8089)
+- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7439), [`[test] scrolling_up_during_stream_keeps_scroll_position`](#fn-src-bin-hyprpilot-tui-rs-scrolling_up_during_stream_keeps_scroll_position-7801), [`[test] client_mirrors_idle_stream_and_allows_switching_chats`](#fn-src-bin-hyprpilot-tui-rs-client_mirrors_idle_stream_and_allows_switching_chats-7840), [`[test] tui_config_search_cursor_and_fenced_copy_work_accurately`](#fn-src-bin-hyprpilot-tui-rs-tui_config_search_cursor_and_fenced_copy_work_accurately-8137)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-input_char_len-1324"></a>
 
@@ -463,7 +463,7 @@ fn filtered_providers(&self) -> Vec<(String, String, String)>
 
 - **What it does**: Executes `filtered providers` on `TuiClient`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::handle_modal_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_mouse-1518), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076), [`TuiClient::modal_len`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_len-3705), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279)
+- **Called by**: [`TuiClient::handle_modal_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_mouse-1518), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123), [`TuiClient::modal_len`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_len-3752), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_models-1406"></a>
 
@@ -475,7 +475,7 @@ fn filtered_models(&self) -> Vec<String>
 
 - **What it does**: Executes `filtered models` on `TuiClient`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::handle_modal_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_mouse-1518), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076), [`TuiClient::modal_len`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_len-3705), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279)
+- **Called by**: [`TuiClient::handle_modal_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_mouse-1518), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123), [`TuiClient::modal_len`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_len-3752), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_history-1419"></a>
 
@@ -487,7 +487,7 @@ fn filtered_history(&self) -> Vec<WireConversation>
 
 - **What it does**: Executes `filtered history` on `TuiClient`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::handle_modal_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_mouse-1518), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076), [`TuiClient::modal_len`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_len-3705), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279)
+- **Called by**: [`TuiClient::handle_modal_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_mouse-1518), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123), [`TuiClient::modal_len`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_len-3752), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-copy_text_to_clipboard-1435"></a>
 
@@ -499,7 +499,7 @@ fn copy_text_to_clipboard(&mut self, text: &str, notice: &str)
 
 - **What it does**: Executes `copy text to clipboard` on `TuiClient`; calls `base64_encode`.
 - **Calls**: [`base64_encode`](#fn-src-bin-hyprpilot-tui-rs-base64_encode-640)
-- **Called by**: [`TuiClient::handle_modal_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_mouse-1518), [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076)
+- **Called by**: [`TuiClient::handle_modal_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_mouse-1518), [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450"></a>
 
@@ -510,7 +510,7 @@ fn trigger_mouse_action(&mut self, action: MouseAction)
 ```
 
 - **What it does**: Executes `trigger mouse action` on `TuiClient`; calls `TuiClient::open_provider_modal`, `TuiClient::open_model_modal`, `TuiClient::send_cmd`, `TuiClient::toggle_artifact_preview`.
-- **Calls**: [`TuiClient::open_provider_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-2972), [`TuiClient::open_model_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-2988), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::toggle_artifact_preview`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-toggle_artifact_preview-2271), [`TuiClient::open_history_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3004), [`TuiClient::open_copy_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_copy_modal-2056), [`TuiClient::start_update_install`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_install-934), [`TuiClient::start_update_check`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_check-919)
+- **Calls**: [`TuiClient::open_provider_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-3019), [`TuiClient::open_model_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-3035), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::toggle_artifact_preview`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-toggle_artifact_preview-2271), [`TuiClient::open_history_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3051), [`TuiClient::open_copy_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_copy_modal-2056), [`TuiClient::start_update_install`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_install-934), [`TuiClient::start_update_check`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_check-919)
 - **Called by**: [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_mouse-1518"></a>
@@ -522,7 +522,7 @@ fn handle_modal_mouse(&mut self, me: MouseEvent)
 ```
 
 - **What it does**: Dispatches and processes `handle modal mouse` on `TuiClient`; calls `TuiClient::handle_modal_key`, `TuiClient::copy_text_to_clipboard`, `TuiClient::filtered_providers`, `TuiClient::filtered_models`.
-- **Calls**: [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076), [`TuiClient::copy_text_to_clipboard`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-copy_text_to_clipboard-1435), [`TuiClient::filtered_providers`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_providers-1391), [`TuiClient::filtered_models`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_models-1406), [`TuiClient::filtered_history`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_history-1419)
+- **Calls**: [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123), [`TuiClient::copy_text_to_clipboard`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-copy_text_to_clipboard-1435), [`TuiClient::filtered_providers`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_providers-1391), [`TuiClient::filtered_models`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_models-1406), [`TuiClient::filtered_history`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_history-1419)
 - **Called by**: [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646"></a>
@@ -534,8 +534,8 @@ fn handle_mouse(&mut self, me: MouseEvent)
 ```
 
 - **What it does**: Dispatches and processes `handle mouse` on `TuiClient`; calls `TuiClient::handle_modal_mouse`, `TuiClient::copy_text_to_clipboard`, `TuiClient::open_preview_full_modal`, `TuiClient::trigger_mouse_action`.
-- **Calls**: [`TuiClient::handle_modal_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_mouse-1518), [`TuiClient::copy_text_to_clipboard`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-copy_text_to_clipboard-1435), [`TuiClient::open_preview_full_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_preview_full_modal-3049), [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::scroll_chat_up`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_up-1054), [`TuiClient::scroll_chat_down`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_down-1059), [`extract_pane_selection`](#fn-src-bin-hyprpilot-tui-rs-extract_pane_selection-6861)
-- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7392)
+- **Calls**: [`TuiClient::handle_modal_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_mouse-1518), [`TuiClient::copy_text_to_clipboard`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-copy_text_to_clipboard-1435), [`TuiClient::open_preview_full_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_preview_full_modal-3096), [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::scroll_chat_up`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_up-1054), [`TuiClient::scroll_chat_down`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_down-1059), [`extract_pane_selection`](#fn-src-bin-hyprpilot-tui-rs-extract_pane_selection-6908)
+- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7439)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-open_copy_modal-2056"></a>
 
@@ -558,8 +558,8 @@ fn handle_key(&mut self, code: KeyCode, mods: KeyModifiers)
 ```
 
 - **What it does**: Dispatches and processes `handle key` on `TuiClient`; calls `TuiClient::handle_modal_key`, `TuiClient::delete_prev_word`, `TuiClient::scroll_chat_down`, `TuiClient::clear_input`.
-- **Calls**: [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076), [`TuiClient::delete_prev_word`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-delete_prev_word-1371), [`TuiClient::scroll_chat_down`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_down-1059), [`TuiClient::clear_input`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-clear_input-1365), [`TuiClient::scroll_chat_up`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_up-1054), [`TuiClient::input_char_len`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-input_char_len-1324), [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::insert_char_at_cursor`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-insert_char_at_cursor-1336), [`TuiClient::copy_text_to_clipboard`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-copy_text_to_clipboard-1435), [`TuiClient::open_provider_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-2972), [`TuiClient::open_model_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-2988), [`TuiClient::open_history_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3004), [`TuiClient::open_markdown_picker`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_picker-3015), [`TuiClient::toggle_artifact_preview`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-toggle_artifact_preview-2271), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::open_copy_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_copy_modal-2056), [`TuiClient::handle_search_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_search_key-2630), [`TuiClient::handle_command_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_command_key-2733), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289), [`extract_pane_selection`](#fn-src-bin-hyprpilot-tui-rs-extract_pane_selection-6861)
-- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7392), [`[test] client_mirrors_idle_stream_and_allows_switching_chats`](#fn-src-bin-hyprpilot-tui-rs-client_mirrors_idle_stream_and_allows_switching_chats-7792), [`[test] edit_command_branches_from_the_chosen_prompt`](#fn-src-bin-hyprpilot-tui-rs-edit_command_branches_from_the_chosen_prompt-7855), [`[test] tui_config_search_cursor_and_fenced_copy_work_accurately`](#fn-src-bin-hyprpilot-tui-rs-tui_config_search_cursor_and_fenced_copy_work_accurately-8089)
+- **Calls**: [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123), [`TuiClient::delete_prev_word`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-delete_prev_word-1371), [`TuiClient::scroll_chat_down`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_down-1059), [`TuiClient::clear_input`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-clear_input-1365), [`TuiClient::scroll_chat_up`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_up-1054), [`TuiClient::input_char_len`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-input_char_len-1324), [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::insert_char_at_cursor`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-insert_char_at_cursor-1336), [`TuiClient::copy_text_to_clipboard`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-copy_text_to_clipboard-1435), [`TuiClient::open_provider_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-3019), [`TuiClient::open_model_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-3035), [`TuiClient::open_history_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3051), [`TuiClient::open_markdown_picker`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_picker-3062), [`TuiClient::toggle_artifact_preview`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-toggle_artifact_preview-2271), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::open_copy_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_copy_modal-2056), [`TuiClient::handle_search_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_search_key-2630), [`TuiClient::handle_command_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_command_key-2733), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289), [`extract_pane_selection`](#fn-src-bin-hyprpilot-tui-rs-extract_pane_selection-6908)
+- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7439), [`[test] client_mirrors_idle_stream_and_allows_switching_chats`](#fn-src-bin-hyprpilot-tui-rs-client_mirrors_idle_stream_and_allows_switching_chats-7840), [`[test] edit_command_branches_from_the_chosen_prompt`](#fn-src-bin-hyprpilot-tui-rs-edit_command_branches_from_the_chosen_prompt-7903), [`[test] tui_config_search_cursor_and_fenced_copy_work_accurately`](#fn-src-bin-hyprpilot-tui-rs-tui_config_search_cursor_and_fenced_copy_work_accurately-8137)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-toggle_artifact_preview-2271"></a>
 
@@ -582,8 +582,8 @@ fn handle_insert_key(&mut self, code: KeyCode)
 ```
 
 - **What it does**: Dispatches and processes `handle insert key` on `TuiClient`; calls `TuiClient::open_provider_modal`, `TuiClient::open_model_modal`, `TuiClient::open_history_modal`, `TuiClient::send_cmd`.
-- **Calls**: [`TuiClient::open_provider_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-2972), [`TuiClient::open_model_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-2988), [`TuiClient::open_history_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3004), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::clear_input`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-clear_input-1365), [`TuiClient::input_char_len`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-input_char_len-1324), [`TuiClient::delete_char_at_cursor`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-delete_char_at_cursor-1354), [`TuiClient::delete_char_before_cursor`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-delete_char_before_cursor-1343), [`TuiClient::scroll_chat_up`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_up-1054), [`TuiClient::scroll_chat_down`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_down-1059), [`TuiClient::insert_char_at_cursor`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-insert_char_at_cursor-1336)
-- **Called by**: [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`[test] edit_command_branches_from_the_chosen_prompt`](#fn-src-bin-hyprpilot-tui-rs-edit_command_branches_from_the_chosen_prompt-7855)
+- **Calls**: [`TuiClient::open_provider_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-3019), [`TuiClient::open_model_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-3035), [`TuiClient::open_history_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3051), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::clear_input`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-clear_input-1365), [`TuiClient::input_char_len`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-input_char_len-1324), [`TuiClient::delete_char_at_cursor`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-delete_char_at_cursor-1354), [`TuiClient::delete_char_before_cursor`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-delete_char_before_cursor-1343), [`TuiClient::scroll_chat_up`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_up-1054), [`TuiClient::scroll_chat_down`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_down-1059), [`TuiClient::insert_char_at_cursor`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-insert_char_at_cursor-1336)
+- **Called by**: [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`[test] edit_command_branches_from_the_chosen_prompt`](#fn-src-bin-hyprpilot-tui-rs-edit_command_branches_from_the_chosen_prompt-7903)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376"></a>
 
@@ -594,7 +594,7 @@ fn handle_normal_key(&mut self, code: KeyCode)
 ```
 
 - **What it does**: Dispatches and processes `handle normal key` on `TuiClient`; calls `TuiClient::trigger_mouse_action`, `TuiClient::toggle_artifact_preview`, `TuiClient::copy_text_to_clipboard`, `TuiClient::open_copy_modal`.
-- **Calls**: [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::toggle_artifact_preview`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-toggle_artifact_preview-2271), [`TuiClient::copy_text_to_clipboard`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-copy_text_to_clipboard-1435), [`TuiClient::open_copy_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_copy_modal-2056), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::scroll_chat_down`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_down-1059), [`TuiClient::scroll_chat_up`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_up-1054), [`TuiClient::jump_search_match`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-jump_search_match-2716), [`TuiClient::open_model_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-2988), [`TuiClient::open_provider_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-2972), [`TuiClient::open_history_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3004), [`key_matches`](#fn-src-bin-hyprpilot-tui-rs-key_matches-116)
+- **Calls**: [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::toggle_artifact_preview`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-toggle_artifact_preview-2271), [`TuiClient::copy_text_to_clipboard`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-copy_text_to_clipboard-1435), [`TuiClient::open_copy_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_copy_modal-2056), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::scroll_chat_down`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_down-1059), [`TuiClient::scroll_chat_up`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_up-1054), [`TuiClient::jump_search_match`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-jump_search_match-2716), [`TuiClient::open_model_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-3035), [`TuiClient::open_provider_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-3019), [`TuiClient::open_history_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3051), [`key_matches`](#fn-src-bin-hyprpilot-tui-rs-key_matches-116)
 - **Called by**: [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_search_key-2630"></a>
@@ -618,7 +618,7 @@ fn update_search_matches(&mut self)
 ```
 
 - **What it does**: Executes `update search matches` on `TuiClient`; calls `render_styled_message`.
-- **Calls**: [`render_styled_message`](#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6903)
+- **Calls**: [`render_styled_message`](#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6950)
 - **Called by**: [`TuiClient::handle_search_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_search_key-2630)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-jump_to_match_idx-2700"></a>
@@ -667,23 +667,23 @@ fn start_branch_edit(&mut self, arg: &str)
 
 - **What it does**: `:edit [N]`: loads your Nth prompt of this chat (1-based, default the last) into the input; Enter then resends it as a new branch, keeping the original chat intact.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076)
+- **Called by**: [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809"></a>
 
-#### `TuiClient::execute_vim_command` — `private` ([L2809–L2970](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#2809))
+#### `TuiClient::execute_vim_command` — `private` ([L2809–L3017](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#2809))
 
 ```rust,ignore
 fn execute_vim_command(&mut self, raw: &str)
 ```
 
-- **What it does**: Executes `execute vim command` on `TuiClient`; calls `TuiClient::send_cmd`, `TuiClient::start_update_check`, `TuiClient::toggle_artifact_preview`, `TuiClient::start_branch_edit`.
-- **Calls**: [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::start_update_check`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_check-919), [`TuiClient::toggle_artifact_preview`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-toggle_artifact_preview-2271), [`TuiClient::start_branch_edit`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_branch_edit-2755), [`TuiClient::open_model_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-2988), [`TuiClient::open_provider_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-2972), [`TuiClient::open_history_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3004), [`TuiClient::open_copy_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_copy_modal-2056), [`TuiClient::open_markdown_picker`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_picker-3015), [`TuiClient::open_markdown_viewer`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-3029), [`tui_config_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tui_config_path-302)
-- **Called by**: [`TuiClient::handle_command_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_command_key-2733), [`[test] edit_command_branches_from_the_chosen_prompt`](#fn-src-bin-hyprpilot-tui-rs-edit_command_branches_from_the_chosen_prompt-7855)
+- **What it does**: Executes `execute vim command` on `TuiClient`; calls `TuiClient::send_cmd`, `RecencyGroup::label`, `TuiClient::start_update_check`, `TuiClient::toggle_artifact_preview`.
+- **Calls**: [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`RecencyGroup::label`](../gui/index.html#fn-src-ui-native_chat-rs-recencygroup-label-36), [`TuiClient::start_update_check`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_check-919), [`TuiClient::toggle_artifact_preview`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-toggle_artifact_preview-2271), [`TuiClient::start_branch_edit`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_branch_edit-2755), [`TuiClient::open_model_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-3035), [`TuiClient::open_provider_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-3019), [`TuiClient::open_history_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3051), [`TuiClient::open_copy_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_copy_modal-2056), [`TuiClient::open_markdown_picker`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_picker-3062), [`TuiClient::open_markdown_viewer`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-3076), [`tui_config_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tui_config_path-302)
+- **Called by**: [`TuiClient::handle_command_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_command_key-2733), [`[test] edit_command_branches_from_the_chosen_prompt`](#fn-src-bin-hyprpilot-tui-rs-edit_command_branches_from_the_chosen_prompt-7903)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-2972"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-3019"></a>
 
-#### `TuiClient::open_provider_modal` — `private` ([L2972–L2986](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#2972))
+#### `TuiClient::open_provider_modal` — `private` ([L3019–L3033](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3019))
 
 ```rust,ignore
 fn open_provider_modal(&mut self)
@@ -691,11 +691,11 @@ fn open_provider_modal(&mut self)
 
 - **What it does**: Opens modal/resource for `open provider modal` on `TuiClient`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076)
+- **Called by**: [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-2988"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-3035"></a>
 
-#### `TuiClient::open_model_modal` — `private` ([L2988–L3002](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#2988))
+#### `TuiClient::open_model_modal` — `private` ([L3035–L3049](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3035))
 
 ```rust,ignore
 fn open_model_modal(&mut self)
@@ -703,11 +703,11 @@ fn open_model_modal(&mut self)
 
 - **What it does**: Opens modal/resource for `open model modal` on `TuiClient`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076)
+- **Called by**: [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3004"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-open_history_modal-3051"></a>
 
-#### `TuiClient::open_history_modal` — `private` ([L3004–L3013](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3004))
+#### `TuiClient::open_history_modal` — `private` ([L3051–L3060](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3051))
 
 ```rust,ignore
 fn open_history_modal(&mut self)
@@ -717,33 +717,33 @@ fn open_history_modal(&mut self)
 - **Calls**: [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050)
 - **Called by**: [`TuiClient::trigger_mouse_action`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1450), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289), [`TuiClient::handle_normal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2376), [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_picker-3015"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_picker-3062"></a>
 
-#### `TuiClient::open_markdown_picker` — `private` ([L3015–L3027](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3015))
+#### `TuiClient::open_markdown_picker` — `private` ([L3062–L3074](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3062))
 
 ```rust,ignore
 fn open_markdown_picker(&mut self)
 ```
 
 - **What it does**: Opens modal/resource for `open markdown picker` on `TuiClient`; calls `discover_previewable_files`.
-- **Calls**: [`discover_previewable_files`](#fn-src-bin-hyprpilot-tui-rs-discover_previewable_files-7187)
+- **Calls**: [`discover_previewable_files`](#fn-src-bin-hyprpilot-tui-rs-discover_previewable_files-7234)
 - **Called by**: [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-3029"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-3076"></a>
 
-#### `TuiClient::open_markdown_viewer` — `private` ([L3029–L3047](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3029))
+#### `TuiClient::open_markdown_viewer` — `private` ([L3076–L3094](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3076))
 
 ```rust,ignore
 fn open_markdown_viewer(&mut self, path_str: &str)
 ```
 
 - **What it does**: Opens modal/resource for `open markdown viewer` on `TuiClient`; calls `expand_user_path`, `load_preview_lines_for_tui`.
-- **Calls**: [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`load_preview_lines_for_tui`](#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-7210)
-- **Called by**: [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076)
+- **Calls**: [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`load_preview_lines_for_tui`](#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-7257)
+- **Called by**: [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-open_preview_full_modal-3049"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-open_preview_full_modal-3096"></a>
 
-#### `TuiClient::open_preview_full_modal` — `private` ([L3049–L3074](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3049))
+#### `TuiClient::open_preview_full_modal` — `private` ([L3096–L3121](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3096))
 
 ```rust,ignore
 fn open_preview_full_modal(&mut self)
@@ -753,21 +753,21 @@ fn open_preview_full_modal(&mut self)
 - **Calls**: [`render_markdown_lines`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_lines-47), [`html_to_readable_markdown`](../ai_and_preview/index.html#fn-src-preview-rs-html_to_readable_markdown-199)
 - **Called by**: [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123"></a>
 
-#### `TuiClient::handle_modal_key` — `private` ([L3076–L3703](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3076))
+#### `TuiClient::handle_modal_key` — `private` ([L3123–L3750](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3123))
 
 ```rust,ignore
 fn handle_modal_key(&mut self, code: KeyCode)
 ```
 
 - **What it does**: Dispatches and processes `handle modal key` on `TuiClient`; calls `TuiClient::open_model_modal`, `TuiClient::open_provider_modal`, `TuiClient::send_cmd`, `TuiClient::copy_text_to_clipboard`.
-- **Calls**: [`TuiClient::open_model_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-2988), [`TuiClient::open_provider_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-2972), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::copy_text_to_clipboard`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-copy_text_to_clipboard-1435), [`TuiClient::open_markdown_viewer`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-3029), [`TuiClient::start_update_install`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_install-934), [`TuiClient::start_update_check`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_check-919), [`TuiClient::start_branch_edit`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_branch_edit-2755), [`TuiClient::modal_len`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_len-3705), [`TuiClient::modal_state_mut`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_state_mut-3723), [`TuiClient::filtered_history`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_history-1419), [`TuiClient::filtered_providers`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_providers-1391), [`TuiClient::filtered_models`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_models-1406), [`tui_config_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tui_config_path-302)
+- **Calls**: [`TuiClient::open_model_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_model_modal-3035), [`TuiClient::open_provider_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_provider_modal-3019), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1050), [`TuiClient::copy_text_to_clipboard`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-copy_text_to_clipboard-1435), [`TuiClient::open_markdown_viewer`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-3076), [`TuiClient::start_update_install`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_install-934), [`TuiClient::start_update_check`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_check-919), [`TuiClient::start_branch_edit`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_branch_edit-2755), [`TuiClient::modal_len`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_len-3752), [`TuiClient::modal_state_mut`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_state_mut-3770), [`TuiClient::filtered_history`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_history-1419), [`TuiClient::filtered_providers`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_providers-1391), [`TuiClient::filtered_models`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_models-1406), [`tui_config_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tui_config_path-302)
 - **Called by**: [`TuiClient::handle_modal_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_mouse-1518), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_len-3705"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_len-3752"></a>
 
-#### `TuiClient::modal_len` — `private` ([L3705–L3721](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3705))
+#### `TuiClient::modal_len` — `private` ([L3752–L3768](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3752))
 
 ```rust,ignore
 fn modal_len(&self) -> usize
@@ -775,11 +775,11 @@ fn modal_len(&self) -> usize
 
 - **What it does**: Executes `modal len` on `TuiClient`; calls `TuiClient::filtered_providers`, `TuiClient::filtered_models`, `TuiClient::filtered_history`.
 - **Calls**: [`TuiClient::filtered_providers`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_providers-1391), [`TuiClient::filtered_models`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_models-1406), [`TuiClient::filtered_history`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_history-1419)
-- **Called by**: [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076)
+- **Called by**: [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_state_mut-3723"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-modal_state_mut-3770"></a>
 
-#### `TuiClient::modal_state_mut` — `private` ([L3723–L3739](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3723))
+#### `TuiClient::modal_state_mut` — `private` ([L3770–L3786](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3770))
 
 ```rust,ignore
 fn modal_state_mut(&mut self) -> Option<&mut ListState>
@@ -787,11 +787,11 @@ fn modal_state_mut(&mut self) -> Option<&mut ListState>
 
 - **What it does**: Executes `modal state mut` on `TuiClient`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3076)
+- **Called by**: [`TuiClient::handle_modal_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3123)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-render_history_sidebar-3741"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-render_history_sidebar-3788"></a>
 
-#### `TuiClient::render_history_sidebar` — `private` ([L3741–L4013](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3741))
+#### `TuiClient::render_history_sidebar` — `private` ([L3788–L4060](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#3788))
 
 ```rust,ignore
 fn render_history_sidebar(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect)
@@ -799,59 +799,59 @@ fn render_history_sidebar(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect)
 
 - **What it does**: Renders `render history sidebar` on `TuiClient`; calls `truncate_ellipsis`, `render_inner_scrollbar`, `render_modal_footer`.
 - **Calls**: [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59), [`render_inner_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_inner_scrollbar-72), [`render_modal_footer`](#fn-src-bin-hyprpilot-tui-rs-render_modal_footer-227)
-- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479)
+- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-4015"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-4062"></a>
 
-#### `TuiClient::render_preview_panel` — `private` ([L4015–L4193](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#4015))
+#### `TuiClient::render_preview_panel` — `private` ([L4062–L4240](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#4062))
 
 ```rust,ignore
 fn render_preview_panel(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect)
 ```
 
 - **What it does**: Renders `render preview panel` on `TuiClient`; calls `truncate_ellipsis`, `render_markdown_lines`, `html_to_readable_markdown`, `prewrap_lines`.
-- **Calls**: [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59), [`render_markdown_lines`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_lines-47), [`html_to_readable_markdown`](../ai_and_preview/index.html#fn-src-preview-rs-html_to_readable_markdown-199), [`prewrap_lines`](#fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6823), [`render_inner_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_inner_scrollbar-72)
-- **Called by**: [`TuiClient::render_inspector_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_inspector_panel-4195), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479)
+- **Calls**: [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59), [`render_markdown_lines`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_lines-47), [`html_to_readable_markdown`](../ai_and_preview/index.html#fn-src-preview-rs-html_to_readable_markdown-199), [`prewrap_lines`](#fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6870), [`render_inner_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_inner_scrollbar-72)
+- **Called by**: [`TuiClient::render_inspector_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_inspector_panel-4242), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-render_inspector_panel-4195"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-render_inspector_panel-4242"></a>
 
-#### `TuiClient::render_inspector_panel` — `private` ([L4195–L4477](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#4195))
+#### `TuiClient::render_inspector_panel` — `private` ([L4242–L4524](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#4242))
 
 ```rust,ignore
 fn render_inspector_panel(&mut self, frame: &mut ratatui::Frame<'_>, area: Rect)
 ```
 
 - **What it does**: Renders `render inspector panel` on `TuiClient`; calls `TuiClient::render_preview_panel`, `infer_model_specs`, `truncate_ellipsis`, `render_scrollbar`.
-- **Calls**: [`TuiClient::render_preview_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-4015), [`infer_model_specs`](#fn-src-bin-hyprpilot-tui-rs-infer_model_specs-519), [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59), [`render_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_scrollbar-96)
-- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479)
+- **Calls**: [`TuiClient::render_preview_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-4062), [`infer_model_specs`](#fn-src-bin-hyprpilot-tui-rs-infer_model_specs-519), [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59), [`render_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_scrollbar-96)
+- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526"></a>
 
-#### `TuiClient::render` — `private` ([L4479–L5277](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#4479))
+#### `TuiClient::render` — `private` ([L4526–L5324](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#4526))
 
 ```rust,ignore
 fn render(&mut self, frame: &mut ratatui::Frame<'_>)
 ```
 
 - **What it does**: Renders `render` on `TuiClient`; calls `TuiClient::render_preview_panel`, `TuiClient::render_history_sidebar`, `TuiClient::render_inspector_panel`, `TuiClient::render_active_modal`.
-- **Calls**: [`TuiClient::render_preview_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-4015), [`TuiClient::render_history_sidebar`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_history_sidebar-3741), [`TuiClient::render_inspector_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_inspector_panel-4195), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279), [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59), [`wrap_styled_line_preserving_prefix`](#fn-src-bin-hyprpilot-tui-rs-wrap_styled_line_preserving_prefix-6753), [`render_styled_message`](#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6903), [`extract_artifacts`](#fn-src-bin-hyprpilot-tui-rs-extract_artifacts-451), [`extract_fenced_blocks`](#fn-src-bin-hyprpilot-tui-rs-extract_fenced_blocks-142), [`highlight_line_substring`](#fn-src-bin-hyprpilot-tui-rs-highlight_line_substring-6725), [`highlight_line_range`](#fn-src-bin-hyprpilot-tui-rs-highlight_line_range-6692), [`render_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_scrollbar-96)
-- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7392), [`[test] render_narrow_and_wide_panes_keep_hitboxes_within_bounds`](#fn-src-bin-hyprpilot-tui-rs-render_narrow_and_wide_panes_keep_hitboxes_within_bounds-7924), [`[test] all_modals_and_history_sidebar_render_with_valid_hitboxes`](#fn-src-bin-hyprpilot-tui-rs-all_modals_and_history_sidebar_render_with_valid_hitboxes-7987), [`[test] tui_config_search_cursor_and_fenced_copy_work_accurately`](#fn-src-bin-hyprpilot-tui-rs-tui_config_search_cursor_and_fenced_copy_work_accurately-8089)
+- **Calls**: [`TuiClient::render_preview_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-4062), [`TuiClient::render_history_sidebar`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_history_sidebar-3788), [`TuiClient::render_inspector_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_inspector_panel-4242), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326), [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59), [`wrap_styled_line_preserving_prefix`](#fn-src-bin-hyprpilot-tui-rs-wrap_styled_line_preserving_prefix-6800), [`render_styled_message`](#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6950), [`extract_artifacts`](#fn-src-bin-hyprpilot-tui-rs-extract_artifacts-451), [`extract_fenced_blocks`](#fn-src-bin-hyprpilot-tui-rs-extract_fenced_blocks-142), [`highlight_line_substring`](#fn-src-bin-hyprpilot-tui-rs-highlight_line_substring-6772), [`highlight_line_range`](#fn-src-bin-hyprpilot-tui-rs-highlight_line_range-6739), [`render_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_scrollbar-96)
+- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7439), [`[test] render_narrow_and_wide_panes_keep_hitboxes_within_bounds`](#fn-src-bin-hyprpilot-tui-rs-render_narrow_and_wide_panes_keep_hitboxes_within_bounds-7972), [`[test] all_modals_and_history_sidebar_render_with_valid_hitboxes`](#fn-src-bin-hyprpilot-tui-rs-all_modals_and_history_sidebar_render_with_valid_hitboxes-8035), [`[test] tui_config_search_cursor_and_fenced_copy_work_accurately`](#fn-src-bin-hyprpilot-tui-rs-tui_config_search_cursor_and_fenced_copy_work_accurately-8137)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326"></a>
 
-#### `TuiClient::render_active_modal` — `private` ([L5279–L6688](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#5279))
+#### `TuiClient::render_active_modal` — `private` ([L5326–L6735](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#5326))
 
 ```rust,ignore
 fn render_active_modal(&mut self, frame: &mut ratatui::Frame<'_>, active_modal: &mut Modal)
 ```
 
 - **What it does**: Renders `render active modal` on `TuiClient`; calls `TuiClient::filtered_providers`, `TuiClient::filtered_models`, `TuiClient::filtered_history`, `centered_rect`.
-- **Calls**: [`TuiClient::filtered_providers`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_providers-1391), [`TuiClient::filtered_models`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_models-1406), [`TuiClient::filtered_history`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_history-1419), [`centered_rect`](#fn-src-bin-hyprpilot-tui-rs-centered_rect-7116), [`render_modal_shell`](#fn-src-bin-hyprpilot-tui-rs-render_modal_shell-170), [`tui_config_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tui_config_path-302), [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59), [`render_inner_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_inner_scrollbar-72), [`prewrap_lines`](#fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6823), [`render_markdown_lines`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_lines-47), [`render_modal_footer`](#fn-src-bin-hyprpilot-tui-rs-render_modal_footer-227), [`render_modal_list`](#fn-src-bin-hyprpilot-tui-rs-render_modal_list-7069), [`infer_model_specs`](#fn-src-bin-hyprpilot-tui-rs-infer_model_specs-519), [`wrapped_row_count`](#fn-src-bin-hyprpilot-tui-rs-wrapped_row_count-6834)
-- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479)
+- **Calls**: [`TuiClient::filtered_providers`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_providers-1391), [`TuiClient::filtered_models`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_models-1406), [`TuiClient::filtered_history`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-filtered_history-1419), [`centered_rect`](#fn-src-bin-hyprpilot-tui-rs-centered_rect-7163), [`render_modal_shell`](#fn-src-bin-hyprpilot-tui-rs-render_modal_shell-170), [`tui_config_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tui_config_path-302), [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59), [`render_inner_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_inner_scrollbar-72), [`prewrap_lines`](#fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6870), [`render_markdown_lines`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_lines-47), [`render_modal_footer`](#fn-src-bin-hyprpilot-tui-rs-render_modal_footer-227), [`render_modal_list`](#fn-src-bin-hyprpilot-tui-rs-render_modal_list-7116), [`infer_model_specs`](#fn-src-bin-hyprpilot-tui-rs-infer_model_specs-519), [`wrapped_row_count`](#fn-src-bin-hyprpilot-tui-rs-wrapped_row_count-6881)
+- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-highlight_line_range-6692"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-highlight_line_range-6739"></a>
 
-#### `highlight_line_range` — `private` ([L6692–L6723](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6692))
+#### `highlight_line_range` — `private` ([L6739–L6770](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6739))
 
 ```rust,ignore
 fn highlight_line_range(line: &mut Line<'static>, lo: usize, hi: usize, bg: Color)
@@ -859,23 +859,23 @@ fn highlight_line_range(line: &mut Line<'static>, lo: usize, hi: usize, bg: Colo
 
 - **What it does**: Executes `highlight line range`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479), [`highlight_line_substring`](#fn-src-bin-hyprpilot-tui-rs-highlight_line_substring-6725)
+- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526), [`highlight_line_substring`](#fn-src-bin-hyprpilot-tui-rs-highlight_line_substring-6772)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-highlight_line_substring-6725"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-highlight_line_substring-6772"></a>
 
-#### `highlight_line_substring` — `private` ([L6725–L6751](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6725))
+#### `highlight_line_substring` — `private` ([L6772–L6798](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6772))
 
 ```rust,ignore
 fn highlight_line_substring(line: &mut Line<'static>, query: &str, bg: Color)
 ```
 
 - **What it does**: Executes `highlight line substring`; calls `highlight_line_range`.
-- **Calls**: [`highlight_line_range`](#fn-src-bin-hyprpilot-tui-rs-highlight_line_range-6692)
-- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479)
+- **Calls**: [`highlight_line_range`](#fn-src-bin-hyprpilot-tui-rs-highlight_line_range-6739)
+- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-wrap_styled_line_preserving_prefix-6753"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-wrap_styled_line_preserving_prefix-6800"></a>
 
-#### `wrap_styled_line_preserving_prefix` — `private` ([L6753–L6819](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6753))
+#### `wrap_styled_line_preserving_prefix` — `private` ([L6800–L6866](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6800))
 
 ```rust,ignore
 fn wrap_styled_line_preserving_prefix( line: Line<'static>, prefix_spans_count: usize, max_width: usize, ) -> Vec<Line<'static>>
@@ -883,35 +883,35 @@ fn wrap_styled_line_preserving_prefix( line: Line<'static>, prefix_spans_count: 
 
 - **What it does**: Executes `wrap styled line preserving prefix`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479), [`prewrap_lines`](#fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6823), [`render_styled_message`](#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6903), [`[test] long_prompt_wraps_vertically_without_overflowing`](#fn-src-bin-hyprpilot-tui-rs-long_prompt_wraps_vertically_without_overflowing-7616)
+- **Called by**: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526), [`prewrap_lines`](#fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6870), [`render_styled_message`](#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6950), [`[test] long_prompt_wraps_vertically_without_overflowing`](#fn-src-bin-hyprpilot-tui-rs-long_prompt_wraps_vertically_without_overflowing-7664)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6823"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6870"></a>
 
-#### `prewrap_lines` — `private` ([L6823–L6831](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6823))
+#### `prewrap_lines` — `private` ([L6870–L6878](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6870))
 
 ```rust,ignore
 fn prewrap_lines(lines: Vec<Line<'static>>, width: usize) -> Vec<Line<'static>>
 ```
 
 - **What it does**: Wraps every line to `width` columns up front so `lines.len()` equals the rendered row count (scroll limits computed from it then match what a wrapping `Paragraph` displays).
-- **Calls**: [`wrap_styled_line_preserving_prefix`](#fn-src-bin-hyprpilot-tui-rs-wrap_styled_line_preserving_prefix-6753)
-- **Called by**: [`TuiClient::render_preview_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-4015), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279), [`wrapped_row_count`](#fn-src-bin-hyprpilot-tui-rs-wrapped_row_count-6834), [`run_file_viewer`](#fn-src-bin-hyprpilot-tui-rs-run_file_viewer-7300), [`[test] prewrap_counts_wrapped_rows_for_scroll_limits`](#fn-src-bin-hyprpilot-tui-rs-prewrap_counts_wrapped_rows_for_scroll_limits-7915)
+- **Calls**: [`wrap_styled_line_preserving_prefix`](#fn-src-bin-hyprpilot-tui-rs-wrap_styled_line_preserving_prefix-6800)
+- **Called by**: [`TuiClient::render_preview_panel`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-4062), [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326), [`wrapped_row_count`](#fn-src-bin-hyprpilot-tui-rs-wrapped_row_count-6881), [`run_file_viewer`](#fn-src-bin-hyprpilot-tui-rs-run_file_viewer-7347), [`[test] prewrap_counts_wrapped_rows_for_scroll_limits`](#fn-src-bin-hyprpilot-tui-rs-prewrap_counts_wrapped_rows_for_scroll_limits-7963)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-wrapped_row_count-6834"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-wrapped_row_count-6881"></a>
 
-#### `wrapped_row_count` — `private` ([L6834–L6843](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6834))
+#### `wrapped_row_count` — `private` ([L6881–L6890](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6881))
 
 ```rust,ignore
 fn wrapped_row_count(text: &str, width: usize) -> usize
 ```
 
 - **What it does**: Rows `text` occupies when word-wrapped to `width` columns.
-- **Calls**: [`prewrap_lines`](#fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6823)
-- **Called by**: [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279), [`[test] prewrap_counts_wrapped_rows_for_scroll_limits`](#fn-src-bin-hyprpilot-tui-rs-prewrap_counts_wrapped_rows_for_scroll_limits-7915)
+- **Calls**: [`prewrap_lines`](#fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6870)
+- **Called by**: [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326), [`[test] prewrap_counts_wrapped_rows_for_scroll_limits`](#fn-src-bin-hyprpilot-tui-rs-prewrap_counts_wrapped_rows_for_scroll_limits-7963)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-strip_transcript_row_prefix-6845"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-strip_transcript_row_prefix-6892"></a>
 
-#### `strip_transcript_row_prefix` — `private` ([L6845–L6859](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6845))
+#### `strip_transcript_row_prefix` — `private` ([L6892–L6906](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6892))
 
 ```rust,ignore
 fn strip_transcript_row_prefix(row: &str) -> &str
@@ -919,47 +919,47 @@ fn strip_transcript_row_prefix(row: &str) -> &str
 
 - **What it does**: Executes `strip transcript row prefix`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`extract_pane_selection`](#fn-src-bin-hyprpilot-tui-rs-extract_pane_selection-6861)
+- **Called by**: [`extract_pane_selection`](#fn-src-bin-hyprpilot-tui-rs-extract_pane_selection-6908)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-extract_pane_selection-6861"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-extract_pane_selection-6908"></a>
 
-#### `extract_pane_selection` — `private` ([L6861–L6901](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6861))
+#### `extract_pane_selection` — `private` ([L6908–L6948](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6908))
 
 ```rust,ignore
 fn extract_pane_selection( rows: &[String], anchor: (usize, usize), cursor: (usize, usize), ) -> String
 ```
 
 - **What it does**: Extracts structured items from `extract pane selection`; calls `strip_transcript_row_prefix`.
-- **Calls**: [`strip_transcript_row_prefix`](#fn-src-bin-hyprpilot-tui-rs-strip_transcript_row_prefix-6845)
-- **Called by**: [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`[test] pane_selection_strips_borders_and_clamps_to_chat`](#fn-src-bin-hyprpilot-tui-rs-pane_selection_strips_borders_and_clamps_to_chat-7602)
+- **Calls**: [`strip_transcript_row_prefix`](#fn-src-bin-hyprpilot-tui-rs-strip_transcript_row_prefix-6892)
+- **Called by**: [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`[test] pane_selection_strips_borders_and_clamps_to_chat`](#fn-src-bin-hyprpilot-tui-rs-pane_selection_strips_borders_and_clamps_to_chat-7650)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-render_styled_message-6903"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-render_styled_message-6950"></a>
 
-#### `render_styled_message` — `private` ([L6903–L7067](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6903))
+#### `render_styled_message` — `private` ([L6950–L7114](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#6950))
 
 ```rust,ignore
 fn render_styled_message( out: &mut Vec<Line<'static>>, role: &str, content: &str, model_name: &str, is_streaming: bool, max_width: usize, stats: Option<&ResponseStats>, )
 ```
 
 - **What it does**: Renders `render styled message`; calls `ResponseStats::format_compact`, `wrap_styled_line_preserving_prefix`, `truncate_ellipsis`, `render_markdown_lines_cached`.
-- **Calls**: [`ResponseStats::format_compact`](../ai_and_preview/index.html#fn-src-ai-mod-rs-responsestats-format_compact-88), [`wrap_styled_line_preserving_prefix`](#fn-src-bin-hyprpilot-tui-rs-wrap_styled_line_preserving_prefix-6753), [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59), [`render_markdown_lines_cached`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_lines_cached-16)
-- **Called by**: [`TuiClient::update_search_matches`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-update_search_matches-2657), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479), [`[test] markdown_and_code_render_without_panicking`](#fn-src-bin-hyprpilot-tui-rs-markdown_and_code_render_without_panicking-7530), [`[test] wrap_preserves_border_prefix_and_styles`](#fn-src-bin-hyprpilot-tui-rs-wrap_preserves_border_prefix_and_styles-7579)
+- **Calls**: [`ResponseStats::format_compact`](../ai_and_preview/index.html#fn-src-ai-mod-rs-responsestats-format_compact-88), [`wrap_styled_line_preserving_prefix`](#fn-src-bin-hyprpilot-tui-rs-wrap_styled_line_preserving_prefix-6800), [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59), [`render_markdown_lines_cached`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_lines_cached-16)
+- **Called by**: [`TuiClient::update_search_matches`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-update_search_matches-2657), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526), [`[test] markdown_and_code_render_without_panicking`](#fn-src-bin-hyprpilot-tui-rs-markdown_and_code_render_without_panicking-7578), [`[test] wrap_preserves_border_prefix_and_styles`](#fn-src-bin-hyprpilot-tui-rs-wrap_preserves_border_prefix_and_styles-7627)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-render_modal_list-7069"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-render_modal_list-7116"></a>
 
-#### `render_modal_list` — `private` ([L7069–L7114](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7069))
+#### `render_modal_list` — `private` ([L7116–L7161](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7116))
 
 ```rust,ignore
 fn render_modal_list( frame: &mut ratatui::Frame<'_>, title: &str, items: Vec<ListItem<'_>>, state: &mut ListState, chips: &[(&str, &str)], ) -> Rect
 ```
 
 - **What it does**: Renders `render modal list`; calls `centered_rect`, `render_modal_shell`, `render_inner_scrollbar`, `render_modal_footer`.
-- **Calls**: [`centered_rect`](#fn-src-bin-hyprpilot-tui-rs-centered_rect-7116), [`render_modal_shell`](#fn-src-bin-hyprpilot-tui-rs-render_modal_shell-170), [`render_inner_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_inner_scrollbar-72), [`render_modal_footer`](#fn-src-bin-hyprpilot-tui-rs-render_modal_footer-227)
-- **Called by**: [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279)
+- **Calls**: [`centered_rect`](#fn-src-bin-hyprpilot-tui-rs-centered_rect-7163), [`render_modal_shell`](#fn-src-bin-hyprpilot-tui-rs-render_modal_shell-170), [`render_inner_scrollbar`](#fn-src-bin-hyprpilot-tui-rs-render_inner_scrollbar-72), [`render_modal_footer`](#fn-src-bin-hyprpilot-tui-rs-render_modal_footer-227)
+- **Called by**: [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-centered_rect-7116"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-centered_rect-7163"></a>
 
-#### `centered_rect` — `private` ([L7116–L7133](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7116))
+#### `centered_rect` — `private` ([L7163–L7180](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7163))
 
 ```rust,ignore
 fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect
@@ -967,11 +967,11 @@ fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect
 
 - **What it does**: Executes `centered rect`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5279), [`render_modal_list`](#fn-src-bin-hyprpilot-tui-rs-render_modal_list-7069)
+- **Called by**: [`TuiClient::render_active_modal`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-5326), [`render_modal_list`](#fn-src-bin-hyprpilot-tui-rs-render_modal_list-7116)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-run_oneshot-7135"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-run_oneshot-7182"></a>
 
-#### `run_oneshot` — `private` ([L7135–L7185](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7135))
+#### `run_oneshot` — `private` ([L7182–L7232](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7182))
 
 ```rust,ignore
 fn run_oneshot(prompt: String) -> Result<()>
@@ -979,11 +979,11 @@ fn run_oneshot(prompt: String) -> Result<()>
 
 - **What it does**: Executes `run oneshot`; calls `AppConfig::active_provider`, `HistoryDb::create_conversation`, `HistoryDb::add_message`, `AppConfig::effective_system_prompt`.
 - **Calls**: [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-483), [`HistoryDb::create_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-create_conversation-134), [`HistoryDb::add_message`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-add_message-200), [`AppConfig::effective_system_prompt`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-effective_system_prompt-490), [`AppConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load_or_recover-465), [`HistoryDb::open_default`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-open_default-36), [`derive_title_from_prompt`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-derive_title_from_prompt-359), [`stream_chat`](../ai_and_preview/index.html#fn-src-ai-mod-rs-stream_chat-117)
-- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7392)
+- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7439)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-discover_previewable_files-7187"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-discover_previewable_files-7234"></a>
 
-#### `discover_previewable_files` — `private` ([L7187–L7208](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7187))
+#### `discover_previewable_files` — `private` ([L7234–L7255](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7234))
 
 ```rust,ignore
 fn discover_previewable_files() -> Vec<String>
@@ -991,11 +991,11 @@ fn discover_previewable_files() -> Vec<String>
 
 - **What it does**: Executes `discover previewable files`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::open_markdown_picker`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_picker-3015)
+- **Called by**: [`TuiClient::open_markdown_picker`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_picker-3062)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-7210"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-7257"></a>
 
-#### `load_preview_lines_for_tui` — `private` ([L7210–L7231](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7210))
+#### `load_preview_lines_for_tui` — `private` ([L7257–L7278](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7257))
 
 ```rust,ignore
 fn load_preview_lines_for_tui(path: &std::path::Path, width: usize) -> Result<Vec<Line<'static>>>
@@ -1003,11 +1003,11 @@ fn load_preview_lines_for_tui(path: &std::path::Path, width: usize) -> Result<Ve
 
 - **What it does**: Loads persisted data for `load preview lines for tui`; calls `detect_preview_kind`, `html_to_readable_markdown`, `inspect_pdf`, `extract_pdf_text`.
 - **Calls**: [`detect_preview_kind`](../ai_and_preview/index.html#fn-src-preview-rs-detect_preview_kind-24), [`html_to_readable_markdown`](../ai_and_preview/index.html#fn-src-preview-rs-html_to_readable_markdown-199), [`inspect_pdf`](../ai_and_preview/index.html#fn-src-preview-rs-inspect_pdf-50), [`extract_pdf_text`](../ai_and_preview/index.html#fn-src-preview-rs-extract_pdf_text-165), [`render_markdown_lines`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_lines-47)
-- **Called by**: [`TuiClient::open_markdown_viewer`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-3029)
+- **Called by**: [`TuiClient::open_markdown_viewer`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_markdown_viewer-3076)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-7233"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-7280"></a>
 
-#### `read_stdin_or_path_markdown` — `private` ([L7233–L7258](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7233))
+#### `read_stdin_or_path_markdown` — `private` ([L7280–L7305](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7280))
 
 ```rust,ignore
 fn read_stdin_or_path_markdown(target: &str) -> Result<String>
@@ -1015,47 +1015,47 @@ fn read_stdin_or_path_markdown(target: &str) -> Result<String>
 
 - **What it does**: Executes `read stdin or path markdown`; calls `expand_user_path`, `detect_preview_kind`, `html_to_readable_markdown`, `inspect_pdf`.
 - **Calls**: [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`detect_preview_kind`](../ai_and_preview/index.html#fn-src-preview-rs-detect_preview_kind-24), [`html_to_readable_markdown`](../ai_and_preview/index.html#fn-src-preview-rs-html_to_readable_markdown-199), [`inspect_pdf`](../ai_and_preview/index.html#fn-src-preview-rs-inspect_pdf-50), [`extract_pdf_text`](../ai_and_preview/index.html#fn-src-preview-rs-extract_pdf_text-165)
-- **Called by**: [`render_file_stdout`](#fn-src-bin-hyprpilot-tui-rs-render_file_stdout-7260), [`run_file_viewer`](#fn-src-bin-hyprpilot-tui-rs-run_file_viewer-7300)
+- **Called by**: [`render_file_stdout`](#fn-src-bin-hyprpilot-tui-rs-render_file_stdout-7307), [`run_file_viewer`](#fn-src-bin-hyprpilot-tui-rs-run_file_viewer-7347)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-render_file_stdout-7260"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-render_file_stdout-7307"></a>
 
-#### `render_file_stdout` — `private` ([L7260–L7268](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7260))
+#### `render_file_stdout` — `private` ([L7307–L7315](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7307))
 
 ```rust,ignore
 fn render_file_stdout(target: &str) -> Result<()>
 ```
 
 - **What it does**: Renders `render file stdout`; calls `read_stdin_or_path_markdown`, `render_markdown_ansi`.
-- **Calls**: [`read_stdin_or_path_markdown`](#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-7233), [`render_markdown_ansi`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_ansi-105)
-- **Called by**: [`preview_file_terminal`](#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-7270), [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7392)
+- **Calls**: [`read_stdin_or_path_markdown`](#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-7280), [`render_markdown_ansi`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_ansi-105)
+- **Called by**: [`preview_file_terminal`](#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-7317), [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7439)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-7270"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-7317"></a>
 
-#### `preview_file_terminal` — `private` ([L7270–L7298](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7270))
+#### `preview_file_terminal` — `private` ([L7317–L7345](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7317))
 
 ```rust,ignore
 fn preview_file_terminal(target: &str) -> Result<()>
 ```
 
 - **What it does**: Executes `preview file terminal`; calls `expand_user_path`, `detect_preview_kind`, `inspect_pdf`, `state_dir`.
-- **Calls**: [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`detect_preview_kind`](../ai_and_preview/index.html#fn-src-preview-rs-detect_preview_kind-24), [`inspect_pdf`](../ai_and_preview/index.html#fn-src-preview-rs-inspect_pdf-50), [`state_dir`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-state_dir-274), [`render_pdf_page_png`](../ai_and_preview/index.html#fn-src-preview-rs-render_pdf_page_png-86), [`render_file_stdout`](#fn-src-bin-hyprpilot-tui-rs-render_file_stdout-7260)
-- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7392)
+- **Calls**: [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`detect_preview_kind`](../ai_and_preview/index.html#fn-src-preview-rs-detect_preview_kind-24), [`inspect_pdf`](../ai_and_preview/index.html#fn-src-preview-rs-inspect_pdf-50), [`state_dir`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-state_dir-274), [`render_pdf_page_png`](../ai_and_preview/index.html#fn-src-preview-rs-render_pdf_page_png-86), [`render_file_stdout`](#fn-src-bin-hyprpilot-tui-rs-render_file_stdout-7307)
+- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7439)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-run_file_viewer-7300"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-run_file_viewer-7347"></a>
 
-#### `run_file_viewer` — `private` ([L7300–L7354](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7300))
+#### `run_file_viewer` — `private` ([L7347–L7401](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7347))
 
 ```rust,ignore
 fn run_file_viewer(target: &str) -> Result<()>
 ```
 
 - **What it does**: Executes `run file viewer`; calls `read_stdin_or_path_markdown`, `TerminalGuard::enter`, `prewrap_lines`, `render_markdown_lines`.
-- **Calls**: [`read_stdin_or_path_markdown`](#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-7233), [`TerminalGuard::enter`](#fn-src-bin-hyprpilot-tui-rs-terminalguard-enter-665), [`prewrap_lines`](#fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6823), [`render_markdown_lines`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_lines-47)
-- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7392)
+- **Calls**: [`read_stdin_or_path_markdown`](#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-7280), [`TerminalGuard::enter`](#fn-src-bin-hyprpilot-tui-rs-terminalguard-enter-665), [`prewrap_lines`](#fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6870), [`render_markdown_lines`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_lines-47)
+- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7439)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-oneshot_prompt_from_args-7361"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-oneshot_prompt_from_args-7408"></a>
 
-#### `oneshot_prompt_from_args` — `private` ([L7361–L7390](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7361))
+#### `oneshot_prompt_from_args` — `private` ([L7408–L7437](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7408))
 
 ```rust,ignore
 fn oneshot_prompt_from_args(args: &[String]) -> std::result::Result<String, String>
@@ -1063,61 +1063,61 @@ fn oneshot_prompt_from_args(args: &[String]) -> std::result::Result<String, Stri
 
 - **What it does**: Validates CLI arguments that fall through to one-shot prompt mode and returns the prompt. Without this, a mistyped flag (`--verison`) or a missing file (`notes.md`) would be sent to the AI provider as a prompt and saved to history. Anything starting with `-` is rejected unless the user separates the prompt with `--`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7392), [`[test] oneshot_args_reject_unknown_flags_and_missing_files`](#fn-src-bin-hyprpilot-tui-rs-oneshot_args_reject_unknown_flags_and_missing_files-7486), [`[test] oneshot_args_accept_plain_prompts_and_double_dash`](#fn-src-bin-hyprpilot-tui-rs-oneshot_args_accept_plain_prompts_and_double_dash-7495)
+- **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-7439), [`[test] oneshot_args_reject_unknown_flags_and_missing_files`](#fn-src-bin-hyprpilot-tui-rs-oneshot_args_reject_unknown_flags_and_missing_files-7534), [`[test] oneshot_args_accept_plain_prompts_and_double_dash`](#fn-src-bin-hyprpilot-tui-rs-oneshot_args_accept_plain_prompts_and_double_dash-7543)
 
-<a id="fn-src-bin-hyprpilot-tui-rs-main-7392"></a>
+<a id="fn-src-bin-hyprpilot-tui-rs-main-7439"></a>
 
-#### `main` — `private` ([L7392–L7475](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7392))
+#### `main` — `private` ([L7439–L7523](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7439))
 
 ```rust,ignore
 fn main() -> Result<()>
 ```
 
 - **What it does**: Executes `main`; calls `TuiClient::poll_server`, `TuiClient::render`, `TuiClient::handle_key`, `TuiClient::handle_mouse`.
-- **Calls**: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1123), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646), [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-630), [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-292), [`render_file_stdout`](#fn-src-bin-hyprpilot-tui-rs-render_file_stdout-7260), [`preview_file_terminal`](#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-7270), [`run_file_viewer`](#fn-src-bin-hyprpilot-tui-rs-run_file_viewer-7300), [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`oneshot_prompt_from_args`](#fn-src-bin-hyprpilot-tui-rs-oneshot_prompt_from_args-7361), [`run_oneshot`](#fn-src-bin-hyprpilot-tui-rs-run_oneshot-7135), [`TuiClient::connect`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-802), [`TerminalGuard::enter`](#fn-src-bin-hyprpilot-tui-rs-terminalguard-enter-665)
+- **Calls**: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1123), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1646), [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-630), [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-292), [`render_file_stdout`](#fn-src-bin-hyprpilot-tui-rs-render_file_stdout-7307), [`preview_file_terminal`](#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-7317), [`run_file_viewer`](#fn-src-bin-hyprpilot-tui-rs-run_file_viewer-7347), [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`oneshot_prompt_from_args`](#fn-src-bin-hyprpilot-tui-rs-oneshot_prompt_from_args-7408), [`run_oneshot`](#fn-src-bin-hyprpilot-tui-rs-run_oneshot-7182), [`TuiClient::connect`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-802), [`TerminalGuard::enter`](#fn-src-bin-hyprpilot-tui-rs-terminalguard-enter-665)
 - **Called by**: *entry point / closure / external*
 
 ### Unit / Integration Tests
 
-<a id="fn-src-bin-hyprpilot-tui-rs-argv-7481"></a>
-- **`argv`** ([L7481–L7483](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7481)) — Automated test verifying: argv. Exercises: *self-contained*
-<a id="fn-src-bin-hyprpilot-tui-rs-oneshot_args_reject_unknown_flags_and_missing_files-7486"></a>
-- **`oneshot_args_reject_unknown_flags_and_missing_files`** ([L7486–L7492](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7486)) — Automated test verifying: oneshot args reject unknown flags and missing files. Exercises: [`oneshot_prompt_from_args`](#fn-src-bin-hyprpilot-tui-rs-oneshot_prompt_from_args-7361)
-<a id="fn-src-bin-hyprpilot-tui-rs-oneshot_args_accept_plain_prompts_and_double_dash-7495"></a>
-- **`oneshot_args_accept_plain_prompts_and_double_dash`** ([L7495–L7512](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7495)) — Automated test verifying: oneshot args accept plain prompts and double dash. Exercises: [`oneshot_prompt_from_args`](#fn-src-bin-hyprpilot-tui-rs-oneshot_prompt_from_args-7361)
-<a id="fn-src-bin-hyprpilot-tui-rs-word_delete_removes_last_word_cleanly-7515"></a>
-- **`word_delete_removes_last_word_cleanly`** ([L7515–L7527](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7515)) — Automated test verifying: word delete removes last word cleanly. Exercises: *self-contained*
-<a id="fn-src-bin-hyprpilot-tui-rs-markdown_and_code_render_without_panicking-7530"></a>
-- **`markdown_and_code_render_without_panicking`** ([L7530–L7542](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7530)) — Automated test verifying: markdown and code render without panicking. Exercises: [`render_styled_message`](#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6903)
-<a id="fn-src-bin-hyprpilot-tui-rs-extracts_clean_copy_sections_without_tui_borders-7545"></a>
-- **`extracts_clean_copy_sections_without_tui_borders`** ([L7545–L7556](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7545)) — Automated test verifying: extracts clean copy sections without tui borders. Exercises: [`extract_copy_sections`](#fn-src-bin-hyprpilot-tui-rs-extract_copy_sections-309)
-<a id="fn-src-bin-hyprpilot-tui-rs-extracts_markdown_artifacts_and_infers_model_specs-7559"></a>
-- **`extracts_markdown_artifacts_and_infers_model_specs`** ([L7559–L7576](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7559)) — Automated test verifying: extracts markdown artifacts and infers model specs. Exercises: [`has_rich_md_artifact`](#fn-src-bin-hyprpilot-tui-rs-has_rich_md_artifact-508), [`extract_artifacts`](#fn-src-bin-hyprpilot-tui-rs-extract_artifacts-451), [`infer_model_specs`](#fn-src-bin-hyprpilot-tui-rs-infer_model_specs-519)
-<a id="fn-src-bin-hyprpilot-tui-rs-wrap_preserves_border_prefix_and_styles-7579"></a>
-- **`wrap_preserves_border_prefix_and_styles`** ([L7579–L7599](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7579)) — Automated test verifying: wrap preserves border prefix and styles. Exercises: [`render_styled_message`](#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6903)
-<a id="fn-src-bin-hyprpilot-tui-rs-pane_selection_strips_borders_and_clamps_to_chat-7602"></a>
-- **`pane_selection_strips_borders_and_clamps_to_chat`** ([L7602–L7613](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7602)) — Automated test verifying: pane selection strips borders and clamps to chat. Exercises: [`extract_pane_selection`](#fn-src-bin-hyprpilot-tui-rs-extract_pane_selection-6861)
-<a id="fn-src-bin-hyprpilot-tui-rs-long_prompt_wraps_vertically_without_overflowing-7616"></a>
-- **`long_prompt_wraps_vertically_without_overflowing`** ([L7616–L7630](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7616)) — Automated test verifying: long prompt wraps vertically without overflowing. Exercises: [`wrap_styled_line_preserving_prefix`](#fn-src-bin-hyprpilot-tui-rs-wrap_styled_line_preserving_prefix-6753)
-<a id="fn-src-bin-hyprpilot-tui-rs-make_test_client-7632"></a>
-- **`make_test_client`** ([L7632–L7750](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7632)) — Automated test verifying: make test client. Exercises: [`DaemonHandle::from_sender`](../daemon/index.html#fn-src-daemon-rs-daemonhandle-from_sender-1603)
-<a id="fn-src-bin-hyprpilot-tui-rs-scrolling_up_during_stream_keeps_scroll_position-7753"></a>
-- **`scrolling_up_during_stream_keeps_scroll_position`** ([L7753–L7773](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7753)) — Automated test verifying: scrolling up during stream keeps scroll position. Exercises: [`TuiClient::scroll_chat_up`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_up-1054), [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1123)
-<a id="fn-src-bin-hyprpilot-tui-rs-scrolling_down_to_bottom_re_enables_auto_scroll-7776"></a>
-- **`scrolling_down_to_bottom_re_enables_auto_scroll`** ([L7776–L7789](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7776)) — Automated test verifying: scrolling down to bottom re enables auto scroll. Exercises: [`TuiClient::scroll_chat_down`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_down-1059)
-<a id="fn-src-bin-hyprpilot-tui-rs-client_mirrors_idle_stream_and_allows_switching_chats-7792"></a>
-- **`client_mirrors_idle_stream_and_allows_switching_chats`** ([L7792–L7841](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7792)) — Automated test verifying: client mirrors idle stream and allows switching chats. Exercises: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1123), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083)
-<a id="fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis_handles_bounds_and_unicode-7844"></a>
-- **`truncate_ellipsis_handles_bounds_and_unicode`** ([L7844–L7852](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7844)) — Automated test verifying: truncate ellipsis handles bounds and unicode. Exercises: [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59)
-<a id="fn-src-bin-hyprpilot-tui-rs-edit_command_branches_from_the_chosen_prompt-7855"></a>
-- **`edit_command_branches_from_the_chosen_prompt`** ([L7855–L7903](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7855)) — Automated test verifying: edit command branches from the chosen prompt. Exercises: [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289)
-<a id="fn-src-bin-hyprpilot-tui-rs-base64_matches_rfc4648_vectors-7906"></a>
-- **`base64_matches_rfc4648_vectors`** ([L7906–L7912](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7906)) — Automated test verifying: base64 matches rfc4648 vectors. Exercises: [`base64_encode`](#fn-src-bin-hyprpilot-tui-rs-base64_encode-640)
-<a id="fn-src-bin-hyprpilot-tui-rs-prewrap_counts_wrapped_rows_for_scroll_limits-7915"></a>
-- **`prewrap_counts_wrapped_rows_for_scroll_limits`** ([L7915–L7921](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7915)) — Automated test verifying: prewrap counts wrapped rows for scroll limits. Exercises: [`prewrap_lines`](#fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6823), [`wrapped_row_count`](#fn-src-bin-hyprpilot-tui-rs-wrapped_row_count-6834)
-<a id="fn-src-bin-hyprpilot-tui-rs-render_narrow_and_wide_panes_keep_hitboxes_within_bounds-7924"></a>
-- **`render_narrow_and_wide_panes_keep_hitboxes_within_bounds`** ([L7924–L7984](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7924)) — Automated test verifying: render narrow and wide panes keep hitboxes within bounds. Exercises: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479), [`extract_artifacts`](#fn-src-bin-hyprpilot-tui-rs-extract_artifacts-451)
-<a id="fn-src-bin-hyprpilot-tui-rs-all_modals_and_history_sidebar_render_with_valid_hitboxes-7987"></a>
-- **`all_modals_and_history_sidebar_render_with_valid_hitboxes`** ([L7987–L8086](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7987)) — Automated test verifying: all modals and history sidebar render with valid hitboxes. Exercises: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479)
-<a id="fn-src-bin-hyprpilot-tui-rs-tui_config_search_cursor_and_fenced_copy_work_accurately-8089"></a>
-- **`tui_config_search_cursor_and_fenced_copy_work_accurately`** ([L8089–L8175](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#8089)) — Automated test verifying: tui config search cursor and fenced copy work accurately. Exercises: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1123), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4479), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083)
+<a id="fn-src-bin-hyprpilot-tui-rs-argv-7529"></a>
+- **`argv`** ([L7529–L7531](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7529)) — Automated test verifying: argv. Exercises: *self-contained*
+<a id="fn-src-bin-hyprpilot-tui-rs-oneshot_args_reject_unknown_flags_and_missing_files-7534"></a>
+- **`oneshot_args_reject_unknown_flags_and_missing_files`** ([L7534–L7540](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7534)) — Automated test verifying: oneshot args reject unknown flags and missing files. Exercises: [`oneshot_prompt_from_args`](#fn-src-bin-hyprpilot-tui-rs-oneshot_prompt_from_args-7408)
+<a id="fn-src-bin-hyprpilot-tui-rs-oneshot_args_accept_plain_prompts_and_double_dash-7543"></a>
+- **`oneshot_args_accept_plain_prompts_and_double_dash`** ([L7543–L7560](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7543)) — Automated test verifying: oneshot args accept plain prompts and double dash. Exercises: [`oneshot_prompt_from_args`](#fn-src-bin-hyprpilot-tui-rs-oneshot_prompt_from_args-7408)
+<a id="fn-src-bin-hyprpilot-tui-rs-word_delete_removes_last_word_cleanly-7563"></a>
+- **`word_delete_removes_last_word_cleanly`** ([L7563–L7575](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7563)) — Automated test verifying: word delete removes last word cleanly. Exercises: *self-contained*
+<a id="fn-src-bin-hyprpilot-tui-rs-markdown_and_code_render_without_panicking-7578"></a>
+- **`markdown_and_code_render_without_panicking`** ([L7578–L7590](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7578)) — Automated test verifying: markdown and code render without panicking. Exercises: [`render_styled_message`](#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6950)
+<a id="fn-src-bin-hyprpilot-tui-rs-extracts_clean_copy_sections_without_tui_borders-7593"></a>
+- **`extracts_clean_copy_sections_without_tui_borders`** ([L7593–L7604](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7593)) — Automated test verifying: extracts clean copy sections without tui borders. Exercises: [`extract_copy_sections`](#fn-src-bin-hyprpilot-tui-rs-extract_copy_sections-309)
+<a id="fn-src-bin-hyprpilot-tui-rs-extracts_markdown_artifacts_and_infers_model_specs-7607"></a>
+- **`extracts_markdown_artifacts_and_infers_model_specs`** ([L7607–L7624](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7607)) — Automated test verifying: extracts markdown artifacts and infers model specs. Exercises: [`has_rich_md_artifact`](#fn-src-bin-hyprpilot-tui-rs-has_rich_md_artifact-508), [`extract_artifacts`](#fn-src-bin-hyprpilot-tui-rs-extract_artifacts-451), [`infer_model_specs`](#fn-src-bin-hyprpilot-tui-rs-infer_model_specs-519)
+<a id="fn-src-bin-hyprpilot-tui-rs-wrap_preserves_border_prefix_and_styles-7627"></a>
+- **`wrap_preserves_border_prefix_and_styles`** ([L7627–L7647](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7627)) — Automated test verifying: wrap preserves border prefix and styles. Exercises: [`render_styled_message`](#fn-src-bin-hyprpilot-tui-rs-render_styled_message-6950)
+<a id="fn-src-bin-hyprpilot-tui-rs-pane_selection_strips_borders_and_clamps_to_chat-7650"></a>
+- **`pane_selection_strips_borders_and_clamps_to_chat`** ([L7650–L7661](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7650)) — Automated test verifying: pane selection strips borders and clamps to chat. Exercises: [`extract_pane_selection`](#fn-src-bin-hyprpilot-tui-rs-extract_pane_selection-6908)
+<a id="fn-src-bin-hyprpilot-tui-rs-long_prompt_wraps_vertically_without_overflowing-7664"></a>
+- **`long_prompt_wraps_vertically_without_overflowing`** ([L7664–L7678](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7664)) — Automated test verifying: long prompt wraps vertically without overflowing. Exercises: [`wrap_styled_line_preserving_prefix`](#fn-src-bin-hyprpilot-tui-rs-wrap_styled_line_preserving_prefix-6800)
+<a id="fn-src-bin-hyprpilot-tui-rs-make_test_client-7680"></a>
+- **`make_test_client`** ([L7680–L7798](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7680)) — Automated test verifying: make test client. Exercises: [`DaemonHandle::from_sender`](../daemon/index.html#fn-src-daemon-rs-daemonhandle-from_sender-1603)
+<a id="fn-src-bin-hyprpilot-tui-rs-scrolling_up_during_stream_keeps_scroll_position-7801"></a>
+- **`scrolling_up_during_stream_keeps_scroll_position`** ([L7801–L7821](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7801)) — Automated test verifying: scrolling up during stream keeps scroll position. Exercises: [`TuiClient::scroll_chat_up`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_up-1054), [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1123)
+<a id="fn-src-bin-hyprpilot-tui-rs-scrolling_down_to_bottom_re_enables_auto_scroll-7824"></a>
+- **`scrolling_down_to_bottom_re_enables_auto_scroll`** ([L7824–L7837](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7824)) — Automated test verifying: scrolling down to bottom re enables auto scroll. Exercises: [`TuiClient::scroll_chat_down`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_down-1059)
+<a id="fn-src-bin-hyprpilot-tui-rs-client_mirrors_idle_stream_and_allows_switching_chats-7840"></a>
+- **`client_mirrors_idle_stream_and_allows_switching_chats`** ([L7840–L7889](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7840)) — Automated test verifying: client mirrors idle stream and allows switching chats. Exercises: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1123), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083)
+<a id="fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis_handles_bounds_and_unicode-7892"></a>
+- **`truncate_ellipsis_handles_bounds_and_unicode`** ([L7892–L7900](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7892)) — Automated test verifying: truncate ellipsis handles bounds and unicode. Exercises: [`truncate_ellipsis`](#fn-src-bin-hyprpilot-tui-rs-truncate_ellipsis-59)
+<a id="fn-src-bin-hyprpilot-tui-rs-edit_command_branches_from_the_chosen_prompt-7903"></a>
+- **`edit_command_branches_from_the_chosen_prompt`** ([L7903–L7951](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7903)) — Automated test verifying: edit command branches from the chosen prompt. Exercises: [`TuiClient::execute_vim_command`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2809), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083), [`TuiClient::handle_insert_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2289)
+<a id="fn-src-bin-hyprpilot-tui-rs-base64_matches_rfc4648_vectors-7954"></a>
+- **`base64_matches_rfc4648_vectors`** ([L7954–L7960](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7954)) — Automated test verifying: base64 matches rfc4648 vectors. Exercises: [`base64_encode`](#fn-src-bin-hyprpilot-tui-rs-base64_encode-640)
+<a id="fn-src-bin-hyprpilot-tui-rs-prewrap_counts_wrapped_rows_for_scroll_limits-7963"></a>
+- **`prewrap_counts_wrapped_rows_for_scroll_limits`** ([L7963–L7969](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7963)) — Automated test verifying: prewrap counts wrapped rows for scroll limits. Exercises: [`prewrap_lines`](#fn-src-bin-hyprpilot-tui-rs-prewrap_lines-6870), [`wrapped_row_count`](#fn-src-bin-hyprpilot-tui-rs-wrapped_row_count-6881)
+<a id="fn-src-bin-hyprpilot-tui-rs-render_narrow_and_wide_panes_keep_hitboxes_within_bounds-7972"></a>
+- **`render_narrow_and_wide_panes_keep_hitboxes_within_bounds`** ([L7972–L8032](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#7972)) — Automated test verifying: render narrow and wide panes keep hitboxes within bounds. Exercises: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526), [`extract_artifacts`](#fn-src-bin-hyprpilot-tui-rs-extract_artifacts-451)
+<a id="fn-src-bin-hyprpilot-tui-rs-all_modals_and_history_sidebar_render_with_valid_hitboxes-8035"></a>
+- **`all_modals_and_history_sidebar_render_with_valid_hitboxes`** ([L8035–L8134](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#8035)) — Automated test verifying: all modals and history sidebar render with valid hitboxes. Exercises: [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526)
+<a id="fn-src-bin-hyprpilot-tui-rs-tui_config_search_cursor_and_fenced_copy_work_accurately-8137"></a>
+- **`tui_config_search_cursor_and_fenced_copy_work_accurately`** ([L8137–L8223](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#8137)) — Automated test verifying: tui config search cursor and fenced copy work accurately. Exercises: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1123), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-4526), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2083)

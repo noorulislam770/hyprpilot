@@ -1,0 +1,102 @@
+name: Bug Triage & Fix Notifications
+
+on:
+  issues:
+    types: [opened]
+  release:
+    types: [published]
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  triage-new-bug:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate, classify, and label incoming bug report
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const title = (issue.title || '').trim();
+            const body = (issue.body || '').trim();
+            const lower = (title + '\n' + body).toLowerCase();
+
+            const hasAutoDiag = body.includes('hyprpilot-auto-report');
+            const isTooShort = body.length < 20 && !hasAutoDiag;
+
+            if (isTooShort) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                labels: ['needs-info'],
+              });
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body:
+                  'Thanks for reporting! This report looks incomplete. Please add steps to reproduce or submit via **Report a Bug** inside HyprPilot (or `hyprpilot --report-bug "title" "details"`) so sanitized diagnostics are attached automatically.',
+              });
+              return;
+            }
+
+            const labels = ['bug', 'triaged'];
+            if (/(crash|panic|segfault|freeze|deadlock|data loss|corrupt)/.test(lower)) {
+              labels.push('priority:p1');
+            } else {
+              labels.push('priority:p2');
+            }
+            if (body.includes('`windows`')) labels.push('os:windows');
+            if (body.includes('`macos`')) labels.push('os:macos');
+            if (body.includes('`linux`')) labels.push('os:linux');
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              labels,
+            });
+
+  notify-fixed-bugs-on-release:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mark referenced bugs as Fixed so HyprPilot notifies reporters
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const release = context.payload.release;
+            const tag = release.tag_name;
+            const body = release.body || '';
+            const matches = [...body.matchAll(/(?:fixes|closes|resolves)\s+#(\d+)/gi)];
+            const numbers = [...new Set(matches.map(m => Number(m[1])))];
+
+            for (const num of numbers) {
+              try {
+                await github.rest.issues.addLabels({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: num,
+                  labels: ['fixed'],
+                });
+                await github.rest.issues.update({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: num,
+                  state: 'closed',
+                  state_reason: 'completed',
+                });
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: num,
+                  body: `Fixed in **HyprPilot ${tag}**! Update directly inside the app (click the version badge or run \`hyprpilot --update\`).`,
+                });
+              } catch (e) {
+                core.warning(`Could not update issue #${num}: ${e.message}`);
+              }
+            }

@@ -10,6 +10,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.12.0] - 2026-12-10
+
+Animated Cross-Platform Installers (Linux, macOS, Windows) with Default Keybindings + Built-in Bug Reporting, Diagnostics & Fix Notifications.
+
+### Added
+
+- **Animated Cross-Platform Installers (`scripts/install-linux.sh`, `scripts/install-macos.sh`, `scripts/install-windows.bat`)**:
+  - Bundled as `install.sh` (Linux & macOS) and `install.bat` (Windows) inside every release archive with animated progress bars/spinners, proper OS install locations (`/usr/local/bin` or `~/.local/bin` on Linux, `/opt/homebrew/bin` + `/Applications/HyprPilot.app` on macOS, `%ProgramFiles%\HyprPilot` or `%LOCALAPPDATA%\Programs\HyprPilot` + PATH + Start Menu on Windows), and default shortcut setup (`Super+Space` GUI, `Alt+Space` TUI; plus GNOME `gsettings`, Hyprland, `skhd`, and Windows AutoHotkey v2 helper).
+- **In-App Bug Reporter & Status Notifications (`src/bug_report.rs`, `src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`, `src/main.rs`)**:
+  - Captures sanitized diagnostics (OS, arch, desktop, version/build, provider kind, model, daemon reachability — never API keys or chat history) and submits directly to GitHub Issues (via `HYPRPILOT_GITHUB_TOKEN`/`GITHUB_TOKEN` or `gh` CLI, with pre-filled browser fallback).
+  - GUI overflow menu → **Report a Bug** modal (with expandable diagnostics preview & tracked bug history), TUI `:bug <title>` / `:bugs`, and CLI `--report-bug "<title>"`.
+  - Automatically polls GitHub's public Issues API on startup for any bugs reported from this machine and notifies the user inside the app when their bug is marked **Fixed** or **Rejected**.
+- **Automated Bug Triage & Release Notification Pipeline (`.github/workflows/bug-triage.yml`, `.ai/prompts/bug_triage.md`)**:
+  - Validates and auto-labels incoming bug reports (`bug`, `triaged`, `priority:p1`/`p2`, `os:*`, or `needs-info` for incomplete reports), and automatically labels/closes `Fixes #N` issues as `fixed` when a release is published so reporters are notified in-app.
+
+---
+
 ## [0.11.1] - 2026-12-10
 
 Self-Contained Windows x86_64 GTK4 GUI Release (`hyprpilot.exe` + MSYS2 UCRT64 DLL/Schema Bundle).
@@ -427,7 +444,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.10.0...v0.10.1

@@ -64,6 +64,7 @@ fn main() -> Result<()> {
         }
         Some("--check-update") => return hyprpilot::updater::run_cli_check_update(),
         Some("--update") => return hyprpilot::updater::run_cli_update(),
+        Some("--report-bug") => return hyprpilot::bug_report::run_cli_report_bug(&args[2..]),
         Some("--version") | Some("-V") => {
             println!("hyprpilot {APP_VERSION} (build {BUILD_ID})");
             return Ok(());

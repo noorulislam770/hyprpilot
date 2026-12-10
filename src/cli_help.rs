@@ -29,6 +29,7 @@ OPTIONS:
   --install-hyprland      Write ~/.config/hypr/hyprpilot.lua & .conf and reload
   --check-update          Check GitHub Releases for a newer HyprPilot version
   --update                Download, SHA-256 verify, and install the latest release
+  --report-bug <title>    Capture sanitized diagnostics and file a GitHub bug issue
   --daemon                Run the shared session daemon in this process
   --self-test             Run non-interactive GTK4 widget verification and exit
   -V, --version           Print version and build hash
@@ -81,6 +82,7 @@ MODES & OPTIONS:
   --view <file | ->       Open a file or stdin in the interactive scrollable pager
   --check-update          Check GitHub Releases for a newer HyprPilot version
   --update                Download, SHA-256 verify, and install the latest release
+  --report-bug <title>    Capture sanitized diagnostics and file a GitHub bug issue
   --daemon                Run the shared session daemon in this process
   --quit                  Stop the background `hyprpilotd` daemon
   -V, --version           Print version and build hash
@@ -89,6 +91,8 @@ MODES & OPTIONS:
 INTERACTIVE TUI COMMANDS (press `:` in Normal mode):
   :help                   Open the 5-tab Help & TUI Configurator modal
   :update                 Check for and install the latest HyprPilot release
+  :bug <title>            Report a bug with sanitized diagnostics to GitHub Issues
+  :bugs                   Check status of your previously reported bugs
   :rename <title>         Rename the active conversation
   :pin                    Pin or unpin the active conversation
   :edit [N]               Edit and branch from an earlier user prompt

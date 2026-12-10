@@ -2834,6 +2834,53 @@ impl TuiClient {
                     self.local_notice = Some("Open a saved chat first to rename it".into());
                 }
             }
+            "bug" | "report" | "report-bug" => {
+                let title = raw
+                    .trim_start()
+                    .strip_prefix(cmd)
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if title.is_empty() {
+                    self.local_notice = Some("Usage: :bug <short description of the bug>".into());
+                } else {
+                    let status_snap = self.snap.status.clone();
+                    self.local_notice = Some("Submitting bug report with sanitized diagnostics...".into());
+                    let diag = hyprpilot::bug_report::DiagnosticsSnapshot::capture("tui", &status_snap);
+                    match hyprpilot::bug_report::submit_bug_report_blocking(&title, &title, "", &diag) {
+                        Ok(hyprpilot::bug_report::BugSubmitOutcome::CreatedOnGitHub {
+                            issue_number,
+                            ..
+                        }) => {
+                            self.local_notice = Some(format!(
+                                "✓ Filed GitHub Issue #{issue_number} — you'll be notified when fixed!"
+                            ));
+                        }
+                        Ok(hyprpilot::bug_report::BugSubmitOutcome::OpenedPrefilledBrowser { .. }) => {
+                            self.local_notice = Some(
+                                "Opened pre-filled GitHub bug form in your browser".into(),
+                            );
+                        }
+                        Err(e) => {
+                            self.local_notice = Some(format!("Bug report failed: {e}"));
+                        }
+                    }
+                }
+            }
+            "bugs" => {
+                let tracked = hyprpilot::bug_report::load_tracked_bugs();
+                if tracked.is_empty() {
+                    self.local_notice = Some("No bugs reported from this machine yet (use :bug <title>)".into());
+                } else {
+                    let summary: Vec<String> = tracked
+                        .iter()
+                        .rev()
+                        .take(3)
+                        .map(|b| format!("#{} [{}]", b.issue_number, b.last_status.label()))
+                        .collect();
+                    self.local_notice = Some(format!("Reported bugs: {}", summary.join(", ")));
+                }
+            }
             "update" | "check-update" | "upgrade" => {
                 if let Some(info) = self.available_update.clone() {
                     self.modal = Modal::Update {
@@ -7415,6 +7462,7 @@ fn main() -> Result<()> {
             }
             "--check-update" => return hyprpilot::updater::run_cli_check_update(),
             "--update" => return hyprpilot::updater::run_cli_update(),
+            "--report-bug" => return hyprpilot::bug_report::run_cli_report_bug(&args[1..]),
             "--version" | "-V" => {
                 println!(
                     "hyprpilot-tui {} (build {})",

@@ -4,6 +4,14 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.12.0` — Animated Cross-Platform Installers + Built-in Bug Reporting & Triage Pipeline (2026-12-10, Antigravity)
+
+- **Installers (`scripts/install-linux.sh`, `scripts/install-macos.sh`, `scripts/install-windows.bat`)**: Added animated TUI installers for Linux, macOS (`.app` bundle + Homebrew bin), and Windows (Program Files / LocalAppData + PATH + Start Menu + AutoHotkey helper), bundled into every release archive with default `Super+Space` (GUI) & `Alt+Space` (TUI) shortcut setup.
+- **Bug Reporter (`src/bug_report.rs`, `src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`, `src/main.rs`)**: Added sanitized diagnostics capture, GitHub Issues submission (token / `gh` CLI / pre-filled browser), local `reported_bugs.json` tracker, GUI **Report a Bug** modal, TUI `:bug`/`:bugs`, CLI `--report-bug`, and automatic startup notifications when reported bugs become `Fixed` or `Rejected`.
+- **Triage Pipeline (`.github/workflows/bug-triage.yml`, `.ai/prompts/bug_triage.md`)**: Auto-validates/labels incoming issues and marks `Fixes #N` issues as `fixed` on release publish.
+
+---
+
 ## `v0.11.1` — Self-Contained Windows x86_64 GTK4 GUI (`hyprpilot.exe`) (2026-12-10, Antigravity)
 
 - **Windows GUI & Bundler (`scripts/bundle-windows-gtk.sh`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`)**: Added MSYS2 UCRT64 GTK4/Libadwaita build producing `hyprpilot.exe`, `hyprpilot-tui.exe`, `hyprpilot-toggle.exe`, and `hyprpilotd.exe` with all transitive DLLs, compiled GSettings schemas, and `gdk-pixbuf` loaders in a portable `.zip`.

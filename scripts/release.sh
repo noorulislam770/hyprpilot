@@ -83,6 +83,7 @@ for bin in hyprpilot hyprpilot-tui hyprpilot-toggle hyprpilotd; do
     install -Dm755 "target/release/${bin}" "${DIST_DIR}/assets/${bin}-linux-${ARCH}"
 done
 cp -f README.md CHANGELOG.md "${PKG_ROOT}/"
+install -Dm755 scripts/install-linux.sh "${PKG_ROOT}/install.sh"
 install -Dm644 assets/dev.noor.HyprPilot.svg "${PKG_ROOT}/dev.noor.HyprPilot.svg"
 
 tar -C "$DIST_DIR" -czf "${DIST_DIR}/assets/hyprpilot-${TAG}-linux-${ARCH}.tar.gz" "hyprpilot-${TAG}-linux-${ARCH}"
