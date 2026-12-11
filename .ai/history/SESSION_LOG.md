@@ -4,6 +4,14 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.20.0` — Cross-Surface Visual Overhaul & Collapsible Claude Tool Cards (2026-12-12, Antigravity)
+
+- **Design Audit**: Ran 3 parallel Design Director audits (GUI Visual Director, GUI Modals/Components Designer, TUI Visual Director) anchored by live `gui_before.png` screenshot inspection.
+- **GTK4 GUI Overhaul (`src/ui/icons.rs`, `src/ui/markdown_gtk.rs`, `src/ui/native_chat.rs`, `src/ui/window.rs`, `src/ui/preview.rs`, `src/ui/web_portal.rs`, `src/ui/settings.rs`, `assets/style*.css`)**: Added 6 fill-only `hp-*-symbolic` icons, collapsible `.hypr-tool-card` accordions (`coalesce_tool_cards`) with unified diffs, compact composer (`36–200px`) with middle-ellipsized pickers, active sidebar bar widget + single-row footer, redesigned Approval/SSH banners, Preview semantic badges & empty-state CTA, Web Portal toolbar reorder, Settings quick provider pills & `.hypr-switcher-track`, and unified `@define-color` tokens.
+- **Ratatui TUI Overhaul (`src/markdown.rs`, `src/bin/hyprpilot-tui.rs`)**: Added Claude Code-style tool cards (`●` + `│`/`└` connectors without code-copy pill leakage), diff syntax highlighting, rounded tables, expanded `mod theme` (`BG_SURFACE`, `BG_SURFACE_SUBTLE`, `BG_MODAL`, lifted `TEXT_MUTED`), 80-col safe chrome + `F1:Help` footer hint, 3-row separated History cards with scrollbar margin, base64 attachment extraction in user turns, composer attachment chips, and elevated `BG_MODAL` frames across all modals.
+
+---
+
 ## `v0.19.2` — Tolerant Tool-Call Parsing, Read-Only `wg`/`ip`/`nmcli` & Claude-Style Tool Output Cards (2026-12-12, Antigravity)
 
 - **Agent Engine (`src/agent.rs`, `src/daemon.rs`)**: Fixed flat/aliased tool-call JSON payloads (e.g. `gemini-flash-lite-latest` emitting top-level `"command"` or `"cmd"`), added read-only `wg`/`ip`/`nmcli` to `AutoAllow`, suppressed live `<tool_call>` raw JSON, and rendered Claude-style `**✓ Ran** · \`<command>\`` + fenced stdout/stderr output cards in both GUI and TUI.

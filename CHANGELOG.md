@@ -10,6 +10,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.20.0] - 2026-12-12
+
+Cross-Surface Visual Overhaul (GTK4/Libadwaita GUI & Ratatui TUI) & Collapsible Claude Code Tool Cards.
+
+### Added & Improved — GTK4 / Libadwaita GUI
+
+- **Bundled Fill-Only Symbolic Icons (`src/ui/icons.rs`)**:
+  - Added 6 fill-only `16×16` symbolic SVGs (`hp-plus-symbolic`, `hp-sparkle-symbolic`, `hp-warning-symbolic`, `hp-terminal-symbolic`, `hp-chevron-down-symbolic`, `hp-lock-symbolic`), fixing the composer `+` attach icon rendering under non-Adwaita icon themes and eliminating missing-icon fallbacks across banners and tool cards.
+- **Collapsible Claude Code-Style Tool Cards (`src/ui/markdown_gtk.rs`)**:
+  - Added `ToolCardStatus` (`Ok`, `Blocked`, `Rejected`, `Failed`) and `coalesce_tool_cards()` post-parse pass that turns structured tool-call paragraphs + fenced outputs or `(no output)` blockquotes into expandable `gtk4::Revealer` cards (`.hypr-tool-card`) with unified `render_diff_pango()` coloring, status badges, and copy action buttons.
+  - Added emerald `.hypr-copied` button confirmation toggle, `93%` inline code sizing, `.md-table-td-last` bottom-border cleanup, and rounded `Overflow::Hidden` clipping across code, artifact, and table cards.
+- **Chat Thread, Composer, Header, Sidebar & Dialogs (`src/ui/native_chat.rs`, `src/ui/window.rs`)**:
+  - Compacted composer (`36px` min height, `200px` max height, centered control alignment, `hp-file-symbolic` attachment chips, and conditional shortcut hint hiding when missing-key badge is active); tightened `thread_column_width` (`720–880px`).
+  - Added middle-ellipsizing factories (`16`/`24` chars) on composer provider & model dropdowns.
+  - Upgraded the Agent Mode Approval / SSH Password banner with severity icon, badge pill (`Approval Required` / `SSH Auth`), inset monospace command strip, and `.hypr-agent-approve` / `.hypr-agent-reject` buttons.
+  - Replaced CSS `inset` active bar on sidebar rows with a dedicated `.hypr-recent-active-bar` widget pill, collapsed sidebar footer into a single horizontal bar (`Settings` + compact `v0.20.0` pill), added section separators and empty-accel guards in the header overflow menu, added semantic state classes on `update_bar`, and polished `Shortcuts`, `Onboarding`, and `Bug Report` dialogs.
+- **Preview Pane, Web Portals & Settings (`src/ui/preview.rs`, `src/ui/web_portal.rs`, `src/ui/settings.rs`)**:
+  - Added semantic `set_mode_badge` classes (`idle`, `ok`, `error`), removed persistent bottom info bar after PDF rendering, set `Overflow::Hidden`, and added an `"Open File…"` CTA button on the Preview empty state.
+  - Reordered Web Portal toolbar to `[< > ↻] [tabs] [url_pill] [↗]` and moved the loading spinner inside `url_btn` (Linux + Windows); stabilized tab borders to eliminate 2px shift.
+  - Resized Settings to `760×680`, simplified tab labels (`General`, `AI Providers`, `Web Portals`) with `.hypr-switcher-track`, added clickable quick provider pills above `Profile`, moved `Test` beside the API key row, removed duplicate section title, and hid empty status banners initially.
+- **Unified Design Tokens (`assets/style.css`, `assets/style_light.css`)**:
+  - Added `@define-color` semantic variables and full dark/light styling for tool cards, approval banners, `.hypr-copied`, `.hypr-preview-badge-*`, `.hypr-provider-pill`, `.hypr-dialog-textarea`, `.hypr-keycap-kbd`, and `:focus-visible` halos.
+
+### Added & Improved — Ratatui TUI
+
+- **Claude Code Tool Cards & Syntax/Table Polish (`src/markdown.rs`)**:
+  - Added event-lookahead `try_consume_tool_card` / `emit_tool_card` rendering (`● Ran` / `Blocked` / `Rejected` / `Failed` + `│`/`└` tree connectors + unified diff coloring without leaking code-block copy pills onto tool output).
+  - Fixed `diff`/`patch` fenced highlighting, indented keyword/command highlighting, bold-inside-heading color preservation, softened blockquote bar (`#4C749C`), and rounded table borders (`╭┬╮├┼┤╰┴╯`).
+- **TUI Surface Hierarchy, Hitbox Safety & Modals (`src/bin/hyprpilot-tui.rs`)**:
+  - Expanded `mod theme` with `BG_CANVAS`, `BG_SURFACE`, `BG_SURFACE_SUBTLE`, `BG_MODAL`, `ACCENT_ERR`, `BG_MODE_INSERT`, `BG_MODE_NORMAL`, and lifted `TEXT_MUTED` (`#7C8AA2`) for higher terminal readability.
+  - Refined 80-col safe header bar, `BG_HEADER` footer with Helix key-label pairs (`F1:Help` in Insert mode), 3-row separated History sidebar cards with scrollbar column reservation, user turn `extract_prompt_parts()` attachment extraction + `BG_SURFACE_SUBTLE` band, composer attachment chips & `▎` caret, balanced 80-col Welcome hints, and elevated `BG_MODAL` modal frames across all overlays.
+
+---
+
 ## [0.19.2] - 2026-12-12
 
 Agent Tool-Call Parsing Fix (Lightweight Models), Read-Only `wg`/`ip`/`nmcli` Support & Claude-Style Tool Command/Output Cards.

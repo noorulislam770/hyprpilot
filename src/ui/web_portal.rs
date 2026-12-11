@@ -103,18 +103,21 @@ impl WebPortalPane {
             url_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             url_label.set_max_width_chars(30);
 
+            let url_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+            url_box.append(&load_spinner);
+            url_box.append(&url_label);
+
             let url_btn = gtk4::Button::new();
             url_btn.add_css_class("flat");
             url_btn.add_css_class("hypr-url-pill");
             url_btn.set_tooltip_text(Some("Click to copy current URL"));
-            url_btn.set_child(Some(&url_label));
+            url_btn.set_child(Some(&url_box));
 
-            top_bar.append(&scroller);
-            top_bar.append(&load_spinner);
-            top_bar.append(&url_btn);
             top_bar.append(&back_btn);
             top_bar.append(&fwd_btn);
             top_bar.append(&reload_btn);
+            top_bar.append(&scroller);
+            top_bar.append(&url_btn);
             top_bar.append(&open_ext_btn);
 
             let stack = gtk4::Stack::new();
@@ -262,11 +265,11 @@ impl WebPortalPane {
             url_btn.set_tooltip_text(Some("Click to copy current URL"));
             url_btn.set_child(Some(&url_label));
 
-            top_bar.append(&scroller);
-            top_bar.append(&url_btn);
             top_bar.append(&back_btn);
             top_bar.append(&fwd_btn);
             top_bar.append(&reload_btn);
+            top_bar.append(&scroller);
+            top_bar.append(&url_btn);
             top_bar.append(&open_ext_btn);
 
             let stack = gtk4::Stack::new();

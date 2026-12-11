@@ -49,12 +49,15 @@ pub fn render_markdown_lines(
     line_prefix: Option<Span<'static>>,
     max_width: usize,
 ) -> Vec<Line<'static>> {
-    let mut opts = Options::empty();
-    opts.insert(Options::ENABLE_TABLES);
-    opts.insert(Options::ENABLE_STRIKETHROUGH);
-    opts.insert(Options::ENABLE_TASKLISTS);
+    let opts_all = {
+        let mut opts = Options::empty();
+        opts.insert(Options::ENABLE_TABLES);
+        opts.insert(Options::ENABLE_STRIKETHROUGH);
+        opts.insert(Options::ENABLE_TASKLISTS);
+        opts
+    };
 
-    let parser = Parser::new_ext(input, opts);
+    let events: Vec<Event<'_>> = Parser::new_ext(input, opts_all).collect();
     let mut r = Renderer {
         out: Vec::new(),
         prefix: line_prefix,
@@ -79,8 +82,15 @@ pub fn render_markdown_lines(
         link_url: None,
     };
 
-    for ev in parser {
-        r.handle_event(ev);
+    let mut i = 0;
+    while i < events.len() {
+        if let Some((card, next_i)) = try_consume_tool_card(&events, i) {
+            r.emit_tool_card(&card);
+            i = next_i;
+            continue;
+        }
+        r.handle_event(events[i].clone());
+        i += 1;
     }
     if r.in_code_block {
         let code = std::mem::take(&mut r.code_buf);
@@ -186,6 +196,137 @@ fn color_to_ansi(c: Color, is_bg: bool) -> String {
             format!("{prefix};2;{r};{g};{b}")
         }
         _ => format!("{}", base + 7),
+    }
+}
+
+enum ToolStatusKind {
+    Ok,
+    Blocked,
+    Rejected,
+    Failed,
+}
+
+struct ParsedToolCard {
+    status: ToolStatusKind,
+    verb: &'static str,
+    summary: String,
+    lang: String,
+    output: Option<String>,
+    no_output: bool,
+}
+
+fn try_consume_tool_card(events: &[Event<'_>], start: usize) -> Option<(ParsedToolCard, usize)> {
+    if !matches!(events.get(start), Some(Event::Start(Tag::Paragraph))) {
+        return None;
+    }
+    let mut end_para = None;
+    let mut para_text = String::new();
+    for (idx, ev) in events.iter().enumerate().skip(start + 1) {
+        match ev {
+            Event::End(TagEnd::Paragraph) => {
+                end_para = Some(idx);
+                break;
+            }
+            Event::Text(t) | Event::Code(t) => para_text.push_str(t),
+            Event::SoftBreak => para_text.push(' '),
+            Event::Start(Tag::Strong | Tag::Emphasis)
+            | Event::End(TagEnd::Strong | TagEnd::Emphasis) => {}
+            _ => return None,
+        }
+    }
+    let end_para = end_para?;
+    let trimmed = para_text.trim();
+    let (status, verb, summary) = if let Some(s) = trimmed.strip_prefix("✓ Ran · ") {
+        (ToolStatusKind::Ok, "Ran", s.trim().to_string())
+    } else if let Some(s) = trimmed.strip_prefix("⛔ Blocked · ") {
+        (ToolStatusKind::Blocked, "Blocked", s.trim().to_string())
+    } else if let Some(s) = trimmed.strip_prefix("✕ Rejected · ") {
+        (ToolStatusKind::Rejected, "Rejected", s.trim().to_string())
+    } else if let Some(s) = trimmed.strip_prefix("✕ Failed · ") {
+        (ToolStatusKind::Failed, "Failed", s.trim().to_string())
+    } else {
+        return None;
+    };
+
+    let mut next_i = end_para + 1;
+    let mut lang = String::new();
+    let mut output = None;
+    let mut no_output = false;
+
+    match events.get(next_i) {
+        Some(Event::Start(Tag::CodeBlock(kind))) => {
+            lang = match kind {
+                CodeBlockKind::Fenced(l) => l.trim().to_ascii_lowercase(),
+                CodeBlockKind::Indented => String::new(),
+            };
+            let mut buf = String::new();
+            let mut j = next_i + 1;
+            while j < events.len() {
+                match &events[j] {
+                    Event::End(TagEnd::CodeBlock) => {
+                        j += 1;
+                        break;
+                    }
+                    Event::Text(t) => buf.push_str(t),
+                    _ => {}
+                }
+                j += 1;
+            }
+            output = Some(buf);
+            next_i = j;
+        }
+        Some(Event::Start(Tag::BlockQuote(_))) => {
+            let mut q_text = String::new();
+            let mut j = next_i + 1;
+            let mut closed = false;
+            while j < events.len() {
+                match &events[j] {
+                    Event::End(TagEnd::BlockQuote(_)) => {
+                        j += 1;
+                        closed = true;
+                        break;
+                    }
+                    Event::Text(t) | Event::Code(t) => q_text.push_str(t),
+                    _ => {}
+                }
+                j += 1;
+            }
+            if closed && q_text.trim() == "(no output)" {
+                no_output = true;
+                next_i = j;
+            }
+        }
+        _ => {}
+    }
+
+    Some((
+        ParsedToolCard {
+            status,
+            verb,
+            summary,
+            lang,
+            output,
+            no_output,
+        },
+        next_i,
+    ))
+}
+
+fn diff_line_style(line: &str) -> Style {
+    if line.starts_with("+++") || line.starts_with("---") || line.starts_with("diff ") || line.starts_with("index ") {
+        Style::default()
+            .fg(Color::Rgb(232, 186, 98))
+            .add_modifier(Modifier::BOLD)
+    } else if line.starts_with("@@") {
+        Style::default()
+            .fg(Color::Rgb(105, 190, 225))
+            .add_modifier(Modifier::BOLD)
+    } else if line.starts_with('+') {
+        Style::default().fg(Color::Rgb(118, 208, 152))
+    } else if line.starts_with('-') {
+        Style::default().fg(Color::Rgb(244, 168, 142))
+    } else {
+        Style::default().fg(Color::Rgb(186, 198, 218))
     }
 }
 
@@ -470,9 +611,10 @@ impl Renderer {
         };
 
         if self.bold {
-            style = style
-                .fg(Color::Rgb(236, 240, 246))
-                .add_modifier(Modifier::BOLD);
+            style = style.add_modifier(Modifier::BOLD);
+            if self.heading.is_none() && self.link_url.is_none() {
+                style = style.fg(Color::Rgb(236, 240, 246));
+            }
         }
         if self.italic {
             style = style.add_modifier(Modifier::ITALIC);
@@ -490,7 +632,7 @@ impl Renderer {
             if self.blockquote_depth > 0 {
                 let bars = "▎ ".repeat(self.blockquote_depth);
                 self.cur_spans
-                    .push(Span::styled(bars, Style::default().fg(Color::Rgb(105, 190, 225))));
+                    .push(Span::styled(bars, Style::default().fg(Color::Rgb(76, 116, 156))));
             }
             if let Some(marker) = self.pending_list_marker.take() {
                 self.cur_spans.extend(marker);
@@ -555,11 +697,91 @@ impl Renderer {
         }
     }
 
+    fn emit_tool_card(&mut self, card: &ParsedToolCard) {
+        self.flush_line();
+        let dot_color = match card.status {
+            ToolStatusKind::Ok => Color::Rgb(118, 208, 152),
+            ToolStatusKind::Blocked => Color::Rgb(232, 186, 98),
+            ToolStatusKind::Rejected | ToolStatusKind::Failed => Color::Rgb(244, 168, 142),
+        };
+        let mut header_spans = vec![
+            Span::styled(
+                "● ",
+                Style::default().fg(dot_color).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                card.verb,
+                Style::default()
+                    .fg(Color::Rgb(236, 240, 246))
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ];
+        if !card.summary.is_empty() {
+            header_spans.push(Span::raw("  "));
+            header_spans.push(Span::styled(
+                card.summary.clone(),
+                Style::default().fg(Color::Rgb(168, 180, 198)),
+            ));
+        }
+        self.emit_line(header_spans);
+
+        let conn_style = Style::default().fg(Color::Rgb(82, 96, 128));
+        if card.no_output {
+            self.emit_line(vec![
+                Span::styled("└ ", conn_style),
+                Span::styled(
+                    "(no output)",
+                    Style::default()
+                        .fg(Color::Rgb(124, 138, 162))
+                        .add_modifier(Modifier::ITALIC),
+                ),
+            ]);
+        } else if let Some(ref raw_out) = card.output {
+            let lines: Vec<&str> = raw_out.lines().collect();
+            if lines.is_empty() {
+                self.emit_line(vec![
+                    Span::styled("└ ", conn_style),
+                    Span::styled(
+                        "(no output)",
+                        Style::default()
+                            .fg(Color::Rgb(124, 138, 162))
+                            .add_modifier(Modifier::ITALIC),
+                    ),
+                ]);
+            } else {
+                let is_diff = matches!(card.lang.as_str(), "diff" | "patch")
+                    || lines.iter().any(|l| {
+                        l.starts_with("@@") || l.starts_with("+++ ") || l.starts_with("--- ")
+                    });
+                let total = lines.len();
+                for (li, line) in lines.into_iter().enumerate() {
+                    let conn = if li + 1 == total { "└ " } else { "│ " };
+                    let text_style = if is_diff {
+                        diff_line_style(line)
+                    } else {
+                        Style::default().fg(Color::Rgb(220, 227, 238))
+                    };
+                    self.emit_line(vec![
+                        Span::styled(conn, conn_style),
+                        Span::styled(line.to_string(), text_style),
+                    ]);
+                }
+            }
+        }
+        self.emit_blank();
+    }
+
     fn emit_code_line(&mut self, line: &str) {
         let mut spans = vec![Span::styled(
             "▍ ",
             Style::default().fg(Color::Rgb(75, 115, 165)),
         )];
+        let is_diff = matches!(self.code_lang.as_str(), "diff" | "patch");
+        if is_diff {
+            spans.push(Span::styled(line.to_string(), diff_line_style(line)));
+            self.emit_line(spans);
+            return;
+        }
         let trimmed = line.trim_start();
         let is_shell_or_cfg = matches!(
             self.code_lang.as_str(),
@@ -573,9 +795,16 @@ impl Renderer {
                     .add_modifier(Modifier::ITALIC),
             ));
         } else if !is_shell_or_cfg {
-            for (idx, tok) in line.split_inclusive(' ').enumerate() {
+            let mut seen_first = false;
+            for tok in line.split_inclusive(' ') {
                 let t = tok.trim();
-                let color = if idx == 0
+                let is_first_tok = if !t.is_empty() && !seen_first {
+                    seen_first = true;
+                    true
+                } else {
+                    false
+                };
+                let color = if is_first_tok
                     && matches!(
                         t,
                         "fn" | "pub"
@@ -602,8 +831,16 @@ impl Renderer {
                 spans.push(Span::styled(tok.to_string(), Style::default().fg(color)));
             }
         } else {
-            for (idx, tok) in line.split_inclusive(' ').enumerate() {
-                let color = if idx == 0 && !tok.trim().starts_with('-') {
+            let mut seen_first = false;
+            for tok in line.split_inclusive(' ') {
+                let t = tok.trim();
+                let is_first_tok = if !t.is_empty() && !seen_first {
+                    seen_first = true;
+                    true
+                } else {
+                    false
+                };
+                let color = if is_first_tok && !t.starts_with('-') {
                     Color::Rgb(118, 208, 152)
                 } else if tok.trim_start().starts_with('-') {
                     Color::Rgb(105, 190, 225)
@@ -656,7 +893,7 @@ impl Renderer {
             vec![Span::styled(s, Style::default().fg(Color::Rgb(80, 110, 150)))]
         };
 
-        self.emit_line(border_line("┌", "┬", "┐"));
+        self.emit_line(border_line("╭", "┬", "╮"));
         if !self.table_header.is_empty() {
             self.emit_table_row(&self.table_header.clone(), &widths, true);
             self.emit_line(border_line("├", "┼", "┤"));
@@ -665,7 +902,7 @@ impl Renderer {
         for row in &rows {
             self.emit_table_row(row, &widths, false);
         }
-        self.emit_line(border_line("└", "┴", "┘"));
+        self.emit_line(border_line("╰", "┴", "╯"));
     }
 
     fn emit_table_row(&mut self, row: &[String], widths: &[usize], is_header: bool) {
@@ -769,5 +1006,28 @@ mod tests {
             .join("\n");
         assert!(plain.contains(" rust "), "got:\n{plain}");
         assert!(plain.contains("▍ fn x()"), "got:\n{plain}");
+    }
+
+    #[test]
+    fn renders_claude_style_tool_cards_and_diff_and_bold_headings() {
+        let md = "## **Bold Heading**\n\n**✓ Ran** · `ls -la`\n```text\nalpha\nbeta\n```\n\n**✕ Failed** · `diff a b`\n```diff\n-old\n+new\n```\n\n**⛔ Blocked** · `rm -rf /`\n> *(no output)*\n";
+        let lines = render_markdown_lines(md, None, 100);
+        let plain: String = lines
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(plain.contains("● Ran  ls -la"), "got:\n{plain}");
+        assert!(plain.contains("│ alpha"), "got:\n{plain}");
+        assert!(plain.contains("└ beta"), "got:\n{plain}");
+        assert!(plain.contains("● Failed  diff a b"), "got:\n{plain}");
+        assert!(plain.contains("└ +new"), "got:\n{plain}");
+        assert!(plain.contains("● Blocked  rm -rf /"), "got:\n{plain}");
+        assert!(plain.contains("└ (no output)"), "got:\n{plain}");
+        // Tool cards must not emit fenced header label pills (" text " / " diff ")
+        assert!(!plain.contains(" text "), "got:\n{plain}");
+        // Bold inside H2 keeps H2 sky color
+        let h2_line = &lines[0];
+        assert_eq!(h2_line.spans[0].style.fg, Some(Color::Rgb(105, 190, 225)));
     }
 }

@@ -19,10 +19,16 @@ use ratatui::widgets::{
 };
 
 /// Semantic color palette shared across HyprPilot TUI chrome, panes, and cards.
+#[allow(dead_code)]
 mod theme {
     use ratatui::style::Color;
 
     // Surface & border hierarchy
+    pub const BG_CANVAS: Color = Color::Rgb(20, 24, 34);
+    pub const BG_SURFACE: Color = Color::Rgb(15, 19, 27);
+    pub const BG_SURFACE_SUBTLE: Color = Color::Rgb(24, 30, 44);
+    pub const BG_MODAL: Color = Color::Rgb(22, 27, 39);
+
     pub const BORDER_IDLE: Color = Color::Rgb(58, 70, 92);
     pub const BORDER_ACTIVE: Color = Color::Rgb(105, 190, 225);
     pub const BORDER_WARN: Color = Color::Rgb(217, 152, 74);
@@ -35,16 +41,19 @@ mod theme {
     pub const ACCENT_SECONDARY: Color = Color::Rgb(196, 148, 232);
     pub const ACCENT_WARM: Color = Color::Rgb(232, 186, 98);
     pub const ACCENT_OK: Color = Color::Rgb(118, 208, 152);
+    pub const ACCENT_ERR: Color = Color::Rgb(244, 168, 142);
 
     // Typography & subtle fills
     pub const TEXT_PRIMARY: Color = Color::Rgb(236, 240, 246);
     pub const TEXT_SECONDARY: Color = Color::Rgb(168, 180, 198);
-    pub const TEXT_MUTED: Color = Color::Rgb(108, 120, 142);
+    pub const TEXT_MUTED: Color = Color::Rgb(124, 138, 162);
 
     pub const BG_SELECT: Color = Color::Rgb(36, 58, 92);
     pub const BG_COPY_PILL: Color = Color::Rgb(26, 78, 58);
     pub const BG_BADGE_INFO: Color = Color::Rgb(28, 66, 98);
     pub const BG_BADGE_LIVE: Color = Color::Rgb(116, 56, 30);
+    pub const BG_MODE_INSERT: Color = Color::Rgb(28, 66, 98);
+    pub const BG_MODE_NORMAL: Color = Color::Rgb(116, 56, 30);
     pub const BG_CHIP_KEY: Color = Color::Rgb(40, 48, 66);
     pub const BG_CHIP_LABEL: Color = Color::Rgb(26, 32, 44);
     pub const BG_HEADER: Color = Color::Rgb(16, 20, 29);
@@ -180,6 +189,7 @@ fn render_modal_shell(
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(border_color))
+        .style(Style::default().bg(theme::BG_MODAL))
         .title(Span::styled(
             safe_title,
             Style::default()
@@ -233,9 +243,11 @@ fn render_modal_footer(
     let rule = Paragraph::new(Line::from(Span::styled(
         "─".repeat(rule_area.width as usize),
         Style::default().fg(theme::RULE_SUBTLE),
-    )));
+    )))
+    .style(Style::default().bg(theme::BG_MODAL));
     frame.render_widget(rule, rule_area);
-    let bar = Paragraph::new(Line::from(build_keycap_spans(chips, bar_area.width)));
+    let bar = Paragraph::new(Line::from(build_keycap_spans(chips, bar_area.width)))
+        .style(Style::default().bg(theme::BG_MODAL));
     frame.render_widget(bar, bar_area);
 }
 use serde::{Deserialize, Serialize};
@@ -4265,6 +4277,7 @@ impl TuiClient {
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
             .border_style(Style::default().fg(border_color))
+            .style(Style::default().bg(theme::BG_SURFACE))
             .title(Span::styled(
                 title,
                 Style::default()
@@ -4323,7 +4336,7 @@ impl TuiClient {
         } else {
             " + New Chat "
         };
-        let new_w = (new_lbl.chars().count() as u16).min(parts[0].width);
+        let new_w = (new_lbl.width() as u16).min(parts[0].width);
         self.last_new_chat_rect = Some(Rect {
             x: parts[0].x,
             y: parts[0].y,
@@ -4338,7 +4351,7 @@ impl TuiClient {
         let hint_budget = parts[0].width.saturating_sub(new_w + 1) as usize;
         let hint_txt = truncate_ellipsis(&right_hint, hint_budget);
         let pad_w = (parts[0].width as usize)
-            .saturating_sub(new_w as usize + hint_txt.chars().count());
+            .saturating_sub(new_w as usize + hint_txt.width());
         let top_bar = Paragraph::new(Line::from(vec![
             Span::styled(
                 new_lbl,
@@ -4368,7 +4381,8 @@ impl TuiClient {
 
         let list_area = parts[3];
         self.last_history_list_rect = Some(list_area);
-        let card_w = list_area.width as usize;
+        // Reserve 1 column on the right for the inner scrollbar so it never clips item text.
+        let card_w = list_area.width.saturating_sub(1) as usize;
         let text_max = card_w.saturating_sub(4).max(6);
 
         if self.snap.history.is_empty() {
@@ -4462,7 +4476,7 @@ impl TuiClient {
                         theme::TEXT_MUTED
                     };
 
-                    // Compact 2-row card surface (fits ~10+ chats on 24-row terminals)
+                    // Separated 3-row card rhythm (title + metadata + blank spacer row)
                     ListItem::new(vec![
                         Line::from(vec![
                             Span::styled(
@@ -4490,12 +4504,13 @@ impl TuiClient {
                             Span::styled(sub_txt, Style::default().fg(sub_fg).bg(card_bg)),
                             Span::styled(" ".repeat(sub_pad), Style::default().bg(card_bg)),
                         ]),
+                        Line::from(""),
                     ])
                 })
                 .collect();
 
             frame.render_stateful_widget(List::new(items), list_area, &mut self.history_state);
-            let viewport_items = (list_area.height / 2).max(1) as usize;
+            let viewport_items = (list_area.height / 3).max(1) as usize;
             render_inner_scrollbar(
                 frame,
                 list_area,
@@ -4545,6 +4560,7 @@ impl TuiClient {
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
             .border_style(Style::default().fg(border_color))
+            .style(Style::default().bg(theme::BG_SURFACE))
             .title(Span::styled(
                 panel_title,
                 Style::default()
@@ -5092,6 +5108,32 @@ impl TuiClient {
         // Pre-wrap multi-line prompt input at exact char cursor (shows muted placeholder when empty)
         let input_inner_w = center_area.width.saturating_sub(2).max(20) as usize;
         let mut wrapped_input: Vec<Line<'static>> = Vec::new();
+        if !self.pending_attachments.is_empty() {
+            let mut chip_spans = vec![Span::styled(
+                " 📎 ",
+                Style::default()
+                    .fg(theme::ACCENT_PRIMARY)
+                    .add_modifier(Modifier::BOLD),
+            )];
+            let mut used = 4usize;
+            for att in &self.pending_attachments {
+                let chip = format!(" {} ", truncate_ellipsis(&att.filename, 22));
+                let cw = chip.width();
+                if used + cw + 1 > input_inner_w {
+                    break;
+                }
+                chip_spans.push(Span::styled(
+                    chip,
+                    Style::default()
+                        .bg(theme::BG_BADGE_INFO)
+                        .fg(theme::ACCENT_PRIMARY)
+                        .add_modifier(Modifier::BOLD),
+                ));
+                chip_spans.push(Span::raw(" "));
+                used += cw + 1;
+            }
+            wrapped_input.push(Line::from(chip_spans));
+        }
         if self.input.is_empty() {
             let mut spans = vec![Span::styled(
                 " ❯ ",
@@ -5100,7 +5142,7 @@ impl TuiClient {
                     .add_modifier(Modifier::BOLD),
             )];
             if self.vim_mode == VimMode::Insert {
-                spans.push(Span::styled("█", Style::default().fg(theme::ACCENT_PRIMARY)));
+                spans.push(Span::styled("▎", Style::default().fg(theme::ACCENT_PRIMARY)));
             }
             let ph = truncate_ellipsis(
                 "Ask anything… (Shift+Enter: newline, Esc: Normal)",
@@ -5135,7 +5177,7 @@ impl TuiClient {
                     if !before.is_empty() {
                         line_spans.push(Span::styled(before, Style::default().fg(theme::TEXT_PRIMARY)));
                     }
-                    line_spans.push(Span::styled("█", Style::default().fg(theme::ACCENT_PRIMARY)));
+                    line_spans.push(Span::styled("▎", Style::default().fg(theme::ACCENT_PRIMARY)));
                     if !after.is_empty() {
                         line_spans.push(Span::styled(after, Style::default().fg(theme::TEXT_PRIMARY)));
                     }
@@ -5176,8 +5218,8 @@ impl TuiClient {
         // Cohesive width-adaptive header pills + Vim Mode indicator
         let spinner = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"][self.tick % 10];
         let (mode_text, mode_bg) = match self.vim_mode {
-            VimMode::Insert => (" INSERT ", Color::Rgb(22, 110, 68)),
-            VimMode::Normal => (" NORMAL ", Color::Rgb(30, 88, 146)),
+            VimMode::Insert => (" INSERT ", theme::BG_MODE_INSERT),
+            VimMode::Normal => (" NORMAL ", theme::BG_MODE_NORMAL),
             VimMode::Search => (" SEARCH ", Color::Rgb(144, 102, 24)),
             VimMode::Command => (" CMD ", Color::Rgb(120, 54, 136)),
         };
@@ -5189,7 +5231,7 @@ impl TuiClient {
                 .add_modifier(Modifier::BOLD),
         );
 
-        let brand_text = if chunks[0].width < 68 {
+        let brand_text = if chunks[0].width < 92 {
             " ✦ "
         } else {
             " ✦ HyprPilot "
@@ -5436,7 +5478,11 @@ impl TuiClient {
                 Style::default().fg(theme::TEXT_SECONDARY),
             )));
             lines.push(Line::from(Span::styled(
-                "Esc: Normal  ·  Ctrl+P: Provider  ·  Ctrl+M: Model  ·  Ctrl+K: API Keys  ·  ?: Help",
+                "Esc: Normal  ·  Ctrl+P: Provider  ·  Ctrl+M: Model",
+                Style::default().fg(theme::TEXT_MUTED),
+            )));
+            lines.push(Line::from(Span::styled(
+                "Ctrl+K: API Keys  ·  Ctrl+E: Preview  ·  ?: Help",
                 Style::default().fg(theme::TEXT_MUTED),
             )));
             if !self.snap.provider_id.is_empty()
@@ -5683,6 +5729,7 @@ impl TuiClient {
         };
         let input_box = Paragraph::new(wrapped_input)
             .scroll((input_scroll, 0))
+            .style(Style::default().bg(theme::BG_SURFACE))
             .block(
                 Block::default()
                     .borders(Borders::ALL)
@@ -5838,9 +5885,10 @@ impl TuiClient {
                 ("Ctrl+M", "Model", MouseAction::OpenModel),
                 ("Ctrl+K", "Keys", MouseAction::OpenApiKeys),
                 ("Ctrl+E", "Preview", MouseAction::TogglePreview),
-                ("?", "Help", MouseAction::OpenHelp),
+                ("F1", "Help", MouseAction::OpenHelp),
             ]))),
-        };
+        }
+        .style(Style::default().bg(theme::BG_HEADER));
         frame.render_widget(footer, chunks[3]);
 
         // Modals
@@ -7165,17 +7213,16 @@ impl TuiClient {
                 let area = centered_rect(76, 48, frame.area());
                 self.last_modal_rect = Some(area);
                 let title = if is_ssh {
-                    format!(" 🔑 {} ", req.title)
+                    format!(" 🔒 {} ", req.title)
                 } else {
                     format!(" ⚠ {} ", req.title)
                 };
-                let inner = render_modal_shell(
-                    frame,
-                    area,
-                    &title,
-                    theme::BORDER_WARN,
-                    theme::ACCENT_WARM,
-                );
+                let (b_col, t_col) = if is_ssh {
+                    (theme::BORDER_ACTIVE, theme::ACCENT_PRIMARY)
+                } else {
+                    (theme::BORDER_WARN, theme::ACCENT_WARM)
+                };
+                let inner = render_modal_shell(frame, area, &title, b_col, t_col);
                 if inner.height < 6 || inner.width < 32 {
                     return;
                 }
@@ -7744,33 +7791,66 @@ fn render_styled_message(
     stats: Option<&ResponseStats>,
 ) {
     if role == "user" {
+        let parsed = hyprpilot::attachments::extract_prompt_parts(content);
+        if !parsed.images.is_empty() {
+            let mut chip_spans = vec![
+                Span::styled(
+                    " ┃ ",
+                    Style::default()
+                        .fg(theme::ACCENT_PRIMARY)
+                        .bg(theme::BG_SURFACE_SUBTLE)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled("  ", Style::default().bg(theme::BG_SURFACE_SUBTLE)),
+            ];
+            for (idx, img) in parsed.images.iter().enumerate() {
+                if idx > 0 {
+                    chip_spans.push(Span::styled(" ", Style::default().bg(theme::BG_SURFACE_SUBTLE)));
+                }
+                chip_spans.push(Span::styled(
+                    format!(" 📎 {} ", truncate_ellipsis(&img.filename, 28)),
+                    Style::default()
+                        .bg(theme::BG_BADGE_INFO)
+                        .fg(theme::ACCENT_PRIMARY)
+                        .add_modifier(Modifier::BOLD),
+                ));
+            }
+            out.push(Line::from(chip_spans));
+        }
         let mut any_line = false;
-        for (i, line) in content.lines().enumerate() {
+        for (i, line) in parsed.text.trim_end().lines().enumerate() {
             any_line = true;
             let lead = if i == 0 {
                 Span::styled(
                     "❯ ",
                     Style::default()
                         .fg(theme::ACCENT_BRAND)
+                        .bg(theme::BG_SURFACE_SUBTLE)
                         .add_modifier(Modifier::BOLD),
                 )
             } else {
-                Span::raw("  ")
+                Span::styled("  ", Style::default().bg(theme::BG_SURFACE_SUBTLE))
             };
             let raw = Line::from(vec![
                 Span::styled(
                     " ┃ ",
                     Style::default()
                         .fg(theme::ACCENT_PRIMARY)
+                        .bg(theme::BG_SURFACE_SUBTLE)
                         .add_modifier(Modifier::BOLD),
                 ),
                 lead,
-                Span::styled(line.to_string(), Style::default().fg(theme::TEXT_PRIMARY)),
+                Span::styled(
+                    line.to_string(),
+                    Style::default()
+                        .fg(theme::TEXT_PRIMARY)
+                        .bg(theme::BG_SURFACE_SUBTLE),
+                ),
             ]);
             let mut wrapped = wrap_styled_line_preserving_prefix(raw, 2, max_width);
             for cont in wrapped.iter_mut().skip(1) {
                 if cont.spans.len() > 1 {
-                    cont.spans[1] = Span::raw("  ");
+                    cont.spans[1] = Span::styled("  ", Style::default().bg(theme::BG_SURFACE_SUBTLE));
                 }
             }
             out.extend(wrapped);
@@ -7781,12 +7861,14 @@ fn render_styled_message(
                     " ┃ ",
                     Style::default()
                         .fg(theme::ACCENT_PRIMARY)
+                        .bg(theme::BG_SURFACE_SUBTLE)
                         .add_modifier(Modifier::BOLD),
                 ),
                 Span::styled(
                     "❯ ",
                     Style::default()
                         .fg(theme::ACCENT_BRAND)
+                        .bg(theme::BG_SURFACE_SUBTLE)
                         .add_modifier(Modifier::BOLD),
                 ),
             ]));
@@ -7826,7 +7908,7 @@ fn render_styled_message(
         if !any_line {
             out.push(Line::from(Span::styled(
                 " ┃ Request failed",
-                Style::default().fg(theme::ACCENT_BRAND),
+                Style::default().fg(theme::ACCENT_ERR),
             )));
         }
         out.push(Line::from(""));
@@ -7876,16 +7958,24 @@ fn render_styled_message(
     let md_lines =
         render_markdown_lines_cached(content, Some(indent), max_width.saturating_sub(3).max(30));
     for line in md_lines {
-        let pfx_cnt = if line
-            .spans
-            .get(1)
-            .is_some_and(|s| s.content.as_ref() == "▍ " || s.content.as_ref().starts_with('▎'))
+        let pfx_tok = line.spans.get(1).map(|s| s.content.as_ref());
+        let is_end_connector = pfx_tok == Some("└ ");
+        let pfx_cnt = if matches!(pfx_tok, Some("▍ ") | Some("│ ") | Some("└ "))
+            || pfx_tok.is_some_and(|c| c.starts_with('▎'))
         {
             2
         } else {
             1
         };
-        out.extend(wrap_styled_line_preserving_prefix(line, pfx_cnt, max_width));
+        let mut wrapped = wrap_styled_line_preserving_prefix(line, pfx_cnt, max_width);
+        if is_end_connector {
+            for cont in wrapped.iter_mut().skip(1) {
+                if cont.spans.len() > 1 {
+                    cont.spans[1] = Span::raw("  ");
+                }
+            }
+        }
+        out.extend(wrapped);
     }
 
     if let Some(st) = stats {

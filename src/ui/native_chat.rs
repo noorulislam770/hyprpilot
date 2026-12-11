@@ -87,8 +87,8 @@ fn greeting_for_hour(hour: u32) -> &'static str {
 /// space, never narrower than a comfortable reading width and capped so lines stay readable
 /// on ultra-wide windows.
 fn thread_column_width(available: i32) -> i32 {
-    const MIN: i32 = 760;
-    const MAX: i32 = 1200;
+    const MIN: i32 = 720;
+    const MAX: i32 = 880;
     ((available as f64 * 0.84).round() as i32).clamp(MIN, MAX)
 }
 
@@ -153,12 +153,16 @@ struct ChatState {
     linux_btn: gtk4::ToggleButton,
     agent_btn: gtk4::ToggleButton,
     agent_prompt_banner: gtk4::Box,
+    agent_prompt_icon: gtk4::Image,
     agent_prompt_title: gtk4::Label,
+    agent_prompt_badge: gtk4::Label,
+    agent_prompt_cmd: gtk4::Label,
     agent_prompt_detail: gtk4::Label,
     agent_password_entry: gtk4::PasswordEntry,
     agent_approve_btn: gtk4::Button,
     pending_agent_request_id: Option<u64>,
     last_responded_agent_request_id: Option<u64>,
+    hint_keys: gtk4::Label,
     status_lbl: gtk4::Label,
     /// Set by Edit on an earlier user message: (conversation, messages kept before it).
     /// The next Send then branches the chat instead of appending to it.
@@ -471,12 +475,17 @@ impl NativeChatPane {
         composer.set_wrap_mode(gtk4::WrapMode::WordChar);
         composer.set_hexpand(true);
         composer.set_accepts_tab(false);
+        composer.set_top_margin(4);
+        composer.set_bottom_margin(4);
+        composer.set_left_margin(8);
+        composer.set_right_margin(8);
+        composer.set_pixels_inside_wrap(3);
         composer.update_property(&[gtk4::accessible::Property::Label("Message HyprPilot")]);
 
         let comp_scroll = gtk4::ScrolledWindow::new();
         comp_scroll.set_hexpand(true);
-        comp_scroll.set_min_content_height(48);
-        comp_scroll.set_max_content_height(220);
+        comp_scroll.set_min_content_height(36);
+        comp_scroll.set_max_content_height(200);
         comp_scroll.set_propagate_natural_height(true);
         comp_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         comp_scroll.set_child(Some(&composer));
@@ -492,14 +501,39 @@ impl NativeChatPane {
         composer_overlay.set_child(Some(&comp_scroll));
         composer_overlay.add_overlay(&placeholder_lbl);
 
-        let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+        let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
         controls.add_css_class("composer-controls");
 
         let provider_dropdown = gtk4::DropDown::from_strings(&[]);
         provider_dropdown.add_css_class("hypr-composer-picker");
         provider_dropdown.set_tooltip_text(Some("Switch provider (Ctrl+P / F2)"));
         provider_dropdown.set_enable_search(true);
+        provider_dropdown.set_valign(gtk4::Align::Center);
         {
+            let prov_btn_factory = gtk4::SignalListItemFactory::new();
+            prov_btn_factory.connect_setup(|_, list_item| {
+                let Some(item) = list_item.downcast_ref::<gtk4::ListItem>() else {
+                    return;
+                };
+                let lbl = gtk4::Label::new(None);
+                lbl.set_xalign(0.0);
+                lbl.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
+                lbl.set_max_width_chars(16);
+                item.set_child(Some(&lbl));
+            });
+            prov_btn_factory.connect_bind(|_, list_item| {
+                let Some(item) = list_item.downcast_ref::<gtk4::ListItem>() else {
+                    return;
+                };
+                let Some(obj) = item.item().and_downcast::<gtk4::StringObject>() else {
+                    return;
+                };
+                if let Some(lbl) = item.child().and_downcast::<gtk4::Label>() {
+                    lbl.set_text(&obj.string());
+                }
+            });
+            provider_dropdown.set_factory(Some(&prov_btn_factory));
+
             let cfg_for_factory = config.clone();
             let prov_factory = gtk4::SignalListItemFactory::new();
             prov_factory.connect_setup(|_, list_item| {
@@ -556,7 +590,32 @@ impl NativeChatPane {
         model_dropdown.add_css_class("hypr-composer-picker");
         model_dropdown.set_tooltip_text(Some("Switch model (Ctrl+M / F3)"));
         model_dropdown.set_enable_search(true);
+        model_dropdown.set_valign(gtk4::Align::Center);
         {
+            let model_btn_factory = gtk4::SignalListItemFactory::new();
+            model_btn_factory.connect_setup(|_, list_item| {
+                let Some(item) = list_item.downcast_ref::<gtk4::ListItem>() else {
+                    return;
+                };
+                let lbl = gtk4::Label::new(None);
+                lbl.set_xalign(0.0);
+                lbl.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
+                lbl.set_max_width_chars(24);
+                item.set_child(Some(&lbl));
+            });
+            model_btn_factory.connect_bind(|_, list_item| {
+                let Some(item) = list_item.downcast_ref::<gtk4::ListItem>() else {
+                    return;
+                };
+                let Some(obj) = item.item().and_downcast::<gtk4::StringObject>() else {
+                    return;
+                };
+                if let Some(lbl) = item.child().and_downcast::<gtk4::Label>() {
+                    lbl.set_text(&obj.string());
+                }
+            });
+            model_dropdown.set_factory(Some(&model_btn_factory));
+
             let model_factory = gtk4::SignalListItemFactory::new();
             model_factory.connect_setup(|_, list_item| {
                 let Some(item) = list_item.downcast_ref::<gtk4::ListItem>() else {
@@ -615,12 +674,13 @@ impl NativeChatPane {
 
         let attach_btn = gtk4::Button::from_icon_name("hp-plus-symbolic");
         attach_btn.add_css_class("flat");
-        attach_btn.add_css_class("hypr-header-action");
         attach_btn.add_css_class("hypr-attach-btn");
+        attach_btn.set_valign(gtk4::Align::Center);
         attach_btn.set_tooltip_text(Some("Attach file or image (PNG/JPG/WebP, PDF, code/text)"));
 
         let linux_btn = gtk4::ToggleButton::with_label("Linux Quick");
         linux_btn.add_css_class("hypr-mode-chip");
+        linux_btn.set_valign(gtk4::Align::Center);
         linux_btn.set_tooltip_text(Some(
             "Concise Arch / Linux answers with copyable commands (Ctrl+L)",
         ));
@@ -629,6 +689,7 @@ impl NativeChatPane {
         let agent_btn = gtk4::ToggleButton::with_label("Agent");
         agent_btn.add_css_class("hypr-mode-chip");
         agent_btn.add_css_class("hypr-agent-chip");
+        agent_btn.set_valign(gtk4::Align::Center);
         agent_btn.set_tooltip_text(Some(
             "System Agent Mode (Alt+A): auto-runs read & new-file tools, SSH diffs; asks permission before modifying/deleting",
         ));
@@ -640,12 +701,14 @@ impl NativeChatPane {
         let stop_btn = gtk4::Button::from_icon_name("hp-stop-symbolic");
         stop_btn.add_css_class("hypr-stop-btn");
         stop_btn.add_css_class("circular");
+        stop_btn.set_valign(gtk4::Align::Center);
         stop_btn.set_tooltip_text(Some("Stop generating (Ctrl+X)"));
         stop_btn.set_visible(false);
 
         let send_btn = gtk4::Button::from_icon_name("hp-send-symbolic");
         send_btn.add_css_class("hypr-send-btn");
         send_btn.add_css_class("circular");
+        send_btn.set_valign(gtk4::Align::Center);
         send_btn.set_tooltip_text(Some("Send (Enter)"));
         send_btn.update_property(&[gtk4::accessible::Property::Label("Send message")]);
         send_btn.set_sensitive(false);
@@ -672,41 +735,66 @@ impl NativeChatPane {
         hint_row.add_css_class("hypr-composer-hint");
         hint_row.set_halign(gtk4::Align::Center);
         let hint_keys = gtk4::Label::new(Some("Enter to send · Shift+Enter for a new line"));
+        hint_keys.set_visible(has_provider);
         hint_row.append(&w_badge);
         hint_row.append(&hint_keys);
 
         // Interactive System Agent banner (shown when a mutating command needs approval or
         // an SSH host requires an interactive masked password).
-        let agent_prompt_banner = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        let agent_prompt_banner = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
         agent_prompt_banner.add_css_class("hypr-agent-banner");
         agent_prompt_banner.set_visible(false);
 
+        let agent_hdr = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let agent_prompt_icon = gtk4::Image::from_icon_name("hp-warning-symbolic");
+        agent_prompt_icon.add_css_class("hypr-agent-banner-icon");
+        agent_prompt_icon.set_valign(gtk4::Align::Center);
         let agent_prompt_title = gtk4::Label::new(None);
         agent_prompt_title.add_css_class("hypr-agent-banner-title");
         agent_prompt_title.set_xalign(0.0);
+        agent_prompt_title.set_hexpand(true);
         agent_prompt_title.set_wrap(true);
+        let agent_prompt_badge = gtk4::Label::new(Some("Approval Required"));
+        agent_prompt_badge.add_css_class("hypr-agent-badge");
+        agent_prompt_badge.set_valign(gtk4::Align::Center);
+        agent_hdr.append(&agent_prompt_icon);
+        agent_hdr.append(&agent_prompt_title);
+        agent_hdr.append(&agent_prompt_badge);
+
+        let agent_prompt_cmd = gtk4::Label::new(None);
+        agent_prompt_cmd.add_css_class("hypr-agent-banner-cmd");
+        agent_prompt_cmd.set_xalign(0.0);
+        agent_prompt_cmd.set_wrap(true);
+        agent_prompt_cmd.set_selectable(true);
 
         let agent_prompt_detail = gtk4::Label::new(None);
-        agent_prompt_detail.add_css_class("hypr-agent-banner-detail");
+        agent_prompt_detail.add_css_class("hypr-agent-banner-desc");
         agent_prompt_detail.set_xalign(0.0);
         agent_prompt_detail.set_wrap(true);
         agent_prompt_detail.set_selectable(true);
 
         let agent_password_entry = gtk4::PasswordEntry::new();
+        agent_password_entry.add_css_class("hypr-agent-password");
         agent_password_entry.set_show_peek_icon(true);
         agent_password_entry.set_placeholder_text(Some("Enter SSH password (never saved)"));
         agent_password_entry.set_visible(false);
 
         let agent_btn_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        agent_btn_row.set_halign(gtk4::Align::End);
+        let agent_hint_lbl = gtk4::Label::new(Some("Read-only & new files run automatically"));
+        agent_hint_lbl.add_css_class("hypr-composer-hint");
+        agent_hint_lbl.set_hexpand(true);
+        agent_hint_lbl.set_xalign(0.0);
         let agent_reject_btn = gtk4::Button::with_label("Reject");
         agent_reject_btn.add_css_class("flat");
+        agent_reject_btn.add_css_class("hypr-agent-reject");
         let agent_approve_btn = gtk4::Button::with_label("Approve");
-        agent_approve_btn.add_css_class("suggested-action");
+        agent_approve_btn.add_css_class("hypr-agent-approve");
+        agent_btn_row.append(&agent_hint_lbl);
         agent_btn_row.append(&agent_reject_btn);
         agent_btn_row.append(&agent_approve_btn);
 
-        agent_prompt_banner.append(&agent_prompt_title);
+        agent_prompt_banner.append(&agent_hdr);
+        agent_prompt_banner.append(&agent_prompt_cmd);
         agent_prompt_banner.append(&agent_prompt_detail);
         agent_prompt_banner.append(&agent_password_entry);
         agent_prompt_banner.append(&agent_btn_row);
@@ -824,12 +912,16 @@ impl NativeChatPane {
             linux_btn: linux_btn.clone(),
             agent_btn: agent_btn.clone(),
             agent_prompt_banner,
+            agent_prompt_icon,
             agent_prompt_title,
+            agent_prompt_badge,
+            agent_prompt_cmd,
             agent_prompt_detail,
             agent_password_entry: agent_password_entry.clone(),
             agent_approve_btn: agent_approve_btn.clone(),
             pending_agent_request_id: None,
             last_responded_agent_request_id: None,
+            hint_keys,
             status_lbl,
             branch_target: None,
             edit_banner,
@@ -1625,7 +1717,7 @@ impl NativeChatPane {
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         let prov_list = gtk4::StringList::new(&refs);
 
-        let (dropdown, linux_btn, agent_btn, w_badge, status_lbl, current_streaming) = {
+        let (dropdown, linux_btn, agent_btn, w_badge, hint_keys, status_lbl, current_streaming) = {
             let mut st = self.state.borrow_mut();
             st.syncing = true;
             st.provider_ids = ids;
@@ -1636,9 +1728,21 @@ impl NativeChatPane {
                     let changed = st.pending_agent_request_id != Some(req.request_id);
                     st.pending_agent_request_id = Some(req.request_id);
                     let is_ssh = req.kind == crate::agent::AgentPromptKind::SshPassword;
+                    st.agent_prompt_icon.set_icon_name(Some(if is_ssh {
+                        "hp-lock-symbolic"
+                    } else {
+                        "hp-warning-symbolic"
+                    }));
                     st.agent_prompt_title.set_text(&req.title);
-                    st.agent_prompt_detail
-                        .set_text(&format!("{}\n{}", req.command, req.detail));
+                    st.agent_prompt_badge.set_text(if is_ssh {
+                        "SSH Auth"
+                    } else {
+                        "Approval Required"
+                    });
+                    st.agent_prompt_cmd.set_text(&req.command);
+                    st.agent_prompt_cmd
+                        .set_visible(!req.command.trim().is_empty());
+                    st.agent_prompt_detail.set_text(&req.detail);
                     st.agent_password_entry.set_visible(is_ssh);
                     st.agent_approve_btn
                         .set_label(if is_ssh { "Connect" } else { "Approve" });
@@ -1662,6 +1766,7 @@ impl NativeChatPane {
                 st.linux_btn.clone(),
                 st.agent_btn.clone(),
                 st.w_badge.clone(),
+                st.hint_keys.clone(),
                 st.status_lbl.clone(),
                 st.current_streaming,
             )
@@ -1683,11 +1788,14 @@ impl NativeChatPane {
         if gs.provider_name.trim().is_empty() || gs.provider_name == "None" {
             w_badge.set_text("No provider configured — open Settings (Ctrl+,)");
             w_badge.set_visible(true);
+            hint_keys.set_visible(false);
         } else if active_missing_key {
             w_badge.set_text("No API key for active provider — open Settings (Ctrl+,)");
             w_badge.set_visible(true);
+            hint_keys.set_visible(false);
         } else {
             w_badge.set_visible(false);
+            hint_keys.set_visible(true);
         }
         if !current_streaming {
             // A failed reply is already shown as an error card in the thread; repeating it in
@@ -1882,6 +1990,12 @@ impl NativeChatPane {
                 .strip_suffix(" (branch)")
                 .unwrap_or(&conv.title);
 
+            if is_active {
+                let bar = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                bar.add_css_class("hypr-recent-active-bar");
+                bar.set_valign(gtk4::Align::Center);
+                row_box.append(&bar);
+            }
             if is_streaming {
                 let dot = gtk4::Label::new(Some("●"));
                 dot.add_css_class("hypr-recent-live-dot");
@@ -1910,7 +2024,7 @@ impl NativeChatPane {
 
             // Row overflow menu: Pin/Unpin, Rename, Delete (revealed on hover/focus/active).
             let row_menu_box = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
-            row_menu_box.add_css_class("hypr-menu");
+            row_menu_box.add_css_class("hypr-row-menu");
             let row_pop = gtk4::Popover::new();
             row_pop.set_child(Some(&row_menu_box));
             row_pop.set_has_arrow(false);
@@ -2239,11 +2353,13 @@ impl NativeChatPane {
             chips_box.remove(&child);
         }
         chips_box.set_visible(!names.is_empty());
-        for (idx, name, is_img) in names {
+        for (idx, name, _is_img) in names {
             let chip = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
             chip.add_css_class("hypr-attach-chip");
-            let icon = if is_img { "🖼" } else { "📄" };
-            let lbl = gtk4::Label::new(Some(&format!("{icon} {name}")));
+            let icon_img = gtk4::Image::from_icon_name("hp-file-symbolic");
+            icon_img.add_css_class("hypr-attach-chip-icon");
+            icon_img.set_valign(gtk4::Align::Center);
+            let lbl = gtk4::Label::new(Some(&name));
             lbl.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
             lbl.set_max_width_chars(24);
             let rm = gtk4::Button::from_icon_name("hp-close-symbolic");
@@ -2260,6 +2376,7 @@ impl NativeChatPane {
                 }
                 pane_c.refresh_attachment_chips();
             });
+            chip.append(&icon_img);
             chip.append(&lbl);
             chip.append(&rm);
             chips_box.insert(&chip, -1);
@@ -2592,11 +2709,13 @@ impl NativeChatPane {
         avatar.set_valign(gtk4::Align::Center);
         let name = gtk4::Label::new(Some("HyprPilot"));
         name.add_css_class("hypr-reply-name");
+        name.set_valign(gtk4::Align::Center);
         header.append(&avatar);
         header.append(&name);
         if let Some(m) = model.filter(|m| !m.trim().is_empty()) {
             let chip = gtk4::Label::new(Some(m));
             chip.add_css_class("hypr-model-chip");
+            chip.set_valign(gtk4::Align::Center);
             chip.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
             chip.set_max_width_chars(36);
             header.append(&chip);
@@ -2948,11 +3067,11 @@ mod tests {
 
     #[test]
     fn thread_column_scales_with_window_within_readable_bounds() {
-        assert_eq!(thread_column_width(600), 760); // small floating window: reading minimum
+        assert_eq!(thread_column_width(600), 720); // small floating window: reading minimum
         assert_eq!(thread_column_width(1000), 840);
-        assert_eq!(thread_column_width(1348), 1132); // 1637px window with sidebar open
-        assert_eq!(thread_column_width(1637), 1200); // capped on very wide windows
-        assert_eq!(thread_column_width(3000), 1200);
+        assert_eq!(thread_column_width(1348), 880); // capped at comfortable editorial width
+        assert_eq!(thread_column_width(1637), 880);
+        assert_eq!(thread_column_width(3000), 880);
     }
 
     #[test]

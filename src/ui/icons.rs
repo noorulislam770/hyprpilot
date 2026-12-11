@@ -121,6 +121,30 @@ const ICONS: &[(&str, &str)] = &[
         "hp-pin-symbolic",
         r#"<path d="M9.8 1.4l4.8 4.8-1.1 1.1-1.1-.6-2.7 2.7.5 2.4-1.1 1.1-2.5-2.5-3.9 3.9-1.1-1.1 3.9-3.9-2.5-2.5 1.1-1.1 2.4.5 2.7-2.7-.6-1.1z"/>"#,
     ),
+    (
+        "hp-plus-symbolic",
+        r#"<path d="M7.25 2.5h1.5v4.75h4.75v1.5H8.75v4.75h-1.5V8.75H2.5v-1.5h4.75z"/>"#,
+    ),
+    (
+        "hp-sparkle-symbolic",
+        r#"<path d="M8 1l1.7 5.3L15 8l-5.3 1.7L8 15l-1.7-5.3L1 8l5.3-1.7z"/>"#,
+    ),
+    (
+        "hp-warning-symbolic",
+        r#"<path fill-rule="evenodd" d="M7.13 2.1a1 1 0 0 1 1.74 0l5.45 9.54A1 1 0 0 1 13.45 13H2.55a1 1 0 0 1-.87-1.36zM7.25 5.5v4h1.5v-4zm0 5.1v1.4h1.5v-1.4z"/>"#,
+    ),
+    (
+        "hp-terminal-symbolic",
+        r#"<path fill-rule="evenodd" d="M2 3h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 14 13H2a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 2 3zm0 1.4a.1.1 0 0 0-.1.1v7c0 .06.04.1.1.1h12a.1.1 0 0 0 .1-.1v-7a.1.1 0 0 0-.1-.1z"/><path d="M4.2 6.2l2.1 1.8-2.1 1.8.95 1.1L8.4 8 5.15 5.1z"/><path d="M8.5 9.8h3.3V11H8.5z"/>"#,
+    ),
+    (
+        "hp-chevron-down-symbolic",
+        r#"<path d="M2.4 5.2L8 10.8l5.6-5.6 1.1 1.1L8 13 1.3 6.3z"/>"#,
+    ),
+    (
+        "hp-lock-symbolic",
+        r#"<path fill-rule="evenodd" d="M5 6V4.5a3 3 0 1 1 6 0V6h1a1.5 1.5 0 0 1 1.5 1.5v5.5a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 13V7.5A1.5 1.5 0 0 1 4 6zm1.4-1.5V6h3.2V4.5a1.6 1.6 0 1 0-3.2 0zM4 7.4a.1.1 0 0 0-.1.1V13c0 .06.04.1.1.1h8a.1.1 0 0 0 .1-.1V7.5a.1.1 0 0 0-.1-.1z"/>"#,
+    ),
 ];
 
 const APP_ICON_SVG: &str = include_str!("../../assets/dev.noor.HyprPilot.svg");

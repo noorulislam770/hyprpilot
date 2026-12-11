@@ -1,6 +1,6 @@
 # Maintainer: Noorul Islam <noorulislam770@users.noreply.github.com>
 pkgname=hyprpilot-bin
-pkgver=0.19.2
+pkgver=0.20.0
 pkgrel=1
 pkgdesc="Lightweight AI assistant (GTK4 GUI + Ratatui TUI + shared daemon + preview engine)"
 arch=('x86_64')

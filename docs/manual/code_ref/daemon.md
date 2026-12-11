@@ -70,7 +70,7 @@ pub fn wire_messages_from_db(msgs: Vec<ChatMessage>) -> Vec<WireMessage>
 
 - **What it does**: Converts stored messages into wire messages, decoding per-response stats.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-459), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2126)
+- **Called by**: [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-459), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2240)
 
 <a id="fn-src-daemon-rs-daemoncmd-mutates_config-237"></a>
 
@@ -394,7 +394,7 @@ pub fn from_sender(tx: mpsc::UnboundedSender<DaemonCmd>) -> Self
 
 - **What it does**: Executes `from sender` on `DaemonHandle`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-8467)
+- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-8557)
 
 <a id="fn-src-daemon-rs-daemonhandle-send-2019"></a>
 
@@ -442,7 +442,7 @@ pub fn connect_or_spawn_daemon( role: ClientKind, ) -> Result<(DaemonHandle, mps
 
 - **What it does**: Establishes connection and initializes client state `connect or spawn daemon`; calls `daemon_socket_path`, `ensure_private_dir`, `try_connect_matching_build`, `try_acquire_pid_lock`.
 - **Calls**: [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-317), [`ensure_private_dir`](#fn-src-daemon-rs-ensure_private_dir-615), [`try_connect_matching_build`](#fn-src-daemon-rs-try_connect_matching_build-2158), [`try_acquire_pid_lock`](#fn-src-daemon-rs-try_acquire_pid_lock-581), [`spawn_daemon_process`](#fn-src-daemon-rs-spawn_daemon_process-2200)
-- **Called by**: [`NativeChatPane::connect_daemon_in_background`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1034), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-821), [`TuiClient::poll_connection`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_connection-1100)
+- **Called by**: [`NativeChatPane::connect_daemon_in_background`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1126), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-833), [`TuiClient::poll_connection`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_connection-1112)
 
 <a id="fn-src-daemon-rs-read_line_unbuffered-2138"></a>
 

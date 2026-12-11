@@ -1,6 +1,6 @@
 [package]
 name = "hyprpilot"
-version = "0.19.2"
+version = "0.20.0"
 edition = "2024"
 rust-version = "1.92"
 description = "Lightweight Copilot-style AI assistant for Arch Linux & Hyprland with native API streaming and persistent WebKitGTK web portals"

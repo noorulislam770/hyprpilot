@@ -11,6 +11,14 @@ const INLINE_PREVIEW_HEIGHT: i32 = 360;
 
 pub type PreviewCallback = Rc<dyn Fn(PreviewKind, String, String)>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolCardStatus {
+    Ok,
+    Blocked,
+    Rejected,
+    Failed,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MdBlock {
     Heading { level: u8, pango: String },
@@ -18,6 +26,13 @@ pub enum MdBlock {
     ListItem { bullet: String, indent: usize, pango: String },
     Blockquote { pango: String },
     Code { lang: String, code: String },
+    ToolCard {
+        status: ToolCardStatus,
+        verb: String,
+        summary: String,
+        lang: String,
+        output: Option<String>,
+    },
     Table { headers: Vec<String>, rows: Vec<Vec<String>> },
     Rule,
 }
@@ -315,7 +330,7 @@ pub fn parse_markdown_blocks(input: &str) -> Vec<MdBlock> {
                         ("#EDF2F8", "#9E4725")
                     };
                     cur_pango.push_str(&format!(
-                        "<tt><span background=\"{bg}\" foreground=\"{fg}\"> {esc} </span></tt>"
+                        "<tt><span background=\"{bg}\" foreground=\"{fg}\" size=\"93%\"> {esc} </span></tt>"
                     ));
                 }
             }
@@ -372,7 +387,88 @@ pub fn parse_markdown_blocks(input: &str) -> Vec<MdBlock> {
             code: code_buf.trim_end().to_string(),
         });
     }
-    blocks
+    coalesce_tool_cards(blocks)
+}
+
+/// Collapses `format_tool_card_markdown` paragraph + fenced-output pairs into dedicated
+/// [`MdBlock::ToolCard`] widgets without altering the persisted SQLite Markdown format.
+fn coalesce_tool_cards(blocks: Vec<MdBlock>) -> Vec<MdBlock> {
+    let mut out = Vec::with_capacity(blocks.len());
+    let mut iter = blocks.into_iter().peekable();
+    while let Some(block) = iter.next() {
+        if let MdBlock::Paragraph { ref pango } = block {
+            if let Some((status, verb, summary)) = parse_tool_card_header_pango(pango) {
+                match iter.peek() {
+                    Some(MdBlock::Code { .. }) => {
+                        if let Some(MdBlock::Code { lang, code }) = iter.next() {
+                            out.push(MdBlock::ToolCard {
+                                status,
+                                verb,
+                                summary,
+                                lang: if lang.is_empty() { "text".into() } else { lang },
+                                output: Some(code),
+                            });
+                            continue;
+                        }
+                    }
+                    Some(MdBlock::Blockquote { pango: qp })
+                        if qp.contains("(no output)") =>
+                    {
+                        let _ = iter.next();
+                        out.push(MdBlock::ToolCard {
+                            status,
+                            verb,
+                            summary,
+                            lang: "text".into(),
+                            output: None,
+                        });
+                        continue;
+                    }
+                    _ => {
+                        out.push(MdBlock::ToolCard {
+                            status,
+                            verb,
+                            summary,
+                            lang: "text".into(),
+                            output: None,
+                        });
+                        continue;
+                    }
+                }
+            }
+        }
+        out.push(block);
+    }
+    out
+}
+
+fn parse_tool_card_header_pango(pango: &str) -> Option<(ToolCardStatus, String, String)> {
+    const PREFIXES: &[(&str, ToolCardStatus, &str)] = &[
+        ("<b>✓ Ran</b> · ", ToolCardStatus::Ok, "Ran"),
+        ("<b>⛔ Blocked</b> · ", ToolCardStatus::Blocked, "Blocked"),
+        ("<b>✕ Rejected</b> · ", ToolCardStatus::Rejected, "Rejected"),
+        ("<b>✕ Failed</b> · ", ToolCardStatus::Failed, "Failed"),
+    ];
+    for &(prefix, status, verb) in PREFIXES {
+        if let Some(rest) = pango.strip_prefix(prefix) {
+            // Summary sits inside `<tt><span ...> summary </span></tt>`
+            let start = rest.find('>').and_then(|i| rest[i + 1..].find('>').map(|j| i + 1 + j + 1))?;
+            let tail = &rest[start..];
+            let end = tail.find("</span>")?;
+            let raw_escaped = tail[..end].trim();
+            let summary = unescape_pango(raw_escaped);
+            return Some((status, verb.to_string(), summary));
+        }
+    }
+    None
+}
+
+fn unescape_pango(s: &str) -> String {
+    s.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
 }
 
 pub fn render_markdown_widgets(container: &gtk4::Box, content: &str) {
@@ -447,6 +543,7 @@ pub fn render_markdown_widgets_with_preview(
                 lbl.set_selectable(true);
                 lbl.set_xalign(0.0);
                 lbl.set_hexpand(true);
+                lbl.add_css_class("md-paragraph");
                 row.append(&lbl);
                 container.append(&row);
             }
@@ -461,6 +558,21 @@ pub fn render_markdown_widgets_with_preview(
                     )),
                     _ => container.append(&build_code_card(&lang, &code)),
                 }
+            }
+            MdBlock::ToolCard {
+                status,
+                verb,
+                summary,
+                lang,
+                output,
+            } => {
+                container.append(&build_tool_card(
+                    status,
+                    &verb,
+                    &summary,
+                    &lang,
+                    output.as_deref(),
+                ));
             }
             MdBlock::Table { headers, rows } => {
                 container.append(&build_table_card(&headers, &rows));
@@ -507,14 +619,18 @@ pub fn copy_button(text: &str, tooltip: &str, with_label: bool) -> gtk4::Button 
     }
     btn.set_child(Some(&content));
     let owned = text.to_string();
-    btn.connect_clicked(move |_| {
+    btn.connect_clicked(move |b| {
         copy_to_clipboard(&owned);
         img.set_icon_name(Some("hp-check-symbolic"));
         lbl.set_text("Copied");
-        let (img_r, lbl_r) = (img.clone(), lbl.clone());
+        b.add_css_class("hypr-copied");
+        let (img_r, lbl_r, btn_w) = (img.clone(), lbl.clone(), b.downgrade());
         gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(1400), move || {
             img_r.set_icon_name(Some("hp-copy-symbolic"));
             lbl_r.set_text("Copy");
+            if let Some(btn_r) = btn_w.upgrade() {
+                btn_r.remove_css_class("hypr-copied");
+            }
         });
     });
     btn
@@ -536,6 +652,7 @@ fn code_scroller(code: &str) -> gtk4::ScrolledWindow {
 fn build_code_card(lang: &str, code: &str) -> gtk4::Box {
     let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     card.add_css_class("code-card");
+    card.set_overflow(gtk4::Overflow::Hidden);
 
     let header = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     header.add_css_class("code-card-header");
@@ -549,6 +666,181 @@ fn build_code_card(lang: &str, code: &str) -> gtk4::Box {
     card.append(&header);
     card.append(&code_scroller(code));
     card
+}
+
+/// Builds a compact, Claude-style collapsible tool execution card for System Agent turns.
+fn build_tool_card(
+    status: ToolCardStatus,
+    verb: &str,
+    summary: &str,
+    lang: &str,
+    output: Option<&str>,
+) -> gtk4::Box {
+    let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    card.add_css_class("hypr-tool-card");
+    card.set_overflow(gtk4::Overflow::Hidden);
+
+    let (status_class, icon_name) = match status {
+        ToolCardStatus::Ok => ("hypr-tool-ok", "hp-check-symbolic"),
+        ToolCardStatus::Blocked => ("hypr-tool-blocked", "hp-warning-symbolic"),
+        ToolCardStatus::Rejected => ("hypr-tool-rejected", "hp-close-symbolic"),
+        ToolCardStatus::Failed => ("hypr-tool-failed", "hp-close-symbolic"),
+    };
+    card.add_css_class(status_class);
+
+    let hdr_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let icon = gtk4::Image::from_icon_name(icon_name);
+    icon.add_css_class("hypr-tool-status-icon");
+    icon.set_valign(gtk4::Align::Center);
+
+    let verb_lbl = gtk4::Label::new(Some(verb));
+    verb_lbl.add_css_class("hypr-tool-verb");
+    verb_lbl.set_valign(gtk4::Align::Center);
+
+    let summary_lbl = gtk4::Label::new(Some(summary));
+    summary_lbl.add_css_class("hypr-tool-summary");
+    summary_lbl.set_xalign(0.0);
+    summary_lbl.set_hexpand(true);
+    summary_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    summary_lbl.set_tooltip_text(Some(summary));
+    summary_lbl.set_valign(gtk4::Align::Center);
+
+    hdr_row.append(&icon);
+    hdr_row.append(&verb_lbl);
+    hdr_row.append(&summary_lbl);
+
+    let Some(out_text) = output else {
+        let meta = gtk4::Label::new(Some("no output"));
+        meta.add_css_class("hypr-tool-meta");
+        meta.set_valign(gtk4::Align::Center);
+        hdr_row.append(&meta);
+        hdr_row.add_css_class("hypr-tool-header-static");
+        card.append(&hdr_row);
+        return card;
+    };
+
+    let line_count = out_text.lines().count().max(1);
+    let is_diff = lang.eq_ignore_ascii_case("diff") && out_text.contains("@@");
+    let meta_text = if is_diff {
+        format!("diff · {line_count} line{}", if line_count == 1 { "" } else { "s" })
+    } else {
+        format!("{line_count} line{}", if line_count == 1 { "" } else { "s" })
+    };
+    let meta = gtk4::Label::new(Some(&meta_text));
+    meta.add_css_class("hypr-tool-meta");
+    meta.set_valign(gtk4::Align::Center);
+
+    // Expand by default for failures, blocked commands, diffs, or short outputs;
+    // keep long multi-line read scans compact unless opened.
+    let start_open = !matches!(status, ToolCardStatus::Ok) || is_diff || line_count <= 4;
+
+    let chevron = gtk4::Image::from_icon_name(if start_open {
+        "hp-chevron-down-symbolic"
+    } else {
+        "hp-chevron-right-symbolic"
+    });
+    chevron.add_css_class("hypr-tool-chevron");
+    chevron.set_valign(gtk4::Align::Center);
+
+    hdr_row.append(&meta);
+    hdr_row.append(&chevron);
+
+    let toggle = gtk4::ToggleButton::new();
+    toggle.add_css_class("flat");
+    toggle.add_css_class("hypr-tool-header");
+    toggle.set_active(start_open);
+    toggle.set_tooltip_text(Some("Click to expand or collapse command output"));
+    toggle.set_child(Some(&hdr_row));
+
+    let revealer = gtk4::Revealer::new();
+    revealer.set_transition_type(gtk4::RevealerTransitionType::SlideDown);
+    revealer.set_transition_duration(140);
+    revealer.set_reveal_child(start_open);
+
+    let body = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    body.add_css_class("hypr-tool-body");
+
+    let body_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    body_bar.add_css_class("hypr-tool-body-bar");
+    let full_cmd = gtk4::Label::new(Some(summary));
+    full_cmd.add_css_class("hypr-tool-cmd-full");
+    full_cmd.set_xalign(0.0);
+    full_cmd.set_hexpand(true);
+    full_cmd.set_wrap(true);
+    full_cmd.set_selectable(true);
+    body_bar.append(&full_cmd);
+    body_bar.append(&copy_button(out_text, "Copy tool output", true));
+
+    let scroller = gtk4::ScrolledWindow::new();
+    scroller.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
+    scroller.set_propagate_natural_height(true);
+    scroller.set_max_content_height(240);
+
+    let out_lbl = gtk4::Label::new(None);
+    out_lbl.add_css_class("hypr-tool-output");
+    out_lbl.set_xalign(0.0);
+    out_lbl.set_valign(gtk4::Align::Start);
+    out_lbl.set_selectable(true);
+    if is_diff {
+        out_lbl.set_markup(&render_diff_pango(out_text));
+    } else {
+        out_lbl.set_text(out_text);
+    }
+    scroller.set_child(Some(&out_lbl));
+
+    body.append(&body_bar);
+    body.append(&scroller);
+    revealer.set_child(Some(&body));
+
+    {
+        let rev = revealer.clone();
+        let chev = chevron.clone();
+        toggle.connect_toggled(move |b| {
+            let open = b.is_active();
+            rev.set_reveal_child(open);
+            chev.set_icon_name(Some(if open {
+                "hp-chevron-down-symbolic"
+            } else {
+                "hp-chevron-right-symbolic"
+            }));
+        });
+    }
+
+    card.append(&toggle);
+    card.append(&revealer);
+    card
+}
+
+fn render_diff_pango(diff: &str) -> String {
+    let dark = !gtk4::is_initialized() || libadwaita::StyleManager::default().is_dark();
+    let (add_fg, add_bg, del_fg, del_bg, hunk_fg) = if dark {
+        ("#76D098", "#162A22", "#F5B8B0", "#2E1A1C", "#69BEE1")
+    } else {
+        ("#165D41", "#E6F4EC", "#8E281E", "#FBEAE8", "#1B5D8C")
+    };
+    let mut out = String::with_capacity(diff.len() * 2);
+    for (i, line) in diff.lines().enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        let esc = markup_escape_text(line);
+        if line.starts_with("@@") {
+            out.push_str(&format!("<span foreground=\"{hunk_fg}\"><b>{esc}</b></span>"));
+        } else if line.starts_with('+') && !line.starts_with("+++") {
+            out.push_str(&format!(
+                "<span background=\"{add_bg}\" foreground=\"{add_fg}\">{esc}</span>"
+            ));
+        } else if line.starts_with('-') && !line.starts_with("---") {
+            out.push_str(&format!(
+                "<span background=\"{del_bg}\" foreground=\"{del_fg}\">{esc}</span>"
+            ));
+        } else if line.starts_with("+++") || line.starts_with("---") {
+            out.push_str(&format!("<b>{esc}</b>"));
+        } else {
+            out.push_str(&esc);
+        }
+    }
+    out
 }
 
 fn artifact_title(kind: PreviewKind) -> (&'static str, &'static str) {
@@ -609,6 +901,7 @@ fn build_artifact_card(
 ) -> gtk4::Box {
     let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     card.add_css_class("artifact-card");
+    card.set_overflow(gtk4::Overflow::Hidden);
 
     let (_, badge) = artifact_title(kind);
     let title = extract_artifact_title(kind, code);
@@ -621,7 +914,8 @@ fn build_artifact_card(
         "hp-code-symbolic"
     });
     kind_icon.add_css_class("artifact-kind-icon");
-    let title_col = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    kind_icon.set_valign(gtk4::Align::Center);
+    let title_col = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
     title_col.set_hexpand(true);
     let title_lbl = gtk4::Label::new(Some(&title));
     title_lbl.add_css_class("artifact-title");
@@ -640,6 +934,7 @@ fn build_artifact_card(
     // Segmented Preview / Code switch
     let seg = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
     seg.add_css_class("artifact-segmented");
+    seg.set_valign(gtk4::Align::Center);
     let preview_tab = gtk4::ToggleButton::with_label("Preview");
     preview_tab.set_tooltip_text(Some("Show rendered preview"));
     let code_tab = gtk4::ToggleButton::with_label("Code");
@@ -866,6 +1161,7 @@ fn inline_web_preview(html: &str, on_expand: &PreviewCallback) -> gtk4::Widget {
 fn build_table_card(headers: &[String], rows: &[Vec<String>]) -> gtk4::Frame {
     let frame = gtk4::Frame::new(None);
     frame.add_css_class("md-table-card");
+    frame.set_overflow(gtk4::Overflow::Hidden);
 
     let scroller = gtk4::ScrolledWindow::new();
     scroller.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Never);
@@ -885,11 +1181,15 @@ fn build_table_card(headers: &[String], rows: &[Vec<String>]) -> gtk4::Frame {
     }
 
     for (r, row) in rows.iter().enumerate() {
+        let is_last = r + 1 == rows.len();
         for (c, cell) in row.iter().enumerate() {
             let lbl = gtk4::Label::new(Some(cell));
             lbl.add_css_class("md-table-td");
             if r % 2 == 1 {
                 lbl.add_css_class("md-table-row-alt");
+            }
+            if is_last {
+                lbl.add_css_class("md-table-td-last");
             }
             lbl.set_xalign(0.0);
             lbl.set_hexpand(true);
@@ -918,5 +1218,38 @@ mod tests {
         assert!(matches!(blocks[4], MdBlock::Blockquote { .. }));
         assert!(matches!(blocks[5], MdBlock::Table { .. }));
         assert!(matches!(blocks[6], MdBlock::Code { ref lang, .. } if lang == "bash"));
+    }
+
+    #[test]
+    fn coalesces_claude_style_tool_cards() {
+        let md = "**✓ Ran** · `wg show`\n```text\ninterface: wg0\n```\n\n**⛔ Blocked** · `rm -rf /`\n```text\nBlocked\n```\n\n**✓ Ran** · `xdg-open a.jpg`\n> *(no output)*\n";
+        let blocks = parse_markdown_blocks(md);
+        assert_eq!(blocks.len(), 3);
+        assert!(matches!(
+            blocks[0],
+            MdBlock::ToolCard {
+                status: ToolCardStatus::Ok,
+                ref verb,
+                ref summary,
+                output: Some(ref out),
+                ..
+            } if verb == "Ran" && summary == "wg show" && out.contains("wg0")
+        ));
+        assert!(matches!(
+            blocks[1],
+            MdBlock::ToolCard {
+                status: ToolCardStatus::Blocked,
+                ref summary,
+                ..
+            } if summary == "rm -rf /"
+        ));
+        assert!(matches!(
+            blocks[2],
+            MdBlock::ToolCard {
+                status: ToolCardStatus::Ok,
+                output: None,
+                ..
+            }
+        ));
     }
 }

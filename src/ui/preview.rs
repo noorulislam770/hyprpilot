@@ -48,12 +48,20 @@ struct PreviewState {
     on_close: Option<Box<dyn Fn()>>,
 }
 
+fn set_mode_badge(badge: &gtk4::Label, text: &str, state_cls: &str) {
+    badge.set_text(text);
+    badge.remove_css_class("hypr-preview-badge-idle");
+    badge.remove_css_class("hypr-preview-badge-ok");
+    badge.remove_css_class("hypr-preview-badge-error");
+    badge.add_css_class(state_cls);
+}
+
 impl PreviewPane {
     pub fn new(parent_window: Option<gtk4::Window>) -> Self {
         let root = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         root.set_vexpand(true);
         root.set_hexpand(true);
-        root.add_css_class("preview-split-panel");
+        root.set_overflow(gtk4::Overflow::Hidden);
 
         // Top bar
         let top_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
@@ -72,6 +80,7 @@ impl PreviewPane {
 
         let mode_badge = gtk4::Label::new(Some("Idle"));
         mode_badge.add_css_class("hypr-preview-badge");
+        mode_badge.add_css_class("hypr-preview-badge-idle");
         mode_badge.set_valign(gtk4::Align::Center);
 
         let go_btn = gtk4::Button::from_icon_name("hp-chevron-right-symbolic");
@@ -163,10 +172,21 @@ impl PreviewPane {
             chip.add_css_class("hypr-preview-format-pill");
             fmt_row.insert(&chip, -1);
         }
+        let empty_open_btn = gtk4::Button::with_label("Open File…");
+        empty_open_btn.add_css_class("hypr-secondary-btn");
+        empty_open_btn.set_halign(gtk4::Align::Center);
+        empty_open_btn.set_margin_top(6);
+        {
+            let ob = open_btn.clone();
+            empty_open_btn.connect_clicked(move |_| {
+                ob.emit_by_name::<()>("clicked", &[]);
+            });
+        }
         empty_box.append(&e_spark);
         empty_box.append(&e_title);
         empty_box.append(&e_sub);
         empty_box.append(&fmt_row);
+        empty_box.append(&empty_open_btn);
         stack.add_named(&empty_box, Some("empty"));
 
         // 2. Picture view (Images & PDF pages)
@@ -428,7 +448,7 @@ impl PreviewPane {
 
         if !path.exists() {
             let mut st = self.state.borrow_mut();
-            st.mode_badge.set_text("Error");
+            set_mode_badge(&st.mode_badge, "Error", "hypr-preview-badge-error");
             st.pdf_bar.set_visible(false);
             st.current_pdf = None;
             st.stack.set_visible_child_name("empty");
@@ -448,7 +468,7 @@ impl PreviewPane {
         };
         {
             let mut st = self.state.borrow_mut();
-            st.mode_badge.set_text(badge_label);
+            set_mode_badge(&st.mode_badge, badge_label, "hypr-preview-badge-ok");
             st.pdf_bar.set_visible(kind == PreviewKind::Pdf);
             if kind != PreviewKind::Pdf {
                 st.current_pdf = None;
@@ -553,7 +573,7 @@ impl PreviewPane {
         {
             let mut st = self.state.borrow_mut();
             st.path_entry.set_text(title);
-            st.mode_badge.set_text(badge_label);
+            set_mode_badge(&st.mode_badge, badge_label, "hypr-preview-badge-ok");
             st.pdf_bar.set_visible(false);
             st.current_pdf = None;
             st.status_lbl.set_visible(false);
@@ -645,8 +665,8 @@ impl PreviewPane {
                         let st = pane.state.borrow();
                         st.picture.set_filename(Some(&png_path));
                         st.stack.set_visible_child_name("picture");
+                        st.status_lbl.set_visible(false);
                     }
-                    pane.show_info(&format!("Rendered page {page}/{total} at {dpi} DPI"));
                 }
                 Err(e) => pane.show_error(&format!("PDF render error: {e:#}")),
             }

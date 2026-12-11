@@ -90,12 +90,13 @@ fn build_main_window_inner(
     split.set_sidebar_width_fraction(0.27);
     split.set_show_sidebar(true);
 
-    // Sidebar footer: single Settings launcher (view switching lives cleanly in HeaderBar ViewSwitcher)
+    // Sidebar footer: single compact horizontal row — Settings on left + compact version/update pill on right
     let sidebar_box = native_pane.sidebar.clone();
-    let footer_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+    let footer_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     footer_box.add_css_class("claude-sidebar-footer");
 
     let sidebar_settings_btn = gtk4::Button::new();
+    sidebar_settings_btn.set_hexpand(true);
     let s_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     s_row.append(&gtk4::Image::from_icon_name("hp-settings-symbolic"));
     let s_lbl = gtk4::Label::new(Some("Settings"));
@@ -111,23 +112,16 @@ fn build_main_window_inner(
     sidebar_settings_btn.add_css_class("claude-nav-pill");
 
     let sidebar_update_btn = gtk4::Button::new();
-    let u_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    u_row.append(&gtk4::Image::from_icon_name("hp-refresh-symbolic"));
-    let sidebar_update_lbl = gtk4::Label::new(Some(&format!("v{}", crate::APP_VERSION)));
-    sidebar_update_lbl.set_hexpand(true);
-    sidebar_update_lbl.set_xalign(0.0);
-    sidebar_update_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    let sidebar_update_badge = gtk4::Label::new(Some("Check"));
-    sidebar_update_badge.add_css_class("hypr-keycap");
-    u_row.append(&sidebar_update_lbl);
-    u_row.append(&sidebar_update_badge);
-    sidebar_update_btn.set_child(Some(&u_row));
+    let sidebar_update_badge = gtk4::Label::new(Some(&format!("v{}", crate::APP_VERSION)));
+    sidebar_update_badge.add_css_class("hypr-version-pill");
+    sidebar_update_btn.set_child(Some(&sidebar_update_badge));
+    sidebar_update_btn.set_valign(gtk4::Align::Center);
     sidebar_update_btn.set_tooltip_text(Some(&format!(
         "HyprPilot v{} — click to check for updates",
         crate::APP_VERSION
     )));
     sidebar_update_btn.add_css_class("flat");
-    sidebar_update_btn.add_css_class("claude-nav-pill");
+    sidebar_update_btn.add_css_class("hypr-version-btn");
 
     footer_box.append(&sidebar_settings_btn);
     footer_box.append(&sidebar_update_btn);
@@ -164,7 +158,7 @@ fn build_main_window_inner(
     let chat_title_lbl = gtk4::Label::new(Some(""));
     chat_title_lbl.add_css_class("claude-header-title");
     chat_title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    chat_title_lbl.set_max_width_chars(34);
+    chat_title_lbl.set_max_width_chars(24);
     chat_title_lbl.set_visible(false);
 
     let switcher = adw::ViewSwitcher::new();
@@ -196,9 +190,11 @@ fn build_main_window_inner(
         lbl.set_hexpand(true);
         lbl.set_xalign(0.0);
         row.append(&lbl);
-        let key = gtk4::Label::new(Some(accel));
-        key.add_css_class("hypr-keycap");
-        row.append(&key);
+        if !accel.is_empty() {
+            let key = gtk4::Label::new(Some(accel));
+            key.add_css_class("hypr-keycap");
+            row.append(&key);
+        }
         btn.set_child(Some(&row));
         let pop = menu_popover.clone();
         btn.connect_clicked(move |_| pop.popdown());
@@ -211,10 +207,12 @@ fn build_main_window_inner(
     shortcuts_btn.set_tooltip_text(Some("View all keyboard shortcuts (F1)"));
     let guide_btn = menu_row("hp-sparkle-symbolic", "Setup & API Key Guide", "");
     guide_btn.set_tooltip_text(Some("Step-by-step guide to getting and adding AI API keys"));
+    menu_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
     let export_chat_btn = menu_row("hp-external-link-symbolic", "Export Chat (.md/.html/.json)", "");
     export_chat_btn.set_tooltip_text(Some("Save the active conversation as Markdown, HTML, or JSON"));
     let import_chat_btn = menu_row("hp-plus-symbolic", "Import Chat (JSON)", "");
     import_chat_btn.set_tooltip_text(Some("Import a previously exported HyprPilot JSON chat"));
+    menu_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
     let check_update_btn = menu_row("hp-refresh-symbolic", "Check for Updates", "");
     check_update_btn.set_tooltip_text(Some("Check GitHub Releases for a newer version of HyprPilot"));
     let report_bug_btn = menu_row("hp-warning-symbolic", "Report a Bug", "");
@@ -287,7 +285,7 @@ fn build_main_window_inner(
 
     let update_notes_btn = gtk4::Button::with_label("Release Notes");
     update_notes_btn.add_css_class("flat");
-    update_notes_btn.add_css_class("hypr-edit-banner-cancel");
+    update_notes_btn.add_css_class("hypr-secondary-btn");
     update_notes_btn.set_visible(false);
 
     let update_action_btn = gtk4::Button::with_label("Update Now");
@@ -332,6 +330,8 @@ fn build_main_window_inner(
     let start_update_install: Rc<dyn Fn()> = Rc::new({
         let pending = pending_update.clone();
         let installed_bin = installed_binary_path.clone();
+        let bar = update_bar.clone();
+        let icon = update_icon.clone();
         let rev = update_revealer.clone();
         let lbl = update_lbl.clone();
         let act_btn = update_action_btn.clone();
@@ -375,6 +375,8 @@ fn build_main_window_inner(
                 let _ = tx.send(Err(res));
             });
 
+            let bar_ui = bar.clone();
+            let icon_ui = icon.clone();
             let lbl_ui = lbl.clone();
             let act_ui = act_btn.clone();
             let notes_ui = notes_btn.clone();
@@ -394,6 +396,9 @@ fn build_main_window_inner(
                                     .install_dir
                                     .join(crate::platform::fs::binary_filename("hyprpilot")),
                             );
+                            bar_ui.remove_css_class("hypr-update-banner-error");
+                            bar_ui.add_css_class("hypr-update-banner-ready");
+                            icon_ui.set_icon_name(Some("hp-check-symbolic"));
                             lbl_ui.set_text(&format!(
                                 "Updated to v{} — click Restart Now to launch the new version",
                                 outcome.installed_version
@@ -417,6 +422,9 @@ fn build_main_window_inner(
                             break;
                         }
                         Err(Err(err)) => {
+                            bar_ui.remove_css_class("hypr-update-banner-ready");
+                            bar_ui.add_css_class("hypr-update-banner-error");
+                            icon_ui.set_icon_name(Some("hp-warning-symbolic"));
                             lbl_ui.set_text(&format!("Update failed: {err}"));
                             act_ui.set_label("Retry Update");
                             act_ui.set_sensitive(true);
@@ -439,6 +447,8 @@ fn build_main_window_inner(
 
     let trigger_update_check: Rc<dyn Fn(bool)> = Rc::new({
         let rev = update_revealer.clone();
+        let bar = update_bar.clone();
+        let icon = update_icon.clone();
         let lbl = update_lbl.clone();
         let act_btn = update_action_btn.clone();
         let notes_btn = update_notes_btn.clone();
@@ -452,18 +462,23 @@ fn build_main_window_inner(
                 rev.set_reveal_child(true);
                 return;
             }
+            bar.remove_css_class("hypr-update-banner-ready");
+            bar.remove_css_class("hypr-update-banner-error");
+            icon.set_icon_name(Some("hp-sparkle-symbolic"));
             if manual {
                 lbl.set_text("Checking GitHub Releases for updates...");
                 act_btn.set_visible(false);
                 notes_btn.set_visible(false);
                 rev.set_reveal_child(true);
-                sb_badge.set_text("Checking…");
+                sb_badge.set_text("…");
             }
             let (tx, rx) = tokio::sync::oneshot::channel();
             std::thread::spawn(move || {
                 let _ = tx.send(crate::updater::check_for_update_blocking().map_err(|e| format!("{e:#}")));
             });
             let rev_ui = rev.clone();
+            let bar_ui = bar.clone();
+            let icon_ui = icon.clone();
             let lbl_ui = lbl.clone();
             let act_ui = act_btn.clone();
             let notes_ui = notes_btn.clone();
@@ -479,6 +494,9 @@ fn build_main_window_inner(
                     Ok(crate::updater::UpdateCheckResult::UpdateAvailable(info)) => {
                         let tag = info.tag_name.clone();
                         let cur = info.current_version.clone();
+                        bar_ui.remove_css_class("hypr-update-banner-ready");
+                        bar_ui.remove_css_class("hypr-update-banner-error");
+                        icon_ui.set_icon_name(Some("hp-sparkle-symbolic"));
                         lbl_ui.set_text(&format!(
                             "HyprPilot {tag} is available (current: v{cur})"
                         ));
@@ -504,12 +522,14 @@ fn build_main_window_inner(
                         current_version, ..
                     }) => {
                         sb_badge_ui.remove_css_class("hypr-update-pill");
-                        sb_badge_ui.set_text("Latest");
+                        sb_badge_ui.set_text(&format!("v{current_version}"));
                         sb_btn_ui.set_tooltip_text(Some(&format!(
                             "HyprPilot v{current_version} is up to date — click to check again"
                         )));
                         hdr_btn_ui.set_visible(false);
                         if manual {
+                            bar_ui.add_css_class("hypr-update-banner-ready");
+                            icon_ui.set_icon_name(Some("hp-check-symbolic"));
                             lbl_ui.set_text(&format!(
                                 "HyprPilot v{current_version} is up to date."
                             ));
@@ -519,8 +539,10 @@ fn build_main_window_inner(
                         }
                     }
                     Err(e) => {
-                        sb_badge_ui.set_text("Check");
+                        sb_badge_ui.set_text(&format!("v{}", crate::APP_VERSION));
                         if manual {
+                            bar_ui.add_css_class("hypr-update-banner-error");
+                            icon_ui.set_icon_name(Some("hp-warning-symbolic"));
                             lbl_ui.set_text(&format!("Update check failed: {e}"));
                             act_ui.set_visible(false);
                             notes_ui.set_visible(false);
@@ -1268,8 +1290,8 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) {
         .title("Keyboard Shortcuts")
         .transient_for(parent)
         .modal(true)
-        .default_width(540)
-        .default_height(560)
+        .default_width(600)
+        .default_height(600)
         .build();
     dialog.set_application(parent.application().as_ref());
     dialog.add_css_class("hypr-settings-window");
@@ -1293,9 +1315,19 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) {
                     sep.add_css_class("dim-label");
                     pill_box.append(&sep);
                 }
-                let badge = gtk4::Label::new(Some(part.trim()));
-                badge.add_css_class("hypr-keycap");
-                pill_box.append(&badge);
+                let chord_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
+                chord_box.set_valign(gtk4::Align::Center);
+                for (kidx, kpart) in part.trim().split(" + ").enumerate() {
+                    if kidx > 0 {
+                        let plus = gtk4::Label::new(Some("+"));
+                        plus.add_css_class("hypr-keycap-plus");
+                        chord_box.append(&plus);
+                    }
+                    let badge = gtk4::Label::new(Some(kpart.trim()));
+                    badge.add_css_class("hypr-keycap-kbd");
+                    chord_box.append(&badge);
+                }
+                pill_box.append(&chord_box);
             }
             row.add_suffix(&pill_box);
             group.add(&row);
@@ -1373,6 +1405,7 @@ fn show_onboarding_dialog<F: Fn() + 'static>(parent: &adw::ApplicationWindow, op
         .default_width(600)
         .default_height(600)
         .build();
+    dialog.set_application(parent.application().as_ref());
     dialog.add_css_class("hypr-settings-window");
 
     let header = adw::HeaderBar::new();
@@ -1439,8 +1472,13 @@ fn show_onboarding_dialog<F: Fn() + 'static>(parent: &adw::ApplicationWindow, op
     cfg_row.set_use_markup(false);
     cfg_row.set_title("Shared Config File (GUI + TUI)");
     cfg_row.set_subtitle(&format!(
-        "{} — edit api_key directly or set via GUI; press Ctrl+P / Ctrl+M or :guide in TUI",
+        "{} — edit token directly, via GUI Settings, or press Ctrl+K / :keys in TUI",
         cfg_path.display()
+    ));
+    cfg_row.add_suffix(&crate::ui::markdown_gtk::copy_button(
+        &cfg_path.display().to_string(),
+        "Copy config path",
+        false,
     ));
     tui_group.add(&cfg_row);
     page.add(&tui_group);
@@ -1468,9 +1506,10 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
         .title("Report a Bug")
         .transient_for(parent)
         .modal(true)
-        .default_width(580)
-        .default_height(560)
+        .default_width(600)
+        .default_height(600)
         .build();
+    dialog.set_application(parent.application().as_ref());
     dialog.add_css_class("hypr-settings-window");
 
     let header = adw::HeaderBar::new();
@@ -1499,8 +1538,12 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
     desc_tv.set_bottom_margin(8);
     desc_tv.set_left_margin(10);
     desc_tv.set_right_margin(10);
-    desc_tv.set_size_request(-1, 90);
-    let desc_frame = gtk4::Frame::new(None);
+    let desc_frame = gtk4::ScrolledWindow::new();
+    desc_frame.add_css_class("hypr-dialog-textarea");
+    desc_frame.set_min_content_height(92);
+    desc_frame.set_max_content_height(170);
+    desc_frame.set_propagate_natural_height(true);
+    desc_frame.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     desc_frame.set_child(Some(&desc_tv));
 
     let steps_lbl = gtk4::Label::new(Some("Steps to reproduce (optional)"));
@@ -1513,25 +1556,38 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
     steps_tv.set_bottom_margin(8);
     steps_tv.set_left_margin(10);
     steps_tv.set_right_margin(10);
-    steps_tv.set_size_request(-1, 70);
-    let steps_frame = gtk4::Frame::new(None);
+    let steps_frame = gtk4::ScrolledWindow::new();
+    steps_frame.add_css_class("hypr-dialog-textarea");
+    steps_frame.set_min_content_height(70);
+    steps_frame.set_max_content_height(140);
+    steps_frame.set_propagate_natural_height(true);
+    steps_frame.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     steps_frame.set_child(Some(&steps_tv));
 
+    let diag_body_text = diag.format_issue_body("...", "...");
     let diag_exp = adw::ExpanderRow::new();
     diag_exp.set_title("Attached Sanitized Diagnostics");
     diag_exp.set_subtitle(&format!(
         "v{} · {} ({}/{}) · daemon={}",
         diag.app_version, diag.desktop, diag.os, diag.arch, diag.daemon_reachable
     ));
-    let diag_preview = gtk4::Label::new(Some(&diag.format_issue_body("...", "...")));
+    diag_exp.add_suffix(&crate::ui::markdown_gtk::copy_button(
+        &diag_body_text,
+        "Copy diagnostics",
+        false,
+    ));
+    let diag_preview = gtk4::Label::new(Some(&diag_body_text));
+    diag_preview.add_css_class("code-card-text");
     diag_preview.set_wrap(true);
     diag_preview.set_xalign(0.0);
     diag_preview.set_selectable(true);
-    diag_preview.set_margin_top(6);
-    diag_preview.set_margin_bottom(6);
-    diag_preview.set_margin_start(12);
-    diag_preview.set_margin_end(12);
-    diag_exp.add_row(&diag_preview);
+    let diag_scroll = gtk4::ScrolledWindow::new();
+    diag_scroll.set_min_content_height(80);
+    diag_scroll.set_max_content_height(180);
+    diag_scroll.set_propagate_natural_height(true);
+    diag_scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
+    diag_scroll.set_child(Some(&diag_preview));
+    diag_exp.add_row(&diag_scroll);
 
     let token_exp = adw::ExpanderRow::new();
     token_exp.set_title("Direct GitHub API Token (optional, if `gh` is not installed)");

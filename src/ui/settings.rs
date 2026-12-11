@@ -81,8 +81,8 @@ pub fn show_settings_dialog<F>(
         .title("HyprPilot Settings")
         .transient_for(parent)
         .modal(true)
-        .default_width(720)
-        .default_height(660)
+        .default_width(760)
+        .default_height(680)
         .build();
     settings_win.set_application(parent.application().as_ref());
     settings_win.add_css_class("hypr-settings-window");
@@ -94,15 +94,11 @@ pub fn show_settings_dialog<F>(
     let providers_page = build_providers_page(config.clone(), runtime, on_saved.clone());
     let portals_page = build_portals_page(config.clone(), on_saved.clone());
 
-    let general_title = if crate::platform::desktop::is_hyprland() {
-        "General & Hyprland"
-    } else {
-        "General"
-    };
+    let general_title = "General";
     let view_stack = adw::ViewStack::new();
     let p1 = view_stack.add_titled(&general_page, Some("general"), general_title);
     p1.set_icon_name(Some("hp-settings-symbolic"));
-    let p2 = view_stack.add_titled(&providers_page, Some("providers"), "Native AI & Tokens");
+    let p2 = view_stack.add_titled(&providers_page, Some("providers"), "AI Providers");
     p2.set_icon_name(Some("hp-server-symbolic"));
     let p3 = view_stack.add_titled(&portals_page, Some("portals"), "Web Portals");
     p3.set_icon_name(Some("hp-globe-symbolic"));
@@ -110,6 +106,7 @@ pub fn show_settings_dialog<F>(
     let switcher = adw::ViewSwitcher::new();
     switcher.set_stack(Some(&view_stack));
     switcher.set_policy(adw::ViewSwitcherPolicy::Wide);
+    switcher.add_css_class("hypr-switcher-track");
 
     let header = adw::HeaderBar::new();
     header.add_css_class("claude-header");
@@ -790,6 +787,19 @@ fn build_providers_page(
         .collect();
     let name_refs: Vec<&str> = provider_names.iter().map(|s| s.as_str()).collect();
 
+    let pills_flow = gtk4::FlowBox::new();
+    pills_flow.set_selection_mode(gtk4::SelectionMode::None);
+    pills_flow.set_row_spacing(6);
+    pills_flow.set_column_spacing(6);
+    pills_flow.set_max_children_per_line(8);
+    pills_flow.set_margin_start(12);
+    pills_flow.set_margin_end(12);
+    pills_flow.set_margin_top(10);
+    pills_flow.set_margin_bottom(10);
+    let pills_row = adw::PreferencesRow::new();
+    pills_row.set_activatable(false);
+    pills_row.set_child(Some(&pills_flow));
+
     let selector = adw::ComboRow::new();
     selector.set_title("Provider Profile");
     selector.set_model(Some(&gtk4::StringList::new(&name_refs)));
@@ -803,8 +813,14 @@ fn build_providers_page(
         "None (Local)",
     ])));
 
+    let test_btn = gtk4::Button::with_label("Test");
+    test_btn.add_css_class("hypr-secondary-btn");
+    test_btn.set_valign(gtk4::Align::Center);
+    test_btn.set_tooltip_text(Some("Test API key & endpoint latency"));
+
     let token_row = adw::PasswordEntryRow::new();
     token_row.set_title("API Key / Pasted Token");
+    token_row.add_suffix(&test_btn);
 
     let base_url_row = adw::EntryRow::new();
     base_url_row.set_title("Base URL");
@@ -815,14 +831,7 @@ fn build_providers_page(
     let fetch_btn = gtk4::Button::with_label("Fetch Models");
     fetch_btn.set_valign(gtk4::Align::Center);
     fetch_btn.set_tooltip_text(Some("Fetch available models from this provider"));
-    let test_btn = gtk4::Button::with_label("Test");
-    test_btn.add_css_class("flat");
-    test_btn.set_valign(gtk4::Align::Center);
-    test_btn.set_tooltip_text(Some("Test API key & endpoint latency"));
-    let model_actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    model_actions.append(&test_btn);
-    model_actions.append(&fetch_btn);
-    model_combo.add_suffix(&model_actions);
+    model_combo.add_suffix(&fetch_btn);
 
     let model_row = adw::EntryRow::new();
     model_row.set_title("Selected / Custom Model ID");
@@ -849,8 +858,39 @@ fn build_providers_page(
     saved_lbl.add_css_class("dim-label");
     saved_lbl.set_halign(gtk4::Align::Start);
     saved_lbl.set_wrap(true);
+    saved_lbl.set_margin_top(6);
+    saved_lbl.set_visible(false);
 
     let syncing = Rc::new(Cell::new(false));
+    let pill_btns: Rc<RefCell<Vec<gtk4::ToggleButton>>> = Rc::new(RefCell::new(Vec::new()));
+    let rebuild_pills: Rc<dyn Fn(&[String], usize)> = {
+        let pills_flow = pills_flow.clone();
+        let pill_btns = pill_btns.clone();
+        let selector_pill = selector.clone();
+        let syncing_pill = syncing.clone();
+        Rc::new(move |names: &[String], selected_idx: usize| {
+            while let Some(child) = pills_flow.first_child() {
+                pills_flow.remove(&child);
+            }
+            let mut btns = Vec::with_capacity(names.len());
+            for (idx, name) in names.iter().enumerate() {
+                let pill = gtk4::ToggleButton::with_label(name);
+                pill.add_css_class("hypr-provider-pill");
+                pill.set_active(idx == selected_idx);
+                let sel_c = selector_pill.clone();
+                let sync_c = syncing_pill.clone();
+                pill.connect_toggled(move |_| {
+                    if sync_c.get() {
+                        return;
+                    }
+                    sel_c.set_selected(idx as u32);
+                });
+                pills_flow.insert(&pill, -1);
+                btns.push(pill);
+            }
+            *pill_btns.borrow_mut() = btns;
+        })
+    };
     let fetched_models: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
 
     let update_model_combo = {
@@ -918,6 +958,7 @@ fn build_providers_page(
         .position(|p| p.id == config.borrow().active_provider_id)
         .unwrap_or(0);
     selector.set_selected(active_idx as u32);
+    rebuild_pills(&provider_names, active_idx);
     populate(active_idx);
 
     {
@@ -938,12 +979,20 @@ fn build_providers_page(
     let pop_clone = populate.clone();
     let syncing_prov_sel = syncing.clone();
     let lbl_switch = saved_lbl.clone();
+    let pill_btns_sel = pill_btns.clone();
     selector.connect_selected_notify(move |s| {
         if syncing_prov_sel.get() {
             return;
         }
+        let idx = s.selected() as usize;
+        syncing_prov_sel.set(true);
+        for (i, pill) in pill_btns_sel.borrow().iter().enumerate() {
+            pill.set_active(i == idx);
+        }
+        syncing_prov_sel.set(false);
         lbl_switch.set_text("");
-        pop_clone(s.selected() as usize);
+        lbl_switch.set_visible(false);
+        pop_clone(idx);
     });
 
     let on_saved_tf = on_saved.clone();
@@ -976,7 +1025,10 @@ fn build_providers_page(
             };
             let Some(profile) = profile_opt else { return };
             fetch_btn_ref.set_sensitive(false);
+            lbl_ref.remove_css_class("hypr-error-banner");
+            lbl_ref.remove_css_class("hypr-success-banner");
             lbl_ref.set_text(&format!("Fetching available models from {}...", profile.name));
+            lbl_ref.set_visible(true);
 
             let (tx, rx) = oneshot::channel();
             let client = http.clone();
@@ -1030,12 +1082,14 @@ fn build_providers_page(
                             lbl_done.set_text(&format!(
                                 "Fetched {count} models — active model: {final_model}"
                             ));
+                            lbl_done.set_visible(true);
                             on_saved_fetch(&snap_cfg);
                         }
                         Err(e) => {
                             lbl_done.remove_css_class("hypr-success-banner");
                             lbl_done.add_css_class("hypr-error-banner");
                             lbl_done.set_text(&format!("Model fetch failed: {e:#}"));
+                            lbl_done.set_visible(true);
                         }
                     }
                 }
@@ -1072,6 +1126,7 @@ fn build_providers_page(
             lbl_test.remove_css_class("hypr-error-banner");
             lbl_test.remove_css_class("hypr-success-banner");
             lbl_test.set_text(&format!("Testing {}...", profile.name));
+            lbl_test.set_visible(true);
             let (tx, rx) = oneshot::channel();
             let started = std::time::Instant::now();
             rt_test.spawn(async move {
@@ -1096,11 +1151,13 @@ fn build_providers_page(
                                 fetched.models.len(),
                                 ms
                             ));
+                            lbl_done.set_visible(true);
                         }
                         Err(e) => {
                             lbl_done.remove_css_class("hypr-success-banner");
                             lbl_done.add_css_class("hypr-error-banner");
                             lbl_done.set_text(&format!("Connection failed ({ms} ms): {e}"));
+                            lbl_done.set_visible(true);
                         }
                     }
                 }
@@ -1115,6 +1172,7 @@ fn build_providers_page(
         let pop_del = populate.clone();
         let lbl_del = saved_lbl.clone();
         let sync_del = syncing.clone();
+        let rebuild_del = rebuild_pills.clone();
         let on_saved_del = on_saved.clone();
         let anchor = del_prof_btn.clone();
         del_prof_btn.connect_clicked(move |_| {
@@ -1143,6 +1201,7 @@ fn build_providers_page(
             let pop_c = pop_del.clone();
             let lbl_c = lbl_del.clone();
             let sync_c = sync_del.clone();
+            let rebuild_c = rebuild_del.clone();
             let on_saved_c = on_saved_del.clone();
             dialog.connect_response(None, move |_, resp| {
                 if resp != "delete" {
@@ -1167,10 +1226,12 @@ fn build_providers_page(
                 sel_c.set_model(Some(&gtk4::StringList::new(&refs)));
                 sel_c.set_selected(new_idx as u32);
                 sync_c.set(false);
+                rebuild_c(&names, new_idx);
                 pop_c(new_idx);
                 lbl_c.remove_css_class("hypr-error-banner");
                 lbl_c.add_css_class("hypr-success-banner");
                 lbl_c.set_text(&format!("Removed provider '{removed_name}'"));
+                lbl_c.set_visible(true);
                 on_saved_c(&snap_cfg);
             });
             dialog.present(Some(&anchor));
@@ -1213,6 +1274,7 @@ fn build_providers_page(
             lbl_ref.remove_css_class("hypr-error-banner");
             lbl_ref.add_css_class("hypr-success-banner");
             lbl_ref.set_text(&format!("Saved & activated {name}"));
+            lbl_ref.set_visible(true);
             on_saved_btn(&snap_cfg);
             if should_fetch {
                 tf_on_save();
@@ -1222,7 +1284,6 @@ fn build_providers_page(
 
     // Quick add custom profile
     let add_group = adw::PreferencesGroup::new();
-    add_group.set_title("Add Custom Provider");
     let custom_name = adw::EntryRow::new();
     custom_name.set_title("Display Name");
     let custom_kind = adw::ComboRow::new();
@@ -1252,6 +1313,7 @@ fn build_providers_page(
     let sel_add = selector.clone();
     let pop_add = populate;
     let sync_add = syncing;
+    let rebuild_add = rebuild_pills;
     let on_saved_add = on_saved;
     add_btn.connect_clicked(move |_| {
         let name = cn.text().trim().to_string();
@@ -1261,6 +1323,7 @@ fn build_providers_page(
             lbl_add.remove_css_class("hypr-success-banner");
             lbl_add.add_css_class("hypr-error-banner");
             lbl_add.set_text("Enter both a Display Name and Base URL.");
+            lbl_add.set_visible(true);
             return;
         }
         let kind = match ck.selected() {
@@ -1314,6 +1377,7 @@ fn build_providers_page(
         sel_add.set_model(Some(&gtk4::StringList::new(&refs)));
         sel_add.set_selected(new_idx as u32);
         sync_add.set(false);
+        rebuild_add(&names, new_idx);
         pop_add(new_idx);
         cn.set_text("");
         cu.set_text("");
@@ -1321,9 +1385,11 @@ fn build_providers_page(
         lbl_add.remove_css_class("hypr-error-banner");
         lbl_add.add_css_class("hypr-success-banner");
         lbl_add.set_text(&format!("Added '{name}'. Enter its API key above and click Save & Activate."));
+        lbl_add.set_visible(true);
         on_saved_add(&snap_cfg);
     });
 
+    group.add(&pills_row);
     group.add(&selector);
     group.add(&auth_row);
     group.add(&token_row);

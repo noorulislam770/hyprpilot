@@ -1,5 +1,18 @@
 /* HyprPilot Light Theme — Cool Alabaster Slate + Sapphire Focus + Terracotta Brand */
 
+@define-color hp_bg_canvas #F6F8FC;
+@define-color hp_bg_surface #ECEFF6;
+@define-color hp_bg_elevated #FFFFFF;
+@define-color hp_border_subtle rgba(24, 38, 66, 0.12);
+@define-color hp_text_primary #182030;
+@define-color hp_text_secondary #46546D;
+@define-color hp_text_muted #5B677E;
+@define-color hp_accent_brand #C45A38;
+@define-color hp_accent_focus #1B5D8C;
+@define-color hp_accent_ok #166B3F;
+@define-color hp_accent_warn #B45309;
+@define-color hp_accent_err #8E281E;
+
 .hyprpilot-window,
 .hypr-settings-window {
     background-color: #F6F8FC;
@@ -12,9 +25,15 @@
     background-color: #F6F8FC;
 }
 
+.hypr-settings-window list.boxed-list {
+    background-color: #FFFFFF;
+    border: 1px solid rgba(24, 38, 66, 0.12);
+    border-radius: 12px;
+}
+
 .claude-header {
-    background-color: #EDF1F8;
-    border-bottom: 1px solid rgba(24, 38, 66, 0.10);
+    background-color: #F6F8FC;
+    border-bottom: 1px solid rgba(24, 38, 66, 0.08);
     padding: 5px 10px;
 }
 
@@ -30,18 +49,24 @@
     margin-left: 2px;
 }
 
-.hypr-header-action {
+.hypr-header-action,
+menubutton.hypr-header-action > button {
     border-radius: 9px;
     padding: 4px 8px;
     color: #46546D;
+    background: transparent;
+    border: 1px solid transparent;
+    box-shadow: none;
 }
 
-.hypr-header-action:hover {
+.hypr-header-action:hover,
+menubutton.hypr-header-action > button:hover {
     background-color: rgba(24, 38, 66, 0.08);
     color: #182030;
 }
 
-.hypr-header-action:checked {
+.hypr-header-action:checked,
+menubutton.hypr-header-action > button:checked {
     background-color: rgba(43, 122, 176, 0.14);
     color: #1F6291;
     border: 1px solid rgba(43, 122, 176, 0.42);
@@ -92,10 +117,19 @@
 }
 
 .hypr-header-action:focus-visible,
+menubutton.hypr-header-action > button:focus-visible,
 .suggestion-chip:focus-visible,
 .hypr-mode-chip:focus-visible,
 .hypr-welcome-recent-card:focus-visible,
-.hypr-recents > row:focus-visible {
+.hypr-recents > row:focus-visible,
+.hypr-attach-btn:focus-visible,
+.hypr-composer-picker > button:focus-visible,
+.hypr-icon-action:focus-visible,
+.hypr-tool-header:focus-visible,
+.hypr-version-btn:focus-visible,
+.hypr-provider-pill:focus-visible,
+.hypr-portal-tab:focus-visible,
+.hypr-url-pill:focus-visible {
     outline: 2px solid rgba(27, 93, 140, 0.55);
     outline-offset: 2px;
 }
@@ -214,7 +248,19 @@
 
 .hypr-recent-row-box {
     min-height: 34px;
-    padding: 0 4px 0 10px;
+    padding: 0 4px 0 6px;
+}
+
+.hypr-recent-active-bar {
+    min-width: 3px;
+    min-height: 18px;
+    border-radius: 999px;
+    background-color: transparent;
+    margin-right: 2px;
+}
+
+.hypr-recents > row.hypr-recent-active .hypr-recent-active-bar {
+    background-color: #1B5D8C;
 }
 
 .hypr-recent-title {
@@ -233,7 +279,6 @@
 .hypr-recents > row.hypr-recent-active,
 .hypr-recents > row.hypr-recent-active:hover {
     background-color: rgba(43, 122, 176, 0.12);
-    box-shadow: inset 2px 0 0 #1B5D8C;
 }
 
 .hypr-recents > row.hypr-recent-active .hypr-recent-title {
@@ -277,6 +322,10 @@
 .md-table-td {
     border-bottom: 1px solid rgba(24, 38, 66, 0.07);
     padding: 6px 12px;
+}
+
+.md-table-td-last {
+    border-bottom: none;
 }
 
 .md-table-row-alt {
@@ -324,6 +373,29 @@
 .claude-sidebar-footer {
     border-top: 1px solid rgba(24, 38, 66, 0.10);
     padding: 6px 8px 8px 8px;
+}
+
+.hypr-version-btn {
+    border-radius: 8px;
+    padding: 4px 6px;
+    min-height: 28px;
+    color: #5B677E;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.hypr-version-btn:hover {
+    background-color: rgba(24, 38, 66, 0.06);
+    color: #182030;
+}
+
+.hypr-version-pill {
+    background-color: rgba(24, 38, 66, 0.06);
+    border: 1px solid rgba(24, 38, 66, 0.14);
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: 11px;
+    font-weight: 600;
 }
 
 .claude-nav-pill {
@@ -402,6 +474,13 @@
     background-color: rgba(31, 138, 82, 0.24);
 }
 
+.hypr-copied,
+.hypr-copied:hover {
+    background-color: rgba(31, 138, 82, 0.26);
+    color: #165D41;
+    border-color: rgba(31, 138, 82, 0.50);
+}
+
 .code-preview-btn {
     font-size: 11px;
     font-weight: 600;
@@ -461,6 +540,24 @@
     font-weight: 700;
 }
 
+.hypr-preview-badge-idle {
+    background-color: rgba(24, 38, 66, 0.07);
+    color: #46546D;
+    border: 1px solid rgba(24, 38, 66, 0.16);
+}
+
+.hypr-preview-badge-ok {
+    background-color: rgba(31, 138, 82, 0.14);
+    color: #166B3F;
+    border: 1px solid rgba(31, 138, 82, 0.35);
+}
+
+.hypr-preview-badge-error {
+    background-color: rgba(185, 74, 62, 0.14);
+    color: #8E281E;
+    border: 1px solid rgba(185, 74, 62, 0.36);
+}
+
 .hypr-preview-format-pill {
     background-color: #FFFFFF;
     border: 1px solid rgba(24, 38, 66, 0.12);
@@ -504,6 +601,7 @@
 }
 
 .hypr-portal-tab {
+    border: 1px solid transparent;
     border-radius: 8px;
     padding: 4px 11px;
     font-size: 12px;
@@ -530,6 +628,35 @@
     padding: 3px 10px;
     font-size: 11px;
     color: #5B677E;
+}
+
+.hypr-url-pill:hover {
+    background-color: #EDF1F8;
+    border-color: rgba(24, 38, 66, 0.24);
+    color: #182030;
+}
+
+.hypr-provider-pill {
+    background-color: rgba(24, 38, 66, 0.05);
+    border: 1px solid rgba(24, 38, 66, 0.12);
+    border-radius: 999px;
+    padding: 4px 12px;
+    min-height: 28px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #46546D;
+}
+
+.hypr-provider-pill:hover {
+    background-color: rgba(24, 38, 66, 0.10);
+    color: #182030;
+}
+
+.hypr-provider-pill:checked {
+    background-color: rgba(43, 122, 176, 0.16);
+    border-color: rgba(43, 122, 176, 0.48);
+    color: #1B5D8C;
+    font-weight: 600;
 }
 
 /* --------------------------------------------------------------------------
@@ -699,11 +826,22 @@
 .hypr-attach-btn {
     min-width: 30px;
     min-height: 30px;
+    padding: 0;
     border-radius: 999px;
+    color: #46546D;
+}
+
+.hypr-attach-btn:hover {
+    background-color: rgba(24, 38, 66, 0.08);
+    color: #182030;
 }
 
 .hypr-welcome-composer-slot {
     margin-bottom: 14px;
+}
+
+.hypr-welcome .hypr-composer-outer {
+    padding: 0;
 }
 
 .suggestion-chip {
@@ -1041,8 +1179,8 @@
 .composer-card {
     background-color: #FFFFFF;
     border: 1px solid rgba(24, 38, 66, 0.16);
-    border-radius: 22px;
-    padding: 10px 10px 8px 16px;
+    border-radius: 20px;
+    padding: 8px 10px 8px 12px;
     box-shadow: 0 10px 28px rgba(24, 38, 66, 0.11);
     transition: border-color 120ms ease;
 }
@@ -1183,10 +1321,20 @@
     margin-top: 1px;
 }
 
-/* Header overflow menu */
+/* Header overflow & row context menus */
 .hypr-menu {
     padding: 4px;
     min-width: 230px;
+}
+
+.hypr-row-menu {
+    padding: 4px;
+    min-width: 170px;
+}
+
+.hypr-menu separator {
+    margin: 4px 6px;
+    background-color: rgba(24, 38, 66, 0.10);
 }
 
 .hypr-menu-row {
@@ -1211,7 +1359,7 @@
 }
 
 .hypr-preview-backdrop {
-    background-color: #F6F8FC;
+    background-color: #E6EBF4;
 }
 
 /* ---- Edit-and-branch banner (v0.5) ---------------------------------------- */
@@ -1240,6 +1388,69 @@
     background-color: rgba(185, 92, 58, 0.10);
     border-bottom: 1px solid rgba(185, 92, 58, 0.26);
     padding: 6px 14px;
+}
+
+.hypr-update-banner-ready {
+    background-color: rgba(22, 93, 65, 0.10);
+    border-bottom: 1px solid rgba(22, 93, 65, 0.30);
+}
+
+.hypr-update-banner-error {
+    background-color: rgba(185, 74, 62, 0.12);
+    border-bottom: 1px solid rgba(185, 74, 62, 0.35);
+}
+
+.hypr-secondary-btn {
+    background-color: rgba(24, 38, 66, 0.06);
+    border: 1px solid rgba(24, 38, 66, 0.15);
+    border-radius: 8px;
+    padding: 4px 11px;
+    min-height: 26px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #1F2838;
+}
+
+.hypr-secondary-btn:hover {
+    background-color: rgba(24, 38, 66, 0.11);
+    border-color: rgba(27, 93, 140, 0.42);
+    color: #182030;
+}
+
+.hypr-keycap-kbd {
+    font-family: monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: #182030;
+    background-color: #E9EEF6;
+    border: 1px solid rgba(24, 38, 66, 0.16);
+    border-radius: 6px;
+    padding: 2px 7px;
+}
+
+.hypr-keycap-plus {
+    font-size: 11px;
+    font-weight: 600;
+    color: #5B677E;
+    padding: 0 2px;
+}
+
+.hypr-dialog-textarea {
+    background-color: #FFFFFF;
+    border: 1px solid rgba(24, 38, 66, 0.16);
+    border-radius: 10px;
+    padding: 6px 8px;
+}
+
+.hypr-dialog-textarea:focus-within {
+    border-color: rgba(27, 93, 140, 0.55);
+}
+
+.hypr-dialog-textarea textview,
+.hypr-dialog-textarea textview text {
+    background: transparent;
+    color: #182030;
+    font-size: 13px;
 }
 
 .hypr-update-banner-text {
@@ -1396,4 +1607,159 @@
   font-family: monospace;
   font-size: 12px;
   color: #334155;
+}
+
+.hypr-agent-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background-color: rgba(180, 83, 9, 0.14);
+  color: #b45309;
+  border: 1px solid rgba(180, 83, 9, 0.30);
+}
+
+.hypr-agent-badge-ssh {
+  background-color: rgba(27, 93, 140, 0.14);
+  color: #1b5d8c;
+  border-color: rgba(27, 93, 140, 0.30);
+}
+
+.hypr-agent-cmd {
+  font-family: monospace;
+  font-size: 12px;
+  color: #182030;
+  background-color: rgba(24, 38, 66, 0.06);
+  border: 1px solid rgba(24, 38, 66, 0.12);
+  border-radius: 7px;
+  padding: 6px 10px;
+}
+
+.hypr-agent-detail {
+  font-size: 12px;
+  color: #46546D;
+}
+
+.hypr-agent-password {
+  background-color: #FFFFFF;
+  border: 1px solid rgba(27, 93, 140, 0.35);
+  border-radius: 8px;
+  min-height: 30px;
+  color: #182030;
+}
+
+.hypr-agent-approve {
+  background-color: #166B3F;
+  color: #FFFFFF;
+  border-radius: 8px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hypr-agent-approve:hover {
+  background-color: #1B804C;
+}
+
+.hypr-agent-reject {
+  background-color: rgba(185, 74, 62, 0.12);
+  color: #8E281E;
+  border: 1px solid rgba(185, 74, 62, 0.30);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hypr-agent-reject:hover {
+  background-color: rgba(185, 74, 62, 0.22);
+}
+
+/* Collapsible Claude-style Tool Call Cards */
+.hypr-tool-card {
+  background-color: #F3F5F9;
+  border: 1px solid rgba(24, 38, 66, 0.13);
+  border-radius: 11px;
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+
+.hypr-tool-blocked {
+  border-color: rgba(180, 83, 9, 0.36);
+}
+
+.hypr-tool-rejected,
+.hypr-tool-failed {
+  border-color: rgba(185, 74, 62, 0.38);
+}
+
+.hypr-tool-header {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 7px 10px;
+  min-height: 32px;
+}
+
+.hypr-tool-header:hover {
+  background-color: rgba(24, 38, 66, 0.05);
+}
+
+.hypr-tool-dot-ok {
+  color: #166B3F;
+}
+
+.hypr-tool-dot-warn {
+  color: #B45309;
+}
+
+.hypr-tool-dot-err {
+  color: #8E281E;
+}
+
+.hypr-tool-verb {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: #182030;
+}
+
+.hypr-tool-cmd {
+  font-family: monospace;
+  font-size: 12px;
+  color: #46546D;
+}
+
+.hypr-tool-status-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.hypr-tool-status-blocked {
+  background-color: rgba(180, 83, 9, 0.14);
+  color: #B45309;
+}
+
+.hypr-tool-status-rejected,
+.hypr-tool-status-failed {
+  background-color: rgba(185, 74, 62, 0.14);
+  color: #8E281E;
+}
+
+.hypr-tool-chevron {
+  color: #5B677E;
+}
+
+.hypr-tool-output-wrap {
+  background-color: #FFFFFF;
+  border-top: 1px solid rgba(24, 38, 66, 0.10);
+  padding: 6px 10px 10px 10px;
+}
+
+.hypr-tool-output {
+  font-family: monospace;
+  font-size: 12px;
+  color: #1F2838;
 }
