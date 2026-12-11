@@ -29,7 +29,24 @@ pub async fn stream(
         payload_msgs.push(json!({ "role": "system", "content": sys }));
     }
     for m in messages {
-        payload_msgs.push(json!({ "role": m.role, "content": m.content }));
+        let parts = crate::attachments::extract_prompt_parts(&m.content);
+        if parts.images.is_empty() {
+            payload_msgs.push(json!({ "role": m.role, "content": m.content }));
+        } else {
+            let mut content_arr = Vec::new();
+            if !parts.text.is_empty() {
+                content_arr.push(json!({ "type": "text", "text": parts.text }));
+            }
+            for img in &parts.images {
+                content_arr.push(json!({
+                    "type": "image_url",
+                    "image_url": {
+                        "url": format!("data:{};base64,{}", img.mime_type, img.base64)
+                    }
+                }));
+            }
+            payload_msgs.push(json!({ "role": m.role, "content": content_arr }));
+        }
     }
 
     let mut body = json!({

@@ -30,7 +30,28 @@ pub async fn stream(
     let coalesced = coalesce_same_role_messages(messages);
     let api_msgs: Vec<Value> = coalesced
         .iter()
-        .map(|m| json!({ "role": m.role, "content": m.content }))
+        .map(|m| {
+            let parts = crate::attachments::extract_prompt_parts(&m.content);
+            if parts.images.is_empty() {
+                json!({ "role": m.role, "content": m.content })
+            } else {
+                let mut blocks = Vec::new();
+                for img in &parts.images {
+                    blocks.push(json!({
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": img.mime_type,
+                            "data": img.base64
+                        }
+                    }));
+                }
+                if !parts.text.is_empty() {
+                    blocks.push(json!({ "type": "text", "text": parts.text }));
+                }
+                json!({ "role": m.role, "content": blocks })
+            }
+        })
         .collect();
 
     let mut body = json!({

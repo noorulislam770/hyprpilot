@@ -10,6 +10,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.14.0] - 2026-12-11
+
+Cycle 2 — File & Image Attachments (`+` Composer Button, `:attach` in TUI) + Native Multimodal Vision Across OpenAI, Anthropic, and Gemini.
+
+### Added
+
+- **File & Image Attachments (`src/attachments.rs`)**:
+  - Supports images (`png`, `jpg`, `jpeg`, `webp`, `gif`, up to 12 MB, base64-encoded), PDFs (text extracted via Poppler), and UTF-8 code/text files (up to 512 KB).
+  - Translates attached images into native multimodal vision payloads for **OpenAI-compatible** (`image_url` data URI), **Anthropic Claude** (`image` base64 source block), and **Google Gemini** (`inlineData` part) in `src/ai/`.
+  - Displays clean `[Image: filename.png]` labels in chat bubbles instead of raw base64.
+- **GUI & TUI Attachment Controls (`src/ui/native_chat.rs`, `src/bin/hyprpilot-tui.rs`, `assets/style*.css`)**:
+  - Added a `+` Attach button (`hp-plus-symbolic`) in the GUI composer toolbar opening a native file picker, with removable `.hypr-attach-chip` pills above the input.
+  - Added `:attach <path>` and `:attach clear` in the TUI.
+
+---
+
 ## [0.13.0] - 2026-12-11
 
 Cycle 1 — First-Run API Key Onboarding CTA, Claude/ChatGPT/Gemini GUI Visual Polish, and Workspace Cleanup.
@@ -491,7 +507,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.0...v0.12.1

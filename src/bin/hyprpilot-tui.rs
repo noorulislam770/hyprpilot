@@ -796,6 +796,7 @@ struct TuiClient {
     update_check_manual: bool,
     installed_update_bin: Option<std::path::PathBuf>,
     restart_after_update: Option<std::path::PathBuf>,
+    pending_attachments: Vec<hyprpilot::attachments::Attachment>,
 }
 
 impl TuiClient {
@@ -910,6 +911,7 @@ impl TuiClient {
             update_check_manual: false,
             installed_update_bin: None,
             restart_after_update: None,
+            pending_attachments: Vec::new(),
         };
         client.send_cmd(DaemonCmd::GetState);
         client.start_update_check(false);
@@ -2344,10 +2346,18 @@ impl TuiClient {
                                 prompt,
                             });
                         }
-                        _ => self.send_cmd(DaemonCmd::SendPrompt {
-                            conversation_id: cid,
-                            prompt,
-                        }),
+                        _ => {
+                            let full_prompt = if self.pending_attachments.is_empty() {
+                                prompt
+                            } else {
+                                let atts = std::mem::take(&mut self.pending_attachments);
+                                hyprpilot::attachments::compose_prompt_with_attachments(&prompt, &atts)
+                            };
+                            self.send_cmd(DaemonCmd::SendPrompt {
+                                conversation_id: cid,
+                                prompt: full_prompt,
+                            });
+                        }
                     }
                 }
             }
@@ -2832,6 +2842,37 @@ impl TuiClient {
                     }
                 } else {
                     self.local_notice = Some("Open a saved chat first to rename it".into());
+                }
+            }
+            "attach" => {
+                let target = raw
+                    .trim_start()
+                    .strip_prefix("attach")
+                    .unwrap_or("")
+                    .trim();
+                if target.is_empty() {
+                    self.local_notice = Some(format!(
+                        "{} attachment(s) pending. Usage: :attach <file|image> or :attach clear",
+                        self.pending_attachments.len()
+                    ));
+                } else if target.eq_ignore_ascii_case("clear") {
+                    self.pending_attachments.clear();
+                    self.local_notice = Some("Cleared pending attachments".into());
+                } else {
+                    let expanded = expand_user_path(target);
+                    match hyprpilot::attachments::load_attachment(&expanded) {
+                        Ok(att) => {
+                            let name = att.filename.clone();
+                            self.pending_attachments.push(att);
+                            self.local_notice = Some(format!(
+                                "Attached '{name}' ({} pending — sent with next prompt)",
+                                self.pending_attachments.len()
+                            ));
+                        }
+                        Err(e) => {
+                            self.local_notice = Some(format!("Attach failed: {e}"));
+                        }
+                    }
                 }
             }
             "guide" | "onboarding" | "apikey" | "apikeys" => {
@@ -7861,6 +7902,7 @@ mod tests {
             update_check_manual: false,
             installed_update_bin: None,
             restart_after_update: None,
+            pending_attachments: Vec::new(),
         };
         (client, tx, cmd_rx)
     }

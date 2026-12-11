@@ -15,6 +15,7 @@
 //!   - [`preview`] & [`markdown`]: Format detection, Poppler PDF helpers, HTML/SVG helpers, Ratatui/ANSI Markdown
 
 pub mod ai;
+pub mod attachments;
 pub mod bug_report;
 pub mod cli_help;
 pub mod daemon;

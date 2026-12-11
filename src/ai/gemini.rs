@@ -33,10 +33,30 @@ pub async fn stream(
         .iter()
         .map(|m| {
             let role = if m.role == "assistant" { "model" } else { "user" };
-            json!({
-                "role": role,
-                "parts": [{ "text": m.content }]
-            })
+            let parsed = crate::attachments::extract_prompt_parts(&m.content);
+            if parsed.images.is_empty() {
+                json!({
+                    "role": role,
+                    "parts": [{ "text": m.content }]
+                })
+            } else {
+                let mut parts = Vec::new();
+                for img in &parsed.images {
+                    parts.push(json!({
+                        "inlineData": {
+                            "mimeType": img.mime_type,
+                            "data": img.base64
+                        }
+                    }));
+                }
+                if !parsed.text.is_empty() {
+                    parts.push(json!({ "text": parsed.text }));
+                }
+                json!({
+                    "role": role,
+                    "parts": parts
+                })
+            }
         })
         .collect();
 

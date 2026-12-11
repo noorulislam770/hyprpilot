@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.14.0` — Cycle 2: File & Image Attachments + Multimodal Vision (2026-12-11, Antigravity)
+
+- **Attachments & Vision (`src/attachments.rs`, `src/ai/{openai_compat,anthropic,gemini}.rs`)**: Added image (PNG/JPG/WebP/GIF), PDF, and UTF-8 code/text file attachment support with native multimodal vision payloads across OpenAI-compatible, Anthropic Claude, and Google Gemini.
+- **GUI & TUI (`src/ui/native_chat.rs`, `src/bin/hyprpilot-tui.rs`, `assets/style*.css`)**: Added `+` Attach button + removable `.hypr-attach-chip` pills in the GUI composer and `:attach <path>` / `:attach clear` in the TUI.
+
+---
+
 ## `v0.13.0` — Cycle 1: First-Run Onboarding CTA & Claude/ChatGPT/Gemini Visual Polish (2026-12-11, Antigravity)
 
 - **Welcome Onboarding CTA (`src/ui/native_chat.rs`, `src/ui/window.rs`)**: Added auto-toggling `.hypr-onboarding-card` on the Welcome screen when the active provider needs an API key, with 1-click **Add API Key** and **Setup Guide** actions.

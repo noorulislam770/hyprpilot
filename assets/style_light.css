@@ -676,6 +676,32 @@
     font-size: 12px;
 }
 
+.hypr-attach-chips {
+    margin-bottom: 6px;
+}
+
+.hypr-attach-chip {
+    background-color: rgba(27, 93, 140, 0.09);
+    border: 1px solid rgba(27, 93, 140, 0.28);
+    border-radius: 10px;
+    padding: 2px 4px 2px 10px;
+    font-size: 12px;
+    color: #1F2937;
+}
+
+.hypr-attach-chip-rm {
+    min-width: 20px;
+    min-height: 20px;
+    padding: 0;
+    border-radius: 999px;
+}
+
+.hypr-attach-btn {
+    min-width: 30px;
+    min-height: 30px;
+    border-radius: 999px;
+}
+
 .hypr-welcome-composer-slot {
     margin-bottom: 14px;
 }

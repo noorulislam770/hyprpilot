@@ -120,6 +120,8 @@ struct ChatState {
     active_streams: Vec<ActiveStreamSummary>,
     current_streaming: bool,
     pending_send: bool,
+    pending_attachments: Vec<crate::attachments::Attachment>,
+    attach_chips_box: gtk4::FlowBox,
     live_text: String,
     live_label: Option<gtk4::Label>,
     /// A throttled live Markdown render of the streaming reply is already scheduled.
@@ -494,6 +496,19 @@ impl NativeChatPane {
         model_dropdown.set_tooltip_text(Some("Switch model (Ctrl+M / F3)"));
         model_dropdown.set_enable_search(true);
 
+        let attach_chips_box = gtk4::FlowBox::new();
+        attach_chips_box.set_selection_mode(gtk4::SelectionMode::None);
+        attach_chips_box.set_row_spacing(6);
+        attach_chips_box.set_column_spacing(6);
+        attach_chips_box.add_css_class("hypr-attach-chips");
+        attach_chips_box.set_visible(false);
+
+        let attach_btn = gtk4::Button::from_icon_name("hp-plus-symbolic");
+        attach_btn.add_css_class("flat");
+        attach_btn.add_css_class("hypr-header-action");
+        attach_btn.add_css_class("hypr-attach-btn");
+        attach_btn.set_tooltip_text(Some("Attach file or image (PNG/JPG/WebP, PDF, code/text)"));
+
         let linux_btn = gtk4::ToggleButton::with_label("Linux Quick");
         linux_btn.add_css_class("hypr-mode-chip");
         linux_btn.set_tooltip_text(Some(
@@ -517,6 +532,7 @@ impl NativeChatPane {
         send_btn.update_property(&[gtk4::accessible::Property::Label("Send message")]);
         send_btn.set_sensitive(false);
 
+        controls.append(&attach_btn);
         controls.append(&linux_btn);
         controls.append(&controls_spacer);
         controls.append(&provider_dropdown);
@@ -524,6 +540,7 @@ impl NativeChatPane {
         controls.append(&stop_btn);
         controls.append(&send_btn);
 
+        composer_card.append(&attach_chips_box);
         composer_card.append(&composer_overlay);
         composer_card.append(&controls);
 
@@ -621,6 +638,8 @@ impl NativeChatPane {
             active_streams: Vec::new(),
             current_streaming: false,
             pending_send: false,
+            pending_attachments: Vec::new(),
+            attach_chips_box,
             live_text: String::new(),
             live_label: None,
             live_render_pending: false,
@@ -711,6 +730,27 @@ impl NativeChatPane {
                 if let Some(f) = cb {
                     f();
                 }
+            });
+        }
+
+        {
+            let pane_att = pane.clone();
+            attach_btn.connect_clicked(move |btn| {
+                let win = btn
+                    .root()
+                    .and_then(|r| r.downcast::<gtk4::Window>().ok());
+                let dlg = gtk4::FileDialog::builder()
+                    .title("Attach File or Image")
+                    .modal(true)
+                    .build();
+                let pane_cb = pane_att.clone();
+                dlg.open(win.as_ref(), gtk4::gio::Cancellable::NONE, move |res| {
+                    if let Ok(file) = res {
+                        if let Some(path) = file.path() {
+                            pane_cb.attach_file_path(&path);
+                        }
+                    }
+                });
             });
         }
 
@@ -1856,9 +1896,75 @@ impl NativeChatPane {
         dialog.present(Some(&root_widget));
     }
 
-    fn send_current_prompt(&self) {
-        let text = {
+    pub fn attach_file_path(&self, path: &std::path::Path) {
+        match crate::attachments::load_attachment(path) {
+            Ok(att) => {
+                {
+                    let mut st = self.state.borrow_mut();
+                    st.pending_attachments.push(att);
+                    st.send_btn.set_sensitive(true);
+                }
+                self.refresh_attachment_chips();
+            }
+            Err(e) => {
+                let st = self.state.borrow();
+                st.status_lbl.set_text(&format!("Attachment error: {e}"));
+                st.status_lbl.set_visible(true);
+            }
+        }
+    }
+
+    fn refresh_attachment_chips(&self) {
+        let (chips_box, names) = {
             let st = self.state.borrow();
+            let names: Vec<(usize, String, bool)> = st
+                .pending_attachments
+                .iter()
+                .enumerate()
+                .map(|(i, a)| {
+                    (
+                        i,
+                        a.filename.clone(),
+                        matches!(a.kind, crate::attachments::AttachmentKind::Image { .. }),
+                    )
+                })
+                .collect();
+            (st.attach_chips_box.clone(), names)
+        };
+        while let Some(child) = chips_box.first_child() {
+            chips_box.remove(&child);
+        }
+        chips_box.set_visible(!names.is_empty());
+        for (idx, name, is_img) in names {
+            let chip = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+            chip.add_css_class("hypr-attach-chip");
+            let icon = if is_img { "🖼" } else { "📄" };
+            let lbl = gtk4::Label::new(Some(&format!("{icon} {name}")));
+            lbl.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
+            lbl.set_max_width_chars(24);
+            let rm = gtk4::Button::from_icon_name("hp-close-symbolic");
+            rm.add_css_class("flat");
+            rm.add_css_class("hypr-attach-chip-rm");
+            rm.set_tooltip_text(Some("Remove attachment"));
+            let pane_c = self.clone();
+            rm.connect_clicked(move |_| {
+                {
+                    let mut st = pane_c.state.borrow_mut();
+                    if idx < st.pending_attachments.len() {
+                        st.pending_attachments.remove(idx);
+                    }
+                }
+                pane_c.refresh_attachment_chips();
+            });
+            chip.append(&lbl);
+            chip.append(&rm);
+            chips_box.insert(&chip, -1);
+        }
+    }
+
+    fn send_current_prompt(&self) {
+        let (text, attachments) = {
+            let mut st = self.state.borrow_mut();
             if st.current_streaming || st.pending_send {
                 return;
             }
@@ -1869,18 +1975,23 @@ impl NativeChatPane {
                 return;
             }
             let buf = st.composer.buffer();
-            buf.text(&buf.start_iter(), &buf.end_iter(), false)
+            let text = buf
+                .text(&buf.start_iter(), &buf.end_iter(), false)
                 .trim()
-                .to_string()
+                .to_string();
+            if text.is_empty() && st.pending_attachments.is_empty() {
+                return;
+            }
+            let atts = std::mem::take(&mut st.pending_attachments);
+            (text, atts)
         };
-        if text.is_empty() {
-            return;
-        }
+        self.refresh_attachment_chips();
         {
             let st = self.state.borrow();
             st.composer.buffer().set_text("");
         }
-        self.send_prompt_text(&text);
+        let full_prompt = crate::attachments::compose_prompt_with_attachments(&text, &attachments);
+        self.send_prompt_text(&full_prompt);
     }
 
     fn send_prompt_text(&self, text: &str) {
@@ -2326,7 +2437,8 @@ impl NativeChatPane {
             let bubble = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
             bubble.add_css_class("hypr-user-bubble");
             bubble.set_halign(gtk4::Align::End);
-            let lbl = gtk4::Label::new(Some(content));
+            let display_text = crate::attachments::format_prompt_for_display(content);
+            let lbl = gtk4::Label::new(Some(&display_text));
             lbl.set_wrap(true);
             lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
             lbl.set_max_width_chars(62);
