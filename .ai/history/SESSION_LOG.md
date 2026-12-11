@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.17.0` — Embedded Microsoft Edge WebView2 on Windows (2026-12-11, Antigravity)
+
+- **Windows WebView2 Host (`src/ui/win_webview.rs`, `Cargo.toml`, `scripts/bundle-windows-gtk.sh`)**: Added `WinWebViewHost` (`gdk4-win32` + `raw-window-handle` + `wry` 0.50) to embed native Chromium WebView2 child windows inside the GTK4 `HWND` with automatic DPI-aware bounds/visibility syncing and `WebView2Loader.dll` bundling in MSYS2 UCRT64 releases.
+- **Preview, Web Portals & Inline HTML (`src/ui/preview.rs`, `src/ui/web_portal.rs`, `src/ui/markdown_gtk.rs`, `src/ui/mod.rs`)**: Wired live HTML/SVG rendering into the Windows Preview sheet, persistent multi-tab WebView2 Web Portals, and **Open Live Preview** / **Open in Browser** actions for inline HTML artifacts. Verified 5/5 green on GitHub Actions (`feat/windows-webview2` run `48764801323`, confirming `WebView2Loader.dll` bundled).
+
+---
+
 ## `v0.16.0` — Cycle 4: Native Package Manager Manifests (AUR, Homebrew, WinGet) (2026-12-11, Antigravity)
 
 - **Packaging (`scripts/gen-packaging.sh`, `packaging/{aur,homebrew,winget}/`, `.github/workflows/release.yml`)**: Added Arch AUR `hyprpilot-bin` `PKGBUILD`, macOS Homebrew `hyprpilot.rb`, and Windows WinGet 1.6.0 manifests, with automated SHA-256 stamping on every GitHub Release.

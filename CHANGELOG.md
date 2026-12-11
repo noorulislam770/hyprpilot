@@ -10,6 +10,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.17.0] - 2026-12-11
+
+Embedded Microsoft Edge WebView2 HTML Rendering & Web Portals on Windows.
+
+### Added
+
+- **Windows Embedded WebView2 Engine (`src/ui/win_webview.rs`)**:
+  - Added `WinWebViewHost` using `gdk4-win32` (`gdk_win32_surface_get_handle`), `raw-window-handle`, and `wry` (WebView2) to host native Chromium child views directly inside the Windows GTK4 window (`HWND`), synchronized with GTK4 widget bounds, DPI scale factor, and visibility.
+  - Added automatic `WebView2Loader.dll` discovery and bundling in `scripts/bundle-windows-gtk.sh` for self-contained MSYS2 UCRT64 Windows releases.
+- **Live HTML / SVG Preview Panel on Windows (`src/ui/preview.rs`)**:
+  - Local `.html`/`.htm` files (with Windows `\\?\` extended path normalization), inline HTML artifacts, and `.svg` documents now render live inside the Preview sheet via sandboxed Edge WebView2 (external `http`/`https` links open in the user's default browser).
+- **Embedded Web Portals on Windows (`src/ui/web_portal.rs`)**:
+  - Persistent multi-tab AI Web Portals (ChatGPT, Claude, Gemini, Perplexity, etc.) now run natively inside HyprPilot on Windows using Edge WebView2 with persistent cookies/storage under `data_dir()/webdata/webview2` and Back / Forward / Reload / Open External toolbar controls.
+- **Inline HTML Artifact Actions & Cross-Platform Browser Fallback (`src/ui/markdown_gtk.rs`, `src/ui/mod.rs`)**:
+  - Inline HTML code blocks in chat now provide **Open Live Preview** (launches directly in the WebView2 Preview panel on Windows) and **Open in Browser** (`open_html_in_browser`, writing a temp `.html` file and opening the system browser on Windows/macOS).
+
+---
+
 ## [0.16.0] - 2026-12-11
 
 Cycle 4 — Native Package Manager Distribution Manifests (Arch AUR `PKGBUILD`, macOS Homebrew Formula, Windows WinGet) & Release Automation.
