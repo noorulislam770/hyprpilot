@@ -10,6 +10,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.19.2] - 2026-12-12
+
+Agent Tool-Call Parsing Fix (Lightweight Models), Read-Only `wg`/`ip`/`nmcli` Support & Claude-Style Tool Command/Output Cards.
+
+### Fixed & Improved
+
+- **Tolerant Tool-Call Argument Parsing (`src/agent.rs`)**:
+  - `parse_tool_calls()` now accepts both nested `args`/`arguments` objects AND flat top-level keys (e.g. `{"tool": "run_shell", "command": "wg show"}` emitted by lightweight models like `gemini-flash-lite-latest`), plus `name`/`cmd`/`file`/`target` key aliases — fixing `Blocked: Shell: (Empty command)` loops.
+  - Instructed Agent Mode never to fabricate results when a tool is blocked or fails.
+- **Read-Only Network Queries (`src/agent.rs`)**:
+  - Added read-only `wg` (`wg show`, `wg showconf`), `ip` (`ip addr`, `ip link show`, `ip -br a`, `ip route` without mutating verbs), and `nmcli` (`nmcli con show`, `nmcli dev status`) to `AutoAllow` while keeping mutating subcommands (`ip link set`, `wg set`, `nmcli con down`) gated by Approval.
+- **Claude-Style Tool Execution & Output Cards (`src/agent.rs`, `src/daemon.rs`)**:
+  - Suppressed raw `<tool_call>` JSON during live streaming and replaced bare `⚙ Running:` lines with structured Markdown tool cards (`**✓ Ran** · \`<command>\`` + compact fenced stdout/stderr output snippet, or `**✕ Failed**` / `**⛔ Blocked**` with exact reason) rendered cleanly in both GUI and TUI.
+
+---
+
 ## [0.19.1] - 2026-12-12
 
 Multi-Agent Audit Hardening (Security, Cross-Client Sync, UI/UX Polish) & Full Docs Refresh.

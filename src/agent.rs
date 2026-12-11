@@ -104,14 +104,24 @@ pub fn agent_system_prompt() -> String {
          7. `ssh_run` — `{{\"host\": \"mars or user@ip\", \"command\": \"uname -a\"}}`\n\
          8. `run_shell` — `{{\"command\": \"du -sh ~/* | sort -hr | head -20\", \"cwd\": \"~\"}}`\n\n\
          Rules:\n\
+         - Always put arguments inside the `\"args\"` object. Example:\n\
+           <tool_call>\n\
+           {{\"tool\": \"run_shell\", \"args\": {{\"command\": \"wg show; ip -br link show\"}}}}\n\
+           </tool_call>\n\
          - Never tell the user to run a command themselves when a tool can do it for you.\n\
          - Prefer dedicated tools (`find_largest_files`, `diff_files`, `ssh_read_file`, `read_file`) over raw `run_shell` when they fit.\n\
+         - NEVER invent, guess, or fabricate command results! If a tool was blocked, rejected, or returned an error, tell the user honestly what failed instead of claiming a result.\n\
          - For diffs, present the result cleanly in a ```diff fenced code block plus a concise summary of key differences.\n\
          - After receiving `<tool_result>`, either call another tool if needed or give the final answer."
     )
 }
 
 /// Extracts all `<tool_call>...</tool_call>` JSON blocks from an assistant response.
+///
+/// Tolerates common LLM formatting variations:
+/// - `tool` or `name` for the tool identifier
+/// - `args` or `arguments` as an object (or stringified JSON)
+/// - top-level arguments placed next to `tool` (e.g. `{"tool": "run_shell", "command": "wg show"}`)
 pub fn parse_tool_calls(text: &str) -> Vec<ToolCall> {
     let mut calls = Vec::new();
     let mut rest = text;
@@ -132,14 +142,108 @@ pub fn parse_tool_calls(text: &str) -> Vec<ToolCall> {
         } else {
             raw
         };
-        if let Ok(call) = serde_json::from_str::<ToolCall>(cleaned) {
-            if !call.tool.trim().is_empty() {
-                calls.push(call);
+        if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(cleaned) {
+            let tool = obj
+                .get("tool")
+                .or_else(|| obj.get("name"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if !tool.is_empty() {
+                let mut merged = serde_json::Map::new();
+                if let Some(a) = obj.get("args").or_else(|| obj.get("arguments")) {
+                    match a {
+                        Value::Object(m) => {
+                            for (k, v) in m {
+                                merged.insert(k.clone(), v.clone());
+                            }
+                        }
+                        Value::String(s) => {
+                            if let Ok(Value::Object(m)) = serde_json::from_str::<Value>(s) {
+                                for (k, v) in m {
+                                    merged.insert(k, v);
+                                }
+                            } else if !s.trim().is_empty() {
+                                merged.insert("command".to_string(), Value::String(s.clone()));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                // Merge any top-level keys (e.g. `{"tool":"run_shell","command":"wg show"}`)
+                for (k, v) in &obj {
+                    if !matches!(k.as_str(), "tool" | "name" | "args" | "arguments") {
+                        merged.entry(k.clone()).or_insert_with(|| v.clone());
+                    }
+                }
+                calls.push(ToolCall {
+                    tool,
+                    args: Value::Object(merged),
+                });
             }
         }
         rest = &after_start[end + "</tool_call>".len()..];
     }
     calls
+}
+
+/// Extracts a string argument trying multiple common key aliases.
+fn arg_str<'a>(args: &'a Value, keys: &[&str]) -> &'a str {
+    for k in keys {
+        if let Some(s) = args.get(*k).and_then(|v| v.as_str()) {
+            if !s.trim().is_empty() {
+                return s;
+            }
+        }
+    }
+    ""
+}
+
+/// Formats a compact, Claude-style Markdown summary of a completed tool call and its output
+/// so the user can see exactly what ran and what the system returned.
+pub fn format_tool_card_markdown(call: &ToolCall, status: &str, output: &str) -> String {
+    let summary = summarize_tool_call(call);
+    let (icon, label) = match status {
+        "ok" => ("✓", "Ran"),
+        "blocked" => ("⛔", "Blocked"),
+        "rejected" => ("✕", "Rejected"),
+        _ => ("✕", "Failed"),
+    };
+    let max_lines = if matches!(call.tool.as_str(), "diff_files" | "find_largest_files") {
+        24
+    } else {
+        10
+    };
+    let clean_out = output.trim();
+    if clean_out.is_empty() {
+        return format!("\n\n**{icon} {label}** · `{summary}`\n> *(no output)*\n");
+    }
+    let all_lines: Vec<&str> = clean_out.lines().collect();
+    let total = all_lines.len();
+    let mut preview = all_lines
+        .iter()
+        .take(max_lines)
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n");
+    if preview.len() > 900 {
+        let mut cut = 900;
+        while cut > 0 && !preview.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        preview.truncate(cut);
+        preview.push_str("…");
+    }
+    if total > max_lines {
+        preview.push_str(&format!("\n… (+{} more lines)", total - max_lines));
+    }
+    let fence_lang = if call.tool == "diff_files" && preview.contains("@@") {
+        "diff"
+    } else {
+        "text"
+    };
+    format!("\n\n**{icon} {label}** · `{summary}`\n```{fence_lang}\n{preview}\n```\n")
 }
 
 /// Removes `<tool_call>...</tool_call>` blocks when presenting clean assistant prose.
@@ -556,6 +660,39 @@ fn classify_single_segment(seg: &str) -> CommandRisk {
         }
         return CommandRisk::NeedsApproval(format!("`systemctl {sub}` modifies system services"));
     }
+    if prog == "wg" {
+        let sub = args.first().copied().unwrap_or("show");
+        if matches!(sub, "show" | "showconf") {
+            return CommandRisk::AutoAllow;
+        }
+        return CommandRisk::NeedsApproval(format!("`wg {sub}` modifies WireGuard interfaces"));
+    }
+    if prog == "ip" {
+        // Allow read-only `ip` queries (e.g. `ip addr`, `ip link show`, `ip -br a`, `ip route`)
+        // while rejecting any mutating verbs (`add`, `del`, `set`, `change`, `replace`, `flush`).
+        let mutating = args.iter().any(|a| {
+            matches!(
+                a.to_lowercase().as_str(),
+                "add" | "del" | "delete" | "set" | "change" | "replace" | "flush" | "append" | "prepend"
+            )
+        });
+        if !mutating {
+            return CommandRisk::AutoAllow;
+        }
+        return CommandRisk::NeedsApproval("`ip` command modifies network configuration".into());
+    }
+    if prog == "nmcli" {
+        let mutating = args.iter().any(|a| {
+            matches!(
+                a.to_lowercase().as_str(),
+                "up" | "down" | "add" | "delete" | "modify" | "connect" | "disconnect" | "on" | "off" | "reload"
+            )
+        });
+        if !mutating {
+            return CommandRisk::AutoAllow;
+        }
+        return CommandRisk::NeedsApproval("`nmcli` command modifies network connections".into());
+    }
 
     const READ_ONLY_BINS: &[&str] = &[
         "ls", "ll", "la", "dir", "pwd", "whoami", "id", "hostname", "uname", "uptime", "date",
@@ -582,7 +719,7 @@ pub fn classify_tool_call(call: &ToolCall) -> CommandRisk {
             CommandRisk::AutoAllow
         }
         "write_new_file" => {
-            let raw = call.args.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            let raw = arg_str(&call.args, &["path", "file", "file_path"]);
             if raw.trim().is_empty() {
                 return CommandRisk::Blocked("Missing `path` argument for write_new_file".into());
             }
@@ -597,19 +734,11 @@ pub fn classify_tool_call(call: &ToolCall) -> CommandRisk {
             }
         }
         "run_shell" => {
-            let cmd = call
-                .args
-                .get("command")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let cmd = arg_str(&call.args, &["command", "cmd", "shell_command"]);
             classify_shell_command(cmd)
         }
         "ssh_run" => {
-            let cmd = call
-                .args
-                .get("command")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let cmd = arg_str(&call.args, &["command", "cmd", "shell_command"]);
             classify_shell_command(cmd)
         }
         other => CommandRisk::Blocked(format!("Unknown agent tool `{other}`")),
@@ -668,21 +797,13 @@ pub fn summarize_tool_call(call: &ToolCall) -> String {
             }
         }
         "ssh_run" => {
-            let host = call.args.get("host").and_then(|v| v.as_str()).unwrap_or("");
-            let cmd = call
-                .args
-                .get("command")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let host = arg_str(&call.args, &["host", "target", "hostname"]);
+            let cmd = arg_str(&call.args, &["command", "cmd", "shell_command"]);
             format!("SSH {host}: {cmd}")
         }
         "run_shell" => {
-            let cmd = call
-                .args
-                .get("command")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            format!("Shell: {cmd}")
+            let cmd = arg_str(&call.args, &["command", "cmd", "shell_command"]);
+            cmd.to_string()
         }
         other => format!("Tool `{other}`"),
     }
@@ -796,13 +917,8 @@ pub async fn execute_tool_call(call: &ToolCall, ssh_password: Option<&str>) -> T
             run_ssh_command(host, &cmd, ssh_password).await
         }
         "ssh_run" => {
-            let host = call.args.get("host").and_then(|v| v.as_str()).unwrap_or("").trim();
-            let cmd = call
-                .args
-                .get("command")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .trim();
+            let host = arg_str(&call.args, &["host", "target", "hostname"]).trim();
+            let cmd = arg_str(&call.args, &["command", "cmd", "shell_command"]).trim();
             if host.is_empty() || cmd.is_empty() {
                 return ToolOutcome::Completed {
                     ok: false,
@@ -881,11 +997,7 @@ pub async fn execute_tool_call(call: &ToolCall, ssh_password: Option<&str>) -> T
             }
         }
         "run_shell" => {
-            let cmd = call
-                .args
-                .get("command")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let cmd = arg_str(&call.args, &["command", "cmd", "shell_command"]);
             let cwd = call
                 .args
                 .get("cwd")
@@ -1415,6 +1527,31 @@ mod tests {
             Some("192.168.20.121")
         );
         assert_eq!(strip_tool_calls(sample), "Let me check that for you.");
+
+        // Lightweight models often emit top-level `command` or `cmd` without nesting in `args`
+        let flat = "<tool_call>{\"tool\": \"run_shell\", \"command\": \"wg show\"}</tool_call>";
+        let flat_calls = parse_tool_calls(flat);
+        assert_eq!(flat_calls.len(), 1);
+        assert_eq!(classify_tool_call(&flat_calls[0]), CommandRisk::AutoAllow);
+        assert_eq!(summarize_tool_call(&flat_calls[0]), "wg show");
+
+        let aliased = "<tool_call>{\"name\": \"run_shell\", \"arguments\": {\"cmd\": \"ip -br link show\"}}</tool_call>";
+        let aliased_calls = parse_tool_calls(aliased);
+        assert_eq!(aliased_calls.len(), 1);
+        assert_eq!(classify_tool_call(&aliased_calls[0]), CommandRisk::AutoAllow);
+        assert!(matches!(
+            classify_shell_command("ip link set wg0 down"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_shell_command("wg set wg0 listen-port 51820"),
+            CommandRisk::NeedsApproval(_)
+        ));
+
+        let card = format_tool_card_markdown(&flat_calls[0], "ok", "interface: wg0\n  public key: abc");
+        assert!(card.contains("✓ Ran"));
+        assert!(card.contains("`wg show`"));
+        assert!(card.contains("interface: wg0"));
     }
 
     #[test]

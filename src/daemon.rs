@@ -1580,6 +1580,7 @@ fn spawn_stream_task(
             ));
 
             let mut turn_text = String::new();
+            let mut in_tool_tag = false;
             loop {
                 tokio::select! {
                     biased;
@@ -1591,7 +1592,35 @@ fn spawn_stream_task(
                         match ev {
                             Some(StreamEvent::Delta(chunk)) => {
                                 turn_text.push_str(&chunk);
-                                emit_delta(&st, &chunk);
+                                if !agent_mode {
+                                    emit_delta(&st, &chunk);
+                                } else {
+                                    // Suppress raw `<tool_call>...</tool_call>` JSON during live
+                                    // streaming so the user sees clean prose + formatted tool cards.
+                                    if !in_tool_tag {
+                                        if let Some(idx) = chunk.find("<tool_call") {
+                                            in_tool_tag = true;
+                                            if idx > 0 {
+                                                emit_delta(&st, &chunk[..idx]);
+                                            }
+                                            if let Some(end) = chunk[idx..].find("</tool_call>") {
+                                                in_tool_tag = false;
+                                                let after = &chunk[idx + end + "</tool_call>".len()..];
+                                                if !after.is_empty() {
+                                                    emit_delta(&st, after);
+                                                }
+                                            }
+                                        } else {
+                                            emit_delta(&st, &chunk);
+                                        }
+                                    } else if let Some(end) = chunk.find("</tool_call>") {
+                                        in_tool_tag = false;
+                                        let after = &chunk[end + "</tool_call>".len()..];
+                                        if !after.is_empty() {
+                                            emit_delta(&st, after);
+                                        }
+                                    }
+                                }
                             }
                             Some(StreamEvent::Stats(s)) => {
                                 last_stats = Some(s);
@@ -1627,17 +1656,14 @@ fn spawn_stream_task(
 
                 let outcome_str = match risk {
                     crate::agent::CommandRisk::Blocked(reason) => {
-                        emit_delta(&st, &format!("\n\n> ⛔ Blocked: *{summary}* ({reason})\n"));
+                        let card = crate::agent::format_tool_card_markdown(call, "blocked", &reason);
+                        emit_delta(&st, &card);
                         format!(
                             "<tool_result tool=\"{}\" status=\"blocked\">\n{reason}\n</tool_result>\n",
                             call.tool
                         )
                     }
                     crate::agent::CommandRisk::NeedsApproval(reason) => {
-                        emit_delta(
-                            &st,
-                            &format!("\n\n> ⚠ Awaiting approval: *{summary}* ({reason})\n"),
-                        );
                         let (req_id, resp_rx) = {
                             let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                             let id = guard.next_agent_prompt_id;
@@ -1686,14 +1712,18 @@ fn spawn_stream_task(
                         }
 
                         if !approved {
-                            emit_delta(&st, "> ✕ Rejected by user.\n");
+                            let card = crate::agent::format_tool_card_markdown(
+                                call,
+                                "rejected",
+                                "Rejected by user.",
+                            );
+                            emit_delta(&st, &card);
                             format!(
                                 "<tool_result tool=\"{}\" status=\"rejected\">\nUser rejected execution of `{summary}`.\n</tool_result>\n",
                                 call.tool
                             )
                         } else {
-                            emit_delta(&st, &format!("> ⚙ Running: *{summary}*\n"));
-                            run_agent_tool_with_ssh_prompt(
+                            let (status_tag, raw_out, xml_res) = run_agent_tool_with_ssh_prompt(
                                 &st,
                                 conv_id,
                                 call,
@@ -1701,12 +1731,20 @@ fn spawn_stream_task(
                                 &mut abort_rx,
                                 &mut stopped_early,
                             )
-                            .await
+                            .await;
+                            if !stopped_early {
+                                let card = crate::agent::format_tool_card_markdown(
+                                    call,
+                                    status_tag,
+                                    &raw_out,
+                                );
+                                emit_delta(&st, &card);
+                            }
+                            xml_res
                         }
                     }
                     crate::agent::CommandRisk::AutoAllow => {
-                        emit_delta(&st, &format!("\n\n> ⚙ Running: *{summary}*\n"));
-                        run_agent_tool_with_ssh_prompt(
+                        let (status_tag, raw_out, xml_res) = run_agent_tool_with_ssh_prompt(
                             &st,
                             conv_id,
                             call,
@@ -1714,7 +1752,16 @@ fn spawn_stream_task(
                             &mut abort_rx,
                             &mut stopped_early,
                         )
-                        .await
+                        .await;
+                        if !stopped_early {
+                            let card = crate::agent::format_tool_card_markdown(
+                                call,
+                                status_tag,
+                                &raw_out,
+                            );
+                            emit_delta(&st, &card);
+                        }
+                        xml_res
                     }
                 };
 
@@ -1835,23 +1882,24 @@ async fn run_agent_tool_with_ssh_prompt(
     summary: &str,
     abort_rx: &mut oneshot::Receiver<()>,
     stopped_early: &mut bool,
-) -> String {
+) -> (&'static str, String, String) {
     let first = tokio::select! {
         biased;
         _ = &mut *abort_rx => {
             *stopped_early = true;
-            return String::new();
+            return ("cancelled", String::new(), String::new());
         }
         out = crate::agent::execute_tool_call(call, None) => out,
     };
 
     match first {
         crate::agent::ToolOutcome::Completed { ok, output } => {
-            format!(
-                "<tool_result tool=\"{}\" status=\"{}\">\n{output}\n</tool_result>\n",
+            let tag = if ok { "ok" } else { "error" };
+            let xml = format!(
+                "<tool_result tool=\"{}\" status=\"{tag}\">\n{output}\n</tool_result>\n",
                 call.tool,
-                if ok { "ok" } else { "error" }
-            )
+            );
+            (tag, output, xml)
         }
         crate::agent::ToolOutcome::NeedsSshPassword { host, prompt } => {
             let (req_id, resp_rx) = {
@@ -1898,37 +1946,42 @@ async fn run_agent_tool_with_ssh_prompt(
             }
 
             if *stopped_early {
-                return String::new();
+                return ("cancelled", String::new(), String::new());
             }
 
             let Some(secret) = secret_opt.filter(|s| !s.is_empty()) else {
-                return format!(
-                    "<tool_result tool=\"{}\" status=\"cancelled\">\nUser cancelled SSH password prompt for `{host}`.\n</tool_result>\n",
+                let msg = format!("User cancelled SSH password prompt for `{host}`.");
+                let xml = format!(
+                    "<tool_result tool=\"{}\" status=\"cancelled\">\n{msg}\n</tool_result>\n",
                     call.tool
                 );
+                return ("rejected", msg, xml);
             };
 
             let second = tokio::select! {
                 biased;
                 _ = &mut *abort_rx => {
                     *stopped_early = true;
-                    return String::new();
+                    return ("cancelled", String::new(), String::new());
                 }
                 out = crate::agent::execute_tool_call(call, Some(&secret)) => out,
             };
             match second {
                 crate::agent::ToolOutcome::Completed { ok, output } => {
-                    format!(
-                        "<tool_result tool=\"{}\" status=\"{}\">\n{output}\n</tool_result>\n",
+                    let tag = if ok { "ok" } else { "error" };
+                    let xml = format!(
+                        "<tool_result tool=\"{}\" status=\"{tag}\">\n{output}\n</tool_result>\n",
                         call.tool,
-                        if ok { "ok" } else { "error" }
-                    )
+                    );
+                    (tag, output, xml)
                 }
                 crate::agent::ToolOutcome::NeedsSshPassword { host, .. } => {
-                    format!(
-                        "<tool_result tool=\"{}\" status=\"error\">\nSSH authentication failed for `{host}`.\n</tool_result>\n",
+                    let msg = format!("SSH authentication failed for `{host}`.");
+                    let xml = format!(
+                        "<tool_result tool=\"{}\" status=\"error\">\n{msg}\n</tool_result>\n",
                         call.tool
-                    )
+                    );
+                    ("error", msg, xml)
                 }
             }
         }

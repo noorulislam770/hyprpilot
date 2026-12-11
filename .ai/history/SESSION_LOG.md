@@ -4,6 +4,12 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.19.2` — Tolerant Tool-Call Parsing, Read-Only `wg`/`ip`/`nmcli` & Claude-Style Tool Output Cards (2026-12-12, Antigravity)
+
+- **Agent Engine (`src/agent.rs`, `src/daemon.rs`)**: Fixed flat/aliased tool-call JSON payloads (e.g. `gemini-flash-lite-latest` emitting top-level `"command"` or `"cmd"`), added read-only `wg`/`ip`/`nmcli` to `AutoAllow`, suppressed live `<tool_call>` raw JSON, and rendered Claude-style `**✓ Ran** · \`<command>\`` + fenced stdout/stderr output cards in both GUI and TUI.
+
+---
+
 ## `v0.19.1` — 3-Agent Audit Hardening, Live TUI↔GUI Sync & Docs Refresh (2026-12-12, Antigravity)
 
 - **Audit Agents**: Ran parallel Systems Architect, QA Engineer, and UI/UX Designer audits across `v0.17.0`–`v0.19.0`.
