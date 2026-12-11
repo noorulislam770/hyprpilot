@@ -414,6 +414,7 @@ enum MouseAction {
     ToggleMode,
     OpenProvider,
     OpenModel,
+    OpenApiKeys,
     ToggleLinux,
     TogglePreview,
     SwapSide,
@@ -1479,6 +1480,7 @@ impl TuiClient {
             }
             MouseAction::OpenProvider => self.open_provider_modal(),
             MouseAction::OpenModel => self.open_model_modal(),
+            MouseAction::OpenApiKeys => self.open_api_keys_modal(),
             MouseAction::ToggleLinux => self.send_cmd(DaemonCmd::ToggleLinuxQuick),
             MouseAction::TogglePreview => self.toggle_artifact_preview(),
             MouseAction::SwapSide => {
@@ -2187,6 +2189,7 @@ impl TuiClient {
                 }
                 KeyCode::Char('p') => self.open_provider_modal(),
                 KeyCode::Char('m') => self.open_model_modal(),
+                KeyCode::Char('k') => self.open_api_keys_modal(),
                 KeyCode::Char('g') => self.open_history_modal(),
                 KeyCode::Char('o') => self.open_markdown_picker(),
                 KeyCode::Char('e') => self.toggle_artifact_preview(),
@@ -2962,6 +2965,7 @@ impl TuiClient {
                      - **Anthropic Claude**: https://console.anthropic.com\n\
                      - **DeepSeek**: https://platform.deepseek.com\n\n\
                      ## 2. Add Your API Key (TUI / Shared Config)\n\
+                     Press **`Ctrl+K`** (or run **`:keys`** in Normal mode) inside HyprPilot TUI to add or edit any provider's API key interactively!\n\n\
                      Both GUI and TUI share one config file:\n\
                      `{}`\n\n\
                      Open it in your editor and paste your key under the matching `[[providers]]` block:\n\n\
@@ -5293,9 +5297,24 @@ impl TuiClient {
                 Style::default().fg(theme::TEXT_SECONDARY),
             )));
             lines.push(Line::from(Span::styled(
-                "Esc: Normal  ·  Ctrl+G: Chats  ·  Ctrl+M: Model  ·  ?: Help",
+                "Esc: Normal  ·  Ctrl+P: Provider  ·  Ctrl+M: Model  ·  Ctrl+K: API Keys  ·  ?: Help",
                 Style::default().fg(theme::TEXT_MUTED),
             )));
+            if !self.snap.provider_id.is_empty()
+                && !self.configured_providers.is_empty()
+                && !self.configured_providers.contains(&self.snap.provider_id)
+            {
+                lines.push(Line::from(""));
+                lines.push(Line::from(Span::styled(
+                    format!(
+                        "⚠ No API key configured for {} — press Ctrl+K (or :keys) to add one",
+                        self.snap.provider_name
+                    ),
+                    Style::default()
+                        .fg(theme::ACCENT_WARM)
+                        .add_modifier(Modifier::BOLD),
+                )));
+            }
             self.transcript_row_artifacts.resize(lines.len(), None);
         } else {
             for m in &self.snap.messages {
@@ -5638,6 +5657,7 @@ impl TuiClient {
             ("i", "Insert", MouseAction::EnterInsert),
             (kb.search.as_str(), "Search", MouseAction::EnterSearch),
             (kb.command.as_str(), "Cmd", MouseAction::EnterCommand),
+            ("Ctrl+K", "Keys", MouseAction::OpenApiKeys),
             (kb.toggle_preview.as_str(), "Preview", MouseAction::TogglePreview),
             (kb.copy_section.as_str(), "Copy", MouseAction::OpenCopy),
             (kb.help.as_str(), "Help", MouseAction::OpenHelp),
@@ -5678,6 +5698,7 @@ impl TuiClient {
                 ("Esc", "Normal", MouseAction::ToggleMode),
                 ("Ctrl+G", "Chats", MouseAction::OpenHistory),
                 ("Ctrl+M", "Model", MouseAction::OpenModel),
+                ("Ctrl+K", "Keys", MouseAction::OpenApiKeys),
                 ("Ctrl+E", "Preview", MouseAction::TogglePreview),
                 ("?", "Help", MouseAction::OpenHelp),
             ]))),
@@ -5941,6 +5962,7 @@ impl TuiClient {
                               - `Ctrl+U`     : Clear prompt input buffer\n\
                               - `Ctrl+P` / `F2` : Switch AI Provider\n\
                               - `Ctrl+M` / `F3` : Switch Model\n\
+                              - `Ctrl+K`        : Manage Provider API Keys (interactive modal + storage path)\n\
                               - `Ctrl+G` / `F4` : Browse SQLite Chat History\n\n\
                               ## Incremental Search\n\
                               - `/`          : Enter Search mode and type pattern\n\
@@ -5970,7 +5992,12 @@ impl TuiClient {
                               - `:layout save|load|delete <name>`, `:layout list`  Named layout presets\n\
                               - `:edit [N]`              Edit your Nth prompt (default: last) and resend it as a new branch\n\
                               - `:panes`                 Force-toggle 3-pane mode\n\
+                              - `:keys` / `:apikey`      Open interactive API Key Manager (shows `config.toml` path)\n\
+                              - `:guide`                 Open Onboarding & API Key Setup Guide\n\
                               - `:model` / `:provider`   Open Model or Provider selector\n\
+                              - `:attach <path>`         Attach image/PDF/file to next prompt (`:attach clear` to clear)\n\
+                              - `:export [md|html|json]` Export active chat; `:import <file.json>` to import\n\
+                              - `:bugs` / `:report`      Report a bug or track GitHub issue status\n\
                               - `:history` / `:open`     Open History or `.md`/`.html`/`.pdf` file picker\n\
                               - `:copy` / `:yank`        Open Clean Section Copy & Visual Line-Range modal\n\
                               - `:refresh`               Fetch latest models from active provider API\n\
