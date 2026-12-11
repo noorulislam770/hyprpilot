@@ -10,6 +10,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.19.0] - 2026-12-12
+
+System-Interactive Agent Mode (Local & SSH Tools, Remote Diffs, 3-Tier Safety Policy, Interactive Approval & SSH Password Prompts) + TUI `Ctrl+K` API Keys Discoverability.
+
+### Added
+
+- **System-Interactive Agent Engine (`src/agent.rs`, `src/daemon.rs`)**:
+  - Added provider-agnostic multi-step tool calling (`MAX_AGENT_STEPS = 8`) in `hyprpilotd` working across OpenAI-compatible, Anthropic, and Gemini providers.
+  - Built-in tools: `find_largest_files` (fast native recursive walker), `list_dir`, `read_file`, `write_new_file`, `ssh_read_file`, `diff_files` (local-vs-local and local-vs-remote SSH unified diff), `ssh_run`, and `run_shell`.
+  - **3-Tier Safety Policy**:
+    - **Hard-Blocked**: Catastrophic commands (`rm -rf /`, `rm -rf ~`, `mkfs`, `dd of=/dev/*`, fork bombs, `shutdown`/`reboot`, `chmod -R 777 /`) are permanently blocked and never offered for approval.
+    - **Auto-Allow**: All read-only tools/pipelines and creating brand-new files (`write_new_file` when target does not exist) run automatically with live step narration.
+    - **Interactive Approval**: Any command or tool that modifies or deletes existing files/state pauses and prompts the user with **Approve / Reject** in both GUI and TUI.
+  - **Remote SSH & Interactive Password Prompts**: Tries passwordless `~/.ssh/config` & SSH agent (`BatchMode=yes`) first; if a host requires a password, pauses for a masked one-shot password prompt (held only in memory, never saved to disk) and authenticates via a temporary `SSH_ASKPASS` helper.
+- **GUI & TUI Agent Controls (`src/ui/native_chat.rs`, `src/bin/hyprpilot-tui.rs`, `assets/style*.css`)**:
+  - Added **Agent** toggle pill in GUI composer and `:agent` + clickable `Agent:ON/OFF` header badge in TUI.
+  - Added inline Approval / SSH Password banner above the GUI composer and `Modal::AgentPrompt` in the TUI.
+
+### Fixed
+
+- **TUI API Keys Discoverability (`src/bin/hyprpilot-tui.rs`)**:
+  - Added global `Ctrl+K` shortcut, clickable `Ctrl+K: Keys` footer chip, Welcome screen missing-key banner, and Help modal (`?` / `F1`) shortcut + `:ex` command entries for `:keys` / `:apikey`, `:agent`, `:attach`, `:export`, `:import`, `:guide`, and `:bugs`.
+
+---
+
 ## [0.18.0] - 2026-12-11
 
 Windows GUI Startup Fix, Interactive TUI API Key Manager, Provider Key Dimming & Model Token-Tier Colors (Fixes #4, Fixes #3).

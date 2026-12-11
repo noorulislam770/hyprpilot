@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.19.0` — System-Interactive Agent Mode & TUI `Ctrl+K` Discoverability (2026-12-12, Antigravity)
+
+- **System Agent Engine (`src/agent.rs`, `src/daemon.rs`)**: Added multi-step provider-agnostic tool calling in `hyprpilotd` with `find_largest_files`, `list_dir`, `read_file`, `write_new_file`, `ssh_read_file`, `diff_files` (local & remote SSH unified diffs), `ssh_run`, and `run_shell`. Enforces 3-tier safety (hard-blocked catastrophic commands, auto-run read-only & new-file creation, interactive approval for modify/delete) plus interactive masked SSH password prompts when passwordless auth is unavailable.
+- **GUI & TUI Integration (`src/ui/native_chat.rs`, `src/bin/hyprpilot-tui.rs`, `assets/style*.css`)**: Added **Agent** toggle pill + inline Approval/SSH Password banner in GUI, `:agent` + clickable `Agent:ON/OFF` header badge + `Modal::AgentPrompt` in TUI, and `Ctrl+K` shortcut / footer chip / Welcome banner / Help modal entries for API Keys.
+
+---
+
 ## `v0.18.0` — Windows GUI Startup Fix, TUI `:keys` Modal, Provider Dimming & Model Tier Colors (2026-12-11, Antigravity)
 
 - **Windows GUI Launch Fix (`src/main.rs`, `scripts/bundle-windows-gtk.sh`)** (Fixes #4): Configured `GSETTINGS_SCHEMA_DIR`, `XDG_DATA_DIRS`, `GDK_PIXBUF_MODULEDIR`, absolute-path `GDK_PIXBUF_MODULE_FILE`, `GSK_RENDERER=cairo` default, and `gui-startup.log` panic hook on Windows.
