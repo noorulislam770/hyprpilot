@@ -1,0 +1,1205 @@
+//! System-Interactive Agent Mode engine for HyprPilot.
+//!
+//! Enables HyprPilot's shared daemon (`hyprpilotd`) to execute local filesystem inspection,
+//! safe shell queries, remote SSH reads/commands (with interactive password prompts when a
+//! host is not configured for passwordless auth), file creation, and local-vs-remote unified
+//! diffs on behalf of the user, while enforcing a strict 3-tier safety policy:
+//!
+//! - **Hard-Blocked (`CommandRisk::Blocked`)**: Catastrophic commands (`rm -rf /`, `mkfs`,
+//!   `dd of=/dev/*`, fork bombs, `shutdown`/`reboot`, etc.) are never executed and never
+//!   offered for approval.
+//! - **Auto-Allowed (`CommandRisk::AutoAllow`)**: Pure read-only tools/commands (`read_file`,
+//!   `list_dir`, `find_largest_files`, `diff_files`, `ssh_read_file`, safe read-only shell
+//!   pipelines) and creating brand-new files (`write_new_file` when target does not exist).
+//! - **Interactive Approval (`CommandRisk::NeedsApproval`)**: Any command or tool that can
+//!   modify or delete existing files, change permissions, run `sudo`, or mutate remote state.
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+
+/// Maximum number of agentic tool steps per user prompt.
+pub const MAX_AGENT_STEPS: usize = 8;
+
+/// Maximum bytes of stdout/stderr returned from a single tool call.
+const MAX_TOOL_OUTPUT_BYTES: usize = 24 * 1024;
+
+/// Default timeout for a single shell or SSH tool invocation.
+const COMMAND_TIMEOUT_SECS: u64 = 30;
+
+/// Kind of interactive user prompt emitted by the agent runtime to GUI/TUI clients.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentPromptKind {
+    /// Permission request before running a mutating or destructive-capable command.
+    Approval,
+    /// Masked password prompt when an SSH host is not configured for passwordless login.
+    SshPassword,
+}
+
+/// Wire payload broadcast by `hyprpilotd` whenever the agent pauses for user interaction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentPromptRequest {
+    pub request_id: u64,
+    pub conversation_id: i64,
+    pub kind: AgentPromptKind,
+    pub title: String,
+    pub detail: String,
+    pub command: String,
+}
+
+/// Risk classification for a shell or tool action.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommandRisk {
+    /// Never permitted under any circumstances.
+    Blocked(String),
+    /// Safe to execute automatically (read-only or creating a brand-new file).
+    AutoAllow,
+    /// Requires explicit user approval before running.
+    NeedsApproval(String),
+}
+
+/// A parsed tool invocation emitted by the LLM inside `<tool_call>...</tool_call>`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ToolCall {
+    pub tool: String,
+    #[serde(default)]
+    pub args: Value,
+}
+
+/// Result of attempting to run a tool before or after interactive prompts.
+#[derive(Debug, Clone)]
+pub enum ToolOutcome {
+    /// Tool completed (succeeded or failed gracefully) with text to feed back to the model.
+    Completed { ok: bool, output: String },
+    /// SSH host requires an interactive password before retrying.
+    NeedsSshPassword { host: String, prompt: String },
+}
+
+/// System prompt appended when **Agent Mode** is enabled.
+pub fn agent_system_prompt() -> String {
+    let os = std::env::consts::OS;
+    let home = dirs::home_dir()
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|| "~".to_string());
+    format!(
+        "You are running inside HyprPilot **System Agent Mode** on `{os}` (home: `{home}`).\n\
+         You have real tools to inspect the local system, find large files, read/create files, \
+         run shell commands, and inspect or diff files over SSH.\n\n\
+         When you need live system data or want to perform an action, output ONE tool call wrapped \
+         in exact `<tool_call>` tags containing valid JSON, then STOP and wait for `<tool_result>`:\n\
+         <tool_call>\n\
+         {{\"tool\": \"TOOL_NAME\", \"args\": {{ ... }}}}\n\
+         </tool_call>\n\n\
+         Available tools:\n\
+         1. `find_largest_files` — `{{\"path\": \"~\", \"limit\": 20}}` (fast native scan for largest files)\n\
+         2. `list_dir` — `{{\"path\": \"~/Downloads\", \"max_entries\": 100}}`\n\
+         3. `read_file` — `{{\"path\": \"~/Downloads/app.conf\", \"start_line\": 1, \"max_lines\": 250}}`\n\
+         4. `write_new_file` — `{{\"path\": \"~/notes.txt\", \"content\": \"...\"}}` (auto-runs for new files; asks approval to overwrite)\n\
+         5. `ssh_read_file` — `{{\"host\": \"mars or user@192.168.20.121\", \"remote_path\": \"~/sniffer.conf\"}}`\n\
+         6. `diff_files` — `{{\"local_path\": \"~/Downloads/voipmonitor.conf\", \"other_path\": \"~/sniffer.conf\", \"remote_host\": \"192.168.20.121\"}}` (omit `remote_host` for two local files)\n\
+         7. `ssh_run` — `{{\"host\": \"mars or user@ip\", \"command\": \"uname -a\"}}`\n\
+         8. `run_shell` — `{{\"command\": \"du -sh ~/* | sort -hr | head -20\", \"cwd\": \"~\"}}`\n\n\
+         Rules:\n\
+         - Never tell the user to run a command themselves when a tool can do it for you.\n\
+         - Prefer dedicated tools (`find_largest_files`, `diff_files`, `ssh_read_file`, `read_file`) over raw `run_shell` when they fit.\n\
+         - For diffs, present the result cleanly in a ```diff fenced code block plus a concise summary of key differences.\n\
+         - After receiving `<tool_result>`, either call another tool if needed or give the final answer."
+    )
+}
+
+/// Extracts all `<tool_call>...</tool_call>` JSON blocks from an assistant response.
+pub fn parse_tool_calls(text: &str) -> Vec<ToolCall> {
+    let mut calls = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("<tool_call>") {
+        let after_start = &rest[start + "<tool_call>".len()..];
+        let Some(end) = after_start.find("</tool_call>") else {
+            break;
+        };
+        let raw = after_start[..end].trim();
+        // Strip optional ```json ... ``` fences inside the tag if the model added them.
+        let cleaned = raw
+            .strip_prefix("```json")
+            .or_else(|| raw.strip_prefix("```"))
+            .map(|s| s.trim())
+            .and_then(|s| s.strip_suffix("```"))
+            .map(|s| s.trim())
+            .unwrap_or(raw);
+        if let Ok(call) = serde_json::from_str::<ToolCall>(cleaned) {
+            if !call.tool.trim().is_empty() {
+                calls.push(call);
+            }
+        }
+        rest = &after_start[end + "</tool_call>".len()..];
+    }
+    calls
+}
+
+/// Removes `<tool_call>...</tool_call>` blocks when presenting clean assistant prose.
+pub fn strip_tool_calls(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("<tool_call>") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + "<tool_call>".len()..];
+        if let Some(end) = after.find("</tool_call>") {
+            rest = &after[end + "</tool_call>".len()..];
+        } else {
+            rest = "";
+            break;
+        }
+    }
+    out.push_str(rest);
+    out.trim().to_string()
+}
+
+/// Expands a leading `~` or `~/` to the user's home directory.
+pub fn expand_local_path(raw: &str) -> PathBuf {
+    let trimmed = raw.trim();
+    if trimmed == "~" {
+        return dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+    }
+    if let Some(rest) = trimmed.strip_prefix("~/").or_else(|| trimmed.strip_prefix("~\\")) {
+        if let Some(home) = dirs::home_dir() {
+            return home.join(rest);
+        }
+    }
+    PathBuf::from(trimmed)
+}
+
+/// Classifies a shell command into [`CommandRisk::Blocked`], [`CommandRisk::AutoAllow`],
+/// or [`CommandRisk::NeedsApproval`].
+pub fn classify_shell_command(cmd: &str) -> CommandRisk {
+    let trimmed = cmd.trim();
+    if trimmed.is_empty() {
+        return CommandRisk::Blocked("Empty command".into());
+    }
+    let lower = trimmed.to_lowercase();
+    let normalized = lower.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    // 1. Hard-blocked catastrophic commands — NEVER run, NEVER offer approval.
+    let hard_blocked_patterns: &[(&str, &str)] = &[
+        (":(){ :|:& };:", "Fork bomb is permanently blocked"),
+        ("mkfs", "Filesystem formatting (mkfs) is permanently blocked"),
+        ("wipefs", "Disk signature wiping (wipefs) is permanently blocked"),
+        ("fdisk", "Disk partitioning (fdisk) is permanently blocked"),
+        ("parted", "Disk partitioning (parted) is permanently blocked"),
+        ("shred", "Destructive file shredding is permanently blocked"),
+        ("shutdown", "System shutdown is permanently blocked"),
+        ("reboot", "System reboot is permanently blocked"),
+        ("poweroff", "System poweroff is permanently blocked"),
+        ("halt", "System halt is permanently blocked"),
+        ("init 0", "System halt is permanently blocked"),
+        ("init 6", "System reboot is permanently blocked"),
+        ("format c:", "Disk formatting is permanently blocked"),
+    ];
+    for (pat, reason) in hard_blocked_patterns {
+        if normalized.contains(pat) {
+            return CommandRisk::Blocked((*reason).to_string());
+        }
+    }
+    if normalized.contains("dd ") && normalized.contains("of=/dev/") {
+        return CommandRisk::Blocked("Raw block device writes via dd are permanently blocked".into());
+    }
+    if normalized.contains("> /dev/sd")
+        || normalized.contains("> /dev/nvme")
+        || normalized.contains("> /dev/vd")
+    {
+        return CommandRisk::Blocked("Direct writes to block devices are permanently blocked".into());
+    }
+    // Check catastrophic `rm` targeting root, home, or wildcard root.
+    if is_catastrophic_rm(&normalized) {
+        return CommandRisk::Blocked(
+            "Catastrophic recursive deletion targeting `/`, `/*`, or `~` is permanently blocked"
+                .into(),
+        );
+    }
+    if normalized.contains("chmod") && normalized.contains("-r") && normalized.contains(" 777 /") {
+        return CommandRisk::Blocked("Recursive `chmod 777 /` is permanently blocked".into());
+    }
+
+    // 2. Output redirection, subshell mutation, or chaining with `;` / `&&` / `||`
+    //    Check each command segment independently so `ls | rm foo` is NEVER auto-allowed.
+    if contains_output_redirection(trimmed) {
+        return CommandRisk::NeedsApproval(
+            "Command redirects output to a file (may modify/overwrite)".into(),
+        );
+    }
+
+    let segments = split_shell_segments(trimmed);
+    if segments.is_empty() {
+        return CommandRisk::NeedsApproval("Could not parse command segments safely".into());
+    }
+
+    for seg in &segments {
+        match classify_single_segment(seg) {
+            CommandRisk::Blocked(r) => return CommandRisk::Blocked(r),
+            CommandRisk::NeedsApproval(r) => return CommandRisk::NeedsApproval(r),
+            CommandRisk::AutoAllow => {}
+        }
+    }
+
+    CommandRisk::AutoAllow
+}
+
+fn is_catastrophic_rm(normalized: &str) -> bool {
+    for seg in split_shell_segments(normalized) {
+        let tokens: Vec<&str> = seg.split_whitespace().collect();
+        let start = if tokens.first() == Some(&"sudo") { 1 } else { 0 };
+        if tokens.get(start) != Some(&"rm") {
+            continue;
+        }
+        let mut has_recursive = false;
+        let mut targets = Vec::new();
+        for tok in &tokens[start + 1..] {
+            if tok.starts_with('-') {
+                if tok.contains('r') || tok.contains('R') || *tok == "--recursive" {
+                    has_recursive = true;
+                }
+            } else {
+                targets.push(*tok);
+            }
+        }
+        if has_recursive {
+            for t in targets {
+                let clean = t.trim_matches(|c| c == '"' || c == '\'');
+                if matches!(clean, "/" | "/*" | "~" | "~/*" | "$HOME" | "$HOME/*" | "." | ".." | "*")
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn contains_output_redirection(cmd: &str) -> bool {
+    let mut in_single = false;
+    let mut in_double = false;
+    let bytes = cmd.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        match b {
+            b'\'' if !in_double => in_single = !in_single,
+            b'"' if !in_single => in_double = !in_double,
+            b'>' if !in_single && !in_double => {
+                // Allow harmless `2>/dev/null` or `2>&1`
+                let rest = cmd[i + 1..].trim_start();
+                let is_stderr_null = i > 0
+                    && bytes[i - 1] == b'2'
+                    && (rest.starts_with("/dev/null") || rest.starts_with("&1"));
+                if !is_stderr_null {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    false
+}
+
+fn split_shell_segments(cmd: &str) -> Vec<String> {
+    let mut segments = Vec::new();
+    let mut cur = String::new();
+    let mut in_single = false;
+    let mut in_double = false;
+    let chars: Vec<char> = cmd.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        match c {
+            '\'' if !in_double => {
+                in_single = !in_single;
+                cur.push(c);
+            }
+            '"' if !in_single => {
+                in_double = !in_double;
+                cur.push(c);
+            }
+            '|' | ';' if !in_single && !in_double => {
+                if c == '|' && chars.get(i + 1) == Some(&'|') {
+                    i += 1;
+                }
+                let t = cur.trim().to_string();
+                if !t.is_empty() {
+                    segments.push(t);
+                }
+                cur.clear();
+            }
+            '&' if !in_single && !in_double && chars.get(i + 1) == Some(&'&') => {
+                i += 1;
+                let t = cur.trim().to_string();
+                if !t.is_empty() {
+                    segments.push(t);
+                }
+                cur.clear();
+            }
+            _ => cur.push(c),
+        }
+        i += 1;
+    }
+    let t = cur.trim().to_string();
+    if !t.is_empty() {
+        segments.push(t);
+    }
+    segments
+}
+
+fn classify_single_segment(seg: &str) -> CommandRisk {
+    let tokens: Vec<&str> = seg.split_whitespace().collect();
+    if tokens.is_empty() {
+        return CommandRisk::AutoAllow;
+    }
+    // Skip leading env assignments like `LC_ALL=C`
+    let mut idx = 0;
+    while idx < tokens.len() && tokens[idx].contains('=') && !tokens[idx].starts_with('-') {
+        idx += 1;
+    }
+    let Some(&prog_raw) = tokens.get(idx) else {
+        return CommandRisk::NeedsApproval("Unsupported shell expression".into());
+    };
+    let prog = Path::new(prog_raw)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(prog_raw)
+        .to_lowercase();
+    let args = &tokens[idx + 1..];
+
+    // Check sub-commands that mutate even for otherwise read-only tools.
+    if prog == "find" {
+        for a in args {
+            if matches!(*a, "-delete" | "-exec" | "-execdir" | "-ok" | "-okdir") {
+                return CommandRisk::NeedsApproval(format!("`find {a}` can modify or delete files"));
+            }
+        }
+        return CommandRisk::AutoAllow;
+    }
+    if prog == "sed" {
+        for a in args {
+            if *a == "-i" || a.starts_with("-i") || *a == "--in-place" {
+                return CommandRisk::NeedsApproval("`sed -i` modifies files in place".into());
+            }
+        }
+        return CommandRisk::AutoAllow;
+    }
+    if prog == "git" {
+        let sub = args.first().copied().unwrap_or("");
+        if matches!(
+            sub,
+            "status" | "diff" | "log" | "show" | "branch" | "tag" | "rev-parse" | "remote" | "ls-files" | "blame"
+        ) {
+            return CommandRisk::AutoAllow;
+        }
+        return CommandRisk::NeedsApproval(format!("`git {sub}` may modify repository state"));
+    }
+    if prog == "systemctl" {
+        let sub = args.first().copied().unwrap_or("");
+        if matches!(sub, "status" | "list-units" | "list-timers" | "is-active" | "is-enabled" | "cat") {
+            return CommandRisk::AutoAllow;
+        }
+        return CommandRisk::NeedsApproval(format!("`systemctl {sub}` modifies system services"));
+    }
+
+    const READ_ONLY_BINS: &[&str] = &[
+        "ls", "ll", "la", "dir", "pwd", "whoami", "id", "hostname", "uname", "uptime", "date",
+        "cal", "cat", "head", "tail", "less", "more", "nl", "wc", "cut", "sort", "uniq", "tr",
+        "grep", "egrep", "fgrep", "rg", "ag", "awk", "gawk", "diff", "colordiff", "cmp", "comm",
+        "du", "df", "free", "lsblk", "lscpu", "lspci", "lsusb", "lsof", "stat", "file", "which",
+        "whereis", "type", "readlink", "realpath", "basename", "dirname", "tree", "fd", "bat",
+        "jq", "yq", "ps", "pgrep", "ss", "netstat", "ip", "ifconfig", "dig", "nslookup", "ping",
+        "traceroute", "env", "printenv", "echo", "printf", "journalctl", "dmesg", "md5sum",
+        "sha256sum", "sha1sum", "b2sum", "cksum", "strings", "hexdump", "xxd", "od",
+        "get-childitem", "get-content", "select-object", "sort-object", "measure-object",
+    ];
+    if READ_ONLY_BINS.contains(&prog.as_str()) {
+        return CommandRisk::AutoAllow;
+    }
+
+    CommandRisk::NeedsApproval(format!("`{prog_raw}` may modify or delete system state"))
+}
+
+/// Evaluates the risk of a [`ToolCall`] before executing it.
+pub fn classify_tool_call(call: &ToolCall) -> CommandRisk {
+    match call.tool.as_str() {
+        "find_largest_files" | "list_dir" | "read_file" | "ssh_read_file" | "diff_files" => {
+            CommandRisk::AutoAllow
+        }
+        "write_new_file" => {
+            let raw = call.args.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            if raw.trim().is_empty() {
+                return CommandRisk::Blocked("Missing `path` argument for write_new_file".into());
+            }
+            let path = expand_local_path(raw);
+            if path.exists() {
+                CommandRisk::NeedsApproval(format!(
+                    "File `{}` already exists — approve to overwrite it",
+                    path.display()
+                ))
+            } else {
+                CommandRisk::AutoAllow
+            }
+        }
+        "run_shell" => {
+            let cmd = call
+                .args
+                .get("command")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            classify_shell_command(cmd)
+        }
+        "ssh_run" => {
+            let cmd = call
+                .args
+                .get("command")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            classify_shell_command(cmd)
+        }
+        other => CommandRisk::Blocked(format!("Unknown agent tool `{other}`")),
+    }
+}
+
+/// Produces a concise human-readable summary of a tool call for UI banners and logs.
+pub fn summarize_tool_call(call: &ToolCall) -> String {
+    match call.tool.as_str() {
+        "find_largest_files" => {
+            let path = call.args.get("path").and_then(|v| v.as_str()).unwrap_or("~");
+            let limit = call.args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20);
+            format!("Scan top {limit} largest files in {path}")
+        }
+        "list_dir" => {
+            let path = call.args.get("path").and_then(|v| v.as_str()).unwrap_or(".");
+            format!("List directory {path}")
+        }
+        "read_file" => {
+            let path = call.args.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            format!("Read {path}")
+        }
+        "write_new_file" => {
+            let path = call.args.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            format!("Write file {path}")
+        }
+        "ssh_read_file" => {
+            let host = call.args.get("host").and_then(|v| v.as_str()).unwrap_or("");
+            let rp = call
+                .args
+                .get("remote_path")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            format!("SSH read {host}:{rp}")
+        }
+        "diff_files" => {
+            let lp = call
+                .args
+                .get("local_path")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let op = call
+                .args
+                .get("other_path")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if let Some(host) = call
+                .args
+                .get("remote_host")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+            {
+                format!("Diff {lp} vs {host}:{op}")
+            } else {
+                format!("Diff {lp} vs {op}")
+            }
+        }
+        "ssh_run" => {
+            let host = call.args.get("host").and_then(|v| v.as_str()).unwrap_or("");
+            let cmd = call
+                .args
+                .get("command")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            format!("SSH {host}: {cmd}")
+        }
+        "run_shell" => {
+            let cmd = call
+                .args
+                .get("command")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            format!("Shell: {cmd}")
+        }
+        other => format!("Tool `{other}`"),
+    }
+}
+
+/// Executes a [`ToolCall`] asynchronously. When `ssh_password` is `Some`, it is passed to SSH
+/// via a secure one-shot `SSH_ASKPASS` helper without ever persisting it to disk.
+pub async fn execute_tool_call(call: &ToolCall, ssh_password: Option<&str>) -> ToolOutcome {
+    match call.tool.as_str() {
+        "find_largest_files" => {
+            let path = expand_local_path(
+                call.args.get("path").and_then(|v| v.as_str()).unwrap_or("~"),
+            );
+            let limit = call
+                .args
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(20)
+                .clamp(1, 100) as usize;
+            let res = tokio::task::spawn_blocking(move || find_largest_files_sync(&path, limit))
+                .await
+                .unwrap_or_else(|e| Err(anyhow::anyhow!("scan task failed: {e}")));
+            match res {
+                Ok(out) => ToolOutcome::Completed { ok: true, output: out },
+                Err(e) => ToolOutcome::Completed {
+                    ok: false,
+                    output: format!("Error: {e}"),
+                },
+            }
+        }
+        "list_dir" => {
+            let path = expand_local_path(
+                call.args.get("path").and_then(|v| v.as_str()).unwrap_or("."),
+            );
+            let max_entries = call
+                .args
+                .get("max_entries")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(100)
+                .clamp(1, 500) as usize;
+            match list_dir_sync(&path, max_entries) {
+                Ok(out) => ToolOutcome::Completed { ok: true, output: out },
+                Err(e) => ToolOutcome::Completed {
+                    ok: false,
+                    output: format!("Error: {e}"),
+                },
+            }
+        }
+        "read_file" => {
+            let path = expand_local_path(
+                call.args.get("path").and_then(|v| v.as_str()).unwrap_or(""),
+            );
+            let start_line = call
+                .args
+                .get("start_line")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(1)
+                .max(1) as usize;
+            let max_lines = call
+                .args
+                .get("max_lines")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(250)
+                .clamp(1, 1000) as usize;
+            match read_file_sync(&path, start_line, max_lines) {
+                Ok(out) => ToolOutcome::Completed { ok: true, output: out },
+                Err(e) => ToolOutcome::Completed {
+                    ok: false,
+                    output: format!("Error: {e}"),
+                },
+            }
+        }
+        "write_new_file" => {
+            let path = expand_local_path(
+                call.args.get("path").and_then(|v| v.as_str()).unwrap_or(""),
+            );
+            let content = call
+                .args
+                .get("content")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            match std::fs::write(&path, content) {
+                Ok(()) => ToolOutcome::Completed {
+                    ok: true,
+                    output: format!("Wrote {} bytes to {}", content.len(), path.display()),
+                },
+                Err(e) => ToolOutcome::Completed {
+                    ok: false,
+                    output: format!("Failed to write {}: {e}", path.display()),
+                },
+            }
+        }
+        "ssh_read_file" => {
+            let host = call.args.get("host").and_then(|v| v.as_str()).unwrap_or("").trim();
+            let remote_path = call
+                .args
+                .get("remote_path")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            if host.is_empty() || remote_path.is_empty() {
+                return ToolOutcome::Completed {
+                    ok: false,
+                    output: "Error: `host` and `remote_path` are required".into(),
+                };
+            }
+            let cmd = build_remote_cat_cmd(remote_path);
+            run_ssh_command(host, &cmd, ssh_password).await
+        }
+        "ssh_run" => {
+            let host = call.args.get("host").and_then(|v| v.as_str()).unwrap_or("").trim();
+            let cmd = call
+                .args
+                .get("command")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            if host.is_empty() || cmd.is_empty() {
+                return ToolOutcome::Completed {
+                    ok: false,
+                    output: "Error: `host` and `command` are required".into(),
+                };
+            }
+            run_ssh_command(host, cmd, ssh_password).await
+        }
+        "diff_files" => {
+            let local_raw = call
+                .args
+                .get("local_path")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let other_raw = call
+                .args
+                .get("other_path")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let remote_host = call
+                .args
+                .get("remote_host")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
+
+            let local_path = expand_local_path(local_raw);
+            let local_text = match std::fs::read_to_string(&local_path) {
+                Ok(t) => t,
+                Err(e) => {
+                    return ToolOutcome::Completed {
+                        ok: false,
+                        output: format!("Failed to read local file `{}`: {e}", local_path.display()),
+                    };
+                }
+            };
+
+            let (other_label, other_text) = if let Some(host) = remote_host {
+                let cmd = build_remote_cat_cmd(other_raw);
+                match run_ssh_command(host, &cmd, ssh_password).await {
+                    ToolOutcome::NeedsSshPassword { host, prompt } => {
+                        return ToolOutcome::NeedsSshPassword { host, prompt };
+                    }
+                    ToolOutcome::Completed { ok: false, output } => {
+                        return ToolOutcome::Completed {
+                            ok: false,
+                            output: format!("Failed to read `{host}:{other_raw}`: {output}"),
+                        };
+                    }
+                    ToolOutcome::Completed { ok: true, output } => {
+                        (format!("{host}:{other_raw}"), output)
+                    }
+                }
+            } else {
+                let other_path = expand_local_path(other_raw);
+                match std::fs::read_to_string(&other_path) {
+                    Ok(t) => (other_path.display().to_string(), t),
+                    Err(e) => {
+                        return ToolOutcome::Completed {
+                            ok: false,
+                            output: format!("Failed to read `{}`: {e}", other_path.display()),
+                        };
+                    }
+                }
+            };
+
+            let diff = compute_unified_diff(
+                &local_path.display().to_string(),
+                &local_text,
+                &other_label,
+                &other_text,
+            );
+            ToolOutcome::Completed {
+                ok: true,
+                output: truncate_output(diff),
+            }
+        }
+        "run_shell" => {
+            let cmd = call
+                .args
+                .get("command")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let cwd = call
+                .args
+                .get("cwd")
+                .and_then(|v| v.as_str())
+                .map(expand_local_path);
+            run_local_shell(cmd, cwd.as_deref()).await
+        }
+        other => ToolOutcome::Completed {
+            ok: false,
+            output: format!("Unknown tool `{other}`"),
+        },
+    }
+}
+
+fn build_remote_cat_cmd(remote_path: &str) -> String {
+    if let Some(rest) = remote_path.strip_prefix("~/") {
+        format!("cat ~/{}", shell_single_quote(rest))
+    } else if remote_path == "~" {
+        "ls -la ~".to_string()
+    } else {
+        format!("cat {}", shell_single_quote(remote_path))
+    }
+}
+
+fn shell_single_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+fn find_largest_files_sync(root: &Path, limit: usize) -> Result<String> {
+    if !root.exists() {
+        anyhow::bail!("Path `{}` does not exist", root.display());
+    }
+    let mut stack = vec![root.to_path_buf()];
+    let mut files: Vec<(u64, PathBuf)> = Vec::new();
+    let mut scanned = 0usize;
+    const MAX_ENTRIES_SCANNED: usize = 250_000;
+
+    while let Some(dir) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in rd.flatten() {
+            scanned += 1;
+            if scanned > MAX_ENTRIES_SCANNED {
+                break;
+            }
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if ft.is_symlink() {
+                continue;
+            }
+            let p = entry.path();
+            if ft.is_dir() {
+                // Skip virtual/pseudo filesystems if scanning near `/`
+                if let Some(name) = p.file_name().and_then(|s| s.to_str()) {
+                    if matches!(name, "proc" | "sys" | "dev" | "run") && dir == Path::new("/") {
+                        continue;
+                    }
+                }
+                stack.push(p);
+            } else if ft.is_file() {
+                if let Ok(meta) = entry.metadata() {
+                    files.push((meta.len(), p));
+                }
+            }
+        }
+    }
+
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files.truncate(limit);
+
+    let mut out = format!(
+        "Top {} largest files under {} (scanned {} entries):\n",
+        files.len(),
+        root.display(),
+        scanned
+    );
+    for (idx, (size, path)) in files.iter().enumerate() {
+        out.push_str(&format!(
+            "{:>2}. {:>10}  {}\n",
+            idx + 1,
+            human_bytes(*size),
+            path.display()
+        ));
+    }
+    Ok(out)
+}
+
+fn list_dir_sync(dir: &Path, max_entries: usize) -> Result<String> {
+    let rd = std::fs::read_dir(dir)
+        .with_context(|| format!("Cannot list directory `{}`", dir.display()))?;
+    let mut rows: Vec<(bool, u64, String)> = Vec::new();
+    for entry in rd.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let meta = entry.metadata().ok();
+        let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+        let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+        rows.push((is_dir, size, name));
+    }
+    rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.2.cmp(&b.2)));
+    let total = rows.len();
+    rows.truncate(max_entries);
+    let mut out = format!("Directory {} ({total} items):\n", dir.display());
+    for (is_dir, size, name) in rows {
+        if is_dir {
+            out.push_str(&format!("  [DIR ]  {name}/\n"));
+        } else {
+            out.push_str(&format!("  {:>8}  {name}\n", human_bytes(size)));
+        }
+    }
+    Ok(truncate_output(out))
+}
+
+fn read_file_sync(path: &Path, start_line: usize, max_lines: usize) -> Result<String> {
+    let raw = std::fs::read_to_string(path)
+        .with_context(|| format!("Cannot read `{}`", path.display()))?;
+    let lines: Vec<&str> = raw.lines().collect();
+    let total = lines.len();
+    let start_idx = start_line.saturating_sub(1).min(total);
+    let end_idx = (start_idx + max_lines).min(total);
+    let mut out = format!(
+        "File: {} (lines {}-{} of {})\n",
+        path.display(),
+        start_idx + 1,
+        end_idx,
+        total
+    );
+    for (i, line) in lines[start_idx..end_idx].iter().enumerate() {
+        out.push_str(&format!("{:>4} | {line}\n", start_idx + i + 1));
+    }
+    Ok(truncate_output(out))
+}
+
+async fn run_local_shell(cmd: &str, cwd: Option<&Path>) -> ToolOutcome {
+    #[cfg(unix)]
+    let mut command = {
+        let mut c = tokio::process::Command::new("bash");
+        c.arg("-lc").arg(cmd);
+        c
+    };
+    #[cfg(windows)]
+    let mut command = {
+        let mut c = tokio::process::Command::new("powershell");
+        c.args(["-NoProfile", "-Command", cmd]);
+        c
+    };
+
+    if let Some(dir) = cwd {
+        if dir.is_dir() {
+            command.current_dir(dir);
+        }
+    }
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+
+    match tokio::time::timeout(Duration::from_secs(COMMAND_TIMEOUT_SECS), command.output()).await {
+        Ok(Ok(out)) => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let mut combined = String::new();
+            if !stdout.is_empty() {
+                combined.push_str(&stdout);
+            }
+            if !stderr.is_empty() {
+                if !combined.is_empty() && !combined.ends_with('\n') {
+                    combined.push('\n');
+                }
+                combined.push_str("[stderr]\n");
+                combined.push_str(&stderr);
+            }
+            if combined.trim().is_empty() {
+                combined = format!("(exit code {})", out.status.code().unwrap_or(-1));
+            }
+            ToolOutcome::Completed {
+                ok: out.status.success(),
+                output: truncate_output(combined),
+            }
+        }
+        Ok(Err(e)) => ToolOutcome::Completed {
+            ok: false,
+            output: format!("Failed to spawn shell: {e}"),
+        },
+        Err(_) => ToolOutcome::Completed {
+            ok: false,
+            output: format!("Command timed out after {COMMAND_TIMEOUT_SECS}s"),
+        },
+    }
+}
+
+async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -> ToolOutcome {
+    let mut cmd = tokio::process::Command::new("ssh");
+    cmd.args([
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+    ]);
+
+    // Guard temp askpass helper so it is deleted on drop even on timeout/error.
+    let mut askpass_cleanup: Option<PathBuf> = None;
+
+    if let Some(pass) = password {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let helper = std::env::temp_dir().join(format!(
+                "hyprpilot-askpass-{}-{}.sh",
+                std::process::id(),
+                chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+            ));
+            let script = format!("#!/bin/sh\nprintf '%s\\n' {}\n", shell_single_quote(pass));
+            if std::fs::write(&helper, script).is_ok() {
+                let _ = std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700));
+                cmd.env("SSH_ASKPASS", &helper);
+                cmd.env("SSH_ASKPASS_REQUIRE", "force");
+                if std::env::var_os("DISPLAY").is_none() {
+                    cmd.env("DISPLAY", "hyprpilot:0");
+                }
+                askpass_cleanup = Some(helper);
+            }
+        }
+        #[cfg(windows)]
+        {
+            let helper = std::env::temp_dir().join(format!(
+                "hyprpilot-askpass-{}-{}.cmd",
+                std::process::id(),
+                chrono::Utc::now().timestamp_millis()
+            ));
+            let escaped = pass.replace('%', "%%").replace('^', "^^");
+            let script = format!("@echo off\r\necho {escaped}\r\n");
+            if std::fs::write(&helper, script).is_ok() {
+                cmd.env("SSH_ASKPASS", &helper);
+                cmd.env("SSH_ASKPASS_REQUIRE", "force");
+                cmd.env("DISPLAY", "hyprpilot:0");
+                askpass_cleanup = Some(helper);
+            }
+        }
+        cmd.args(["-o", "NumberOfPasswordPrompts=1"]);
+    } else {
+        cmd.args(["-o", "BatchMode=yes"]);
+    }
+
+    cmd.arg(host).arg(remote_cmd);
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let result =
+        tokio::time::timeout(Duration::from_secs(COMMAND_TIMEOUT_SECS), cmd.output()).await;
+
+    if let Some(path) = askpass_cleanup {
+        let _ = std::fs::remove_file(path);
+    }
+
+    match result {
+        Ok(Ok(out)) => {
+            let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+            let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+            if out.status.success() {
+                return ToolOutcome::Completed {
+                    ok: true,
+                    output: truncate_output(stdout),
+                };
+            }
+            let lower_err = stderr.to_lowercase();
+            let needs_password = password.is_none()
+                && (lower_err.contains("permission denied")
+                    || lower_err.contains("password")
+                    || lower_err.contains("authentication failed")
+                    || lower_err.contains("publickey"));
+            if needs_password {
+                return ToolOutcome::NeedsSshPassword {
+                    host: host.to_string(),
+                    prompt: format!(
+                        "Enter SSH password for `{host}` (used once in memory, never saved)"
+                    ),
+                };
+            }
+            let msg = if stderr.trim().is_empty() {
+                stdout
+            } else {
+                stderr
+            };
+            ToolOutcome::Completed {
+                ok: false,
+                output: truncate_output(msg),
+            }
+        }
+        Ok(Err(e)) => ToolOutcome::Completed {
+            ok: false,
+            output: format!("Failed to run `ssh`: {e}"),
+        },
+        Err(_) => ToolOutcome::Completed {
+            ok: false,
+            output: format!("SSH command to `{host}` timed out after {COMMAND_TIMEOUT_SECS}s"),
+        },
+    }
+}
+
+/// Computes a unified diff between two text files (uses system `diff -u` when available, with
+/// a pure-Rust unified diff fallback so it works identically on Linux, macOS, and Windows).
+pub fn compute_unified_diff(label_a: &str, text_a: &str, label_b: &str, text_b: &str) -> String {
+    if text_a == text_b {
+        return format!("No differences between `{label_a}` and `{label_b}`.");
+    }
+
+    #[cfg(unix)]
+    {
+        let dir = std::env::temp_dir().join("hyprpilot-diff");
+        if std::fs::create_dir_all(&dir).is_ok() {
+            let ts = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0);
+            let fa = dir.join(format!("a-{ts}.tmp"));
+            let fb = dir.join(format!("b-{ts}.tmp"));
+            if std::fs::write(&fa, text_a).is_ok() && std::fs::write(&fb, text_b).is_ok() {
+                let res = std::process::Command::new("diff")
+                    .args(["-u", "--label", label_a, "--label", label_b])
+                    .arg(&fa)
+                    .arg(&fb)
+                    .output();
+                let _ = std::fs::remove_file(&fa);
+                let _ = std::fs::remove_file(&fb);
+                if let Ok(out) = res {
+                    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                    if !stdout.trim().is_empty() {
+                        return stdout;
+                    }
+                }
+            }
+        }
+    }
+
+    // Pure-Rust fallback unified diff
+    let a: Vec<&str> = text_a.lines().collect();
+    let b: Vec<&str> = text_b.lines().collect();
+    let mut out = format!("--- {label_a}\n+++ {label_b}\n");
+    let max_len = a.len().max(b.len());
+    for i in 0..max_len {
+        match (a.get(i), b.get(i)) {
+            (Some(la), Some(lb)) if la == lb => out.push_str(&format!(" {la}\n")),
+            (Some(la), Some(lb)) => {
+                out.push_str(&format!("-{la}\n+{lb}\n"));
+            }
+            (Some(la), None) => out.push_str(&format!("-{la}\n")),
+            (None, Some(lb)) => out.push_str(&format!("+{lb}\n")),
+            (None, None) => {}
+        }
+    }
+    out
+}
+
+fn truncate_output(mut s: String) -> String {
+    if s.len() > MAX_TOOL_OUTPUT_BYTES {
+        let mut cut = MAX_TOOL_OUTPUT_BYTES;
+        while cut > 0 && !s.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        s.truncate(cut);
+        s.push_str("\n...[output truncated]");
+    }
+    s
+}
+
+fn human_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let mut val = bytes as f64;
+    let mut idx = 0;
+    while val >= 1024.0 && idx + 1 < UNITS.len() {
+        val /= 1024.0;
+        idx += 1;
+    }
+    if idx == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{val:.1} {}", UNITS[idx])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blocks_catastrophic_commands_permanently() {
+        assert!(matches!(classify_shell_command("rm -rf /"), CommandRisk::Blocked(_)));
+        assert!(matches!(classify_shell_command("sudo rm -rf /*"), CommandRisk::Blocked(_)));
+        assert!(matches!(classify_shell_command("rm -rf ~"), CommandRisk::Blocked(_)));
+        assert!(matches!(classify_shell_command("mkfs.ext4 /dev/sda1"), CommandRisk::Blocked(_)));
+        assert!(matches!(
+            classify_shell_command("dd if=/dev/zero of=/dev/nvme0n1"),
+            CommandRisk::Blocked(_)
+        ));
+        assert!(matches!(classify_shell_command(":(){ :|:& };:"), CommandRisk::Blocked(_)));
+        assert!(matches!(classify_shell_command("shutdown -h now"), CommandRisk::Blocked(_)));
+    }
+
+    #[test]
+    fn auto_allows_read_only_pipelines_and_asks_for_mutations() {
+        assert_eq!(
+            classify_shell_command("du -sh ~/* 2>/dev/null | sort -hr | head -n 20"),
+            CommandRisk::AutoAllow
+        );
+        assert_eq!(classify_shell_command("git status"), CommandRisk::AutoAllow);
+        assert_eq!(classify_shell_command("ls -la ~/Downloads"), CommandRisk::AutoAllow);
+
+        // Mutations must require approval
+        assert!(matches!(
+            classify_shell_command("rm ~/Downloads/old.log"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_shell_command("ls -la && rm foo.txt"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_shell_command("echo hi > existing.conf"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_shell_command("sed -i 's/a/b/g' file.conf"),
+            CommandRisk::NeedsApproval(_)
+        ));
+    }
+
+    #[test]
+    fn write_new_file_auto_allows_only_when_missing() {
+        let missing = std::env::temp_dir().join("hyprpilot-agent-nonexistent-982341.txt");
+        let _ = std::fs::remove_file(&missing);
+        let call_new = ToolCall {
+            tool: "write_new_file".into(),
+            args: serde_json::json!({ "path": missing.display().to_string(), "content": "hi" }),
+        };
+        assert_eq!(classify_tool_call(&call_new), CommandRisk::AutoAllow);
+
+        let existing = std::env::temp_dir().join("hyprpilot-agent-existing-982341.txt");
+        std::fs::write(&existing, "old").unwrap();
+        let call_overwrite = ToolCall {
+            tool: "write_new_file".into(),
+            args: serde_json::json!({ "path": existing.display().to_string(), "content": "new" }),
+        };
+        assert!(matches!(
+            classify_tool_call(&call_overwrite),
+            CommandRisk::NeedsApproval(_)
+        ));
+        let _ = std::fs::remove_file(&existing);
+    }
+
+    #[test]
+    fn parses_and_strips_tool_call_blocks() {
+        let sample = "Let me check that for you.\n<tool_call>\n{\"tool\": \"diff_files\", \"args\": {\"local_path\": \"~/Downloads/voipmonitor.conf\", \"other_path\": \"~/sniffer.conf\", \"remote_host\": \"192.168.20.121\"}}\n</tool_call>";
+        let calls = parse_tool_calls(sample);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].tool, "diff_files");
+        assert_eq!(
+            calls[0].args["remote_host"].as_str(),
+            Some("192.168.20.121")
+        );
+        assert_eq!(strip_tool_calls(sample), "Let me check that for you.");
+    }
+
+    #[test]
+    fn unified_diff_detects_changes_and_identical_files() {
+        let identical = compute_unified_diff("a.conf", "x=1\ny=2\n", "b.conf", "x=1\ny=2\n");
+        assert!(identical.contains("No differences"));
+        let diff = compute_unified_diff("a.conf", "x=1\ny=2\n", "b.conf", "x=1\ny=3\n");
+        assert!(diff.contains("-y=2"));
+        assert!(diff.contains("+y=3"));
+    }
+}

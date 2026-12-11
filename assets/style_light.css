@@ -1360,3 +1360,30 @@
   background-color: rgba(180, 83, 9, 0.12);
   color: #b45309;
 }
+
+
+/* System Agent Mode toggle & interactive Approval/SSH banner (v0.19.0) */
+.hypr-agent-chip:checked {
+  background-color: rgba(194, 89, 54, 0.16);
+  color: #9a3412;
+  border-color: rgba(194, 89, 54, 0.45);
+}
+
+.hypr-agent-banner {
+  background-color: #fffbeb;
+  border: 1px solid rgba(180, 83, 9, 0.35);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+}
+
+.hypr-agent-banner-title {
+  font-weight: 700;
+  font-size: 13px;
+  color: #b45309;
+}
+
+.hypr-agent-banner-detail {
+  font-size: 12px;
+  color: #334155;
+}

@@ -107,6 +107,10 @@ pub struct GlobalState {
     pub provider_base_url: String,
     pub model: String,
     pub linux_quick_mode: bool,
+    #[serde(default)]
+    pub agent_mode: bool,
+    #[serde(default)]
+    pub pending_agent_prompt: Option<crate::agent::AgentPromptRequest>,
     pub providers: Vec<(String, String, String)>,
     pub models: Vec<String>,
     pub tui_config: TuiConfig,
@@ -176,6 +180,16 @@ pub enum DaemonCmd {
     SetLinuxQuick {
         enabled: bool,
     },
+    ToggleAgentMode,
+    SetAgentMode {
+        enabled: bool,
+    },
+    RespondAgentPrompt {
+        request_id: u64,
+        approved: bool,
+        #[serde(default)]
+        secret: Option<String>,
+    },
     SetActivePortal {
         id: String,
     },
@@ -227,6 +241,8 @@ impl DaemonCmd {
                 | DaemonCmd::SelectModel { .. }
                 | DaemonCmd::ToggleLinuxQuick
                 | DaemonCmd::SetLinuxQuick { .. }
+                | DaemonCmd::ToggleAgentMode
+                | DaemonCmd::SetAgentMode { .. }
                 | DaemonCmd::SetActivePortal { .. }
                 | DaemonCmd::SetPreviewSide { .. }
                 | DaemonCmd::SetPaneRatios { .. }
@@ -304,6 +320,9 @@ struct DaemonCore {
     status: String,
     clients: Vec<ClientSlot>,
     next_client_id: u64,
+    next_agent_prompt_id: u64,
+    pending_agent_prompt: Option<crate::agent::AgentPromptRequest>,
+    agent_prompt_tx: Option<(u64, oneshot::Sender<(bool, Option<String>)>)>,
     /// Read/write the real config files (false in unit tests).
     persist_config: bool,
 }
@@ -348,6 +367,9 @@ impl DaemonCore {
             status,
             clients: Vec::new(),
             next_client_id: 1,
+            next_agent_prompt_id: 1,
+            pending_agent_prompt: None,
+            agent_prompt_tx: None,
             // Unit tests drive a DaemonCore directly and must never touch the user's files.
             persist_config: !cfg!(test),
         }
@@ -422,6 +444,8 @@ impl DaemonCore {
             provider_base_url,
             model,
             linux_quick_mode: self.config.linux_quick_mode,
+            agent_mode: self.config.agent_mode,
+            pending_agent_prompt: self.pending_agent_prompt.clone(),
             providers,
             models,
             tui_config: self.tui_config.clone(),
@@ -1103,6 +1127,45 @@ fn handle_daemon_cmd(
             guard.save_app_config();
             guard.broadcast_global();
         }
+        DaemonCmd::ToggleAgentMode => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            guard.config.agent_mode = !guard.config.agent_mode;
+            guard.save_app_config();
+            guard.status = if guard.config.agent_mode {
+                "System Agent Mode: ON (read & new-file tools auto-run; modify/delete asks permission)"
+                    .to_string()
+            } else {
+                "System Agent Mode: OFF".to_string()
+            };
+            guard.broadcast_global();
+        }
+        DaemonCmd::SetAgentMode { enabled } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            guard.config.agent_mode = enabled;
+            guard.save_app_config();
+            guard.status = if enabled {
+                "System Agent Mode: ON".to_string()
+            } else {
+                "System Agent Mode: OFF".to_string()
+            };
+            guard.broadcast_global();
+        }
+        DaemonCmd::RespondAgentPrompt {
+            request_id,
+            approved,
+            secret,
+        } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((pid, tx)) = guard.agent_prompt_tx.take() {
+                if pid == request_id {
+                    guard.pending_agent_prompt = None;
+                    let _ = tx.send((approved, secret));
+                    guard.broadcast_global();
+                } else {
+                    guard.agent_prompt_tx = Some((pid, tx));
+                }
+            }
+        }
         DaemonCmd::SetActivePortal { id } => {
             let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             if guard.config.portals.iter().any(|p| p.id == id) {
@@ -1458,53 +1521,234 @@ fn spawn_stream_task(
     conv_id: i64,
     mut abort_rx: oneshot::Receiver<()>,
 ) {
-    let (tx, mut rx) = mpsc::unbounded_channel();
+    let agent_mode = {
+        let guard = core.lock().unwrap_or_else(|e| e.into_inner());
+        guard.config.agent_mode
+    };
+    let effective_system_prompt = if agent_mode {
+        let agent_prompt = crate::agent::agent_system_prompt();
+        match system_prompt {
+            Some(existing) if !existing.trim().is_empty() => {
+                Some(format!("{existing}\n\n{agent_prompt}"))
+            }
+            _ => Some(agent_prompt),
+        }
+    } else {
+        system_prompt
+    };
+
     let client = http.clone();
     let model_name = provider.model.clone();
-    let http_task = runtime.spawn(stream_chat(client, provider, system_prompt, history_msgs, tx));
-
     let st = Arc::clone(core);
+    let rt = Arc::clone(runtime);
+
     runtime.spawn(async move {
         let mut err_msg: Option<String> = None;
         let mut last_stats: Option<ResponseStats> = None;
         let mut stopped_early = false;
+        let mut working_history = history_msgs;
+        let max_steps = if agent_mode {
+            crate::agent::MAX_AGENT_STEPS
+        } else {
+            1
+        };
 
-        loop {
-            tokio::select! {
-                biased;
-                _ = &mut abort_rx => {
-                    stopped_early = true;
-                    break;
-                }
-                ev = rx.recv() => {
-                    match ev {
-                        Some(StreamEvent::Delta(chunk)) => {
-                            let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
-                            if let Some(s) = guard.active_streams.get_mut(&conv_id) {
-                                s.accumulated_reply.push_str(&chunk);
-                                guard.broadcast(DaemonEvent::StreamDelta {
-                                    conversation_id: conv_id,
-                                    chunk,
-                                });
+        let emit_delta = |st_ref: &Arc<Mutex<DaemonCore>>, text: &str| {
+            if text.is_empty() {
+                return;
+            }
+            let mut guard = st_ref.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(s) = guard.active_streams.get_mut(&conv_id) {
+                s.accumulated_reply.push_str(text);
+                guard.broadcast(DaemonEvent::StreamDelta {
+                    conversation_id: conv_id,
+                    chunk: text.to_string(),
+                });
+            }
+        };
+
+        for _step in 0..max_steps {
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let http_task = rt.spawn(stream_chat(
+                client.clone(),
+                provider.clone(),
+                effective_system_prompt.clone(),
+                working_history.clone(),
+                tx,
+            ));
+
+            let mut turn_text = String::new();
+            loop {
+                tokio::select! {
+                    biased;
+                    _ = &mut abort_rx => {
+                        stopped_early = true;
+                        break;
+                    }
+                    ev = rx.recv() => {
+                        match ev {
+                            Some(StreamEvent::Delta(chunk)) => {
+                                turn_text.push_str(&chunk);
+                                emit_delta(&st, &chunk);
                             }
-                        }
-                        Some(StreamEvent::Stats(s)) => {
-                            last_stats = Some(s);
-                        }
-                        Some(StreamEvent::Done) | None => break,
-                        Some(StreamEvent::Error(e)) => {
-                            err_msg = Some(e);
-                            break;
+                            Some(StreamEvent::Stats(s)) => {
+                                last_stats = Some(s);
+                            }
+                            Some(StreamEvent::Done) | None => break,
+                            Some(StreamEvent::Error(e)) => {
+                                err_msg = Some(e);
+                                break;
+                            }
                         }
                     }
                 }
             }
+
+            // Cancel the provider request itself (not just the relay): aborting the task drops the
+            // in-flight `reqwest` response, closing the connection so no further tokens are billed.
+            http_task.abort();
+            drop(rx);
+
+            if !agent_mode || stopped_early || err_msg.is_some() {
+                break;
+            }
+
+            let calls = crate::agent::parse_tool_calls(&turn_text);
+            if calls.is_empty() {
+                break;
+            }
+
+            let mut combined_tool_results = String::new();
+            for call in &calls {
+                let summary = crate::agent::summarize_tool_call(call);
+                let risk = crate::agent::classify_tool_call(call);
+
+                let outcome_str = match risk {
+                    crate::agent::CommandRisk::Blocked(reason) => {
+                        emit_delta(&st, &format!("\n\n> ⛔ Blocked: *{summary}* ({reason})\n"));
+                        format!(
+                            "<tool_result tool=\"{}\" status=\"blocked\">\n{reason}\n</tool_result>\n",
+                            call.tool
+                        )
+                    }
+                    crate::agent::CommandRisk::NeedsApproval(reason) => {
+                        emit_delta(
+                            &st,
+                            &format!("\n\n> ⚠ Awaiting approval: *{summary}* ({reason})\n"),
+                        );
+                        let (req_id, resp_rx) = {
+                            let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                            let id = guard.next_agent_prompt_id;
+                            guard.next_agent_prompt_id += 1;
+                            let (ptx, prx) = oneshot::channel();
+                            guard.pending_agent_prompt = Some(crate::agent::AgentPromptRequest {
+                                request_id: id,
+                                conversation_id: conv_id,
+                                kind: crate::agent::AgentPromptKind::Approval,
+                                title: format!("Approve {}", call.tool),
+                                detail: reason.clone(),
+                                command: summary.clone(),
+                            });
+                            guard.agent_prompt_tx = Some((id, ptx));
+                            guard.status = format!("Waiting for approval: {summary}");
+                            guard.broadcast_global();
+                            (id, prx)
+                        };
+
+                        let approved = tokio::select! {
+                            biased;
+                            _ = &mut abort_rx => {
+                                stopped_early = true;
+                                false
+                            }
+                            res = resp_rx => {
+                                res.map(|(ok, _)| ok).unwrap_or(false)
+                            }
+                        };
+
+                        {
+                            let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                            if guard.pending_agent_prompt.as_ref().map(|p| p.request_id)
+                                == Some(req_id)
+                            {
+                                guard.pending_agent_prompt = None;
+                                guard.agent_prompt_tx = None;
+                                guard.broadcast_global();
+                            }
+                        }
+
+                        if stopped_early {
+                            break;
+                        }
+
+                        if !approved {
+                            emit_delta(&st, "> ✕ Rejected by user.\n");
+                            format!(
+                                "<tool_result tool=\"{}\" status=\"rejected\">\nUser rejected execution of `{summary}`.\n</tool_result>\n",
+                                call.tool
+                            )
+                        } else {
+                            emit_delta(&st, &format!("> ⚙ Running: *{summary}*\n"));
+                            run_agent_tool_with_ssh_prompt(
+                                &st,
+                                conv_id,
+                                call,
+                                &summary,
+                                &mut abort_rx,
+                                &mut stopped_early,
+                            )
+                            .await
+                        }
+                    }
+                    crate::agent::CommandRisk::AutoAllow => {
+                        emit_delta(&st, &format!("\n\n> ⚙ Running: *{summary}*\n"));
+                        run_agent_tool_with_ssh_prompt(
+                            &st,
+                            conv_id,
+                            call,
+                            &summary,
+                            &mut abort_rx,
+                            &mut stopped_early,
+                        )
+                        .await
+                    }
+                };
+
+                if stopped_early {
+                    break;
+                }
+                combined_tool_results.push_str(&outcome_str);
+            }
+
+            if stopped_early {
+                break;
+            }
+
+            emit_delta(&st, "\n");
+            working_history.push(AiMessage {
+                role: "assistant".to_string(),
+                content: turn_text,
+            });
+            working_history.push(AiMessage {
+                role: "user".to_string(),
+                content: combined_tool_results,
+            });
+            working_history = crate::ai::coalesce_same_role_messages(&working_history);
         }
 
-        // Cancel the provider request itself (not just the relay): aborting the task drops the
-        // in-flight `reqwest` response, closing the connection so no further tokens are billed.
-        http_task.abort();
-        drop(rx);
+        // Clear any leftover pending prompt belonging to this conversation on exit.
+        {
+            let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+            if guard
+                .pending_agent_prompt
+                .as_ref()
+                .map(|p| p.conversation_id == conv_id)
+                .unwrap_or(false)
+            {
+                guard.pending_agent_prompt = None;
+                guard.agent_prompt_tx = None;
+            }
+        }
 
         let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
         let Some(stream) = guard.active_streams.remove(&conv_id) else {
@@ -1574,6 +1818,111 @@ fn spawn_stream_task(
         });
         guard.broadcast_global();
     });
+}
+
+/// Runs a single agent tool call, transparently pausing for an interactive SSH password prompt
+/// if a remote host rejects passwordless (`BatchMode=yes`) authentication.
+async fn run_agent_tool_with_ssh_prompt(
+    st: &Arc<Mutex<DaemonCore>>,
+    conv_id: i64,
+    call: &crate::agent::ToolCall,
+    summary: &str,
+    abort_rx: &mut oneshot::Receiver<()>,
+    stopped_early: &mut bool,
+) -> String {
+    let first = tokio::select! {
+        biased;
+        _ = &mut *abort_rx => {
+            *stopped_early = true;
+            return String::new();
+        }
+        out = crate::agent::execute_tool_call(call, None) => out,
+    };
+
+    match first {
+        crate::agent::ToolOutcome::Completed { ok, output } => {
+            format!(
+                "<tool_result tool=\"{}\" status=\"{}\">\n{output}\n</tool_result>\n",
+                call.tool,
+                if ok { "ok" } else { "error" }
+            )
+        }
+        crate::agent::ToolOutcome::NeedsSshPassword { host, prompt } => {
+            let (req_id, resp_rx) = {
+                let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                let id = guard.next_agent_prompt_id;
+                guard.next_agent_prompt_id += 1;
+                let (ptx, prx) = oneshot::channel();
+                guard.pending_agent_prompt = Some(crate::agent::AgentPromptRequest {
+                    request_id: id,
+                    conversation_id: conv_id,
+                    kind: crate::agent::AgentPromptKind::SshPassword,
+                    title: format!("SSH Password for {host}"),
+                    detail: prompt,
+                    command: summary.to_string(),
+                });
+                guard.agent_prompt_tx = Some((id, ptx));
+                guard.status = format!("SSH password required for {host}");
+                guard.broadcast_global();
+                (id, prx)
+            };
+
+            let secret_opt = tokio::select! {
+                biased;
+                _ = &mut *abort_rx => {
+                    *stopped_early = true;
+                    None
+                }
+                res = resp_rx => {
+                    res.ok().and_then(|(ok, sec)| if ok { sec } else { None })
+                }
+            };
+
+            {
+                let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                if guard.pending_agent_prompt.as_ref().map(|p| p.request_id) == Some(req_id) {
+                    guard.pending_agent_prompt = None;
+                    guard.agent_prompt_tx = None;
+                    guard.broadcast_global();
+                }
+            }
+
+            if *stopped_early {
+                return String::new();
+            }
+
+            let Some(secret) = secret_opt.filter(|s| !s.is_empty()) else {
+                return format!(
+                    "<tool_result tool=\"{}\" status=\"cancelled\">\nUser cancelled SSH password prompt for `{host}`.\n</tool_result>\n",
+                    call.tool
+                );
+            };
+
+            let second = tokio::select! {
+                biased;
+                _ = &mut *abort_rx => {
+                    *stopped_early = true;
+                    return String::new();
+                }
+                out = crate::agent::execute_tool_call(call, Some(&secret)) => out,
+            };
+            match second {
+                crate::agent::ToolOutcome::Completed { ok, output } => {
+                    format!(
+                        "<tool_result tool=\"{}\" status=\"{}\">\n{output}\n</tool_result>\n",
+                        call.tool,
+                        if ok { "ok" } else { "error" }
+                    )
+                }
+                crate::agent::ToolOutcome::NeedsSshPassword { host, .. } => {
+                    format!(
+                        "<tool_result tool=\"{}\" status=\"error\">\nSSH authentication failed for `{host}`.\n</tool_result>\n",
+                        call.tool
+                    )
+                }
+            }
+        }
+    }
 }
 
 /// Builds the message list sent to a provider from stored chat rows: drops legacy `[Stopped]`

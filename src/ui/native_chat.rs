@@ -151,6 +151,13 @@ struct ChatState {
     model_dropdown: gtk4::DropDown,
     model_ids: Vec<String>,
     linux_btn: gtk4::ToggleButton,
+    agent_btn: gtk4::ToggleButton,
+    agent_prompt_banner: gtk4::Box,
+    agent_prompt_title: gtk4::Label,
+    agent_prompt_detail: gtk4::Label,
+    agent_password_entry: gtk4::PasswordEntry,
+    agent_approve_btn: gtk4::Button,
+    pending_agent_request_id: Option<u64>,
     status_lbl: gtk4::Label,
     /// Set by Edit on an earlier user message: (conversation, messages kept before it).
     /// The next Send then branches the chat instead of appending to it.
@@ -618,6 +625,14 @@ impl NativeChatPane {
         ));
         linux_btn.set_active(config.borrow().linux_quick_mode);
 
+        let agent_btn = gtk4::ToggleButton::with_label("Agent");
+        agent_btn.add_css_class("hypr-mode-chip");
+        agent_btn.add_css_class("hypr-agent-chip");
+        agent_btn.set_tooltip_text(Some(
+            "System Agent Mode: auto-runs read & new-file tools, SSH diffs; asks permission before modifying/deleting",
+        ));
+        agent_btn.set_active(config.borrow().agent_mode);
+
         let controls_spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         controls_spacer.set_hexpand(true);
 
@@ -636,6 +651,7 @@ impl NativeChatPane {
 
         controls.append(&attach_btn);
         controls.append(&linux_btn);
+        controls.append(&agent_btn);
         controls.append(&controls_spacer);
         controls.append(&provider_dropdown);
         controls.append(&model_dropdown);
@@ -658,7 +674,44 @@ impl NativeChatPane {
         hint_row.append(&w_badge);
         hint_row.append(&hint_keys);
 
+        // Interactive System Agent banner (shown when a mutating command needs approval or
+        // an SSH host requires an interactive masked password).
+        let agent_prompt_banner = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        agent_prompt_banner.add_css_class("hypr-agent-banner");
+        agent_prompt_banner.set_visible(false);
+
+        let agent_prompt_title = gtk4::Label::new(None);
+        agent_prompt_title.add_css_class("hypr-agent-banner-title");
+        agent_prompt_title.set_xalign(0.0);
+        agent_prompt_title.set_wrap(true);
+
+        let agent_prompt_detail = gtk4::Label::new(None);
+        agent_prompt_detail.add_css_class("hypr-agent-banner-detail");
+        agent_prompt_detail.set_xalign(0.0);
+        agent_prompt_detail.set_wrap(true);
+        agent_prompt_detail.set_selectable(true);
+
+        let agent_password_entry = gtk4::PasswordEntry::new();
+        agent_password_entry.set_show_peek_icon(true);
+        agent_password_entry.set_placeholder_text(Some("Enter SSH password (never saved)"));
+        agent_password_entry.set_visible(false);
+
+        let agent_btn_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        agent_btn_row.set_halign(gtk4::Align::End);
+        let agent_reject_btn = gtk4::Button::with_label("Reject");
+        agent_reject_btn.add_css_class("flat");
+        let agent_approve_btn = gtk4::Button::with_label("Approve");
+        agent_approve_btn.add_css_class("suggested-action");
+        agent_btn_row.append(&agent_reject_btn);
+        agent_btn_row.append(&agent_approve_btn);
+
+        agent_prompt_banner.append(&agent_prompt_title);
+        agent_prompt_banner.append(&agent_prompt_detail);
+        agent_prompt_banner.append(&agent_password_entry);
+        agent_prompt_banner.append(&agent_btn_row);
+
         composer_outer.append(&status_lbl);
+        composer_outer.append(&agent_prompt_banner);
         composer_outer.append(&composer_card);
         composer_outer.append(&hint_row);
         composer_clamp.set_child(Some(&composer_outer));
@@ -768,6 +821,13 @@ impl NativeChatPane {
             model_dropdown: model_dropdown.clone(),
             model_ids: Vec::new(),
             linux_btn: linux_btn.clone(),
+            agent_btn: agent_btn.clone(),
+            agent_prompt_banner,
+            agent_prompt_title,
+            agent_prompt_detail,
+            agent_password_entry: agent_password_entry.clone(),
+            agent_approve_btn: agent_approve_btn.clone(),
+            pending_agent_request_id: None,
             status_lbl,
             branch_target: None,
             edit_banner,
@@ -812,6 +872,69 @@ impl NativeChatPane {
             edit_cancel.connect_clicked(move |_| {
                 pane_cancel.set_branch_target(None);
                 pane_cancel.state.borrow().composer.buffer().set_text("");
+            });
+        }
+        {
+            let pane_agent = pane.clone();
+            agent_btn.connect_toggled(move |b| {
+                if pane_agent.state.borrow().syncing {
+                    return;
+                }
+                let active = b.is_active();
+                if pane_agent.state.borrow().daemon.is_some() {
+                    pane_agent.config.borrow_mut().agent_mode = active;
+                    pane_agent.send_daemon(DaemonCmd::SetAgentMode { enabled: active });
+                } else {
+                    pane_agent.update_config_offline(|c| c.agent_mode = active);
+                }
+            });
+        }
+        {
+            let pane_ok = pane.clone();
+            let submit_agent = Rc::new(move || {
+                let (req_id, secret) = {
+                    let mut st = pane_ok.state.borrow_mut();
+                    let id = st.pending_agent_request_id.take();
+                    let sec = if st.agent_password_entry.is_visible() {
+                        let s = st.agent_password_entry.text().to_string();
+                        st.agent_password_entry.set_text("");
+                        Some(s)
+                    } else {
+                        None
+                    };
+                    st.agent_prompt_banner.set_visible(false);
+                    (id, sec)
+                };
+                if let Some(request_id) = req_id {
+                    pane_ok.send_daemon(DaemonCmd::RespondAgentPrompt {
+                        request_id,
+                        approved: true,
+                        secret,
+                    });
+                }
+            });
+            let s1 = submit_agent.clone();
+            agent_approve_btn.connect_clicked(move |_| s1());
+            let s2 = submit_agent.clone();
+            agent_password_entry.connect_activate(move |_| s2());
+        }
+        {
+            let pane_no = pane.clone();
+            agent_reject_btn.connect_clicked(move |_| {
+                let req_id = {
+                    let mut st = pane_no.state.borrow_mut();
+                    let id = st.pending_agent_request_id.take();
+                    st.agent_password_entry.set_text("");
+                    st.agent_prompt_banner.set_visible(false);
+                    id
+                };
+                if let Some(request_id) = req_id {
+                    pane_no.send_daemon(DaemonCmd::RespondAgentPrompt {
+                        request_id,
+                        approved: false,
+                        secret: None,
+                    });
+                }
             });
         }
 
@@ -1397,7 +1520,7 @@ impl NativeChatPane {
 
     pub fn sync_providers_from_config(&self) {
         self.refresh_onboarding_cta();
-        let (labels, ids, active_idx, linux_quick) = {
+        let (labels, ids, active_idx, linux_quick, agent_mode) = {
             let cfg = self.config.borrow();
             let labels: Vec<String> = cfg.providers.iter().map(|p| p.name.clone()).collect();
             let ids: Vec<String> = cfg.providers.iter().map(|p| p.id.clone()).collect();
@@ -1405,21 +1528,26 @@ impl NativeChatPane {
                 .iter()
                 .position(|id| id == &cfg.active_provider_id)
                 .unwrap_or(0);
-            (labels, ids, active_idx, cfg.linux_quick_mode)
+            (labels, ids, active_idx, cfg.linux_quick_mode, cfg.agent_mode)
         };
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         let prov_list = gtk4::StringList::new(&refs);
 
-        let (dropdown, linux_btn) = {
+        let (dropdown, linux_btn, agent_btn) = {
             let mut st = self.state.borrow_mut();
             st.syncing = true;
             st.provider_ids = ids;
-            (st.provider_dropdown.clone(), st.linux_btn.clone())
+            (
+                st.provider_dropdown.clone(),
+                st.linux_btn.clone(),
+                st.agent_btn.clone(),
+            )
         };
 
         dropdown.set_model(Some(&prov_list));
         dropdown.set_selected(active_idx as u32);
         linux_btn.set_active(linux_quick);
+        agent_btn.set_active(agent_mode);
 
         self.state.borrow_mut().syncing = false;
         self.sync_models_from_active_provider();
@@ -1484,15 +1612,39 @@ impl NativeChatPane {
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         let prov_list = gtk4::StringList::new(&refs);
 
-        let (dropdown, linux_btn, w_badge, status_lbl, current_streaming) = {
+        let (dropdown, linux_btn, agent_btn, w_badge, status_lbl, current_streaming) = {
             let mut st = self.state.borrow_mut();
             st.syncing = true;
             st.provider_ids = ids;
             st.history = gs.history;
             st.active_streams = gs.active_streams;
+            if let Some(req) = gs.pending_agent_prompt {
+                let changed = st.pending_agent_request_id != Some(req.request_id);
+                st.pending_agent_request_id = Some(req.request_id);
+                let is_ssh = req.kind == crate::agent::AgentPromptKind::SshPassword;
+                st.agent_prompt_title.set_text(&format!(
+                    "{} {}",
+                    if is_ssh { "🔑" } else { "⚠" },
+                    req.title
+                ));
+                st.agent_prompt_detail
+                    .set_text(&format!("{}\n{}", req.command, req.detail));
+                st.agent_password_entry.set_visible(is_ssh);
+                st.agent_approve_btn
+                    .set_label(if is_ssh { "Connect" } else { "Approve" });
+                st.agent_prompt_banner.set_visible(true);
+                if changed && is_ssh {
+                    st.agent_password_entry.set_text("");
+                    st.agent_password_entry.grab_focus();
+                }
+            } else {
+                st.pending_agent_request_id = None;
+                st.agent_prompt_banner.set_visible(false);
+            }
             (
                 st.provider_dropdown.clone(),
                 st.linux_btn.clone(),
+                st.agent_btn.clone(),
                 st.w_badge.clone(),
                 st.status_lbl.clone(),
                 st.current_streaming,
@@ -1503,6 +1655,7 @@ impl NativeChatPane {
             dropdown.set_selected(active_idx as u32);
         }
         linux_btn.set_active(gs.linux_quick_mode);
+        agent_btn.set_active(gs.agent_mode);
         w_badge.set_visible(gs.provider_name.trim().is_empty());
         if !current_streaming {
             // A failed reply is already shown as an error card in the thread; repeating it in

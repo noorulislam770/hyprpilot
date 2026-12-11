@@ -273,6 +273,7 @@ struct SessionSnapshot {
     provider_base_url: String,
     model: String,
     linux_quick_mode: bool,
+    agent_mode: bool,
     preview_side: String,
     pane_ratios: [u16; 3],
     keybinds: TuiKeybinds,
@@ -416,6 +417,7 @@ enum MouseAction {
     OpenModel,
     OpenApiKeys,
     ToggleLinux,
+    ToggleAgent,
     TogglePreview,
     SwapSide,
     OpenHistory,
@@ -639,6 +641,11 @@ enum Modal {
         reveal: bool,
         status: Option<String>,
     },
+    AgentPrompt {
+        req: hyprpilot::agent::AgentPromptRequest,
+        input: String,
+        reveal: bool,
+    },
 }
 
 /// Owns raw mode + the alternate screen. Created *before* any terminal mode change so an early
@@ -821,6 +828,7 @@ impl TuiClient {
             provider_base_url: "-".into(),
             model: "-".into(),
             linux_quick_mode: true,
+            agent_mode: false,
             preview_side: "right".into(),
             pane_ratios: [20, 60, 20],
             keybinds: TuiKeybinds::default(),
@@ -1156,6 +1164,22 @@ impl TuiClient {
                     self.snap.provider_base_url = gs.provider_base_url;
                     self.snap.model = gs.model;
                     self.snap.linux_quick_mode = gs.linux_quick_mode;
+                    self.snap.agent_mode = gs.agent_mode;
+                    if let Some(req) = gs.pending_agent_prompt {
+                        let already_open = matches!(
+                            &self.modal,
+                            Modal::AgentPrompt { req: cur, .. } if cur.request_id == req.request_id
+                        );
+                        if !already_open {
+                            self.modal = Modal::AgentPrompt {
+                                req,
+                                input: String::new(),
+                                reveal: false,
+                            };
+                        }
+                    } else if matches!(self.modal, Modal::AgentPrompt { .. }) {
+                        self.modal = Modal::None;
+                    }
                     self.snap.providers = gs.providers;
                     self.snap.models = gs.models;
                     self.snap.preview_side = gs.tui_config.preview_side;
@@ -1482,6 +1506,7 @@ impl TuiClient {
             MouseAction::OpenModel => self.open_model_modal(),
             MouseAction::OpenApiKeys => self.open_api_keys_modal(),
             MouseAction::ToggleLinux => self.send_cmd(DaemonCmd::ToggleLinuxQuick),
+            MouseAction::ToggleAgent => self.send_cmd(DaemonCmd::ToggleAgentMode),
             MouseAction::TogglePreview => self.toggle_artifact_preview(),
             MouseAction::SwapSide => {
                 let next_side = if self.snap.preview_side == "left" {
@@ -2949,6 +2974,9 @@ impl TuiClient {
                     }
                 }
             }
+            "agent" => {
+                self.send_cmd(DaemonCmd::ToggleAgentMode);
+            }
             "keys" | "apikey" | "apikeys" | "key" => {
                 self.open_api_keys_modal();
             }
@@ -3464,6 +3492,47 @@ impl TuiClient {
                 }
                 _ => return,
             }
+        }
+
+        if matches!(self.modal, Modal::AgentPrompt { .. }) {
+            let mut reply: Option<(u64, bool, Option<String>)> = None;
+            if let Modal::AgentPrompt { req, input, reveal } = &mut self.modal {
+                let is_ssh = req.kind == hyprpilot::agent::AgentPromptKind::SshPassword;
+                if is_ssh {
+                    match code {
+                        KeyCode::Esc => reply = Some((req.request_id, false, None)),
+                        KeyCode::Tab => *reveal = !*reveal,
+                        KeyCode::Backspace => {
+                            input.pop();
+                        }
+                        KeyCode::Enter => {
+                            let secret = std::mem::take(input);
+                            reply = Some((req.request_id, true, Some(secret)));
+                        }
+                        KeyCode::Char(c) => input.push(c),
+                        _ => {}
+                    }
+                } else {
+                    match code {
+                        KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+                            reply = Some((req.request_id, true, None));
+                        }
+                        KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
+                            reply = Some((req.request_id, false, None));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if let Some((request_id, approved, secret)) = reply {
+                self.modal = Modal::None;
+                self.send_cmd(DaemonCmd::RespondAgentPrompt {
+                    request_id,
+                    approved,
+                    secret,
+                });
+            }
+            return;
         }
 
         if matches!(self.modal, Modal::ApiKeys { .. }) {
@@ -4114,7 +4183,8 @@ impl TuiClient {
             | Modal::CopyLines { .. }
             | Modal::EditPicker { .. }
             | Modal::Update { .. }
-            | Modal::ApiKeys { .. } => {}
+            | Modal::ApiKeys { .. }
+            | Modal::AgentPrompt { .. } => {}
         }
     }
 
@@ -4126,7 +4196,8 @@ impl TuiClient {
             | Modal::PreviewFull { .. }
             | Modal::ModelSpecs { .. }
             | Modal::CopyLines { .. }
-            | Modal::Update { .. } => 0,
+            | Modal::Update { .. }
+            | Modal::AgentPrompt { .. } => 0,
             Modal::ApiKeys { entries, .. } => entries.len(),
             Modal::Provider(_) => self.filtered_providers().len(),
             Modal::Model(_) => self.filtered_models().len(),
@@ -4145,7 +4216,8 @@ impl TuiClient {
             | Modal::PreviewFull { .. }
             | Modal::ModelSpecs { .. }
             | Modal::CopyLines { .. }
-            | Modal::Update { .. } => None,
+            | Modal::Update { .. }
+            | Modal::AgentPrompt { .. } => None,
             Modal::Provider(s)
             | Modal::Model(s)
             | Modal::History(s)
@@ -5104,6 +5176,28 @@ impl TuiClient {
             )
         };
 
+        let agent_text = if self.snap.agent_mode {
+            " Agent:ON "
+        } else {
+            " Agent:OFF "
+        };
+        let agent_badge = if self.snap.agent_mode {
+            Span::styled(
+                agent_text,
+                Style::default()
+                    .bg(theme::ACCENT_BRAND_BG)
+                    .fg(theme::TEXT_PRIMARY)
+                    .add_modifier(Modifier::BOLD),
+            )
+        } else {
+            Span::styled(
+                agent_text,
+                Style::default()
+                    .bg(theme::BG_CHIP_LABEL)
+                    .fg(theme::TEXT_MUTED),
+            )
+        };
+
         let bg_active_count = self
             .snap
             .active_chat_ids
@@ -5188,6 +5282,7 @@ impl TuiClient {
         push_hdr_hitbox(prov_text.width(), Some(MouseAction::OpenProvider));
         push_hdr_hitbox(model_text.width(), Some(MouseAction::OpenModel));
         push_hdr_hitbox(linux_text.width(), Some(MouseAction::ToggleLinux));
+        push_hdr_hitbox(agent_text.width(), Some(MouseAction::ToggleAgent));
         if !bg_text.is_empty() {
             push_hdr_hitbox(bg_text.width(), Some(MouseAction::OpenHistory));
         }
@@ -5239,6 +5334,8 @@ impl TuiClient {
             ),
             Span::raw(" "),
             linux_badge,
+            Span::raw(" "),
+            agent_badge,
         ];
         if !bg_text.is_empty() {
             header_spans.push(Span::raw(" "));
@@ -5992,6 +6089,7 @@ impl TuiClient {
                               - `:layout save|load|delete <name>`, `:layout list`  Named layout presets\n\
                               - `:edit [N]`              Edit your Nth prompt (default: last) and resend it as a new branch\n\
                               - `:panes`                 Force-toggle 3-pane mode\n\
+                              - `:agent`                 Toggle System Agent Mode (local/SSH tools + diffs)\n\
                               - `:keys` / `:apikey`      Open interactive API Key Manager (shows `config.toml` path)\n\
                               - `:guide`                 Open Onboarding & API Key Setup Guide\n\
                               - `:model` / `:provider`   Open Model or Provider selector\n\
@@ -7019,6 +7117,87 @@ impl TuiClient {
                     ]
                 };
                 render_modal_footer(frame, parts[3], parts[4], hints);
+            }
+            Modal::AgentPrompt { req, input, reveal } => {
+                let is_ssh = req.kind == hyprpilot::agent::AgentPromptKind::SshPassword;
+                let area = centered_rect(76, 48, frame.area());
+                self.last_modal_rect = Some(area);
+                let title = if is_ssh {
+                    format!(" 🔑 {} ", req.title)
+                } else {
+                    format!(" ⚠ {} ", req.title)
+                };
+                let inner = render_modal_shell(
+                    frame,
+                    area,
+                    &title,
+                    theme::BORDER_WARN,
+                    theme::ACCENT_WARM,
+                );
+                if inner.height < 6 || inner.width < 32 {
+                    return;
+                }
+                let parts = Layout::default()
+                    .direction(Direction::Vertical)
+                    .constraints([
+                        Constraint::Min(3),
+                        Constraint::Length(if is_ssh { 3 } else { 0 }),
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                    ])
+                    .split(inner);
+
+                let body = Paragraph::new(vec![
+                    Line::from(vec![
+                        Span::styled("  Command: ", Style::default().fg(theme::TEXT_MUTED)),
+                        Span::styled(
+                            req.command.clone(),
+                            Style::default()
+                                .fg(theme::ACCENT_PRIMARY)
+                                .add_modifier(Modifier::BOLD),
+                        ),
+                    ]),
+                    Line::from(""),
+                    Line::from(Span::styled(
+                        format!("  {}", req.detail),
+                        Style::default().fg(theme::TEXT_SECONDARY),
+                    )),
+                ])
+                .wrap(Wrap { trim: false });
+                frame.render_widget(body, parts[0]);
+
+                if is_ssh {
+                    let display = if *reveal {
+                        input.clone()
+                    } else {
+                        "•".repeat(input.chars().count())
+                    };
+                    let pw_block = Block::default()
+                        .borders(Borders::ALL)
+                        .border_type(BorderType::Rounded)
+                        .border_style(Style::default().fg(theme::ACCENT_BRAND))
+                        .title(if *reveal {
+                            " SSH Password (visible — Tab to mask) "
+                        } else {
+                            " SSH Password (masked — Tab to reveal) "
+                        });
+                    frame.render_widget(
+                        Paragraph::new(Line::from(vec![
+                            Span::raw(" "),
+                            Span::styled(display, Style::default().fg(theme::TEXT_PRIMARY)),
+                            Span::styled("▎", Style::default().fg(theme::ACCENT_BRAND)),
+                        ]))
+                        .block(pw_block),
+                        parts[1],
+                    );
+                }
+
+                let hints: &[(&str, &str)] = if is_ssh {
+                    &[("Enter", "Connect"), ("Tab", "Mask/Reveal"), ("Esc", "Cancel")]
+                } else {
+                    &[("y / Enter", "Approve"), ("n / Esc", "Reject")]
+                };
+                render_modal_footer(frame, parts[2], parts[3], hints);
             }
             Modal::CopyPicker {
                 sections,
@@ -8258,6 +8437,7 @@ mod tests {
             provider_base_url: "http://localhost".into(),
             model: "test-model".into(),
             linux_quick_mode: true,
+            agent_mode: false,
             preview_side: "right".into(),
             pane_ratios: [20, 60, 20],
             keybinds: TuiKeybinds::default(),
@@ -8714,6 +8894,8 @@ mod tests {
             provider_base_url: "http://localhost".into(),
             model: "test-model".into(),
             linux_quick_mode: false,
+            agent_mode: false,
+            pending_agent_prompt: None,
             providers: Vec::new(),
             models: Vec::new(),
             history: Vec::new(),
