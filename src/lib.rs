@@ -19,6 +19,7 @@ pub mod attachments;
 pub mod bug_report;
 pub mod cli_help;
 pub mod daemon;
+pub mod export;
 pub mod hyprland;
 #[cfg(all(doc, not(doctest)))]
 pub mod manual;

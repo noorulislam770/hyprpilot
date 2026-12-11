@@ -92,6 +92,8 @@ INTERACTIVE TUI COMMANDS (press `:` in Normal mode):
   :help                   Open the 5-tab Help & TUI Configurator modal
   :guide                  Open the Onboarding & API Key Setup Guide
   :attach <file|image>    Attach a code/text/PDF file or image to your next prompt
+  :export [path.md|html|json]  Export the active conversation
+  :import <path.json>     Import a conversation from JSON
   :update                 Check for and install the latest HyprPilot release
   :bug <title>            Report a bug with sanitized diagnostics to GitHub Issues
   :bugs                   Check status of your previously reported bugs

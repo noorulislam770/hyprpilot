@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.15.0` — Cycle 3: Conversation Export & Import (.md, .html, .json) (2026-12-11, Antigravity)
+
+- **Export/Import Engine (`src/export.rs`)**: Added Markdown, Obsidian Slate self-contained HTML, and portable JSON export, plus JSON import into SQLite `HistoryDb`.
+- **GUI & TUI (`src/ui/window.rs`, `src/ui/native_chat.rs`, `src/bin/hyprpilot-tui.rs`)**: Added **Export Chat** & **Import Chat** actions in GUI overflow menu and `:export` / `:import` commands in TUI.
+
+---
+
 ## `v0.14.0` — Cycle 2: File & Image Attachments + Multimodal Vision (2026-12-11, Antigravity)
 
 - **Attachments & Vision (`src/attachments.rs`, `src/ai/{openai_compat,anthropic,gemini}.rs`)**: Added image (PNG/JPG/WebP/GIF), PDF, and UTF-8 code/text file attachment support with native multimodal vision payloads across OpenAI-compatible, Anthropic Claude, and Google Gemini.

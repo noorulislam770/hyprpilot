@@ -10,6 +10,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.15.0] - 2026-12-11
+
+Cycle 3 — Conversation Export (`.md`, styled `.html`, `.json`) & Import (`.json`) in GUI and TUI.
+
+### Added
+
+- **Conversation Export & Import (`src/export.rs`)**:
+  - Export any saved conversation to clean GitHub-flavored Markdown (`.md`), self-contained Obsidian Slate HTML (`.html`), or portable JSON (`.json`).
+  - Import HyprPilot JSON exports (or standard `{role, content}` JSON message arrays) directly into SQLite `HistoryDb`.
+- **GUI & TUI Controls (`src/ui/window.rs`, `src/ui/native_chat.rs`, `src/bin/hyprpilot-tui.rs`)**:
+  - GUI overflow menu (`⋯`) → **Export Chat (.md/.html/.json)** and **Import Chat (JSON)** using native file dialogs.
+  - TUI `:export [path.md|html|json]` and `:import <path.json>` commands.
+
+---
+
 ## [0.14.0] - 2026-12-11
 
 Cycle 2 — File & Image Attachments (`+` Composer Button, `:attach` in TUI) + Native Multimodal Vision Across OpenAI, Anthropic, and Gemini.
@@ -507,7 +522,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.1...v0.12.2

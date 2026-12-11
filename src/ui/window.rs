@@ -211,6 +211,10 @@ fn build_main_window_inner(
     shortcuts_btn.set_tooltip_text(Some("View all keyboard shortcuts (F1)"));
     let guide_btn = menu_row("hp-sparkle-symbolic", "Setup & API Key Guide", "");
     guide_btn.set_tooltip_text(Some("Step-by-step guide to getting and adding AI API keys"));
+    let export_chat_btn = menu_row("hp-external-link-symbolic", "Export Chat (.md/.html/.json)", "");
+    export_chat_btn.set_tooltip_text(Some("Save the active conversation as Markdown, HTML, or JSON"));
+    let import_chat_btn = menu_row("hp-plus-symbolic", "Import Chat (JSON)", "");
+    import_chat_btn.set_tooltip_text(Some("Import a previously exported HyprPilot JSON chat"));
     let check_update_btn = menu_row("hp-refresh-symbolic", "Check for Updates", "");
     check_update_btn.set_tooltip_text(Some("Check GitHub Releases for a newer version of HyprPilot"));
     let report_bug_btn = menu_row("hp-warning-symbolic", "Report a Bug", "");
@@ -531,6 +535,65 @@ fn build_main_window_inner(
     {
         let check = trigger_update_check.clone();
         check_update_btn.connect_clicked(move |_| check(true));
+    }
+    {
+        let np = native_pane.clone();
+        let win = window.clone();
+        export_chat_btn.connect_clicked(move |_| {
+            let Some(cid) = np.active_conversation_id() else {
+                np.show_status_banner("Open a saved conversation first to export it.");
+                return;
+            };
+            let dlg = gtk4::FileDialog::builder()
+                .title("Export Conversation (.md, .html, or .json)")
+                .initial_name("hyprpilot-chat.md")
+                .modal(true)
+                .build();
+            let np_cb = np.clone();
+            dlg.save(Some(&win), gtk4::gio::Cancellable::NONE, move |res| {
+                if let Ok(file) = res {
+                    if let Some(path) = file.path() {
+                        match crate::storage::db::HistoryDb::open_default().and_then(|db| {
+                            crate::export::export_conversation_to_path(&db, cid, &path)
+                        }) {
+                            Ok(n) => np_cb.show_status_banner(&format!(
+                                "Exported {n} messages to {}",
+                                path.display()
+                            )),
+                            Err(e) => np_cb.show_status_banner(&format!("Export failed: {e}")),
+                        }
+                    }
+                }
+            });
+        });
+    }
+    {
+        let np = native_pane.clone();
+        let win = window.clone();
+        import_chat_btn.connect_clicked(move |_| {
+            let dlg = gtk4::FileDialog::builder()
+                .title("Import Conversation (JSON)")
+                .modal(true)
+                .build();
+            let np_cb = np.clone();
+            dlg.open(Some(&win), gtk4::gio::Cancellable::NONE, move |res| {
+                if let Ok(file) = res {
+                    if let Some(path) = file.path() {
+                        match crate::storage::db::HistoryDb::open_default().and_then(|db| {
+                            crate::export::import_conversation_from_json(&db, &path)
+                        }) {
+                            Ok((cid, title, n)) => {
+                                np_cb.select_conversation_by_id(cid);
+                                np_cb.show_status_banner(&format!(
+                                    "Imported '{title}' ({n} messages)"
+                                ));
+                            }
+                            Err(e) => np_cb.show_status_banner(&format!("Import failed: {e}")),
+                        }
+                    }
+                }
+            });
+        });
     }
     {
         let win = window.clone();

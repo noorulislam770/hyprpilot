@@ -2844,6 +2844,58 @@ impl TuiClient {
                     self.local_notice = Some("Open a saved chat first to rename it".into());
                 }
             }
+            "export" => {
+                let target = raw
+                    .trim_start()
+                    .strip_prefix("export")
+                    .unwrap_or("")
+                    .trim();
+                if let Some(cid) = self.snap.active_conversation_id {
+                    let path = if target.is_empty() {
+                        expand_user_path(&format!("~/hyprpilot-chat-{cid}.md"))
+                    } else {
+                        expand_user_path(target)
+                    };
+                    match hyprpilot::storage::db::HistoryDb::open_default().and_then(|db| {
+                        hyprpilot::export::export_conversation_to_path(&db, cid, &path)
+                    }) {
+                        Ok(n) => {
+                            self.local_notice = Some(format!(
+                                "Exported {n} messages to {}",
+                                path.display()
+                            ));
+                        }
+                        Err(e) => self.local_notice = Some(format!("Export failed: {e}")),
+                    }
+                } else {
+                    self.local_notice = Some("Open a saved chat first to export it".into());
+                }
+            }
+            "import" => {
+                let target = raw
+                    .trim_start()
+                    .strip_prefix("import")
+                    .unwrap_or("")
+                    .trim();
+                if target.is_empty() {
+                    self.local_notice = Some("Usage: :import <path/to/chat.json>".into());
+                } else {
+                    let path = expand_user_path(target);
+                    match hyprpilot::storage::db::HistoryDb::open_default().and_then(|db| {
+                        hyprpilot::export::import_conversation_from_json(&db, &path)
+                    }) {
+                        Ok((cid, title, n)) => {
+                            self.send_cmd(DaemonCmd::GetState);
+                            self.send_cmd(DaemonCmd::SelectConversation {
+                                conversation_id: Some(cid),
+                            });
+                            self.local_notice =
+                                Some(format!("Imported '{title}' ({n} messages)"));
+                        }
+                        Err(e) => self.local_notice = Some(format!("Import failed: {e}")),
+                    }
+                }
+            }
             "attach" => {
                 let target = raw
                     .trim_start()

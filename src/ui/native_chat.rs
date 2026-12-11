@@ -1261,6 +1261,23 @@ impl NativeChatPane {
         true
     }
 
+    pub fn active_conversation_id(&self) -> Option<i64> {
+        self.state.borrow().active_conversation_id
+    }
+
+    pub fn select_conversation_by_id(&self, cid: i64) {
+        self.send_daemon_cmd(DaemonCmd::GetState);
+        self.send_daemon_cmd(DaemonCmd::SelectConversation {
+            conversation_id: Some(cid),
+        });
+    }
+
+    pub fn show_status_banner(&self, text: &str) {
+        let st = self.state.borrow();
+        st.status_lbl.set_text(text);
+        st.status_lbl.set_visible(true);
+    }
+
     pub fn set_on_open_settings<F: Fn() + 'static>(&self, cb: F) {
         self.state.borrow_mut().on_open_settings = Some(Rc::new(cb));
     }
