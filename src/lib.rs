@@ -14,6 +14,7 @@
 //!   - [`ui`]: GTK4/Libadwaita window shell, `NativeChatPane`, `PreviewPane`, `WebPortalPane`, `settings`
 //!   - [`preview`] & [`markdown`]: Format detection, Poppler PDF helpers, HTML/SVG helpers, Ratatui/ANSI Markdown
 
+pub mod agent;
 pub mod ai;
 pub mod attachments;
 pub mod bug_report;
