@@ -1,0 +1,29 @@
+# Maintainer: Noorul Islam <noorulislam770@users.noreply.github.com>
+pkgname=hyprpilot-bin
+pkgver=0.16.0
+pkgrel=1
+pkgdesc="Lightweight AI assistant (GTK4 GUI + Ratatui TUI + shared daemon + preview engine)"
+arch=('x86_64')
+url="https://github.com/noorulislam770/hyprpilot"
+license=('MIT')
+depends=('gtk4' 'libadwaita' 'webkitgtk-6.0' 'sqlite')
+optdepends=(
+  'poppler: PDF preview support'
+  'wl-clipboard: Wayland clipboard integration'
+  'hyprland: Instant hotkey toggle and geometry restoration'
+  'kitty: Inline image and PDF previews in the TUI'
+)
+provides=('hyprpilot')
+conflicts=('hyprpilot')
+source=("https://github.com/noorulislam770/hyprpilot/releases/download/v${pkgver}/hyprpilot-v${pkgver}-linux-x86_64.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "${srcdir}/hyprpilot-v${pkgver}-linux-x86_64"
+  for bin in hyprpilot hyprpilot-tui hyprpilot-toggle hyprpilotd; do
+    install -Dm755 "${bin}" "${pkgdir}/usr/bin/${bin}"
+  done
+  install -Dm644 dev.noor.HyprPilot.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/dev.noor.HyprPilot.svg"
+  install -Dm644 GETTING_STARTED.html "${pkgdir}/usr/share/doc/hyprpilot/GETTING_STARTED.html"
+  install -Dm644 GETTING_STARTED.txt "${pkgdir}/usr/share/doc/hyprpilot/GETTING_STARTED.txt"
+}

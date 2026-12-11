@@ -10,6 +10,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.16.0] - 2026-12-11
+
+Cycle 4 — Native Package Manager Distribution Manifests (Arch AUR `PKGBUILD`, macOS Homebrew Formula, Windows WinGet) & Release Automation.
+
+### Added
+
+- **Native Package Manager Manifests (`packaging/aur/PKGBUILD`, `packaging/homebrew/hyprpilot.rb`, `packaging/winget/`, `scripts/gen-packaging.sh`)**:
+  - Added Arch AUR `hyprpilot-bin` `PKGBUILD`, macOS Homebrew formula (`hyprpilot.rb`), and Windows WinGet 1.6.0 portable zip manifests (`NoorulIslam.HyprPilot`).
+  - Added `scripts/gen-packaging.sh` and wired it into `.github/workflows/release.yml` to automatically stamp every release's version and real SHA-256 checksums into a `hyprpilot-packaging-<tag>.tar.gz` asset.
+
+---
+
 ## [0.15.0] - 2026-12-11
 
 Cycle 3 — Conversation Export (`.md`, styled `.html`, `.json`) & Import (`.json`) in GUI and TUI.
@@ -522,7 +534,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.2...v0.13.0

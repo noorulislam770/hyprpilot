@@ -184,9 +184,12 @@ jobs:
           path: dist/all
           merge-multiple: true
 
-      - name: Generate unified SHA256SUMS.txt
+      - name: Generate unified SHA256SUMS.txt & package manager manifests
         run: |
           (cd dist/all && sha256sum * > SHA256SUMS.txt)
+          ./scripts/gen-packaging.sh dist/all/SHA256SUMS.txt dist/all/packaging
+          tar -C dist/all -czf dist/all/hyprpilot-packaging-${{ needs.meta.outputs.tag }}.tar.gz packaging
+          rm -rf dist/all/packaging
           ls -lh dist/all/
 
       - name: Extract CHANGELOG release notes

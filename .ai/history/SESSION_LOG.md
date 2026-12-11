@@ -4,6 +4,12 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.16.0` — Cycle 4: Native Package Manager Manifests (AUR, Homebrew, WinGet) (2026-12-11, Antigravity)
+
+- **Packaging (`scripts/gen-packaging.sh`, `packaging/{aur,homebrew,winget}/`, `.github/workflows/release.yml`)**: Added Arch AUR `hyprpilot-bin` `PKGBUILD`, macOS Homebrew `hyprpilot.rb`, and Windows WinGet 1.6.0 manifests, with automated SHA-256 stamping on every GitHub Release.
+
+---
+
 ## `v0.15.0` — Cycle 3: Conversation Export & Import (.md, .html, .json) (2026-12-11, Antigravity)
 
 - **Export/Import Engine (`src/export.rs`)**: Added Markdown, Obsidian Slate self-contained HTML, and portable JSON export, plus JSON import into SQLite `HistoryDb`.

@@ -1,0 +1,17 @@
+PackageIdentifier: NoorulIslam.HyprPilot
+PackageVersion: 0.16.0
+PackageLocale: en-US
+Publisher: Noorul Islam
+PublisherUrl: https://github.com/noorulislam770/hyprpilot
+PackageName: HyprPilot
+PackageUrl: https://github.com/noorulislam770/hyprpilot
+License: MIT
+ShortDescription: Lightweight AI assistant (GTK4 GUI + Ratatui TUI + shared daemon)
+Tags:
+  - ai
+  - assistant
+  - chat
+  - gtk4
+  - tui
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

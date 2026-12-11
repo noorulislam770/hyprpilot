@@ -75,13 +75,13 @@ HyprPilot ships as **four binaries** that must sit together in the same director
 
 - **Ubuntu / Debian (`.deb`)**:
   ```bash
-  VERSION=v0.15.0
+  VERSION=v0.16.0
   curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot_${VERSION#v}_amd64.deb"
   sudo apt install "./hyprpilot_${VERSION#v}_amd64.deb"
   ```
 - **Arch Linux (`x86_64`)**:
   ```bash
-  VERSION=v0.15.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
+  VERSION=v0.16.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
   curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot-${VERSION}-linux-x86_64.tar.gz"
   curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/SHA256SUMS.txt"
   sha256sum -c --ignore-missing SHA256SUMS.txt
