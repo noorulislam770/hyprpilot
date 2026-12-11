@@ -7,6 +7,8 @@ pub mod native_chat;
 pub mod preview;
 pub mod settings;
 pub mod web_portal;
+#[cfg(all(target_os = "windows", not(feature = "web-portal")))]
+pub mod win_webview;
 pub mod window;
 
 use gtk4::gdk;
@@ -55,6 +57,30 @@ pub fn open_uri_external(uri: &str) {
         None::<&gtk4::gio::Cancellable>,
         |_| {},
     );
+}
+
+/// Writes an HTML document to a temporary `.html` file and opens it in the user's default browser.
+pub fn open_html_in_browser(html: &str, stem: &str) {
+    let dir = std::env::temp_dir().join("hyprpilot-previews");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let safe_stem: String = stem
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+        .take(40)
+        .collect();
+    let ts = chrono::Utc::now().timestamp_millis();
+    let path = dir.join(format!("{}-{ts}.html", if safe_stem.is_empty() { "preview" } else { &safe_stem }));
+    if std::fs::write(&path, html).is_ok() {
+        let normalized = path.to_string_lossy().replace('\\', "/");
+        let uri = if normalized.starts_with('/') {
+            format!("file://{normalized}")
+        } else {
+            format!("file:///{normalized}")
+        };
+        open_uri_external(&uri);
+    }
 }
 
 pub fn copy_to_clipboard(text: &str) {

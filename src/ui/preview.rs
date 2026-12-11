@@ -33,10 +33,12 @@ struct PreviewState {
     md_box: gtk4::Box,
     text_view: gtk4::TextView,
     status_lbl: gtk4::Label,
-    #[cfg(feature = "web-portal")]
+    #[cfg(any(feature = "web-portal", target_os = "windows"))]
     web_container: gtk4::Box,
     #[cfg(feature = "web-portal")]
     webview: Option<webkit6::WebView>,
+    #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
+    win_webview: Option<crate::ui::win_webview::WinWebViewHost>,
     current_pdf: Option<PathBuf>,
     pdf_page: u32,
     pdf_total: u32,
@@ -229,7 +231,7 @@ impl PreviewPane {
         stack.add_named(&text_outer, Some("text"));
 
         // 5. Web view (HTML / SVG)
-        #[cfg(feature = "web-portal")]
+        #[cfg(any(feature = "web-portal", target_os = "windows"))]
         let web_container = {
             let b = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
             b.set_vexpand(true);
@@ -237,7 +239,7 @@ impl PreviewPane {
             stack.add_named(&b, Some("web"));
             b
         };
-        #[cfg(not(feature = "web-portal"))]
+        #[cfg(not(any(feature = "web-portal", target_os = "windows")))]
         {
             let lbl = gtk4::Label::new(Some("WebKitGTK is required for live HTML rendering."));
             stack.add_named(&lbl, Some("web"));
@@ -271,10 +273,12 @@ impl PreviewPane {
             md_box,
             text_view: text_view.clone(),
             status_lbl,
-            #[cfg(feature = "web-portal")]
+            #[cfg(any(feature = "web-portal", target_os = "windows"))]
             web_container,
             #[cfg(feature = "web-portal")]
             webview: None,
+            #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
+            win_webview: None,
             current_pdf: None,
             pdf_page: 1,
             pdf_total: 1,
@@ -454,6 +458,15 @@ impl PreviewPane {
         match kind {
             PreviewKind::Html => {
                 let abs = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+                #[cfg(target_os = "windows")]
+                let abs = {
+                    let s = abs.to_string_lossy();
+                    if let Some(stripped) = s.strip_prefix(r"\\?\") {
+                        PathBuf::from(stripped)
+                    } else {
+                        abs
+                    }
+                };
                 let uri = gtk4::gio::File::for_path(&abs).uri().to_string();
                 self.load_web_uri(&uri);
             }
@@ -691,6 +704,19 @@ impl PreviewPane {
         wv
     }
 
+    #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
+    fn ensure_win_webview(&self) -> crate::ui::win_webview::WinWebViewHost {
+        let existing = self.state.borrow().win_webview.clone();
+        if let Some(host) = existing {
+            return host;
+        }
+        let host = crate::ui::win_webview::WinWebViewHost::new(None, true);
+        let mut st = self.state.borrow_mut();
+        st.web_container.append(&host.widget);
+        st.win_webview = Some(host.clone());
+        host
+    }
+
     fn load_web_uri(&self, uri: &str) {
         #[cfg(feature = "web-portal")]
         {
@@ -699,9 +725,19 @@ impl PreviewPane {
             wv.load_uri(uri);
             self.state.borrow().stack.set_visible_child_name("web");
         }
-        #[cfg(not(feature = "web-portal"))]
+        #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
         {
-            self.show_error(&format!("WebKitGTK disabled; cannot render {uri}"));
+            let host = self.ensure_win_webview();
+            host.load_url(uri);
+            self.state.borrow().stack.set_visible_child_name("web");
+            if let Some(err) = host.init_error() {
+                self.show_error(&err);
+            }
+        }
+        #[cfg(not(any(feature = "web-portal", target_os = "windows")))]
+        {
+            self.show_error(&format!("Embedded webview unavailable; opening {uri} in browser"));
+            crate::ui::open_uri_external(uri);
         }
     }
 
@@ -713,7 +749,16 @@ impl PreviewPane {
             wv.load_html(html, None);
             self.state.borrow().stack.set_visible_child_name("web");
         }
-        #[cfg(not(feature = "web-portal"))]
+        #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
+        {
+            let host = self.ensure_win_webview();
+            host.load_html(html);
+            self.state.borrow().stack.set_visible_child_name("web");
+            if let Some(err) = host.init_error() {
+                self.show_error(&err);
+            }
+        }
+        #[cfg(not(any(feature = "web-portal", target_os = "windows")))]
         {
             self.render_plain_text(html);
         }
@@ -735,7 +780,7 @@ impl PreviewPane {
             "inline://card.html",
             "<h1>Hello HTML</h1>",
         );
-        #[cfg(feature = "web-portal")]
+        #[cfg(any(feature = "web-portal", target_os = "windows"))]
         assert_eq!(
             self.state.borrow().stack.visible_child_name().as_deref(),
             Some("web")
