@@ -814,7 +814,7 @@ struct TuiClient {
     installed_update_bin: Option<std::path::PathBuf>,
     restart_after_update: Option<std::path::PathBuf>,
     pending_attachments: Vec<hyprpilot::attachments::Attachment>,
-    configured_providers: std::collections::HashSet<String>,
+    configured_providers: Option<std::collections::HashSet<String>>,
 }
 
 impl TuiClient {
@@ -931,15 +931,13 @@ impl TuiClient {
             installed_update_bin: None,
             restart_after_update: None,
             pending_attachments: Vec::new(),
-            configured_providers: hyprpilot::storage::config::AppConfig::load()
-                .map(|c| {
-                    c.providers
-                        .into_iter()
-                        .filter(|p| p.is_configured())
-                        .map(|p| p.id)
-                        .collect()
-                })
-                .unwrap_or_default(),
+            configured_providers: hyprpilot::storage::config::AppConfig::load().ok().map(|c| {
+                c.providers
+                    .into_iter()
+                    .filter(|p| p.is_configured())
+                    .map(|p| p.id)
+                    .collect()
+            }),
         };
         client.send_cmd(DaemonCmd::GetState);
         client.start_update_check(false);
@@ -1165,6 +1163,7 @@ impl TuiClient {
                     self.snap.model = gs.model;
                     self.snap.linux_quick_mode = gs.linux_quick_mode;
                     self.snap.agent_mode = gs.agent_mode;
+                    self.refresh_configured_providers();
                     if let Some(req) = gs.pending_agent_prompt {
                         let already_open = matches!(
                             &self.modal,
@@ -1574,7 +1573,10 @@ impl TuiClient {
             MouseEventKind::Down(MouseButton::Left) => {
                 if let Some(mr) = self.last_modal_rect {
                     if !in_rect(mr) {
-                        self.modal = Modal::None;
+                        // Never silently drop an active AgentPrompt without notifying the daemon.
+                        if !matches!(self.modal, Modal::AgentPrompt { .. }) {
+                            self.modal = Modal::None;
+                        }
                         return;
                     }
                 }
@@ -2259,6 +2261,9 @@ impl TuiClient {
 
         if mods.contains(KeyModifiers::ALT) {
             match code {
+                KeyCode::Char('a') => {
+                    self.send_cmd(DaemonCmd::ToggleAgentMode);
+                }
                 KeyCode::Char('1') => {
                     self.vim_mode = VimMode::Normal;
                     self.focus = FocusPane::History;
@@ -3233,12 +3238,20 @@ impl TuiClient {
 
     fn refresh_configured_providers(&mut self) {
         if let Ok(cfg) = hyprpilot::storage::config::AppConfig::load() {
-            self.configured_providers = cfg
-                .providers
-                .into_iter()
-                .filter(|p| p.is_configured())
-                .map(|p| p.id)
-                .collect();
+            self.configured_providers = Some(
+                cfg.providers
+                    .into_iter()
+                    .filter(|p| p.is_configured())
+                    .map(|p| p.id)
+                    .collect(),
+            );
+        }
+    }
+
+    fn is_provider_configured(&self, id: &str) -> bool {
+        match &self.configured_providers {
+            Some(set) => set.contains(id),
+            None => true,
         }
     }
 
@@ -3641,7 +3654,12 @@ impl TuiClient {
                 match outcome {
                     Ok((pname, masked)) => {
                         self.refresh_configured_providers();
-                        self.send_cmd(DaemonCmd::GetState);
+                        // ReloadConfig refreshes hyprpilotd's in-memory AppConfig and broadcasts
+                        // GlobalSnapshot to all connected GUI & TUI clients so keys never get clobbered.
+                        self.send_cmd(DaemonCmd::ReloadConfig);
+                        if !new_token.is_empty() && pid == self.snap.provider_id {
+                            self.send_cmd(DaemonCmd::FetchModels);
+                        }
                         if let Modal::ApiKeys {
                             entries, status, ..
                         } = &mut self.modal
@@ -4752,8 +4770,25 @@ impl TuiClient {
             Line::from(vec![
                 Span::styled("Auth      ", Style::default().fg(theme::TEXT_MUTED)),
                 Span::styled(
-                    truncate_ellipsis(&self.snap.provider_auth, val_max),
-                    Style::default().fg(theme::TEXT_SECONDARY),
+                    truncate_ellipsis(
+                        &if self.snap.provider_id.is_empty()
+                            || self.is_provider_configured(&self.snap.provider_id)
+                        {
+                            format!("{} (✓ ready)", self.snap.provider_auth)
+                        } else {
+                            format!("{} (✗ no key — Ctrl+K)", self.snap.provider_auth)
+                        },
+                        val_max,
+                    ),
+                    Style::default().fg(
+                        if self.snap.provider_id.is_empty()
+                            || self.is_provider_configured(&self.snap.provider_id)
+                        {
+                            theme::ACCENT_OK
+                        } else {
+                            theme::ACCENT_WARM
+                        },
+                    ),
                 ),
             ]),
             Line::from(vec![
@@ -4810,6 +4845,13 @@ impl TuiClient {
                         let active = m == &self.snap.model;
                         let prefix = if active { "★ " } else { "  " };
                         let label = truncate_ellipsis(m, model_name_max);
+                        let tier = hyprpilot::ai::models::classify_model_tier(m);
+                        let tier_color = match tier {
+                            hyprpilot::ai::models::ModelTier::Free => theme::ACCENT_OK,
+                            hyprpilot::ai::models::ModelTier::Fast => theme::ACCENT_PRIMARY,
+                            hyprpilot::ai::models::ModelTier::Standard => theme::TEXT_PRIMARY,
+                            hyprpilot::ai::models::ModelTier::Flagship => theme::ACCENT_WARM,
+                        };
                         ListItem::new(Line::from(vec![
                             Span::styled(
                                 prefix,
@@ -4821,13 +4863,11 @@ impl TuiClient {
                             ),
                             Span::styled(
                                 label,
-                                if active {
-                                    Style::default()
-                                        .fg(theme::ACCENT_WARM)
-                                        .add_modifier(Modifier::BOLD)
+                                Style::default().fg(tier_color).add_modifier(if active {
+                                    Modifier::BOLD
                                 } else {
-                                    Style::default().fg(theme::TEXT_PRIMARY)
-                                },
+                                    Modifier::empty()
+                                }),
                             ),
                         ]))
                     })
@@ -5185,8 +5225,8 @@ impl TuiClient {
             Span::styled(
                 agent_text,
                 Style::default()
-                    .bg(theme::ACCENT_BRAND_BG)
-                    .fg(theme::TEXT_PRIMARY)
+                    .bg(theme::BG_CHIP_LABEL)
+                    .fg(theme::ACCENT_BRAND)
                     .add_modifier(Modifier::BOLD),
             )
         } else {
@@ -5222,6 +5262,8 @@ impl TuiClient {
             + prov_text.width()
             + 1
             + linux_text.width()
+            + 1
+            + agent_text.width()
             + if bg_text.is_empty() {
                 0
             } else {
@@ -5398,8 +5440,7 @@ impl TuiClient {
                 Style::default().fg(theme::TEXT_MUTED),
             )));
             if !self.snap.provider_id.is_empty()
-                && !self.configured_providers.is_empty()
-                && !self.configured_providers.contains(&self.snap.provider_id)
+                && !self.is_provider_configured(&self.snap.provider_id)
             {
                 lines.push(Line::from(""));
                 lines.push(Line::from(Span::styled(
@@ -6060,6 +6101,7 @@ impl TuiClient {
                               - `Ctrl+P` / `F2` : Switch AI Provider\n\
                               - `Ctrl+M` / `F3` : Switch Model\n\
                               - `Ctrl+K`        : Manage Provider API Keys (interactive modal + storage path)\n\
+                              - `Alt+A`         : Toggle System Agent Mode (local/SSH tools + unified diffs)\n\
                               - `Ctrl+G` / `F4` : Browse SQLite Chat History\n\n\
                               ## Incremental Search\n\
                               - `/`          : Enter Search mode and type pattern\n\
@@ -6153,8 +6195,7 @@ impl TuiClient {
                         .iter()
                         .map(|(id, name, model)| {
                             let active = id == &self.snap.provider_id;
-                            let configured = self.configured_providers.is_empty()
-                                || self.configured_providers.contains(id);
+                            let configured = self.is_provider_configured(id);
                             let mut spans = vec![
                                 Span::styled(
                                     if active { " ● " } else { "   " },
@@ -6177,7 +6218,7 @@ impl TuiClient {
                                         .add_modifier(if configured {
                                             Modifier::BOLD
                                         } else {
-                                            Modifier::DIM
+                                            Modifier::empty()
                                         }),
                                 ),
                                 Span::styled(" — ", Style::default().fg(theme::TEXT_MUTED)),
@@ -6191,11 +6232,12 @@ impl TuiClient {
                                 ),
                             ];
                             if !configured {
+                                spans.push(Span::raw("  "));
                                 spans.push(Span::styled(
-                                    "  [no key]",
+                                    " no key ",
                                     Style::default()
-                                        .fg(theme::TEXT_MUTED)
-                                        .add_modifier(Modifier::DIM),
+                                        .bg(theme::BG_CHIP_LABEL)
+                                        .fg(theme::TEXT_SECONDARY),
                                 ));
                             }
                             ListItem::new(Line::from(spans))
@@ -8540,7 +8582,7 @@ mod tests {
             installed_update_bin: None,
             restart_after_update: None,
             pending_attachments: Vec::new(),
-            configured_providers: std::collections::HashSet::new(),
+            configured_providers: None,
         };
         (client, tx, cmd_rx)
     }

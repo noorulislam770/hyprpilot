@@ -23,8 +23,9 @@
   * Windows 10 / 11 (x86_64):
       1. Extract hyprpilot-*-windows-x86_64.zip
       2. Double-click install.bat (or run .\install.bat in PowerShell)
-      (Self-contained GUI hyprpilot.exe + TUI + Daemon + GTK4 DLLs; adds to PATH
-       and creates Start Menu shortcuts + hyprpilot-hotkeys.ahk for Win+Space/Alt+Space.)
+      (Self-contained GUI hyprpilot.exe with embedded Edge WebView2 + TUI + Daemon +
+       GTK4 DLLs & WebView2Loader.dll; adds to PATH and creates Start Menu shortcuts +
+       hyprpilot-hotkeys.ahk for Win+Space/Alt+Space.)
 
 2. WHERE TO GET API KEYS (FREE & PAID)
 --------------------------------------
@@ -48,24 +49,27 @@
 
 4. HOW TO ADD API KEYS IN THE TUI (OR HEADLESS / SSH)
 -----------------------------------------------------
-  GUI and TUI share the same config file:
-    Linux:   ~/.config/hyprpilot/config.toml
-    macOS:   ~/Library/Application Support/hyprpilot/config.toml
-    Windows: %APPDATA%\hyprpilot\config.toml
-
-  1. Run `hyprpilot-tui` once to generate the default config.toml.
-  2. Open config.toml and fill in `token = "YOUR_KEY"` under the matching [[providers]]
-     section, and set `active_provider_id = "gemini"` (or groq/openrouter/openai/anthropic).
-  3. Save — `hyprpilotd` automatically reloads config.toml on your next message.
-  4. In the TUI: Ctrl+P switches providers, Ctrl+M switches models, `:guide` opens this guide.
+  Fastest way inside `hyprpilot-tui`:
+    1. Press Ctrl+K (or type `:keys` in Normal mode) to open the interactive
+       API Key Manager.
+    2. Select any provider with j/k (or arrows), press Enter, paste your API key
+       (Tab toggles mask/reveal), and press Enter to save!
+    3. The modal also shows the exact storage path on your OS:
+         Linux:   ~/.config/hyprpilot/config.toml
+         macOS:   ~/Library/Application Support/hyprpilot/config.toml
+         Windows: %APPDATA%\hyprpilot\config.toml
+    4. Press Ctrl+P to switch providers (unconfigured ones are dimmed as [no key]),
+       Ctrl+M to switch models (color-coded by Free/Fast/Std/Heavy tier), and
+       `:agent` to toggle System-Interactive Agent Mode (local & SSH tools/diffs).
 
 5. ESSENTIAL SHORTCUTS & COMMANDS
 ---------------------------------
   GUI:  Ctrl+P (Provider) | Ctrl+M (Model) | Ctrl+N (New chat) | Ctrl+G (Search)
         Ctrl+E (Preview)  | Ctrl+, (Settings) | F1 (Shortcuts) | Menu -> Report a Bug
-  TUI:  i (Insert) | Esc (Normal) | Ctrl+P (Provider) | Ctrl+M (Model) | Ctrl+E (Preview)
-        :guide (Onboarding) | :help (Help) | :update (Updater) | :bug <title> (Report Bug)
-        :bugs track <N> (Track browser-submitted issue) | :rename <t> | :pin | :edit
+  TUI:  i (Insert) | Esc (Normal) | Ctrl+K (API Keys) | Ctrl+P (Provider) | Ctrl+M (Model)
+        Ctrl+E (Preview) | :agent (System Agent Mode) | :keys (API Keys) | :guide (Onboarding)
+        :attach <file> | :export [md|html|json] | :import <json> | :update | :bug <title>
+        :bugs track <N> | :rename <t> | :pin | :edit | :help
 
 6. CLI HELP & UPDATING
 ----------------------

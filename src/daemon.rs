@@ -321,8 +321,10 @@ struct DaemonCore {
     clients: Vec<ClientSlot>,
     next_client_id: u64,
     next_agent_prompt_id: u64,
-    pending_agent_prompt: Option<crate::agent::AgentPromptRequest>,
-    agent_prompt_tx: Option<(u64, oneshot::Sender<(bool, Option<String>)>)>,
+    pending_agent_prompts: Vec<(
+        crate::agent::AgentPromptRequest,
+        oneshot::Sender<(bool, Option<String>)>,
+    )>,
     /// Read/write the real config files (false in unit tests).
     persist_config: bool,
 }
@@ -368,8 +370,7 @@ impl DaemonCore {
             clients: Vec::new(),
             next_client_id: 1,
             next_agent_prompt_id: 1,
-            pending_agent_prompt: None,
-            agent_prompt_tx: None,
+            pending_agent_prompts: Vec::new(),
             // Unit tests drive a DaemonCore directly and must never touch the user's files.
             persist_config: !cfg!(test),
         }
@@ -445,7 +446,7 @@ impl DaemonCore {
             model,
             linux_quick_mode: self.config.linux_quick_mode,
             agent_mode: self.config.agent_mode,
-            pending_agent_prompt: self.pending_agent_prompt.clone(),
+            pending_agent_prompt: self.pending_agent_prompts.first().map(|(req, _)| req.clone()),
             providers,
             models,
             tui_config: self.tui_config.clone(),
@@ -1090,7 +1091,8 @@ fn handle_daemon_cmd(
         }
         DaemonCmd::FetchModels => {
             let prov = {
-                let guard = core.lock().unwrap_or_else(|e| e.into_inner());
+                let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+                guard.refresh_configs_from_disk();
                 guard.config.active_provider().cloned()
             };
             if let Some(p) = prov {
@@ -1156,14 +1158,14 @@ fn handle_daemon_cmd(
             secret,
         } => {
             let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((pid, tx)) = guard.agent_prompt_tx.take() {
-                if pid == request_id {
-                    guard.pending_agent_prompt = None;
-                    let _ = tx.send((approved, secret));
-                    guard.broadcast_global();
-                } else {
-                    guard.agent_prompt_tx = Some((pid, tx));
-                }
+            if let Some(pos) = guard
+                .pending_agent_prompts
+                .iter()
+                .position(|(req, _)| req.request_id == request_id)
+            {
+                let (_, tx) = guard.pending_agent_prompts.remove(pos);
+                let _ = tx.send((approved, secret));
+                guard.broadcast_global();
             }
         }
         DaemonCmd::SetActivePortal { id } => {
@@ -1641,15 +1643,17 @@ fn spawn_stream_task(
                             let id = guard.next_agent_prompt_id;
                             guard.next_agent_prompt_id += 1;
                             let (ptx, prx) = oneshot::channel();
-                            guard.pending_agent_prompt = Some(crate::agent::AgentPromptRequest {
-                                request_id: id,
-                                conversation_id: conv_id,
-                                kind: crate::agent::AgentPromptKind::Approval,
-                                title: format!("Approve {}", call.tool),
-                                detail: reason.clone(),
-                                command: summary.clone(),
-                            });
-                            guard.agent_prompt_tx = Some((id, ptx));
+                            guard.pending_agent_prompts.push((
+                                crate::agent::AgentPromptRequest {
+                                    request_id: id,
+                                    conversation_id: conv_id,
+                                    kind: crate::agent::AgentPromptKind::Approval,
+                                    title: format!("Approve {}", call.tool),
+                                    detail: reason.clone(),
+                                    command: summary.clone(),
+                                },
+                                ptx,
+                            ));
                             guard.status = format!("Waiting for approval: {summary}");
                             guard.broadcast_global();
                             (id, prx)
@@ -1668,11 +1672,11 @@ fn spawn_stream_task(
 
                         {
                             let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
-                            if guard.pending_agent_prompt.as_ref().map(|p| p.request_id)
-                                == Some(req_id)
-                            {
-                                guard.pending_agent_prompt = None;
-                                guard.agent_prompt_tx = None;
+                            let before = guard.pending_agent_prompts.len();
+                            guard
+                                .pending_agent_prompts
+                                .retain(|(req, _)| req.request_id != req_id);
+                            if guard.pending_agent_prompts.len() != before {
                                 guard.broadcast_global();
                             }
                         }
@@ -1736,17 +1740,15 @@ fn spawn_stream_task(
             working_history = crate::ai::coalesce_same_role_messages(&working_history);
         }
 
-        // Clear any leftover pending prompt belonging to this conversation on exit.
+        // Clear any leftover pending prompts belonging to this conversation on exit.
         {
             let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
-            if guard
-                .pending_agent_prompt
-                .as_ref()
-                .map(|p| p.conversation_id == conv_id)
-                .unwrap_or(false)
-            {
-                guard.pending_agent_prompt = None;
-                guard.agent_prompt_tx = None;
+            let before = guard.pending_agent_prompts.len();
+            guard
+                .pending_agent_prompts
+                .retain(|(req, _)| req.conversation_id != conv_id);
+            if guard.pending_agent_prompts.len() != before {
+                guard.broadcast_global();
             }
         }
 
@@ -1755,7 +1757,11 @@ fn spawn_stream_task(
             // Conversation was deleted while streaming; do not pollute status or emit zombie events
             return;
         };
-        let accumulated = stream.accumulated_reply;
+        let accumulated = if agent_mode {
+            crate::agent::strip_tool_calls(&stream.accumulated_reply)
+        } else {
+            stream.accumulated_reply
+        };
 
         let final_text = if let Some(ref err) = err_msg {
             guard.status = format!("Request failed: {err}");
@@ -1853,15 +1859,17 @@ async fn run_agent_tool_with_ssh_prompt(
                 let id = guard.next_agent_prompt_id;
                 guard.next_agent_prompt_id += 1;
                 let (ptx, prx) = oneshot::channel();
-                guard.pending_agent_prompt = Some(crate::agent::AgentPromptRequest {
-                    request_id: id,
-                    conversation_id: conv_id,
-                    kind: crate::agent::AgentPromptKind::SshPassword,
-                    title: format!("SSH Password for {host}"),
-                    detail: prompt,
-                    command: summary.to_string(),
-                });
-                guard.agent_prompt_tx = Some((id, ptx));
+                guard.pending_agent_prompts.push((
+                    crate::agent::AgentPromptRequest {
+                        request_id: id,
+                        conversation_id: conv_id,
+                        kind: crate::agent::AgentPromptKind::SshPassword,
+                        title: format!("SSH Password for {host}"),
+                        detail: prompt,
+                        command: summary.to_string(),
+                    },
+                    ptx,
+                ));
                 guard.status = format!("SSH password required for {host}");
                 guard.broadcast_global();
                 (id, prx)
@@ -1880,9 +1888,11 @@ async fn run_agent_tool_with_ssh_prompt(
 
             {
                 let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
-                if guard.pending_agent_prompt.as_ref().map(|p| p.request_id) == Some(req_id) {
-                    guard.pending_agent_prompt = None;
-                    guard.agent_prompt_tx = None;
+                let before = guard.pending_agent_prompts.len();
+                guard
+                    .pending_agent_prompts
+                    .retain(|(req, _)| req.request_id != req_id);
+                if guard.pending_agent_prompts.len() != before {
                     guard.broadcast_global();
                 }
             }

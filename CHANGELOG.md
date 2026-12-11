@@ -10,6 +10,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.19.1] - 2026-12-12
+
+Multi-Agent Audit Hardening (Security, Cross-Client Sync, UI/UX Polish) & Full Docs Refresh.
+
+### Security & Reliability
+
+- **Agent Shell Safety Classifier Hardening (`src/agent.rs`)**:
+  - Escalates shell command/process substitution (`$(...)`, backticks, `<(...)`), newlines, and single `&` backgrounding out of `AutoAllow`.
+  - Fixed `is_catastrophic_rm()` to catch `$HOME`, `~/`, `//`, `/bin/rm`, `env rm`, `command rm`, and `>/dev/sd*` (with or without space), and switched `mkfs`/`shutdown`/`reboot`/`parted`/`wipefs` checks to command-name matching so read-only queries like `grep shutdown /var/log/syslog` are no longer falsely blocked.
+  - Removed `awk`, `gawk`, `env`, and `ip` from `READ_ONLY_BINS`; added `sort -o`, `sed -ni`/`w`, and mutating `git branch`/`tag`/`remote` checks.
+  - Added `--` option separator & leading-dash host validation to `ssh` commands, real `Drop` guard (`TempSecretFileGuard`) + atomic `0o700` creation for `SSH_ASKPASS` scripts, `.kill_on_drop(true)` on shell/SSH child processes, and exit-code-255 gating for `NeedsSshPassword`.
+- **Daemon Multi-Stream & History Hygiene (`src/daemon.rs`)**:
+  - Replaced single global `pending_agent_prompt` with a per-request queue so concurrent Agent Mode conversations never clobber each other's prompts.
+  - Stripped raw `<tool_call>` XML before persisting final assistant replies to SQLite, and refreshed disk config in `DaemonCmd::FetchModels`.
+- **Windows WebView2 Leak Fix (`src/ui/win_webview.rs`, `src/main.rs`)**:
+  - Broke the strong `DrawingArea -> closure -> WinWebViewHost -> DrawingArea` `Rc` cycle using weak widget references; fixed `loaders.cache` directory scan break condition.
+
+### Fixed & Improved (Cross-Client Sync & UI/UX)
+
+- **True Live Sync Between TUI & GUI (`src/bin/hyprpilot-tui.rs`, `src/ui/native_chat.rs`, `src/ui/settings.rs`)**:
+  - TUI `Modal::ApiKeys` now sends `DaemonCmd::ReloadConfig` (and triggers `FetchModels` for active provider) instead of `GetState`, preventing stale daemon config overwrites and immediately syncing GUI & TUI views.
+  - TUI refreshes `configured_providers` (`Option<HashSet<String>>`) on every `GlobalSnapshot`, fixing the 0-configured-providers edge case, and updates the Right Inspector `Auth` row (`✓ ready` / `✗ no key — Ctrl+K`) and Inspector `Models` tier colors.
+  - Fixed TUI header `fixed_w` width budget to include `Agent:ON/OFF`, prevented outside-click dismissal from stranding `Modal::AgentPrompt`, and added `Alt+A` Agent Mode toggle in both GUI and TUI (documented in Shortcuts & Help).
+  - GUI `apply_global_state` now refreshes the Welcome onboarding card and `w_badge` missing-key warning, suppresses stale re-flashing banners via `last_responded_agent_request_id`, and differentiates Approval (amber) vs SSH Password (sky focus) banners with monospace command previews.
+  - Settings close preserves concurrent `agent_mode` and `linux_quick_mode` toggles.
+  - Improved WCAG AA contrast on `[No key]` badges and Light-theme model tier colors (`assets/style.css`, `assets/style_light.css`) and tightened `classify_model_tier()` token matching (`src/ai/models.rs`).
+- **Docs Refresh**: Updated `README.md`, `docs/GETTING_STARTED.txt`, `src/cli_help.rs`, and `.ai/ARCHITECTURE.md` for `v0.17.0`–`v0.19.1`.
+
+---
+
 ## [0.19.0] - 2026-12-12
 
 System-Interactive Agent Mode (Local & SSH Tools, Remote Diffs, 3-Tier Safety Policy, Interactive Approval & SSH Password Prompts) + TUI `Ctrl+K` API Keys Discoverability.

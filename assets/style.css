@@ -1316,8 +1316,8 @@
   padding: 2px 4px;
 }
 
-.hypr-provider-unconfigured {
-  opacity: 0.45;
+.hypr-provider-unconfigured label:first-child {
+  opacity: 0.55;
 }
 
 .hypr-picker-nokey-badge {
@@ -1325,8 +1325,8 @@
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 999px;
-  background-color: rgba(148, 163, 184, 0.14);
-  color: rgba(148, 163, 184, 0.9);
+  background-color: rgba(148, 163, 184, 0.18);
+  color: #a8b4c6;
 }
 
 .hypr-tier-badge {
@@ -1387,7 +1387,16 @@
   color: #e8ba62;
 }
 
+.hypr-agent-banner-ssh {
+  border-color: rgba(105, 190, 225, 0.55);
+}
+
+.hypr-agent-banner-ssh .hypr-agent-banner-title {
+  color: #69bee1;
+}
+
 .hypr-agent-banner-detail {
+  font-family: monospace;
   font-size: 12px;
-  color: rgba(226, 232, 240, 0.88);
+  color: rgba(226, 232, 240, 0.92);
 }

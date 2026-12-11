@@ -158,6 +158,7 @@ struct ChatState {
     agent_password_entry: gtk4::PasswordEntry,
     agent_approve_btn: gtk4::Button,
     pending_agent_request_id: Option<u64>,
+    last_responded_agent_request_id: Option<u64>,
     status_lbl: gtk4::Label,
     /// Set by Edit on an earlier user message: (conversation, messages kept before it).
     /// The next Send then branches the chat instead of appending to it.
@@ -629,7 +630,7 @@ impl NativeChatPane {
         agent_btn.add_css_class("hypr-mode-chip");
         agent_btn.add_css_class("hypr-agent-chip");
         agent_btn.set_tooltip_text(Some(
-            "System Agent Mode: auto-runs read & new-file tools, SSH diffs; asks permission before modifying/deleting",
+            "System Agent Mode (Alt+A): auto-runs read & new-file tools, SSH diffs; asks permission before modifying/deleting",
         ));
         agent_btn.set_active(config.borrow().agent_mode);
 
@@ -828,6 +829,7 @@ impl NativeChatPane {
             agent_password_entry: agent_password_entry.clone(),
             agent_approve_btn: agent_approve_btn.clone(),
             pending_agent_request_id: None,
+            last_responded_agent_request_id: None,
             status_lbl,
             branch_target: None,
             edit_banner,
@@ -895,6 +897,9 @@ impl NativeChatPane {
                 let (req_id, secret) = {
                     let mut st = pane_ok.state.borrow_mut();
                     let id = st.pending_agent_request_id.take();
+                    if let Some(id_val) = id {
+                        st.last_responded_agent_request_id = Some(id_val);
+                    }
                     let sec = if st.agent_password_entry.is_visible() {
                         let s = st.agent_password_entry.text().to_string();
                         st.agent_password_entry.set_text("");
@@ -924,6 +929,9 @@ impl NativeChatPane {
                 let req_id = {
                     let mut st = pane_no.state.borrow_mut();
                     let id = st.pending_agent_request_id.take();
+                    if let Some(id_val) = id {
+                        st.last_responded_agent_request_id = Some(id_val);
+                    }
                     st.agent_password_entry.set_text("");
                     st.agent_prompt_banner.set_visible(false);
                     id
@@ -1376,6 +1384,11 @@ impl NativeChatPane {
         btn.set_active(!btn.is_active());
     }
 
+    pub fn toggle_agent_mode(&self) {
+        let btn = self.state.borrow().agent_btn.clone();
+        btn.set_active(!btn.is_active());
+    }
+
     pub fn is_streaming(&self) -> bool {
         self.state.borrow().current_streaming
     }
@@ -1619,23 +1632,26 @@ impl NativeChatPane {
             st.history = gs.history;
             st.active_streams = gs.active_streams;
             if let Some(req) = gs.pending_agent_prompt {
-                let changed = st.pending_agent_request_id != Some(req.request_id);
-                st.pending_agent_request_id = Some(req.request_id);
-                let is_ssh = req.kind == crate::agent::AgentPromptKind::SshPassword;
-                st.agent_prompt_title.set_text(&format!(
-                    "{} {}",
-                    if is_ssh { "🔑" } else { "⚠" },
-                    req.title
-                ));
-                st.agent_prompt_detail
-                    .set_text(&format!("{}\n{}", req.command, req.detail));
-                st.agent_password_entry.set_visible(is_ssh);
-                st.agent_approve_btn
-                    .set_label(if is_ssh { "Connect" } else { "Approve" });
-                st.agent_prompt_banner.set_visible(true);
-                if changed && is_ssh {
-                    st.agent_password_entry.set_text("");
-                    st.agent_password_entry.grab_focus();
+                if st.last_responded_agent_request_id != Some(req.request_id) {
+                    let changed = st.pending_agent_request_id != Some(req.request_id);
+                    st.pending_agent_request_id = Some(req.request_id);
+                    let is_ssh = req.kind == crate::agent::AgentPromptKind::SshPassword;
+                    st.agent_prompt_title.set_text(&req.title);
+                    st.agent_prompt_detail
+                        .set_text(&format!("{}\n{}", req.command, req.detail));
+                    st.agent_password_entry.set_visible(is_ssh);
+                    st.agent_approve_btn
+                        .set_label(if is_ssh { "Connect" } else { "Approve" });
+                    if is_ssh {
+                        st.agent_prompt_banner.add_css_class("hypr-agent-banner-ssh");
+                    } else {
+                        st.agent_prompt_banner.remove_css_class("hypr-agent-banner-ssh");
+                    }
+                    st.agent_prompt_banner.set_visible(true);
+                    if changed && is_ssh {
+                        st.agent_password_entry.set_text("");
+                        st.agent_password_entry.grab_focus();
+                    }
                 }
             } else {
                 st.pending_agent_request_id = None;
@@ -1656,7 +1672,23 @@ impl NativeChatPane {
         }
         linux_btn.set_active(gs.linux_quick_mode);
         agent_btn.set_active(gs.agent_mode);
-        w_badge.set_visible(gs.provider_name.trim().is_empty());
+        self.refresh_onboarding_cta();
+        let active_missing_key = {
+            let cfg = self.config.borrow();
+            match cfg.active_provider() {
+                None => true,
+                Some(p) => !p.is_configured(),
+            }
+        };
+        if gs.provider_name.trim().is_empty() || gs.provider_name == "None" {
+            w_badge.set_text("No provider configured — open Settings (Ctrl+,)");
+            w_badge.set_visible(true);
+        } else if active_missing_key {
+            w_badge.set_text("No API key for active provider — open Settings (Ctrl+,)");
+            w_badge.set_visible(true);
+        } else {
+            w_badge.set_visible(false);
+        }
         if !current_streaming {
             // A failed reply is already shown as an error card in the thread; repeating it in
             // the status line above the composer is noise.

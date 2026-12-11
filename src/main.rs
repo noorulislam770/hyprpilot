@@ -187,9 +187,9 @@ fn configure_windows_gtk_runtime() {
                     } else {
                         unsafe { std::env::set_var("GDK_PIXBUF_MODULE_FILE", &cache_src) };
                     }
+                    break;
                 }
             }
-            break;
         }
     }
 

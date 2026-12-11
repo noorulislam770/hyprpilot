@@ -4,6 +4,15 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.19.1` — 3-Agent Audit Hardening, Live TUI↔GUI Sync & Docs Refresh (2026-12-12, Antigravity)
+
+- **Audit Agents**: Ran parallel Systems Architect, QA Engineer, and UI/UX Designer audits across `v0.17.0`–`v0.19.0`.
+- **Security & Daemon (`src/agent.rs`, `src/daemon.rs`)**: Hardened shell safety classifier (`$(...)`/backticks/newlines/`&`, `$HOME`/`/bin/rm`/`>/dev/sd`, command-name hard-blocks, removed mutating bins from `READ_ONLY_BINS`), added SSH `--` host validation + `TempSecretFileGuard` `Drop` + `0o700` creation + `kill_on_drop(true)` + exit-255 gating, queued concurrent agent prompts, and stripped raw `<tool_call>` blocks before SQLite persistence.
+- **TUI↔GUI Sync & Polish (`src/bin/hyprpilot-tui.rs`, `src/ui/native_chat.rs`, `src/ui/window.rs`, `src/ui/settings.rs`, `src/ui/win_webview.rs`, `assets/style*.css`, `src/ai/models.rs`)**: Switched TUI `:keys` save to `DaemonCmd::ReloadConfig` + `FetchModels`, fixed `Option<HashSet<String>>` 0-configured state, synced Inspector `Auth` & tier colors + header `fixed_w`, added `Alt+A` Agent Mode shortcut, refreshed GUI onboarding CTA & `w_badge` on `GlobalSnapshot`, fixed WCAG AA contrast, and broke Windows `WinWebViewHost` `Rc` cycle.
+- **Docs**: Refreshed `README.md`, `docs/GETTING_STARTED.txt`, `src/cli_help.rs`, and `.ai/ARCHITECTURE.md`.
+
+---
+
 ## `v0.19.0` — System-Interactive Agent Mode & TUI `Ctrl+K` Discoverability (2026-12-12, Antigravity)
 
 - **System Agent Engine (`src/agent.rs`, `src/daemon.rs`)**: Added multi-step provider-agnostic tool calling in `hyprpilotd` with `find_largest_files`, `list_dir`, `read_file`, `write_new_file`, `ssh_read_file`, `diff_files` (local & remote SSH unified diffs), `ssh_run`, and `run_shell`. Enforces 3-tier safety (hard-blocked catastrophic commands, auto-run read-only & new-file creation, interactive approval for modify/delete) plus interactive masked SSH password prompts when passwordless auth is unavailable.

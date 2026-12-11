@@ -387,6 +387,10 @@ mod tests {
         assert_eq!(classify_model_tier("gpt-4.1-mini"), ModelTier::Fast);
         assert_eq!(classify_model_tier("gemini-2.5-flash-lite"), ModelTier::Fast);
         assert_eq!(classify_model_tier("claude-3-5-haiku-latest"), ModelTier::Fast);
+        assert_eq!(classify_model_tier("llama-3.1-8b-instant"), ModelTier::Fast);
+        assert_eq!(classify_model_tier("gemma-2-27b-it"), ModelTier::Standard);
+        assert_eq!(classify_model_tier("llama-2-13b-chat"), ModelTier::Standard);
+        assert_eq!(classify_model_tier("mixtral-8x7b"), ModelTier::Standard);
         assert_eq!(classify_model_tier("claude-sonnet-4-5"), ModelTier::Standard);
         assert_eq!(classify_model_tier("claude-opus-4-6"), ModelTier::Flagship);
         assert_eq!(classify_model_tier("o3-pro"), ModelTier::Flagship);
@@ -422,34 +426,40 @@ impl ModelTier {
 /// Classifies a model identifier into a [`ModelTier`] based on its token/cost profile.
 pub fn classify_model_tier(model_id: &str) -> ModelTier {
     let id = model_id.to_lowercase();
-    if id.ends_with(":free") || id.contains("free") {
+    let tokens: Vec<&str> = id
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let has_tok = |needle: &str| tokens.contains(&needle);
+
+    if id.ends_with(":free") || has_tok("free") {
         return ModelTier::Free;
     }
-    if id.contains("nano")
-        || id.contains("lite")
-        || id.contains("mini")
-        || id.contains("haiku")
-        || id.contains("flash")
-        || id.contains("instant")
-        || id.contains("8b")
-        || id.contains("7b")
-        || id.contains("3b")
-        || id.contains("small")
+    if has_tok("nano")
+        || has_tok("lite")
+        || has_tok("mini")
+        || has_tok("haiku")
+        || has_tok("flash")
+        || has_tok("instant")
+        || has_tok("small")
+        || has_tok("8b")
+        || has_tok("7b")
+        || has_tok("3b")
+        || has_tok("1b")
     {
         return ModelTier::Fast;
     }
-    if id.contains("opus")
-        || id.contains("reasoner")
-        || id.contains("thinking")
-        || id.contains("ultra")
-        || id.contains("405b")
-        || id.contains("o1")
-        || id.contains("o3")
-        || id.contains("o4")
-        || id.contains("-r1")
-        || id.contains("/r1")
+    if has_tok("opus")
+        || has_tok("reasoner")
+        || has_tok("thinking")
+        || has_tok("ultra")
+        || has_tok("405b")
+        || has_tok("o1")
+        || has_tok("o3")
+        || has_tok("o4")
+        || has_tok("r1")
+        || has_tok("pro")
         || id.contains("gpt-5")
-        || id.contains("pro")
     {
         return ModelTier::Flagship;
     }

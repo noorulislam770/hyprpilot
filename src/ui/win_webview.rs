@@ -80,23 +80,30 @@ impl WinWebViewHost {
             inner: inner.clone(),
         };
 
-        // Sync bounds immediately on resize, map, and unmap.
+        // Sync bounds immediately on resize, map, and unmap using weak widget references
+        // to avoid a strong `DrawingArea -> closure -> WinWebViewHost -> DrawingArea` cycle.
         {
-            let h = host.clone();
+            let weak = widget.downgrade();
+            let inner_ref = Rc::clone(&inner);
             widget.connect_resize(move |_, _, _| {
-                h.sync();
+                if let Some(w) = weak.upgrade() {
+                    sync_host(&w, &inner_ref);
+                }
             });
         }
         {
-            let h = host.clone();
+            let weak = widget.downgrade();
+            let inner_ref = Rc::clone(&inner);
             widget.connect_map(move |_| {
-                h.sync();
+                if let Some(w) = weak.upgrade() {
+                    sync_host(&w, &inner_ref);
+                }
             });
         }
         {
-            let h = host.clone();
+            let inner_ref = Rc::clone(&inner);
             widget.connect_unmap(move |_| {
-                h.hide_native();
+                hide_native_inner(&inner_ref);
             });
         }
 
@@ -104,15 +111,15 @@ impl WinWebViewHost {
         // position shifts (e.g. toggling the sidebar or resizing a parent split pane).
         {
             let weak_widget = widget.downgrade();
-            let h = host.clone();
+            let inner_ref = Rc::clone(&inner);
             gtk4::glib::timeout_add_local(Duration::from_millis(120), move || {
                 let Some(w) = weak_widget.upgrade() else {
                     return gtk4::glib::ControlFlow::Break;
                 };
                 if w.is_mapped() {
-                    h.sync();
+                    sync_host(&w, &inner_ref);
                 } else {
-                    h.hide_native();
+                    hide_native_inner(&inner_ref);
                 }
                 gtk4::glib::ControlFlow::Continue
             });
@@ -200,66 +207,82 @@ impl WinWebViewHost {
     }
 
     fn hide_native(&self) {
-        let mut st = self.inner.borrow_mut();
-        if let Some(wv) = st.webview.as_ref() {
-            if st.last_bounds.map(|b| b.4).unwrap_or(true) {
-                let _ = wv.set_visible(false);
-                if let Some((x, y, w, h, _)) = st.last_bounds {
-                    st.last_bounds = Some((x, y, w, h, false));
-                } else {
-                    st.last_bounds = Some((0, 0, 1, 1, false));
-                }
-            }
-        }
+        hide_native_inner(&self.inner);
     }
 
     /// Synchronizes WebView2 creation, pending content, bounds, and visibility with GTK4.
     pub fn sync(&self) {
-        let bounds = compute_widget_bounds(&self.widget);
-        let explicit_visible = self.inner.borrow().explicit_visible;
-        let Some((x, y, w, h)) = bounds else {
-            self.hide_native();
-            return;
-        };
+        sync_host(&self.widget, &self.inner);
+    }
+}
 
-        if !explicit_visible {
-            self.hide_native();
-            return;
-        }
-
-        // Lazily create WebView2 once the GTK4 window has a realized Win32 HWND.
-        let needs_create = {
-            let st = self.inner.borrow();
-            st.webview.is_none() && st.init_error.is_none()
-        };
-        if needs_create {
-            self.create_webview(x, y, w, h);
-        }
-
-        let mut st = self.inner.borrow_mut();
-        let Some(wv) = st.webview.as_ref() else {
-            return;
-        };
-
-        let target = (x, y, w, h, true);
-        if st.last_bounds != Some(target) {
-            let rect = Rect {
-                position: PhysicalPosition::new(x, y).into(),
-                size: PhysicalSize::new(w, h).into(),
-            };
-            let _ = wv.set_bounds(rect);
-            let _ = wv.set_visible(true);
-            st.last_bounds = Some(target);
+fn hide_native_inner(inner: &Rc<RefCell<HostInner>>) {
+    let mut st = inner.borrow_mut();
+    if let Some(wv) = st.webview.as_ref() {
+        if st.last_bounds.map(|b| b.4).unwrap_or(true) {
+            let _ = wv.set_visible(false);
+            if let Some((x, y, w, h, _)) = st.last_bounds {
+                st.last_bounds = Some((x, y, w, h, false));
+            } else {
+                st.last_bounds = Some((0, 0, 1, 1, false));
+            }
         }
     }
+}
 
-    fn create_webview(&self, x: i32, y: i32, w: u32, h: u32) {
-        let Some(hwnd) = extract_hwnd(&self.widget) else {
-            return;
+fn sync_host(widget: &gtk4::DrawingArea, inner: &Rc<RefCell<HostInner>>) {
+    let bounds = compute_widget_bounds(widget);
+    let explicit_visible = inner.borrow().explicit_visible;
+    let Some((x, y, w, h)) = bounds else {
+        hide_native_inner(inner);
+        return;
+    };
+
+    if !explicit_visible {
+        hide_native_inner(inner);
+        return;
+    }
+
+    // Lazily create WebView2 once the GTK4 window has a realized Win32 HWND.
+    let needs_create = {
+        let st = inner.borrow();
+        st.webview.is_none() && st.init_error.is_none()
+    };
+    if needs_create {
+        create_webview_inner(widget, inner, x, y, w, h);
+    }
+
+    let mut st = inner.borrow_mut();
+    let Some(wv) = st.webview.as_ref() else {
+        return;
+    };
+
+    let target = (x, y, w, h, true);
+    if st.last_bounds != Some(target) {
+        let rect = Rect {
+            position: PhysicalPosition::new(x, y).into(),
+            size: PhysicalSize::new(w, h).into(),
         };
-        let parent = GtkWin32Parent(hwnd);
+        let _ = wv.set_bounds(rect);
+        let _ = wv.set_visible(true);
+        st.last_bounds = Some(target);
+    }
+}
 
-        let mut st = self.inner.borrow_mut();
+fn create_webview_inner(
+    widget: &gtk4::DrawingArea,
+    inner: &Rc<RefCell<HostInner>>,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+) {
+    let Some(hwnd) = extract_hwnd(widget) else {
+        return;
+    };
+    let parent = GtkWin32Parent(hwnd);
+
+    let mut st = inner.borrow_mut();
         if st.webview.is_some() || st.init_error.is_some() {
             return;
         }
@@ -326,7 +349,6 @@ impl WinWebViewHost {
                 st.init_error = Some(format!("Microsoft Edge WebView2 unavailable: {err}"));
             }
         }
-    }
 }
 
 fn extract_hwnd(widget: &gtk4::DrawingArea) -> Option<Win32WindowHandle> {

@@ -4,10 +4,10 @@
 
 | Binary | Entrypoint | Role |
 | --- | --- | --- |
-| `hyprpilot` | `src/main.rs` | Persistent GTK4 / Libadwaita + WebKitGTK 6.0 GUI with `--preview`, `--self-test`, `--install-hyprland`, `--toggle`, `--hide`, `--quit`, `--version` |
-| `hyprpilot-tui` | `src/bin/hyprpilot-tui.rs` | Modal Neovim/Emacs Ratatui client + CLI `--render`, `--preview`, `--view`, `--daemon`, `--quit`, `--version`, and one-shot stdout streaming |
-| `hyprpilot-toggle` | `src/bin/hyprpilot-toggle.rs` | Fast Hyprland shortcut launcher (`--tui` for floating Kitty TUI, default for GUI) |
-| `hyprpilotd` | `src/bin/hyprpilotd.rs` | Shared background session daemon managing concurrent SSE streams, SQLite WAL storage, model discovery, and multi-client state sync |
+| `hyprpilot` | `src/main.rs` | Persistent GTK4 / Libadwaita + WebKitGTK 6.0 (Linux) / Edge WebView2 (Windows, `src/ui/win_webview.rs`) GUI with `--preview`, `--self-test`, `--install-hyprland`, `--toggle`, `--hide`, `--quit`, `--update`, `--report-bug`, `--version` |
+| `hyprpilot-tui` | `src/bin/hyprpilot-tui.rs` | Modal Neovim/Emacs Ratatui client (`Ctrl+K`/`:keys` API key manager, `:agent` System Agent Mode, `:attach`, `:export`/`:import`, `:update`, `:bug`) + CLI `--render`, `--preview`, `--view`, `--daemon`, `--quit`, `--version`, and one-shot stdout streaming |
+| `hyprpilot-toggle` | `src/bin/hyprpilot-toggle.rs` | Fast cross-platform shortcut launcher (`--tui` for terminal TUI, default for GUI) |
+| `hyprpilotd` | `src/bin/hyprpilotd.rs` | Shared background session daemon managing concurrent SSE streams, multi-step System Agent Mode (`src/agent.rs`), SQLite WAL storage, model discovery, and multi-client state sync |
 
 ## 2. IPC & Lockstep Handshake (`src/daemon.rs`)
 
@@ -21,7 +21,7 @@
 
 ## 3. Storage & Configuration (`src/storage/`)
 
-- **`AppConfig`** (`~/.config/hyprpilot/config.toml`): Providers (`OpenAiCompatible`, `Anthropic`, `Gemini`), API/Bearer credentials, Web Portals, active portal ID, Hyprland toggle hotkeys, `theme_mode`, `hide_on_escape`, `linux_quick_mode`.
+- **`AppConfig`** (`~/.config/hyprpilot/config.toml`): Providers (`OpenAiCompatible`, `Anthropic`, `Gemini`), API/Bearer credentials, Web Portals, active portal ID, Hyprland toggle hotkeys, `theme_mode`, `hide_on_escape`, `linux_quick_mode`, `agent_mode`.
 - **`TuiConfig`** (`~/.config/hyprpilot/tui.toml`): `zen_mode`, `preview_side`, `pane_ratios`, `auto_preview_md`, `start_mode`, `show_tips`, `TuiKeybinds`.
 - **`HistoryDb`** (`~/.local/share/hyprpilot/history.db`): SQLite WAL database (`conversations`, `messages` with migrated `model` and `stats_json` columns).
 

@@ -1035,6 +1035,10 @@ fn build_main_window_inner(
                         np.focus_search();
                         return gtk4::glib::Propagation::Stop;
                     }
+                    gdk::Key::a | gdk::Key::A => {
+                        np.toggle_agent_mode();
+                        return gtk4::glib::Propagation::Stop;
+                    }
                     _ => {}
                 }
             }
@@ -1314,6 +1318,7 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) {
             ("Switch AI model", "Ctrl + M  /  F3  /  Alt + M"),
             ("Refresh available models", "Ctrl + R  /  F5"),
             ("Toggle Linux Quick mode", "Ctrl + L"),
+            ("Toggle System Agent mode", "Alt + A"),
         ],
     );
     add_group(

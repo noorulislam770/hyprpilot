@@ -152,6 +152,8 @@ pub fn show_settings_dialog<F>(
         let mut cfg = cfg_close.borrow().clone();
         if let Ok(disk_cfg) = AppConfig::load() {
             cfg.active_portal_id = disk_cfg.active_portal_id;
+            cfg.agent_mode = disk_cfg.agent_mode;
+            cfg.linux_quick_mode = disk_cfg.linux_quick_mode;
         }
         let _ = cfg.save();
         SETTINGS_OPEN.with(|open| open.set(false));

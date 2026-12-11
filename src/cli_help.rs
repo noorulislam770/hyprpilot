@@ -10,9 +10,10 @@ HyprPilot v{APP_VERSION} — Native GTK4/Libadwaita AI Assistant & Preview Engin
 
 WHAT IT DOES:
   Launches the HyprPilot desktop window with Native Fast Chat (OpenAI, Anthropic,
-  Gemini, DeepSeek, Groq, OpenRouter, Ollama, and custom endpoints), persistent
-  WebKitGTK web portals, inline HTML/SVG/Markdown artifacts, and a multi-format
-  file preview sheet (HTML, SVG, PDF, Markdown, Images, and source code).
+  Gemini, DeepSeek, Groq, OpenRouter, Ollama, and custom endpoints), System-Interactive
+  Agent Mode (local/SSH read tools, remote diffs, 3-tier safety & approval prompts),
+  embedded web portals (WebKitGTK on Linux, Edge WebView2 on Windows), multimodal
+  image/PDF/file attachments, conversation export/import, and a multi-format preview sheet.
   All conversations and live streams are shared with `hyprpilot-tui` through the
   background session daemon (`hyprpilotd`).
 
@@ -88,7 +89,9 @@ MODES & OPTIONS:
   -V, --version           Print version and build hash
   -h, --help              Show this help message and exit
 
-INTERACTIVE TUI COMMANDS (press `:` in Normal mode):
+INTERACTIVE TUI COMMANDS (press `:` in Normal mode, or `Ctrl+K` for API Keys):
+  :keys / :apikey         Open interactive API Key Manager (shows config.toml path)
+  :agent                  Toggle System-Interactive Agent Mode (local/SSH tools & diffs)
   :help                   Open the 5-tab Help & TUI Configurator modal
   :guide                  Open the Onboarding & API Key Setup Guide
   :attach <file|image>    Attach a code/text/PDF file or image to your next prompt

@@ -121,14 +121,17 @@ pub fn parse_tool_calls(text: &str) -> Vec<ToolCall> {
             break;
         };
         let raw = after_start[..end].trim();
-        // Strip optional ```json ... ``` fences inside the tag if the model added them.
-        let cleaned = raw
-            .strip_prefix("```json")
-            .or_else(|| raw.strip_prefix("```"))
-            .map(|s| s.trim())
-            .and_then(|s| s.strip_suffix("```"))
-            .map(|s| s.trim())
-            .unwrap_or(raw);
+        // Strip optional ```json / ```JSON ... ``` fences inside the tag if the model added them.
+        let cleaned = if raw.starts_with("```") {
+            let after_open = raw.trim_start_matches('`');
+            let body = after_open
+                .find('\n')
+                .map(|nl| &after_open[nl + 1..])
+                .unwrap_or(after_open);
+            body.trim().trim_end_matches("```").trim()
+        } else {
+            raw
+        };
         if let Ok(call) = serde_json::from_str::<ToolCall>(cleaned) {
             if !call.tool.trim().is_empty() {
                 calls.push(call);
@@ -182,37 +185,22 @@ pub fn classify_shell_command(cmd: &str) -> CommandRisk {
     let normalized = lower.split_whitespace().collect::<Vec<_>>().join(" ");
 
     // 1. Hard-blocked catastrophic commands — NEVER run, NEVER offer approval.
-    let hard_blocked_patterns: &[(&str, &str)] = &[
-        (":(){ :|:& };:", "Fork bomb is permanently blocked"),
-        ("mkfs", "Filesystem formatting (mkfs) is permanently blocked"),
-        ("wipefs", "Disk signature wiping (wipefs) is permanently blocked"),
-        ("fdisk", "Disk partitioning (fdisk) is permanently blocked"),
-        ("parted", "Disk partitioning (parted) is permanently blocked"),
-        ("shred", "Destructive file shredding is permanently blocked"),
-        ("shutdown", "System shutdown is permanently blocked"),
-        ("reboot", "System reboot is permanently blocked"),
-        ("poweroff", "System poweroff is permanently blocked"),
-        ("halt", "System halt is permanently blocked"),
-        ("init 0", "System halt is permanently blocked"),
-        ("init 6", "System reboot is permanently blocked"),
-        ("format c:", "Disk formatting is permanently blocked"),
-    ];
-    for (pat, reason) in hard_blocked_patterns {
-        if normalized.contains(pat) {
-            return CommandRisk::Blocked((*reason).to_string());
-        }
+    if normalized.contains(":(){ :|:& };:") || normalized.contains("format c:") {
+        return CommandRisk::Blocked("Destructive system command is permanently blocked".into());
     }
     if normalized.contains("dd ") && normalized.contains("of=/dev/") {
         return CommandRisk::Blocked("Raw block device writes via dd are permanently blocked".into());
     }
-    if normalized.contains("> /dev/sd")
+    if normalized.contains(">/dev/sd")
+        || normalized.contains("> /dev/sd")
+        || normalized.contains(">/dev/nvme")
         || normalized.contains("> /dev/nvme")
+        || normalized.contains(">/dev/vd")
         || normalized.contains("> /dev/vd")
     {
         return CommandRisk::Blocked("Direct writes to block devices are permanently blocked".into());
     }
-    // Check catastrophic `rm` targeting root, home, or wildcard root.
-    if is_catastrophic_rm(&normalized) {
+    if is_catastrophic_rm(&lower) {
         return CommandRisk::Blocked(
             "Catastrophic recursive deletion targeting `/`, `/*`, or `~` is permanently blocked"
                 .into(),
@@ -222,15 +210,27 @@ pub fn classify_shell_command(cmd: &str) -> CommandRisk {
         return CommandRisk::Blocked("Recursive `chmod 777 /` is permanently blocked".into());
     }
 
-    // 2. Output redirection, subshell mutation, or chaining with `;` / `&&` / `||`
-    //    Check each command segment independently so `ls | rm foo` is NEVER auto-allowed.
+    // Check every command segment (including inside `$(...)`, backticks, newlines, `&`)
+    // for hard-blocked system binaries before checking read-only allowlist.
+    let segments = split_shell_segments(trimmed);
+    for seg in &segments {
+        if let Some(reason) = hard_blocked_binary_in_segment(seg) {
+            return CommandRisk::Blocked(reason);
+        }
+    }
+
+    // 2. Command/process substitution, subshells, or output redirection never auto-allow.
+    if contains_shell_substitution(trimmed) {
+        return CommandRisk::NeedsApproval(
+            "Command contains shell substitution (`$(...)` / backticks / `<(...)`)".into(),
+        );
+    }
     if contains_output_redirection(trimmed) {
         return CommandRisk::NeedsApproval(
             "Command redirects output to a file (may modify/overwrite)".into(),
         );
     }
 
-    let segments = split_shell_segments(trimmed);
     if segments.is_empty() {
         return CommandRisk::NeedsApproval("Could not parse command segments safely".into());
     }
@@ -246,18 +246,129 @@ pub fn classify_shell_command(cmd: &str) -> CommandRisk {
     CommandRisk::AutoAllow
 }
 
+fn hard_blocked_binary_in_segment(seg: &str) -> Option<String> {
+    let tokens: Vec<&str> = seg.split_whitespace().collect();
+    let mut idx = 0;
+    while idx < tokens.len() {
+        let t = tokens[idx];
+        if t.contains('=') && !t.starts_with('-') {
+            idx += 1;
+            continue;
+        }
+        let base = Path::new(t.trim_start_matches('\\'))
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(t)
+            .to_lowercase();
+        if matches!(base.as_str(), "sudo" | "command" | "env" | "nohup" | "time") {
+            idx += 1;
+            // Skip flags belonging to sudo/env (e.g. `sudo -u root`)
+            while idx < tokens.len() && tokens[idx].starts_with('-') {
+                let flag = tokens[idx];
+                idx += 1;
+                if matches!(flag, "-u" | "-g" | "-C") && idx < tokens.len() {
+                    idx += 1;
+                }
+            }
+            continue;
+        }
+        if base == "mkfs" || base.starts_with("mkfs.") {
+            return Some("Filesystem formatting (mkfs) is permanently blocked".into());
+        }
+        return match base.as_str() {
+            "wipefs" => Some("Disk signature wiping (wipefs) is permanently blocked".into()),
+            "fdisk" | "parted" | "sfdisk" => {
+                Some("Disk partitioning is permanently blocked".into())
+            }
+            "shred" => Some("Destructive file shredding is permanently blocked".into()),
+            "shutdown" | "poweroff" | "halt" => {
+                Some("System shutdown/halt is permanently blocked".into())
+            }
+            "reboot" => Some("System reboot is permanently blocked".into()),
+            "init" if matches!(tokens.get(idx + 1).copied(), Some("0" | "6")) => {
+                Some("System halt/reboot via init is permanently blocked".into())
+            }
+            _ => None,
+        };
+    }
+    None
+}
+
+fn contains_shell_substitution(cmd: &str) -> bool {
+    let mut in_single = false;
+    let bytes = cmd.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\\' && !in_single {
+            i += 2;
+            continue;
+        }
+        if b == b'\'' {
+            in_single = !in_single;
+            i += 1;
+            continue;
+        }
+        if !in_single {
+            if b == b'`' {
+                return true;
+            }
+            if (b == b'$' || b == b'<' || b == b'>') && bytes.get(i + 1) == Some(&b'(') {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
 fn is_catastrophic_rm(normalized: &str) -> bool {
-    for seg in split_shell_segments(normalized) {
+    // Also inspect inside $(...) / backticks by normalizing substitution wrappers into separators
+    let flattened = normalized
+        .replace("$(", ";")
+        .replace(')', ";")
+        .replace('`', ";");
+    for seg in split_shell_segments(&flattened) {
         let tokens: Vec<&str> = seg.split_whitespace().collect();
-        let start = if tokens.first() == Some(&"sudo") { 1 } else { 0 };
-        if tokens.get(start) != Some(&"rm") {
+        let mut idx = 0;
+        while idx < tokens.len() {
+            let t = tokens[idx];
+            if t.contains('=') && !t.starts_with('-') {
+                idx += 1;
+                continue;
+            }
+            let base = Path::new(t.trim_start_matches('\\'))
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(t);
+            if matches!(base, "sudo" | "command" | "env") {
+                idx += 1;
+                while idx < tokens.len() && tokens[idx].starts_with('-') {
+                    let flag = tokens[idx];
+                    idx += 1;
+                    if matches!(flag, "-u" | "-g") && idx < tokens.len() {
+                        idx += 1;
+                    }
+                }
+                continue;
+            }
+            break;
+        }
+        let Some(&prog_raw) = tokens.get(idx) else {
+            continue;
+        };
+        let prog = Path::new(prog_raw.trim_start_matches('\\'))
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(prog_raw);
+        if prog != "rm" {
             continue;
         }
         let mut has_recursive = false;
         let mut targets = Vec::new();
-        for tok in &tokens[start + 1..] {
+        for tok in &tokens[idx + 1..] {
             if tok.starts_with('-') {
-                if tok.contains('r') || tok.contains('R') || *tok == "--recursive" {
+                if tok.contains('r') || *tok == "--recursive" {
                     has_recursive = true;
                 }
             } else {
@@ -267,8 +378,15 @@ fn is_catastrophic_rm(normalized: &str) -> bool {
         if has_recursive {
             for t in targets {
                 let clean = t.trim_matches(|c| c == '"' || c == '\'');
-                if matches!(clean, "/" | "/*" | "~" | "~/*" | "$HOME" | "$HOME/*" | "." | ".." | "*")
-                {
+                let collapsed = if clean.chars().all(|c| c == '/') && !clean.is_empty() {
+                    "/"
+                } else {
+                    clean
+                };
+                if matches!(
+                    collapsed,
+                    "/" | "/*" | "~" | "~/" | "~/*" | "$home" | "$home/" | "$home/*" | "${home}" | "${home}/*" | "." | ".." | "*"
+                ) {
                     return true;
                 }
             }
@@ -284,6 +402,10 @@ fn contains_output_redirection(cmd: &str) -> bool {
     let mut i = 0;
     while i < bytes.len() {
         let b = bytes[i];
+        if b == b'\\' && !in_single {
+            i += 2;
+            continue;
+        }
         match b {
             b'\'' if !in_double => in_single = !in_single,
             b'"' if !in_single => in_double = !in_double,
@@ -313,6 +435,14 @@ fn split_shell_segments(cmd: &str) -> Vec<String> {
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
+        if c == '\\' && !in_single {
+            cur.push(c);
+            if let Some(&next) = chars.get(i + 1) {
+                cur.push(next);
+                i += 2;
+                continue;
+            }
+        }
         match c {
             '\'' if !in_double => {
                 in_single = !in_single;
@@ -322,7 +452,7 @@ fn split_shell_segments(cmd: &str) -> Vec<String> {
                 in_double = !in_double;
                 cur.push(c);
             }
-            '|' | ';' if !in_single && !in_double => {
+            '|' | ';' | '\n' | '\r' if !in_single && !in_double => {
                 if c == '|' && chars.get(i + 1) == Some(&'|') {
                     i += 1;
                 }
@@ -332,13 +462,21 @@ fn split_shell_segments(cmd: &str) -> Vec<String> {
                 }
                 cur.clear();
             }
-            '&' if !in_single && !in_double && chars.get(i + 1) == Some(&'&') => {
-                i += 1;
-                let t = cur.trim().to_string();
-                if !t.is_empty() {
-                    segments.push(t);
+            '&' if !in_single && !in_double => {
+                // Do not split `2>&1` redirection
+                let prev_gt = i > 0 && chars[i - 1] == '>';
+                if prev_gt {
+                    cur.push(c);
+                } else {
+                    if chars.get(i + 1) == Some(&'&') {
+                        i += 1;
+                    }
+                    let t = cur.trim().to_string();
+                    if !t.is_empty() {
+                        segments.push(t);
+                    }
+                    cur.clear();
                 }
-                cur.clear();
             }
             _ => cur.push(c),
         }
@@ -382,8 +520,21 @@ fn classify_single_segment(seg: &str) -> CommandRisk {
     }
     if prog == "sed" {
         for a in args {
-            if *a == "-i" || a.starts_with("-i") || *a == "--in-place" {
-                return CommandRisk::NeedsApproval("`sed -i` modifies files in place".into());
+            let clean = a.trim_matches(|c| c == '\'' || c == '"');
+            if *a == "--in-place"
+                || (a.starts_with('-') && !a.starts_with("--") && a.contains('i'))
+                || clean.starts_with("w ")
+                || clean.contains(";w ")
+            {
+                return CommandRisk::NeedsApproval("`sed` with in-place or write flag modifies files".into());
+            }
+        }
+        return CommandRisk::AutoAllow;
+    }
+    if prog == "sort" {
+        for a in args {
+            if *a == "-o" || a.starts_with("-o") || *a == "--output" || a.starts_with("--output=") {
+                return CommandRisk::NeedsApproval("`sort -o` overwrites a file".into());
             }
         }
         return CommandRisk::AutoAllow;
@@ -392,7 +543,7 @@ fn classify_single_segment(seg: &str) -> CommandRisk {
         let sub = args.first().copied().unwrap_or("");
         if matches!(
             sub,
-            "status" | "diff" | "log" | "show" | "branch" | "tag" | "rev-parse" | "remote" | "ls-files" | "blame"
+            "status" | "diff" | "log" | "show" | "rev-parse" | "ls-files" | "blame"
         ) {
             return CommandRisk::AutoAllow;
         }
@@ -408,12 +559,12 @@ fn classify_single_segment(seg: &str) -> CommandRisk {
 
     const READ_ONLY_BINS: &[&str] = &[
         "ls", "ll", "la", "dir", "pwd", "whoami", "id", "hostname", "uname", "uptime", "date",
-        "cal", "cat", "head", "tail", "less", "more", "nl", "wc", "cut", "sort", "uniq", "tr",
-        "grep", "egrep", "fgrep", "rg", "ag", "awk", "gawk", "diff", "colordiff", "cmp", "comm",
+        "cal", "cat", "head", "tail", "less", "more", "nl", "wc", "cut", "uniq", "tr",
+        "grep", "egrep", "fgrep", "rg", "ag", "diff", "colordiff", "cmp", "comm",
         "du", "df", "free", "lsblk", "lscpu", "lspci", "lsusb", "lsof", "stat", "file", "which",
         "whereis", "type", "readlink", "realpath", "basename", "dirname", "tree", "fd", "bat",
-        "jq", "yq", "ps", "pgrep", "ss", "netstat", "ip", "ifconfig", "dig", "nslookup", "ping",
-        "traceroute", "env", "printenv", "echo", "printf", "journalctl", "dmesg", "md5sum",
+        "jq", "yq", "ps", "pgrep", "ss", "netstat", "dig", "nslookup", "ping",
+        "traceroute", "printenv", "echo", "printf", "journalctl", "dmesg", "md5sum",
         "sha256sum", "sha1sum", "b2sum", "cksum", "strings", "hexdump", "xxd", "od",
         "get-childitem", "get-content", "select-object", "sort-object", "measure-object",
     ];
@@ -888,7 +1039,10 @@ async fn run_local_shell(cmd: &str, cwd: Option<&Path>) -> ToolOutcome {
             command.current_dir(dir);
         }
     }
-    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
 
     match tokio::time::timeout(Duration::from_secs(COMMAND_TIMEOUT_SECS), command.output()).await {
         Ok(Ok(out)) => {
@@ -924,7 +1078,22 @@ async fn run_local_shell(cmd: &str, cwd: Option<&Path>) -> ToolOutcome {
     }
 }
 
+struct TempSecretFileGuard(PathBuf);
+
+impl Drop for TempSecretFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -> ToolOutcome {
+    if host.is_empty() || host.starts_with('-') || host.chars().any(|c| c.is_whitespace()) {
+        return ToolOutcome::Completed {
+            ok: false,
+            output: format!("Invalid SSH host `{host}`"),
+        };
+    }
+
     let mut cmd = tokio::process::Command::new("ssh");
     cmd.args([
         "-o",
@@ -933,27 +1102,38 @@ async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -
         "StrictHostKeyChecking=accept-new",
     ]);
 
-    // Guard temp askpass helper so it is deleted on drop even on timeout/error.
-    let mut askpass_cleanup: Option<PathBuf> = None;
+    // Real Drop guard ensures the temporary askpass script is deleted even if the future is
+    // cancelled mid-flight by StopStream or DeleteConversation.
+    let mut _askpass_guard: Option<TempSecretFileGuard> = None;
 
     if let Some(pass) = password {
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
+            use std::io::Write;
+            use std::os::unix::fs::OpenOptionsExt;
             let helper = std::env::temp_dir().join(format!(
                 "hyprpilot-askpass-{}-{}.sh",
                 std::process::id(),
                 chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
             ));
             let script = format!("#!/bin/sh\nprintf '%s\\n' {}\n", shell_single_quote(pass));
-            if std::fs::write(&helper, script).is_ok() {
-                let _ = std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700));
-                cmd.env("SSH_ASKPASS", &helper);
-                cmd.env("SSH_ASKPASS_REQUIRE", "force");
-                if std::env::var_os("DISPLAY").is_none() {
-                    cmd.env("DISPLAY", "hyprpilot:0");
+            // Create atomically with 0o700 BEFORE writing the secret (zero 0o644 window).
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .mode(0o700)
+                .open(&helper)
+            {
+                if f.write_all(script.as_bytes()).is_ok() {
+                    cmd.env("SSH_ASKPASS", &helper);
+                    cmd.env("SSH_ASKPASS_REQUIRE", "force");
+                    if std::env::var_os("DISPLAY").is_none() {
+                        cmd.env("DISPLAY", "hyprpilot:0");
+                    }
+                    _askpass_guard = Some(TempSecretFileGuard(helper));
+                } else {
+                    let _ = std::fs::remove_file(&helper);
                 }
-                askpass_cleanup = Some(helper);
             }
         }
         #[cfg(windows)]
@@ -963,13 +1143,14 @@ async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -
                 std::process::id(),
                 chrono::Utc::now().timestamp_millis()
             ));
-            let escaped = pass.replace('%', "%%").replace('^', "^^");
-            let script = format!("@echo off\r\necho {escaped}\r\n");
+            // Pass secret via environment variable so cmd.exe metacharacters (& | < > ^ %) are never parsed.
+            let script = "@echo off\r\nsetlocal EnableDelayedExpansion\r\necho(!HYPRPILOT_SSH_PASS!\r\n";
             if std::fs::write(&helper, script).is_ok() {
+                cmd.env("HYPRPILOT_SSH_PASS", pass);
                 cmd.env("SSH_ASKPASS", &helper);
                 cmd.env("SSH_ASKPASS_REQUIRE", "force");
                 cmd.env("DISPLAY", "hyprpilot:0");
-                askpass_cleanup = Some(helper);
+                _askpass_guard = Some(TempSecretFileGuard(helper));
             }
         }
         cmd.args(["-o", "NumberOfPasswordPrompts=1"]);
@@ -977,17 +1158,15 @@ async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -
         cmd.args(["-o", "BatchMode=yes"]);
     }
 
-    cmd.arg(host).arg(remote_cmd);
+    cmd.arg("--").arg(host).arg(remote_cmd);
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
 
     let result =
         tokio::time::timeout(Duration::from_secs(COMMAND_TIMEOUT_SECS), cmd.output()).await;
-
-    if let Some(path) = askpass_cleanup {
-        let _ = std::fs::remove_file(path);
-    }
+    drop(_askpass_guard);
 
     match result {
         Ok(Ok(out)) => {
@@ -1000,7 +1179,10 @@ async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -
                 };
             }
             let lower_err = stderr.to_lowercase();
+            // Exit code 255 is SSH's own transport/auth failure code — avoids false positives
+            // when SSH auth succeeded and a remote command printed "Permission denied" (exit 1).
             let needs_password = password.is_none()
+                && out.status.code() == Some(255)
                 && (lower_err.contains("permission denied")
                     || lower_err.contains("password")
                     || lower_err.contains("authentication failed")
@@ -1128,6 +1310,47 @@ mod tests {
         ));
         assert!(matches!(classify_shell_command(":(){ :|:& };:"), CommandRisk::Blocked(_)));
         assert!(matches!(classify_shell_command("shutdown -h now"), CommandRisk::Blocked(_)));
+        assert!(matches!(classify_shell_command("rm -rf $HOME"), CommandRisk::Blocked(_)));
+        assert!(matches!(classify_shell_command("/bin/rm -rf //"), CommandRisk::Blocked(_)));
+        assert!(matches!(classify_shell_command("echo $(rm -rf /)"), CommandRisk::Blocked(_)));
+        assert!(matches!(classify_shell_command("ls\nrm -rf ~/"), CommandRisk::Blocked(_)));
+        assert!(matches!(classify_shell_command("echo x >/dev/sda"), CommandRisk::Blocked(_)));
+    }
+
+    #[test]
+    fn does_not_false_positive_block_grep_and_blocks_subshell_bypasses() {
+        assert_eq!(
+            classify_shell_command("grep shutdown /var/log/syslog"),
+            CommandRisk::AutoAllow
+        );
+        assert_eq!(
+            classify_shell_command("ls ~/departed"),
+            CommandRisk::AutoAllow
+        );
+        assert!(matches!(
+            classify_shell_command("echo $(rm -rf ~/docs)"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_shell_command("ls & rm foo.txt"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_shell_command("env rm foo.txt"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_shell_command("awk 'BEGIN{system(\"id\")}'"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_shell_command("sed -ni 's/a/b/' file.conf"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_shell_command("git branch -D main"),
+            CommandRisk::NeedsApproval(_)
+        ));
     }
 
     #[test]

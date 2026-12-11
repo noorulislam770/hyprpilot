@@ -1,8 +1,20 @@
 # HyprPilot
 
-A lightweight, Windows Copilot-style AI assistant built specifically for **Arch Linux & Hyprland** in **Rust + GTK4 / Libadwaita + WebKitGTK 6.0**.
+A lightweight, cross-platform AI assistant built for **Arch Linux / Hyprland, Ubuntu / Debian, macOS, and Windows** in **Rust + GTK4 / Libadwaita + WebKitGTK 6.0 (Linux) / Edge WebView2 (Windows) + Ratatui TUI**.
 
 ## Features
+
+- **System-Interactive Agent Mode (`Agent` toggle / `:agent`)**:
+  - Ask HyprPilot to inspect your local machine or remote servers directly (e.g., *"find the top 20 largest files in `~`"* or *"compare `~/Downloads/voipmonitor.conf` with `192.168.20.121:~/sniffer.conf` and show me the diff"*).
+  - Built-in tools: `find_largest_files`, `diff_files` (local & remote SSH unified diffs), `ssh_read_file`, `ssh_run`, `read_file`, `list_dir`, `write_new_file`, and `run_shell` — working across OpenAI, Anthropic, Gemini, Groq, DeepSeek, OpenRouter, and Ollama.
+  - **3-Tier Safety Policy**: catastrophic commands (`rm -rf /`, `mkfs`, `dd of=/dev/*`, fork bombs, `shutdown`/`reboot`) are permanently blocked; read-only tools and new-file creation auto-run; mutating/deleting commands pause for one-click **Approve / Reject** in GUI and TUI.
+  - **Interactive SSH**: uses `~/.ssh/config` and SSH agent automatically (e.g., `ssh mars`), and opens a one-shot masked **SSH Password** prompt (held only in memory, never saved) when a host requires password auth.
+- **Multimodal Attachments & Conversation Export/Import**:
+  - Attach images (PNG/JPG/WebP/GIF — native vision across OpenAI, Anthropic, Gemini), PDFs, and UTF-8 code/text files via `+` in GUI or `:attach <path>` in TUI.
+  - Export conversations to `.md`, styled `.html`, or `.json` and import `.json` chats via GUI overflow menu or TUI `:export` / `:import`.
+- **Provider Key Management, Dimming & Model Token-Tier Colors**:
+  - Manage provider API keys visually in GUI Settings (`Ctrl+,`) or interactively inside the TUI via **`Ctrl+K` / `:keys`** (shows the exact `config.toml` storage path and masked keys).
+  - Unconfigured providers are dimmed with a `No key` badge; models are color-coded by token/cost tier (`Free`, `Fast`, `Std`, `Heavy`) across GUI and TUI.
 
 - **Dual UI Modes (GUI + TUI)**:
   - **Lightweight Native GUI (`hyprpilot`)**: `Alt + Space` (configurable) toggles a GTK4/Libadwaita window with Native Chat and persistent WebKitGTK portals.
@@ -29,7 +41,7 @@ A lightweight, Windows Copilot-style AI assistant built specifically for **Arch 
   - **CLI**: `hyprpilot --check-update` / `--update`, `hyprpilot-tui --check-update` / `--update`, and comprehensive `--help` on all four binaries (`hyprpilot`, `hyprpilot-tui`, `hyprpilot-toggle`, `hyprpilotd`).
 - **Dual-Mode AI Support**:
   - **Native Fast Chat**: Pure-Rust SSE streaming for **OpenAI**, **Claude (Anthropic)**, **Google Gemini**, **DeepSeek**, **Groq**, **OpenRouter**, **local Ollama**, and **Custom Bearer Token / Custom Header** endpoints. Includes local SQLite chat history (`~/.local/share/hyprpilot/history.db`), full-text search, "Linux Quick Mode", and one-click code block copy (`wl-copy`).
-  - **Embedded Web Portals (WebKitGTK 6.0)**: Persistent, hardware-accelerated Wayland web tabs for **ChatGPT**, **Claude**, **Microsoft Copilot**, **Gemini**, **DeepSeek**, and custom URLs. Sign in once — cookies and sessions persist in `~/.local/share/hyprpilot/webdata/`.
+  - **Embedded Web Portals (WebKitGTK 6.0 on Linux / Edge WebView2 on Windows)**: Persistent web tabs for **ChatGPT**, **Claude**, **Microsoft Copilot**, **Gemini**, **DeepSeek**, and custom URLs. Sign in once — cookies and sessions persist across restarts. On Windows, the Preview sheet and Web Portals render natively via Microsoft Edge WebView2 (`WebView2Loader.dll` bundled).
 
 ---
 
@@ -65,7 +77,7 @@ HyprPilot ships as **four binaries** that must sit together in the same director
   brew install gtk4 libadwaita pkg-config poppler
   ```
 - **Windows**:
-  - Prebuilt `hyprpilot-<version>-windows-x86_64.zip` is **self-contained** — includes `hyprpilot.exe` (GTK4/Libadwaita GUI), `hyprpilot-tui.exe`, `hyprpilotd.exe`, `hyprpilot-toggle.exe`, and all required GTK4/Libadwaita DLLs and schemas (no MSYS2 install needed to run).
+  - Prebuilt `hyprpilot-<version>-windows-x86_64.zip` is **self-contained** — includes `hyprpilot.exe` (GTK4/Libadwaita GUI + embedded Microsoft Edge WebView2), `hyprpilot-tui.exe`, `hyprpilotd.exe`, `hyprpilot-toggle.exe`, `WebView2Loader.dll`, and all required GTK4/Libadwaita DLLs and schemas (no MSYS2 install needed to run).
 
 - `poppler` provides `pdfinfo` / `pdftoppm` / `pdftotext` for PDF previews.
 - Clipboard auto-detects `wl-copy` (Wayland), `xclip`/`xsel` (X11), `pbcopy` (macOS), `clip.exe` (Windows), and falls back to terminal OSC 52.
@@ -75,13 +87,13 @@ HyprPilot ships as **four binaries** that must sit together in the same director
 
 - **Ubuntu / Debian (`.deb`)**:
   ```bash
-  VERSION=v0.16.0
+  VERSION=v0.19.0
   curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot_${VERSION#v}_amd64.deb"
   sudo apt install "./hyprpilot_${VERSION#v}_amd64.deb"
   ```
 - **Arch Linux (`x86_64`)**:
   ```bash
-  VERSION=v0.16.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
+  VERSION=v0.19.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
   curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot-${VERSION}-linux-x86_64.tar.gz"
   curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/SHA256SUMS.txt"
   sha256sum -c --ignore-missing SHA256SUMS.txt
@@ -204,7 +216,9 @@ All four binaries support `--version`; `hyprpilot` and `hyprpilot-tui` also supp
 | `Ctrl + 1` (`Alt + 1`) / `Ctrl + 2` (`Alt + 2`) | *(GUI)* Switch between Native Chat and Web Portals |
 | `Ctrl + E` / `Ctrl + 3` | *(GUI)* Open / close the preview viewer sheet *(TUI: `Ctrl + E`)* |
 | `Ctrl + B` or `Ctrl + \` | Toggle Recents sidebar *(TUI: 3-pane layout)* |
-| `Ctrl + G` / `F4` / `Alt + H` / `Ctrl + K` | *(GUI)* Open sidebar & search chats *(TUI: `Ctrl + G` / `F4` browse history)* |
+| `Ctrl + G` / `F4` / `Alt + H` | *(GUI)* Open sidebar & search chats *(TUI: `Ctrl + G` / `F4` browse history)* |
+| `Ctrl + K` / `:keys` | *(TUI)* Open interactive API Key Manager (shows `config.toml` path) *(GUI: `Ctrl + K` searches chats)* |
+| `:agent` / `Agent` pill | Toggle System-Interactive Agent Mode (local/SSH tools, unified diffs, approval prompts) |
 | `Ctrl + P` (`F2` / `Alt + P`) / `Ctrl + M` (`F3` / `Alt + M`) / `Ctrl + R` (`F5`) | Switch Provider / Switch Model / Refresh Models |
 | `Ctrl + O` | Open & preview a local file |
 | `Ctrl + N` | Start a new chat |
