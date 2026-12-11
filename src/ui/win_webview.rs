@@ -279,7 +279,7 @@ impl WinWebViewHost {
         let pending = st.pending.take();
 
         let mut builder = if let Some(ctx) = st.web_context.as_mut() {
-            WebViewBuilder::new_with_web_context(ctx)
+            WebViewBuilder::with_web_context(ctx)
         } else {
             WebViewBuilder::new()
         };
