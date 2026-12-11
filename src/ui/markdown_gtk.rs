@@ -650,9 +650,10 @@ fn build_artifact_card(
 
     let expand_btn = icon_action_button("hp-expand-symbolic", "Open in full viewer");
     {
+        let on_expand_btn = on_expand.clone();
         let code_owned = code.to_string();
         let file_title = format!("artifact.{}", if lang.is_empty() { "txt" } else { lang });
-        expand_btn.connect_clicked(move |_| on_expand(kind, file_title.clone(), code_owned.clone()));
+        expand_btn.connect_clicked(move |_| on_expand_btn(kind, file_title.clone(), code_owned.clone()));
     }
 
     header.append(&kind_icon);
@@ -674,10 +675,11 @@ fn build_artifact_card(
         let stack = stack.clone();
         let built = built.clone();
         let code = code.to_string();
+        let on_expand = on_expand.clone();
         Rc::new(move || {
             if !built.get() {
                 built.set(true);
-                stack.add_named(&build_inline_preview(kind, &code), Some("preview"));
+                stack.add_named(&build_inline_preview(kind, &code, &on_expand), Some("preview"));
             }
             stack.set_visible_child_name("preview");
         })
@@ -711,7 +713,7 @@ fn build_artifact_card(
 }
 
 /// Builds the live preview body of an artifact card.
-fn build_inline_preview(kind: PreviewKind, code: &str) -> gtk4::Widget {
+fn build_inline_preview(kind: PreviewKind, code: &str, on_expand: &PreviewCallback) -> gtk4::Widget {
     match kind {
         PreviewKind::Svg => {
             let bytes = gtk4::glib::Bytes::from(code.as_bytes());
@@ -731,7 +733,7 @@ fn build_inline_preview(kind: PreviewKind, code: &str) -> gtk4::Widget {
                     pic.set_vexpand(true);
                     canvas.upcast()
                 }
-                Err(_) => inline_web_preview(&crate::preview::wrap_svg_as_html(code)),
+                Err(_) => inline_web_preview(&crate::preview::wrap_svg_as_html(code), on_expand),
             }
         }
         PreviewKind::Markdown => {
@@ -742,7 +744,7 @@ fn build_inline_preview(kind: PreviewKind, code: &str) -> gtk4::Widget {
             render_markdown_widgets(&body, code);
             body.upcast()
         }
-        _ => inline_web_preview(code),
+        _ => inline_web_preview(code, on_expand),
     }
 }
 
@@ -801,7 +803,7 @@ pub fn sandboxed_preview_webview() -> webkit6::WebView {
 }
 
 #[cfg(feature = "web-portal")]
-fn inline_web_preview(html: &str) -> gtk4::Widget {
+fn inline_web_preview(html: &str, _on_expand: &PreviewCallback) -> gtk4::Widget {
     use webkit6::prelude::*;
     let wv = sandboxed_preview_webview();
     wv.set_size_request(-1, INLINE_PREVIEW_HEIGHT);
@@ -812,15 +814,53 @@ fn inline_web_preview(html: &str) -> gtk4::Widget {
 }
 
 #[cfg(not(feature = "web-portal"))]
-fn inline_web_preview(html: &str) -> gtk4::Widget {
-    let _ = html;
-    let lbl = gtk4::Label::new(Some(
-        "Live HTML preview needs the web-portal (WebKitGTK) build. Use the Code tab.",
-    ));
+fn inline_web_preview(html: &str, on_expand: &PreviewCallback) -> gtk4::Widget {
+    let box_root = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+    box_root.set_halign(gtk4::Align::Center);
+    box_root.set_valign(gtk4::Align::Center);
+    box_root.set_margin_top(24);
+    box_root.set_margin_bottom(24);
+    box_root.set_margin_start(16);
+    box_root.set_margin_end(16);
+
+    #[cfg(target_os = "windows")]
+    let desc_text = "Render this HTML artifact live inside the WebView2 Preview panel or open it in your default browser.";
+    #[cfg(not(target_os = "windows"))]
+    let desc_text = "Open this HTML document in your default browser for full live rendering.";
+
+    let lbl = gtk4::Label::new(Some(desc_text));
     lbl.add_css_class("artifact-meta");
-    lbl.set_margin_top(24);
-    lbl.set_margin_bottom(24);
-    lbl.upcast()
+    lbl.set_wrap(true);
+    lbl.set_justify(gtk4::Justification::Center);
+
+    let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    actions.set_halign(gtk4::Align::Center);
+
+    #[cfg(target_os = "windows")]
+    {
+        let live_btn = gtk4::Button::with_label("Open Live Preview");
+        live_btn.add_css_class("suggested-action");
+        let cb = on_expand.clone();
+        let html_owned = html.to_string();
+        live_btn.connect_clicked(move |_| {
+            cb(PreviewKind::Html, "artifact.html".to_string(), html_owned.clone());
+        });
+        actions.append(&live_btn);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = on_expand;
+
+    let browser_btn = gtk4::Button::with_label("Open in Browser");
+    browser_btn.add_css_class("hypr-action-pill");
+    let html_browser = html.to_string();
+    browser_btn.connect_clicked(move |_| {
+        crate::ui::open_html_in_browser(&html_browser, "artifact");
+    });
+    actions.append(&browser_btn);
+
+    box_root.append(&lbl);
+    box_root.append(&actions);
+    box_root.upcast()
 }
 
 fn build_table_card(headers: &[String], rows: &[Vec<String>]) -> gtk4::Frame {

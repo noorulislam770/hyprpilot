@@ -1,6 +1,6 @@
 use gtk4::prelude::*;
 use std::cell::RefCell;
-#[cfg(feature = "web-portal")]
+#[cfg(any(feature = "web-portal", target_os = "windows"))]
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -11,8 +11,23 @@ pub struct WebPortalPane {
     config: Rc<RefCell<AppConfig>>,
     #[cfg(feature = "web-portal")]
     inner: Rc<RefCell<PortalState>>,
-    #[cfg(feature = "web-portal")]
+    #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
+    win_inner: Rc<RefCell<WinPortalState>>,
+    #[cfg(any(feature = "web-portal", target_os = "windows"))]
     on_portal_change: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
+}
+
+#[cfg(all(target_os = "windows", not(feature = "web-portal")))]
+struct WinPortalState {
+    data_dir: std::path::PathBuf,
+    stack: gtk4::Stack,
+    views: HashMap<String, crate::ui::win_webview::WinWebViewHost>,
+    urls: HashMap<String, String>,
+    buttons: HashMap<String, gtk4::ToggleButton>,
+    tab_bar: gtk4::Box,
+    active_id: String,
+    url_label: gtk4::Label,
+    syncing: bool,
 }
 
 #[cfg(feature = "web-portal")]
@@ -203,7 +218,150 @@ impl WebPortalPane {
             pane
         }
 
-        #[cfg(not(feature = "web-portal"))]
+        #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
+        {
+            let data_dir = crate::storage::config::data_dir().join("webdata").join("webview2");
+            let _ = std::fs::create_dir_all(&data_dir);
+
+            let top_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+            top_bar.add_css_class("portal-tab-bar");
+
+            let tab_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+            let scroller = gtk4::ScrolledWindow::new();
+            scroller.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Never);
+            scroller.set_hexpand(true);
+            scroller.set_child(Some(&tab_bar));
+
+            let back_btn = gtk4::Button::from_icon_name("hp-chevron-left-symbolic");
+            back_btn.set_tooltip_text(Some("Back"));
+            back_btn.add_css_class("flat");
+            back_btn.add_css_class("hypr-header-action");
+
+            let fwd_btn = gtk4::Button::from_icon_name("hp-chevron-right-symbolic");
+            fwd_btn.set_tooltip_text(Some("Forward"));
+            fwd_btn.add_css_class("flat");
+            fwd_btn.add_css_class("hypr-header-action");
+
+            let reload_btn = gtk4::Button::from_icon_name("hp-refresh-symbolic");
+            reload_btn.set_tooltip_text(Some("Reload Portal"));
+            reload_btn.add_css_class("flat");
+            reload_btn.add_css_class("hypr-header-action");
+
+            let open_ext_btn = gtk4::Button::from_icon_name("hp-external-link-symbolic");
+            open_ext_btn.set_tooltip_text(Some("Open current URL in external browser"));
+            open_ext_btn.add_css_class("flat");
+            open_ext_btn.add_css_class("hypr-header-action");
+
+            let url_label = gtk4::Label::new(None);
+            url_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            url_label.set_max_width_chars(30);
+
+            let url_btn = gtk4::Button::new();
+            url_btn.add_css_class("flat");
+            url_btn.add_css_class("hypr-url-pill");
+            url_btn.set_tooltip_text(Some("Click to copy current URL"));
+            url_btn.set_child(Some(&url_label));
+
+            top_bar.append(&scroller);
+            top_bar.append(&url_btn);
+            top_bar.append(&back_btn);
+            top_bar.append(&fwd_btn);
+            top_bar.append(&reload_btn);
+            top_bar.append(&open_ext_btn);
+
+            let stack = gtk4::Stack::new();
+            stack.set_vexpand(true);
+            stack.set_hexpand(true);
+
+            root.append(&top_bar);
+            root.append(&stack);
+
+            let active_id = {
+                let cfg = config.borrow();
+                if cfg.portals.iter().any(|p| p.id == cfg.active_portal_id) {
+                    cfg.active_portal_id.clone()
+                } else {
+                    cfg.portals.first().map(|p| p.id.clone()).unwrap_or_default()
+                }
+            };
+
+            let win_inner = Rc::new(RefCell::new(WinPortalState {
+                data_dir,
+                stack,
+                views: HashMap::new(),
+                urls: HashMap::new(),
+                buttons: HashMap::new(),
+                tab_bar,
+                active_id,
+                url_label,
+                syncing: false,
+            }));
+
+            let pane = Self {
+                root,
+                config,
+                win_inner: win_inner.clone(),
+                on_portal_change: Rc::new(RefCell::new(None)),
+            };
+            pane.rebuild_tabs();
+
+            {
+                let st_ref = win_inner.clone();
+                url_btn.connect_clicked(move |_| {
+                    let st = st_ref.borrow();
+                    if let Some(host) = st.views.get(&st.active_id) {
+                        if let Some(url) = host.current_url() {
+                            crate::ui::copy_to_clipboard(&url);
+                        }
+                    }
+                });
+            }
+            {
+                let st_ref = win_inner.clone();
+                back_btn.connect_clicked(move |_| {
+                    let st = st_ref.borrow();
+                    if let Some(host) = st.views.get(&st.active_id) {
+                        host.go_back();
+                    }
+                });
+            }
+            {
+                let st_ref = win_inner.clone();
+                fwd_btn.connect_clicked(move |_| {
+                    let st = st_ref.borrow();
+                    if let Some(host) = st.views.get(&st.active_id) {
+                        host.go_forward();
+                    }
+                });
+            }
+            {
+                let st_ref = win_inner.clone();
+                reload_btn.connect_clicked(move |_| {
+                    let st = st_ref.borrow();
+                    if let Some(host) = st.views.get(&st.active_id) {
+                        host.reload();
+                    }
+                });
+            }
+            {
+                let st_ref = win_inner.clone();
+                open_ext_btn.connect_clicked(move |_| {
+                    let st = st_ref.borrow();
+                    let url = st
+                        .views
+                        .get(&st.active_id)
+                        .and_then(|h| h.current_url())
+                        .or_else(|| st.urls.get(&st.active_id).cloned());
+                    if let Some(u) = url {
+                        crate::ui::open_uri_external(&u);
+                    }
+                });
+            }
+
+            pane
+        }
+
+        #[cfg(not(any(feature = "web-portal", target_os = "windows")))]
         {
             use libadwaita::prelude::*;
             let scroller = gtk4::ScrolledWindow::new();
@@ -259,11 +417,11 @@ impl WebPortalPane {
     }
 
     pub fn set_on_portal_change<F: Fn(&str) + 'static>(&self, cb: F) {
-        #[cfg(feature = "web-portal")]
+        #[cfg(any(feature = "web-portal", target_os = "windows"))]
         {
             *self.on_portal_change.borrow_mut() = Some(Rc::new(cb));
         }
-        #[cfg(not(feature = "web-portal"))]
+        #[cfg(not(any(feature = "web-portal", target_os = "windows")))]
         {
             let _ = cb;
         }
@@ -274,6 +432,11 @@ impl WebPortalPane {
         {
             let active = self.inner.borrow().active_id.clone();
             Self::activate_portal(&self.inner, &self.config, &self.on_portal_change, &active);
+        }
+        #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
+        {
+            let active = self.win_inner.borrow().active_id.clone();
+            Self::activate_win_portal(&self.win_inner, &self.config, &self.on_portal_change, &active);
         }
     }
 
@@ -341,7 +504,71 @@ impl WebPortalPane {
                 Self::activate_portal(&self.inner, &self.config, &self.on_portal_change, &target);
             }
         }
-        #[cfg(not(feature = "web-portal"))]
+        #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
+        {
+            let portals = self.config.borrow().portals.clone();
+            {
+                let mut st = self.win_inner.borrow_mut();
+                while let Some(child) = st.tab_bar.first_child() {
+                    st.tab_bar.remove(&child);
+                }
+                st.buttons.clear();
+                st.urls.clear();
+                for p in &portals {
+                    st.urls.insert(p.id.clone(), p.url.clone());
+                }
+                let removed: Vec<String> = st
+                    .views
+                    .keys()
+                    .filter(|k| !st.urls.contains_key(*k))
+                    .cloned()
+                    .collect();
+                for dead_id in removed {
+                    if let Some(host) = st.views.remove(&dead_id) {
+                        host.set_visible(false);
+                        st.stack.remove(&host.widget);
+                    }
+                }
+            }
+
+            for portal in portals {
+                let btn = gtk4::ToggleButton::with_label(&portal.name);
+                btn.add_css_class("flat");
+                btn.add_css_class("hypr-portal-tab");
+                btn.set_tooltip_text(Some(&format!("Switch to {} ({})", portal.name, portal.url)));
+                let pid = portal.id.clone();
+                let st_ref = self.win_inner.clone();
+                let cfg_ref = self.config.clone();
+                let cb_ref = self.on_portal_change.clone();
+                btn.connect_clicked(move |b| {
+                    if st_ref.borrow().syncing {
+                        return;
+                    }
+                    if b.is_active() {
+                        Self::activate_win_portal(&st_ref, &cfg_ref, &cb_ref, &pid);
+                    } else if st_ref.borrow().active_id == pid {
+                        b.set_active(true);
+                    }
+                });
+                let mut st = self.win_inner.borrow_mut();
+                st.tab_bar.append(&btn);
+                st.buttons.insert(portal.id, btn);
+            }
+
+            let (target, had_views) = {
+                let st = self.win_inner.borrow();
+                let t = if st.urls.contains_key(&st.active_id) {
+                    st.active_id.clone()
+                } else {
+                    st.urls.keys().next().cloned().unwrap_or_default()
+                };
+                (t, !st.views.is_empty())
+            };
+            if had_views && !target.is_empty() {
+                Self::activate_win_portal(&self.win_inner, &self.config, &self.on_portal_change, &target);
+            }
+        }
+        #[cfg(not(any(feature = "web-portal", target_os = "windows")))]
         {
             let _ = &self.config;
         }
@@ -449,6 +676,65 @@ impl WebPortalPane {
             st.buttons
                 .iter()
                 .map(|(btn_id, btn)| (btn.clone(), btn_id == id))
+                .collect()
+        };
+
+        for (btn, should_be_active) in button_updates {
+            if btn.is_active() != should_be_active {
+                btn.set_active(should_be_active);
+            }
+        }
+        inner.borrow_mut().syncing = false;
+        config.borrow_mut().active_portal_id = id.to_string();
+        if let Some(cb) = on_portal_change.borrow().as_ref() {
+            cb(id);
+        }
+    }
+
+    #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
+    fn activate_win_portal(
+        inner: &Rc<RefCell<WinPortalState>>,
+        config: &Rc<RefCell<AppConfig>>,
+        on_portal_change: &Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
+        id: &str,
+    ) {
+        let need_create = {
+            let st = inner.borrow();
+            !st.views.contains_key(id) && st.urls.contains_key(id)
+        };
+        if need_create {
+            let (url, data_dir) = {
+                let st = inner.borrow();
+                (
+                    st.urls.get(id).cloned().unwrap_or_default(),
+                    st.data_dir.clone(),
+                )
+            };
+            let host = crate::ui::win_webview::WinWebViewHost::new(Some(data_dir), false);
+            host.load_url(&url);
+            let mut st = inner.borrow_mut();
+            st.stack.add_named(&host.widget, Some(id));
+            st.views.insert(id.to_string(), host);
+        }
+
+        let button_updates: Vec<(gtk4::ToggleButton, bool)> = {
+            let mut st = inner.borrow_mut();
+            st.syncing = true;
+            st.active_id = id.to_string();
+            st.stack.set_visible_child_name(id);
+            for (vid, host) in &st.views {
+                host.set_visible(vid == id);
+            }
+            let display_url = st
+                .views
+                .get(id)
+                .and_then(|h| h.current_url())
+                .or_else(|| st.urls.get(id).cloned())
+                .unwrap_or_default();
+            st.url_label.set_text(&display_url);
+            st.buttons
+                .iter()
+                .map(|(bid, btn)| (btn.clone(), bid == id))
                 .collect()
         };
 

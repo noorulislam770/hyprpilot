@@ -102,5 +102,27 @@ while [[ -s "$QUEUE_FILE" ]]; do
     mv -f "$NEXT_FILE" "$QUEUE_FILE"
 done
 
+# Bundle WebView2Loader.dll (required by webview2-com-sys on x86_64-pc-windows-gnu)
+CARGO_HOME_DIR="${CARGO_HOME:-$HOME/.cargo}"
+WEBVIEW2_DLL=""
+for candidate in \
+    "${BIN_DIR}/WebView2Loader.dll" \
+    "${BIN_DIR}/deps/WebView2Loader.dll" \
+    "${PREFIX}/bin/WebView2Loader.dll"; do
+    if [[ -f "$candidate" ]]; then
+        WEBVIEW2_DLL="$candidate"
+        break
+    fi
+done
+if [[ -z "$WEBVIEW2_DLL" ]]; then
+    WEBVIEW2_DLL="$(find "${BIN_DIR}/build" "${CARGO_HOME_DIR}/registry/src" -type f -path '*/x64/WebView2Loader.dll' 2>/dev/null | head -n1 || true)"
+fi
+if [[ -n "$WEBVIEW2_DLL" && -f "$WEBVIEW2_DLL" ]]; then
+    echo "==> Bundling WebView2Loader.dll from ${WEBVIEW2_DLL}..."
+    cp -f "$WEBVIEW2_DLL" "${OUT_DIR}/WebView2Loader.dll"
+else
+    echo "Warning: WebView2Loader.dll not found in build/cargo cache" >&2
+fi
+
 DLL_COUNT="$(ls -1 "${OUT_DIR}"/*.dll 2>/dev/null | wc -l)"
 echo "==> Bundled Windows GTK4 package in ${OUT_DIR} (${DLL_COUNT} DLLs)"
