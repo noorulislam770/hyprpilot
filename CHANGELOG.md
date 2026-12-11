@@ -10,6 +10,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.18.0] - 2026-12-11
+
+Windows GUI Startup Fix, Interactive TUI API Key Manager, Provider Key Dimming & Model Token-Tier Colors (Fixes #4, Fixes #3).
+
+### Fixed
+
+- **Windows GTK4 GUI Startup & Runtime Paths (`src/main.rs`, `scripts/bundle-windows-gtk.sh`)** (Fixes #4):
+  - Added `configure_windows_gtk_runtime()` on Windows before GTK4/GLib initializes: sets `GSETTINGS_SCHEMA_DIR`, `XDG_DATA_DIRS`, `GDK_PIXBUF_MODULEDIR`, and rewrites `loaders.cache` with absolute paths into `GDK_PIXBUF_MODULE_FILE` so `hyprpilot.exe` launches cleanly from any working directory, PATH, or Start Menu shortcut.
+  - Defaults `GSK_RENDERER=cairo` on Windows (when unset) to prevent OpenGL/WGL/Vulkan driver crashes on laptops and virtualized GPUs.
+  - Fixed `scripts/bundle-windows-gtk.sh` `loaders.cache` prefix stripping for MSYS2 Windows paths and added `%LOCALAPPDATA%\hyprpilot\gui-startup.log` panic logging.
+
+### Added
+
+- **Interactive TUI API Key Manager (`:keys` / `:apikey`, `src/bin/hyprpilot-tui.rs`, `src/storage/config.rs`)** (Fixes #4):
+  - Added `Modal::ApiKeys` displaying every provider, masked key status (`✓ sk-a••••9x2z`, `○ Local`, `✗ No API key`), and the exact `config.toml` storage path.
+  - Supports inline masked/revealed key editing (`Enter`/`e`, `Tab` to reveal/mask, `d` to clear) and direct access via `:keys` or pressing `a` inside the Provider Picker (`Ctrl+P`).
+- **Dimmed Unconfigured Providers & Color-Coded Model Tiers (`src/ai/models.rs`, `src/ui/native_chat.rs`, `src/bin/hyprpilot-tui.rs`, `assets/style*.css`)** (Fixes #3):
+  - Added `ModelTier` (`Free`, `Fast`, `Standard`, `Flagship`) and `classify_model_tier()` shared between GUI and TUI.
+  - Providers without a configured API key are now visually grayed out with a `No key` / `[no key]` indicator in both the GUI provider dropdown and TUI Provider Picker.
+  - Models are color-coded with tier badges (`Free` emerald, `Fast` sky blue, `Std` neutral, `Heavy` amber) in both GUI and TUI model pickers.
+
+---
+
 ## [0.17.0] - 2026-12-11
 
 Embedded Microsoft Edge WebView2 HTML Rendering & Web Portals on Windows.

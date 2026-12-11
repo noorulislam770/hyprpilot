@@ -4,6 +4,14 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.18.0` — Windows GUI Startup Fix, TUI `:keys` Modal, Provider Dimming & Model Tier Colors (2026-12-11, Antigravity)
+
+- **Windows GUI Launch Fix (`src/main.rs`, `scripts/bundle-windows-gtk.sh`)** (Fixes #4): Configured `GSETTINGS_SCHEMA_DIR`, `XDG_DATA_DIRS`, `GDK_PIXBUF_MODULEDIR`, absolute-path `GDK_PIXBUF_MODULE_FILE`, `GSK_RENDERER=cairo` default, and `gui-startup.log` panic hook on Windows.
+- **TUI Interactive API Keys Modal (`src/bin/hyprpilot-tui.rs`, `src/storage/config.rs`)** (Fixes #4): Added `Modal::ApiKeys` (`:keys`, or `a` in Provider Picker) showing `config.toml` storage path, masked key previews, and inline masked/revealed key editing.
+- **Provider Dimming & Model Tier Colors (`src/ai/models.rs`, `src/ui/native_chat.rs`, `src/bin/hyprpilot-tui.rs`, `assets/style*.css`)** (Fixes #3): Grayed out unconfigured providers with `No key` badges and color-coded models by token/cost tier (`Free`, `Fast`, `Std`, `Heavy`) across both GUI and TUI.
+
+---
+
 ## `v0.17.0` — Embedded Microsoft Edge WebView2 on Windows (2026-12-11, Antigravity)
 
 - **Windows WebView2 Host (`src/ui/win_webview.rs`, `Cargo.toml`, `scripts/bundle-windows-gtk.sh`)**: Added `WinWebViewHost` (`gdk4-win32` + `raw-window-handle` + `wry` 0.50) to embed native Chromium WebView2 child windows inside the GTK4 `HWND` with automatic DPI-aware bounds/visibility syncing and `WebView2Loader.dll` bundling in MSYS2 UCRT64 releases.

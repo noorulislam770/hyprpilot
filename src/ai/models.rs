@@ -380,4 +380,78 @@ mod tests {
             Some("claude-3-5-haiku-latest")
         );
     }
+
+    #[test]
+    fn classifies_model_tiers_accurately() {
+        assert_eq!(classify_model_tier("deepseek/deepseek-r1:free"), ModelTier::Free);
+        assert_eq!(classify_model_tier("gpt-4.1-mini"), ModelTier::Fast);
+        assert_eq!(classify_model_tier("gemini-2.5-flash-lite"), ModelTier::Fast);
+        assert_eq!(classify_model_tier("claude-3-5-haiku-latest"), ModelTier::Fast);
+        assert_eq!(classify_model_tier("claude-sonnet-4-5"), ModelTier::Standard);
+        assert_eq!(classify_model_tier("claude-opus-4-6"), ModelTier::Flagship);
+        assert_eq!(classify_model_tier("o3-pro"), ModelTier::Flagship);
+        assert_eq!(classify_model_tier("deepseek-reasoner"), ModelTier::Flagship);
+    }
+}
+
+/// Relative token / cost footprint tier for a model, used to color-code model pickers
+/// consistently across both the GTK4 GUI and the Ratatui TUI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelTier {
+    /// Zero-cost / `:free` / local models.
+    Free,
+    /// Lightweight, low-latency, low-token-cost models (mini, nano, flash, haiku, 8b).
+    Fast,
+    /// General-purpose mid-tier models (sonnet, 4o, gpt-4.1, deepseek-chat).
+    Standard,
+    /// Heavy flagship or reasoning models with higher token usage (opus, o1/o3/o4, r1, reasoner, thinking).
+    Flagship,
+}
+
+impl ModelTier {
+    pub fn label(self) -> &'static str {
+        match self {
+            ModelTier::Free => "Free",
+            ModelTier::Fast => "Fast",
+            ModelTier::Standard => "Std",
+            ModelTier::Flagship => "Heavy",
+        }
+    }
+}
+
+/// Classifies a model identifier into a [`ModelTier`] based on its token/cost profile.
+pub fn classify_model_tier(model_id: &str) -> ModelTier {
+    let id = model_id.to_lowercase();
+    if id.ends_with(":free") || id.contains("free") {
+        return ModelTier::Free;
+    }
+    if id.contains("nano")
+        || id.contains("lite")
+        || id.contains("mini")
+        || id.contains("haiku")
+        || id.contains("flash")
+        || id.contains("instant")
+        || id.contains("8b")
+        || id.contains("7b")
+        || id.contains("3b")
+        || id.contains("small")
+    {
+        return ModelTier::Fast;
+    }
+    if id.contains("opus")
+        || id.contains("reasoner")
+        || id.contains("thinking")
+        || id.contains("ultra")
+        || id.contains("405b")
+        || id.contains("o1")
+        || id.contains("o3")
+        || id.contains("o4")
+        || id.contains("-r1")
+        || id.contains("/r1")
+        || id.contains("gpt-5")
+        || id.contains("pro")
+    {
+        return ModelTier::Flagship;
+    }
+    ModelTier::Standard
 }

@@ -17,6 +17,9 @@ use hyprpilot::ui::{
 };
 
 fn main() -> Result<()> {
+    #[cfg(target_os = "windows")]
+    configure_windows_gtk_runtime();
+
     let args: Vec<String> = std::env::args().collect();
     let mut initial_preview: Option<String> = None;
     match args.get(1).map(|s| s.as_str()) {
@@ -115,4 +118,97 @@ fn main() -> Result<()> {
         anyhow::bail!("GTK application exited with code {exit_num}");
     }
     Ok(())
+}
+
+/// Configures bundled GTK4/GLib/GDK-Pixbuf environment paths on Windows before GTK initializes.
+///
+/// Portable Windows builds ship `share/glib-2.0/schemas`, `lib/gdk-pixbuf-2.0`, and DLLs next to
+/// `hyprpilot.exe`. Without setting these variables explicitly, launching `hyprpilot.exe` from
+/// another working directory (or via PATH/Start Menu) causes GLib/GTK4 to abort looking for
+/// MSYS2 build-machine paths, or crash on incompatible WGL/Vulkan drivers.
+#[cfg(target_os = "windows")]
+fn configure_windows_gtk_runtime() {
+    use std::path::PathBuf;
+
+    // Default to the rock-solid Cairo GSK renderer on Windows unless the user overrides it,
+    // avoiding OpenGL/WGL/Vulkan driver crashes on laptops and virtualized GPUs.
+    if std::env::var_os("GSK_RENDERER").is_none() {
+        // SAFETY: Called at the very beginning of `main()` before any threads or GTK init.
+        unsafe { std::env::set_var("GSK_RENDERER", "cairo") };
+    }
+
+    let Some(exe_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+    else {
+        return;
+    };
+
+    let schemas_dir = exe_dir.join("share").join("glib-2.0").join("schemas");
+    if schemas_dir.is_dir() && std::env::var_os("GSETTINGS_SCHEMA_DIR").is_none() {
+        unsafe { std::env::set_var("GSETTINGS_SCHEMA_DIR", &schemas_dir) };
+    }
+
+    let share_dir = exe_dir.join("share");
+    if share_dir.is_dir() && std::env::var_os("XDG_DATA_DIRS").is_none() {
+        unsafe { std::env::set_var("XDG_DATA_DIRS", &share_dir) };
+    }
+
+    // Resolve gdk-pixbuf loaders.cache with absolute paths so SVG/PNG icons load from any cwd.
+    let pixbuf_base = exe_dir.join("lib").join("gdk-pixbuf-2.0");
+    if let Ok(entries) = std::fs::read_dir(&pixbuf_base) {
+        for entry in entries.flatten() {
+            let ver_dir = entry.path();
+            let loaders_dir = ver_dir.join("loaders");
+            let cache_src = ver_dir.join("loaders.cache");
+            if loaders_dir.is_dir() && std::env::var_os("GDK_PIXBUF_MODULEDIR").is_none() {
+                unsafe { std::env::set_var("GDK_PIXBUF_MODULEDIR", &loaders_dir) };
+            }
+            if cache_src.is_file() && std::env::var_os("GDK_PIXBUF_MODULE_FILE").is_none() {
+                if let Ok(raw) = std::fs::read_to_string(&cache_src) {
+                    let abs_prefix = exe_dir.to_string_lossy().replace('\\', "/");
+                    let abs_prefix = abs_prefix.trim_end_matches('/');
+                    let rewritten: String = raw
+                        .lines()
+                        .map(|line| {
+                            if let Some(rest) = line.strip_prefix("\"lib/gdk-pixbuf-2.0/") {
+                                format!("\"{abs_prefix}/lib/gdk-pixbuf-2.0/{rest}")
+                            } else {
+                                line.to_string()
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    let runtime_dir = hyprpilot::storage::config::state_dir();
+                    let _ = std::fs::create_dir_all(&runtime_dir);
+                    let runtime_cache: PathBuf = runtime_dir.join("loaders.cache");
+                    if std::fs::write(&runtime_cache, rewritten).is_ok() {
+                        unsafe { std::env::set_var("GDK_PIXBUF_MODULE_FILE", &runtime_cache) };
+                    } else {
+                        unsafe { std::env::set_var("GDK_PIXBUF_MODULE_FILE", &cache_src) };
+                    }
+                }
+            }
+            break;
+        }
+    }
+
+    // Install a panic hook that appends crash details to gui-startup.log for diagnostics.
+    let log_path = hyprpilot::storage::config::state_dir().join("gui-startup.log");
+    let prev_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if let Some(parent) = log_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let msg = format!(
+            "[{}] PANIC: {info}\n",
+            chrono::Utc::now().to_rfc3339()
+        );
+        let _ = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)
+            .and_then(|mut f| std::io::Write::write_all(&mut f, msg.as_bytes()));
+        prev_hook(info);
+    }));
 }

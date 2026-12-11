@@ -70,7 +70,7 @@ pub fn wire_messages_from_db(msgs: Vec<ChatMessage>) -> Vec<WireMessage>
 
 - **What it does**: Converts stored messages into wire messages, decoding per-response stats.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-434), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-1839)
+- **Called by**: [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-434), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-1941)
 
 <a id="fn-src-daemon-rs-daemoncmd-mutates_config-223"></a>
 
@@ -93,7 +93,7 @@ fn refresh_configs_from_disk(&mut self)
 ```
 
 - **What it does**: Re-reads `config.toml` and `tui.toml`; a file that fails to load keeps the in-memory copy.
-- **Calls**: [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-424), [`TuiConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-load-377)
+- **Calls**: [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-447), [`TuiConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-load-400)
 - **Called by**: [`spawn_daemon_fetch`](#fn-src-daemon-rs-spawn_daemon_fetch-821), [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-873), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1259), [`regenerate_in_daemon`](#fn-src-daemon-rs-regenerate_in_daemon-1382)
 
 <a id="fn-src-daemon-rs-daemoncore-save_app_config-325"></a>
@@ -105,7 +105,7 @@ fn save_app_config(&self)
 ```
 
 - **What it does**: Persists configuration/state for `save app config` on `DaemonCore`; calls `AppConfig::save`.
-- **Calls**: [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-475)
+- **Calls**: [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-498)
 - **Called by**: [`spawn_daemon_fetch`](#fn-src-daemon-rs-spawn_daemon_fetch-821), [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-873)
 
 <a id="fn-src-daemon-rs-daemoncore-save_tui_config-331"></a>
@@ -117,7 +117,7 @@ fn save_tui_config(&self)
 ```
 
 - **What it does**: Persists configuration/state for `save tui config` on `DaemonCore`; calls `TuiConfig::save`.
-- **Calls**: [`TuiConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-save-413)
+- **Calls**: [`TuiConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-save-436)
 - **Called by**: [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-873)
 
 <a id="fn-src-daemon-rs-daemoncore-new-337"></a>
@@ -141,7 +141,7 @@ fn global_state(&self) -> GlobalState
 ```
 
 - **What it does**: Executes `global state` on `DaemonCore`; calls `AppConfig::active_provider`, `HistoryDb::list_conversations`.
-- **Calls**: [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-483), [`HistoryDb::list_conversations`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-list_conversations-237)
+- **Calls**: [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-506), [`HistoryDb::list_conversations`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-list_conversations-237)
 - **Called by**: [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-490), [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-873)
 
 <a id="fn-src-daemon-rs-daemoncore-conversation_view-434"></a>
@@ -285,7 +285,7 @@ pub fn run_daemon() -> Result<()>
 ```
 
 - **What it does**: Executes `run daemon`; calls `HistoryDb::checkpoint_wal`, `daemon_socket_path`, `ensure_private_dir`, `try_acquire_pid_lock`.
-- **Calls**: [`HistoryDb::checkpoint_wal`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-checkpoint_wal-130), [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-292), [`ensure_private_dir`](#fn-src-daemon-rs-ensure_private_dir-590), [`try_acquire_pid_lock`](#fn-src-daemon-rs-try_acquire_pid_lock-556), [`daemon_binary_replaced`](#fn-src-daemon-rs-daemon_binary_replaced-1619), [`AppConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load_or_recover-465), [`TuiConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-load_or_recover-403), [`HistoryDb::open_default`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-open_default-36), [`build_http_client`](../ai_and_preview/index.html#fn-src-ai-mod-rs-build_http_client-18), [`DaemonCore::new`](#fn-src-daemon-rs-daemoncore-new-337), [`maybe_trigger_daemon_fetch`](#fn-src-daemon-rs-maybe_trigger_daemon_fetch-800), [`trigger_daemon_shutdown`](#fn-src-daemon-rs-trigger_daemon_shutdown-602), [`quit_allowed`](#fn-src-daemon-rs-quit_allowed-597), [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-873)
+- **Calls**: [`HistoryDb::checkpoint_wal`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-checkpoint_wal-130), [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-315), [`ensure_private_dir`](#fn-src-daemon-rs-ensure_private_dir-590), [`try_acquire_pid_lock`](#fn-src-daemon-rs-try_acquire_pid_lock-556), [`daemon_binary_replaced`](#fn-src-daemon-rs-daemon_binary_replaced-1619), [`AppConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load_or_recover-488), [`TuiConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-load_or_recover-426), [`HistoryDb::open_default`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-open_default-36), [`build_http_client`](../ai_and_preview/index.html#fn-src-ai-mod-rs-build_http_client-18), [`DaemonCore::new`](#fn-src-daemon-rs-daemoncore-new-337), [`maybe_trigger_daemon_fetch`](#fn-src-daemon-rs-maybe_trigger_daemon_fetch-800), [`trigger_daemon_shutdown`](#fn-src-daemon-rs-trigger_daemon_shutdown-602), [`quit_allowed`](#fn-src-daemon-rs-quit_allowed-597), [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-873)
 - **Called by**: [`src/bin/hyprpilotd.rs::main`](#fn-src-bin-hyprpilotd-rs-main-3)
 
 <a id="fn-src-daemon-rs-maybe_trigger_daemon_fetch-800"></a>
@@ -297,7 +297,7 @@ fn maybe_trigger_daemon_fetch( core: &Arc<Mutex<DaemonCore>>, runtime: &Arc<Runt
 ```
 
 - **What it does**: Executes `maybe trigger daemon fetch`; calls `AppConfig::active_provider`, `AuthMode::requires_token`, `spawn_daemon_fetch`.
-- **Calls**: [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-483), [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35), [`spawn_daemon_fetch`](#fn-src-daemon-rs-spawn_daemon_fetch-821)
+- **Calls**: [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-506), [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35), [`spawn_daemon_fetch`](#fn-src-daemon-rs-spawn_daemon_fetch-821)
 - **Called by**: [`run_daemon`](#fn-src-daemon-rs-run_daemon-630), [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-873)
 
 <a id="fn-src-daemon-rs-spawn_daemon_fetch-821"></a>
@@ -321,7 +321,7 @@ fn handle_daemon_cmd( core: &Arc<Mutex<DaemonCore>>, runtime: &Arc<Runtime>, htt
 ```
 
 - **What it does**: Dispatches and processes `handle daemon cmd`; calls `DaemonCmd::mutates_config`, `DaemonCore::global_state`, `DaemonCore::conversation_view`, `DaemonCore::send_to_client`.
-- **Calls**: [`DaemonCmd::mutates_config`](#fn-src-daemon-rs-daemoncmd-mutates_config-223), [`DaemonCore::global_state`](#fn-src-daemon-rs-daemoncore-global_state-356), [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-434), [`DaemonCore::send_to_client`](#fn-src-daemon-rs-daemoncore-send_to_client-495), [`DaemonCore::set_client_view`](#fn-src-daemon-rs-daemoncore-set_client_view-507), [`HistoryDb::get_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_conversation-149), [`HistoryDb::branch_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-branch_conversation-297), [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-490), [`HistoryDb::delete_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-delete_conversation-321), [`HistoryDb::rename_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-rename_conversation-158), [`HistoryDb::set_conversation_pinned`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-set_conversation_pinned-170), [`DaemonCore::save_app_config`](#fn-src-daemon-rs-daemoncore-save_app_config-325), [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35), [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-483), [`DaemonCore::refresh_configs_from_disk`](#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-313), [`DaemonCore::save_tui_config`](#fn-src-daemon-rs-daemoncore-save_tui_config-331), [`TuiConfig::current_layout`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-current_layout-339), [`TuiConfig::apply_layout`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-apply_layout-347), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1259), [`regenerate_in_daemon`](#fn-src-daemon-rs-regenerate_in_daemon-1382), [`maybe_trigger_daemon_fetch`](#fn-src-daemon-rs-maybe_trigger_daemon_fetch-800), [`spawn_daemon_fetch`](#fn-src-daemon-rs-spawn_daemon_fetch-821), [`TuiConfig::normalize_layout_name`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-normalize_layout_name-331)
+- **Calls**: [`DaemonCmd::mutates_config`](#fn-src-daemon-rs-daemoncmd-mutates_config-223), [`DaemonCore::global_state`](#fn-src-daemon-rs-daemoncore-global_state-356), [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-434), [`DaemonCore::send_to_client`](#fn-src-daemon-rs-daemoncore-send_to_client-495), [`DaemonCore::set_client_view`](#fn-src-daemon-rs-daemoncore-set_client_view-507), [`HistoryDb::get_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_conversation-149), [`HistoryDb::branch_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-branch_conversation-297), [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-490), [`HistoryDb::delete_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-delete_conversation-321), [`HistoryDb::rename_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-rename_conversation-158), [`HistoryDb::set_conversation_pinned`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-set_conversation_pinned-170), [`DaemonCore::save_app_config`](#fn-src-daemon-rs-daemoncore-save_app_config-325), [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35), [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-506), [`DaemonCore::refresh_configs_from_disk`](#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-313), [`DaemonCore::save_tui_config`](#fn-src-daemon-rs-daemoncore-save_tui_config-331), [`TuiConfig::current_layout`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-current_layout-362), [`TuiConfig::apply_layout`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-apply_layout-370), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1259), [`regenerate_in_daemon`](#fn-src-daemon-rs-regenerate_in_daemon-1382), [`maybe_trigger_daemon_fetch`](#fn-src-daemon-rs-maybe_trigger_daemon_fetch-800), [`spawn_daemon_fetch`](#fn-src-daemon-rs-spawn_daemon_fetch-821), [`TuiConfig::normalize_layout_name`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-normalize_layout_name-354)
 - **Called by**: [`run_daemon`](#fn-src-daemon-rs-run_daemon-630)
 
 <a id="fn-src-daemon-rs-start_prompt_in_daemon-1259"></a>
@@ -333,7 +333,7 @@ fn start_prompt_in_daemon( core: &Arc<Mutex<DaemonCore>>, runtime: &Arc<Runtime>
 ```
 
 - **What it does**: Executes `start prompt in daemon`; calls `DaemonCore::refresh_configs_from_disk`, `AppConfig::active_provider`, `DaemonCore::broadcast_global`, `HistoryDb::get_conversation`.
-- **Calls**: [`DaemonCore::refresh_configs_from_disk`](#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-313), [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-483), [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-490), [`HistoryDb::get_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_conversation-149), [`HistoryDb::update_conversation_meta`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-update_conversation_meta-178), [`DaemonCore::set_client_view`](#fn-src-daemon-rs-daemoncore-set_client_view-507), [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-434), [`DaemonCore::send_to_client`](#fn-src-daemon-rs-daemoncore-send_to_client-495), [`HistoryDb::create_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-create_conversation-134), [`HistoryDb::add_message_with_meta`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-add_message_with_meta-204), [`HistoryDb::get_messages`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_messages-269), [`DaemonCore::broadcast`](#fn-src-daemon-rs-daemoncore-broadcast-486), [`AppConfig::effective_system_prompt`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-effective_system_prompt-490), [`derive_title_from_prompt`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-derive_title_from_prompt-359), [`history_for_model`](#fn-src-daemon-rs-history_for_model-1582), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1451)
+- **Calls**: [`DaemonCore::refresh_configs_from_disk`](#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-313), [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-506), [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-490), [`HistoryDb::get_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_conversation-149), [`HistoryDb::update_conversation_meta`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-update_conversation_meta-178), [`DaemonCore::set_client_view`](#fn-src-daemon-rs-daemoncore-set_client_view-507), [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-434), [`DaemonCore::send_to_client`](#fn-src-daemon-rs-daemoncore-send_to_client-495), [`HistoryDb::create_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-create_conversation-134), [`HistoryDb::add_message_with_meta`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-add_message_with_meta-204), [`HistoryDb::get_messages`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_messages-269), [`DaemonCore::broadcast`](#fn-src-daemon-rs-daemoncore-broadcast-486), [`AppConfig::effective_system_prompt`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-effective_system_prompt-513), [`derive_title_from_prompt`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-derive_title_from_prompt-359), [`history_for_model`](#fn-src-daemon-rs-history_for_model-1582), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1451)
 - **Called by**: [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-873)
 
 <a id="fn-src-daemon-rs-regenerate_in_daemon-1382"></a>
@@ -345,7 +345,7 @@ fn regenerate_in_daemon( core: &Arc<Mutex<DaemonCore>>, runtime: &Arc<Runtime>, 
 ```
 
 - **What it does**: Executes `regenerate in daemon`; calls `DaemonCore::refresh_configs_from_disk`, `AppConfig::active_provider`, `HistoryDb::get_conversation`, `HistoryDb::get_messages`.
-- **Calls**: [`DaemonCore::refresh_configs_from_disk`](#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-313), [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-483), [`HistoryDb::get_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_conversation-149), [`HistoryDb::get_messages`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_messages-269), [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-490), [`DaemonCore::broadcast`](#fn-src-daemon-rs-daemoncore-broadcast-486), [`AppConfig::effective_system_prompt`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-effective_system_prompt-490), [`history_for_model`](#fn-src-daemon-rs-history_for_model-1582), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1451)
+- **Calls**: [`DaemonCore::refresh_configs_from_disk`](#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-313), [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-506), [`HistoryDb::get_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_conversation-149), [`HistoryDb::get_messages`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_messages-269), [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-490), [`DaemonCore::broadcast`](#fn-src-daemon-rs-daemoncore-broadcast-486), [`AppConfig::effective_system_prompt`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-effective_system_prompt-513), [`history_for_model`](#fn-src-daemon-rs-history_for_model-1582), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1451)
 - **Called by**: [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-873)
 
 <a id="fn-src-daemon-rs-spawn_stream_task-1451"></a>
@@ -382,7 +382,7 @@ pub fn from_sender(tx: mpsc::UnboundedSender<DaemonCmd>) -> Self
 
 - **What it does**: Executes `from sender` on `DaemonHandle`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-7841)
+- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-8219)
 
 <a id="fn-src-daemon-rs-daemonhandle-send-1607"></a>
 
@@ -429,8 +429,8 @@ pub fn connect_or_spawn_daemon( role: ClientKind, ) -> Result<(DaemonHandle, mps
 ```
 
 - **What it does**: Establishes connection and initializes client state `connect or spawn daemon`; calls `daemon_socket_path`, `ensure_private_dir`, `try_connect_matching_build`, `try_acquire_pid_lock`.
-- **Calls**: [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-292), [`ensure_private_dir`](#fn-src-daemon-rs-ensure_private_dir-590), [`try_connect_matching_build`](#fn-src-daemon-rs-try_connect_matching_build-1746), [`try_acquire_pid_lock`](#fn-src-daemon-rs-try_acquire_pid_lock-556), [`spawn_daemon_process`](#fn-src-daemon-rs-spawn_daemon_process-1788)
-- **Called by**: [`NativeChatPane::connect_daemon_in_background`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-801), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-803), [`TuiClient::poll_connection`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_connection-1074)
+- **Calls**: [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-315), [`ensure_private_dir`](#fn-src-daemon-rs-ensure_private_dir-590), [`try_connect_matching_build`](#fn-src-daemon-rs-try_connect_matching_build-1746), [`try_acquire_pid_lock`](#fn-src-daemon-rs-try_acquire_pid_lock-556), [`spawn_daemon_process`](#fn-src-daemon-rs-spawn_daemon_process-1788)
+- **Called by**: [`NativeChatPane::connect_daemon_in_background`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-903), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-813), [`TuiClient::poll_connection`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_connection-1093)
 
 <a id="fn-src-daemon-rs-read_line_unbuffered-1726"></a>
 

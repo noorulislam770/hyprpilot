@@ -629,6 +629,15 @@ enum Modal {
     Update {
         state: UpdateModalState,
     },
+    ApiKeys {
+        list_state: ListState,
+        /// `(id, name, requires_token, masked_preview)`
+        entries: Vec<(String, String, bool, String)>,
+        editing: bool,
+        input: String,
+        reveal: bool,
+        status: Option<String>,
+    },
 }
 
 /// Owns raw mode + the alternate screen. Created *before* any terminal mode change so an early
@@ -797,6 +806,7 @@ struct TuiClient {
     installed_update_bin: Option<std::path::PathBuf>,
     restart_after_update: Option<std::path::PathBuf>,
     pending_attachments: Vec<hyprpilot::attachments::Attachment>,
+    configured_providers: std::collections::HashSet<String>,
 }
 
 impl TuiClient {
@@ -912,6 +922,15 @@ impl TuiClient {
             installed_update_bin: None,
             restart_after_update: None,
             pending_attachments: Vec::new(),
+            configured_providers: hyprpilot::storage::config::AppConfig::load()
+                .map(|c| {
+                    c.providers
+                        .into_iter()
+                        .filter(|p| p.is_configured())
+                        .map(|p| p.id)
+                        .collect()
+                })
+                .unwrap_or_default(),
         };
         client.send_cmd(DaemonCmd::GetState);
         client.start_update_check(false);
@@ -2927,7 +2946,10 @@ impl TuiClient {
                     }
                 }
             }
-            "guide" | "onboarding" | "apikey" | "apikeys" => {
+            "keys" | "apikey" | "apikeys" | "key" => {
+                self.open_api_keys_modal();
+            }
+            "guide" | "onboarding" => {
                 let cfg_path = hyprpilot::storage::config::config_path();
                 let md = format!(
                     "# HyprPilot Onboarding & API Key Guide\n\n\
@@ -3177,9 +3199,55 @@ impl TuiClient {
         }
     }
 
+    fn refresh_configured_providers(&mut self) {
+        if let Ok(cfg) = hyprpilot::storage::config::AppConfig::load() {
+            self.configured_providers = cfg
+                .providers
+                .into_iter()
+                .filter(|p| p.is_configured())
+                .map(|p| p.id)
+                .collect();
+        }
+    }
+
+    fn open_api_keys_modal(&mut self) {
+        self.modal_filter.clear();
+        self.modal_filter_active = false;
+        let entries: Vec<(String, String, bool, String)> =
+            hyprpilot::storage::config::AppConfig::load()
+                .map(|cfg| {
+                    cfg.providers
+                        .into_iter()
+                        .map(|p| {
+                            let req = p.auth_mode.requires_token();
+                            let masked = p.masked_token();
+                            (p.id, p.name, req, masked)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+        let idx = entries
+            .iter()
+            .position(|(id, _, _, _)| id == &self.snap.provider_id)
+            .unwrap_or(0);
+        let mut list_state = ListState::default();
+        if !entries.is_empty() {
+            list_state.select(Some(idx));
+        }
+        self.modal = Modal::ApiKeys {
+            list_state,
+            entries,
+            editing: false,
+            input: String::new(),
+            reveal: false,
+            status: None,
+        };
+    }
+
     fn open_provider_modal(&mut self) {
         self.modal_filter.clear();
         self.modal_filter_active = false;
+        self.refresh_configured_providers();
         let idx = self
             .snap
             .providers
@@ -3392,6 +3460,137 @@ impl TuiClient {
                 }
                 _ => return,
             }
+        }
+
+        if matches!(self.modal, Modal::ApiKeys { .. }) {
+            let mut save_pair: Option<(String, String)> = None;
+            let mut close = false;
+            if let Modal::ApiKeys {
+                list_state,
+                entries,
+                editing,
+                input,
+                reveal,
+                status,
+            } = &mut self.modal
+            {
+                if *editing {
+                    match code {
+                        KeyCode::Esc => {
+                            *editing = false;
+                            input.clear();
+                            *status = Some("Cancelled".to_string());
+                        }
+                        KeyCode::Tab => {
+                            *reveal = !*reveal;
+                        }
+                        KeyCode::Backspace => {
+                            input.pop();
+                        }
+                        KeyCode::Enter => {
+                            if let Some(idx) = list_state.selected() {
+                                if let Some((id, _, _, _)) = entries.get(idx) {
+                                    save_pair = Some((id.clone(), input.trim().to_string()));
+                                }
+                            }
+                            *editing = false;
+                            input.clear();
+                        }
+                        KeyCode::Char(c) => {
+                            input.push(c);
+                        }
+                        _ => {}
+                    }
+                } else {
+                    match code {
+                        KeyCode::Esc | KeyCode::Char('q') => close = true,
+                        KeyCode::Up | KeyCode::Char('k') => {
+                            if !entries.is_empty() {
+                                let next = list_state.selected().map(|i| i.saturating_sub(1)).unwrap_or(0);
+                                list_state.select(Some(next));
+                            }
+                        }
+                        KeyCode::Down | KeyCode::Char('j') => {
+                            if !entries.is_empty() {
+                                let next = list_state
+                                    .selected()
+                                    .map(|i| (i + 1).min(entries.len() - 1))
+                                    .unwrap_or(0);
+                                list_state.select(Some(next));
+                            }
+                        }
+                        KeyCode::Enter | KeyCode::Char('e') => {
+                            if let Some(idx) = list_state.selected() {
+                                if let Some((_, name, req, _)) = entries.get(idx) {
+                                    if !*req {
+                                        *status = Some(format!(
+                                            "{name} runs locally and does not require an API key."
+                                        ));
+                                    } else {
+                                        *editing = true;
+                                        input.clear();
+                                        *status = Some(format!(
+                                            "Paste/type API key for {name}, then press Enter (Tab to reveal)."
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                        KeyCode::Char('d') | KeyCode::Delete => {
+                            if let Some(idx) = list_state.selected() {
+                                if let Some((id, _, req, _)) = entries.get(idx) {
+                                    if *req {
+                                        save_pair = Some((id.clone(), String::new()));
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if close {
+                self.modal = Modal::None;
+                return;
+            }
+            if let Some((pid, new_token)) = save_pair {
+                let outcome = hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
+                    if let Some(p) = cfg.providers.iter_mut().find(|p| p.id == pid) {
+                        p.token = new_token.clone();
+                        let masked = p.masked_token();
+                        let pname = p.name.clone();
+                        cfg.save()?;
+                        Ok((pname, masked))
+                    } else {
+                        anyhow::bail!("provider '{pid}' not found")
+                    }
+                });
+                match outcome {
+                    Ok((pname, masked)) => {
+                        self.refresh_configured_providers();
+                        self.send_cmd(DaemonCmd::GetState);
+                        if let Modal::ApiKeys {
+                            entries, status, ..
+                        } = &mut self.modal
+                        {
+                            if let Some(entry) = entries.iter_mut().find(|e| e.0 == pid) {
+                                entry.3 = masked;
+                            }
+                            *status = Some(if new_token.is_empty() {
+                                format!("Cleared API key for {pname}.")
+                            } else {
+                                format!("Saved API key for {pname} to config.toml!")
+                            });
+                        }
+                    }
+                    Err(e) => {
+                        if let Modal::ApiKeys { status, .. } = &mut self.modal {
+                            *status = Some(format!("Failed to save key: {e}"));
+                        }
+                    }
+                }
+            }
+            return;
         }
 
         if matches!(self.modal, Modal::Update { .. }) {
@@ -3803,6 +4002,10 @@ impl TuiClient {
                 self.modal_filter_active = true;
                 return;
             }
+            KeyCode::Char('a') if matches!(self.modal, Modal::Provider(_)) => {
+                self.open_api_keys_modal();
+                return;
+            }
             KeyCode::Char('r') if matches!(self.modal, Modal::Model(_)) => {
                 self.send_cmd(DaemonCmd::FetchModels);
                 return;
@@ -3906,7 +4109,8 @@ impl TuiClient {
             | Modal::CopyPicker { .. }
             | Modal::CopyLines { .. }
             | Modal::EditPicker { .. }
-            | Modal::Update { .. } => {}
+            | Modal::Update { .. }
+            | Modal::ApiKeys { .. } => {}
         }
     }
 
@@ -3919,6 +4123,7 @@ impl TuiClient {
             | Modal::ModelSpecs { .. }
             | Modal::CopyLines { .. }
             | Modal::Update { .. } => 0,
+            Modal::ApiKeys { entries, .. } => entries.len(),
             Modal::Provider(_) => self.filtered_providers().len(),
             Modal::Model(_) => self.filtered_models().len(),
             Modal::History(_) => self.filtered_history().len(),
@@ -3942,7 +4147,8 @@ impl TuiClient {
             | Modal::History(s)
             | Modal::MarkdownPicker { list_state: s, .. }
             | Modal::CopyPicker { list_state: s, .. }
-            | Modal::EditPicker { list_state: s, .. } => Some(s),
+            | Modal::EditPicker { list_state: s, .. }
+            | Modal::ApiKeys { list_state: s, .. } => Some(s),
         }
     }
 
@@ -5822,7 +6028,9 @@ impl TuiClient {
                         .iter()
                         .map(|(id, name, model)| {
                             let active = id == &self.snap.provider_id;
-                            ListItem::new(Line::from(vec![
+                            let configured = self.configured_providers.is_empty()
+                                || self.configured_providers.contains(id);
+                            let mut spans = vec![
                                 Span::styled(
                                     if active { " ● " } else { "   " },
                                     Style::default().fg(if active {
@@ -5834,23 +6042,45 @@ impl TuiClient {
                                 Span::styled(
                                     name.clone(),
                                     Style::default()
-                                        .fg(if active {
+                                        .fg(if !configured {
+                                            theme::TEXT_MUTED
+                                        } else if active {
                                             theme::ACCENT_OK
                                         } else {
                                             theme::ACCENT_PRIMARY
                                         })
-                                        .add_modifier(Modifier::BOLD),
+                                        .add_modifier(if configured {
+                                            Modifier::BOLD
+                                        } else {
+                                            Modifier::DIM
+                                        }),
                                 ),
                                 Span::styled(" — ", Style::default().fg(theme::TEXT_MUTED)),
-                                Span::styled(model.clone(), Style::default().fg(theme::ACCENT_WARM)),
-                            ]))
+                                Span::styled(
+                                    model.clone(),
+                                    Style::default().fg(if configured {
+                                        theme::ACCENT_WARM
+                                    } else {
+                                        theme::TEXT_MUTED
+                                    }),
+                                ),
+                            ];
+                            if !configured {
+                                spans.push(Span::styled(
+                                    "  [no key]",
+                                    Style::default()
+                                        .fg(theme::TEXT_MUTED)
+                                        .add_modifier(Modifier::DIM),
+                                ));
+                            }
+                            ListItem::new(Line::from(spans))
                         })
                         .collect()
                 };
                 let title = if self.modal_filter_active || !self.modal_filter.is_empty() {
                     format!(" Select Provider [/{}] ", self.modal_filter)
                 } else {
-                    " Select Provider (/ Filter) ".to_string()
+                    " Select Provider (/ Filter · a API Keys) ".to_string()
                 };
                 self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
                 let list_rect = render_modal_list(
@@ -5858,7 +6088,13 @@ impl TuiClient {
                     &title,
                     items,
                     &mut st_owned,
-                    &[("j/k", "Move"), ("/", "Filter"), ("Enter", "Select"), ("Esc/q", "Close")],
+                    &[
+                        ("j/k", "Move"),
+                        ("/", "Filter"),
+                        ("a", "API Keys"),
+                        ("Enter", "Select"),
+                        ("Esc/q", "Close"),
+                    ],
                 );
                 *st = st_owned;
                 self.last_modal_list_rect = Some(list_rect);
@@ -5880,16 +6116,12 @@ impl TuiClient {
                         .iter()
                         .map(|m| {
                             let active = m == &self.snap.model;
-                            let color = if active {
-                                theme::ACCENT_WARM
-                            } else if m.contains("nano")
-                                || m.contains("lite")
-                                || m.contains("mini")
-                                || m.ends_with(":free")
-                            {
-                                theme::ACCENT_OK
-                            } else {
-                                theme::TEXT_PRIMARY
+                            let tier = hyprpilot::ai::models::classify_model_tier(m);
+                            let tier_color = match tier {
+                                hyprpilot::ai::models::ModelTier::Free => theme::ACCENT_OK,
+                                hyprpilot::ai::models::ModelTier::Fast => theme::ACCENT_PRIMARY,
+                                hyprpilot::ai::models::ModelTier::Standard => theme::TEXT_PRIMARY,
+                                hyprpilot::ai::models::ModelTier::Flagship => theme::ACCENT_WARM,
                             };
                             ListItem::new(Line::from(vec![
                                 Span::styled(
@@ -5897,8 +6129,12 @@ impl TuiClient {
                                     Style::default().fg(theme::ACCENT_WARM),
                                 ),
                                 Span::styled(
+                                    format!("[{:5}] ", tier.label()),
+                                    Style::default().fg(tier_color).add_modifier(Modifier::DIM),
+                                ),
+                                Span::styled(
                                     m.clone(),
-                                    Style::default().fg(color).add_modifier(if active {
+                                    Style::default().fg(tier_color).add_modifier(if active {
                                         Modifier::BOLD
                                     } else {
                                         Modifier::empty()
@@ -6614,6 +6850,148 @@ impl TuiClient {
                     parts[0],
                 );
                 render_modal_footer(frame, parts[1], parts[2], footer_hints);
+            }
+            Modal::ApiKeys {
+                list_state,
+                entries,
+                editing,
+                input,
+                reveal,
+                status,
+            } => {
+                let area = centered_rect(78, 72, frame.area());
+                self.last_modal_rect = Some(area);
+                let inner = render_modal_shell(
+                    frame,
+                    area,
+                    " API Keys & Provider Credentials (:keys) ",
+                    theme::BORDER_ACTIVE,
+                    theme::ACCENT_BRAND,
+                );
+                if inner.height < 8 || inner.width < 34 {
+                    return;
+                }
+                let cfg_path = hyprpilot::storage::config::config_path();
+                let parts = Layout::default()
+                    .direction(Direction::Vertical)
+                    .constraints([
+                        Constraint::Length(2), // storage path info
+                        Constraint::Min(4),    // provider list
+                        Constraint::Length(3), // editor / status box
+                        Constraint::Length(1), // divider
+                        Constraint::Length(1), // footer
+                    ])
+                    .split(inner);
+
+                let path_para = Paragraph::new(vec![
+                    Line::from(vec![
+                        Span::styled("  Stored in: ", Style::default().fg(theme::TEXT_MUTED)),
+                        Span::styled(
+                            cfg_path.display().to_string(),
+                            Style::default().fg(theme::ACCENT_PRIMARY),
+                        ),
+                    ]),
+                    Line::from(Span::styled(
+                        "  Shared between GUI & TUI (permissions 0600 on Unix).",
+                        Style::default().fg(theme::TEXT_MUTED),
+                    )),
+                ]);
+                frame.render_widget(path_para, parts[0]);
+
+                let items: Vec<ListItem<'_>> = entries
+                    .iter()
+                    .map(|(id, name, req, masked)| {
+                        let active = id == &self.snap.provider_id;
+                        let (badge, badge_color, name_color) = if !*req {
+                            ("○ Local (no key needed)".to_string(), theme::ACCENT_PRIMARY, theme::TEXT_PRIMARY)
+                        } else if !masked.is_empty() {
+                            (format!("✓ {masked}"), theme::ACCENT_OK, theme::TEXT_PRIMARY)
+                        } else {
+                            ("✗ No API key".to_string(), theme::TEXT_MUTED, theme::TEXT_MUTED)
+                        };
+                        ListItem::new(Line::from(vec![
+                            Span::styled(
+                                if active { " ● " } else { "   " },
+                                Style::default().fg(if active {
+                                    theme::ACCENT_OK
+                                } else {
+                                    theme::TEXT_MUTED
+                                }),
+                            ),
+                            Span::styled(
+                                format!("{name:<22}"),
+                                Style::default()
+                                    .fg(name_color)
+                                    .add_modifier(Modifier::BOLD),
+                            ),
+                            Span::styled("  ", Style::default()),
+                            Span::styled(badge, Style::default().fg(badge_color)),
+                        ]))
+                    })
+                    .collect();
+
+                let list = List::new(items)
+                    .highlight_style(
+                        Style::default()
+                            .bg(theme::BG_SELECT)
+                            .add_modifier(Modifier::BOLD),
+                    )
+                    .highlight_symbol("▸ ");
+                frame.render_stateful_widget(list, parts[1], list_state);
+                self.last_modal_list_rect = Some(parts[1]);
+
+                let editor_block = Block::default()
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Rounded)
+                    .border_style(Style::default().fg(if *editing {
+                        theme::ACCENT_BRAND
+                    } else {
+                        theme::BORDER_IDLE
+                    }))
+                    .title(if *editing {
+                        if *reveal {
+                            " Enter API Key (visible — Tab to mask) "
+                        } else {
+                            " Enter API Key (masked — Tab to reveal) "
+                        }
+                    } else {
+                        " Status "
+                    });
+                let editor_text = if *editing {
+                    let display = if *reveal {
+                        input.clone()
+                    } else {
+                        "•".repeat(input.chars().count())
+                    };
+                    Line::from(vec![
+                        Span::styled(" ", Style::default()),
+                        Span::styled(display, Style::default().fg(theme::TEXT_PRIMARY)),
+                        Span::styled("▎", Style::default().fg(theme::ACCENT_BRAND)),
+                    ])
+                } else {
+                    Line::from(Span::styled(
+                        format!(
+                            " {}",
+                            status
+                                .as_deref()
+                                .unwrap_or("Select a provider and press Enter to set its API key.")
+                        ),
+                        Style::default().fg(theme::TEXT_SECONDARY),
+                    ))
+                };
+                frame.render_widget(Paragraph::new(editor_text).block(editor_block), parts[2]);
+
+                let hints: &[(&str, &str)] = if *editing {
+                    &[("Enter", "Save"), ("Tab", "Mask/Reveal"), ("Esc", "Cancel")]
+                } else {
+                    &[
+                        ("j/k", "Move"),
+                        ("Enter/e", "Set Key"),
+                        ("d", "Clear Key"),
+                        ("Esc/q", "Close"),
+                    ]
+                };
+                render_modal_footer(frame, parts[3], parts[4], hints);
             }
             Modal::CopyPicker {
                 sections,
@@ -7955,6 +8333,7 @@ mod tests {
             installed_update_bin: None,
             restart_after_update: None,
             pending_attachments: Vec::new(),
+            configured_providers: std::collections::HashSet::new(),
         };
         (client, tx, cmd_rx)
     }

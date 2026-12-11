@@ -60,6 +60,29 @@ pub struct ProviderProfile {
 /// Default output cap for providers that require `max_tokens` (Anthropic).
 pub const DEFAULT_MAX_OUTPUT_TOKENS: u32 = 8192;
 
+impl ProviderProfile {
+    /// Returns `true` when this provider is ready to send requests (either it does not require
+    /// an API key, such as Ollama, or a non-empty token is configured).
+    pub fn is_configured(&self) -> bool {
+        !self.auth_mode.requires_token() || !self.token.trim().is_empty()
+    }
+
+    /// Returns a safely masked preview of the stored API key for UI display.
+    pub fn masked_token(&self) -> String {
+        let t = self.token.trim();
+        if t.is_empty() {
+            return String::new();
+        }
+        let chars: Vec<char> = t.chars().collect();
+        if chars.len() <= 8 {
+            return "••••".to_string();
+        }
+        let head: String = chars[..4].iter().collect();
+        let tail: String = chars[chars.len() - 4..].iter().collect();
+        format!("{head}••••{tail}")
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PortalEntry {
     pub id: String,

@@ -66,7 +66,8 @@ if [[ -n "$PIXBUF_VER" ]]; then
     mkdir -p "$LOADERS_DST"
     cp -f "${LOADERS_SRC}"/*.dll "$LOADERS_DST/" 2>/dev/null || true
     if [[ -f "${PREFIX}/lib/gdk-pixbuf-2.0/${PIXBUF_VER}/loaders.cache" ]]; then
-        sed "s|${PREFIX}/||g" "${PREFIX}/lib/gdk-pixbuf-2.0/${PIXBUF_VER}/loaders.cache" \
+        sed -E 's|^"[^"]*lib/gdk-pixbuf-2\.0/|"lib/gdk-pixbuf-2.0/|g' \
+            "${PREFIX}/lib/gdk-pixbuf-2.0/${PIXBUF_VER}/loaders.cache" \
             > "${OUT_DIR}/lib/gdk-pixbuf-2.0/${PIXBUF_VER}/loaders.cache"
     fi
 fi

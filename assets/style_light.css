@@ -1305,3 +1305,58 @@
     font-size: 11.5px;
     font-weight: 600;
 }
+
+
+/* Provider key status & model token-tier color coding (Issue #3) */
+.hypr-picker-row {
+  padding: 2px 4px;
+}
+
+.hypr-provider-unconfigured {
+  opacity: 0.45;
+}
+
+.hypr-picker-nokey-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: rgba(100, 116, 139, 0.12);
+  color: #64748b;
+}
+
+.hypr-tier-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.hypr-tier-free label:first-child {
+  color: #15803d;
+}
+.hypr-tier-free .hypr-tier-badge {
+  background-color: rgba(21, 128, 61, 0.12);
+  color: #15803d;
+}
+
+.hypr-tier-fast label:first-child {
+  color: #0369a1;
+}
+.hypr-tier-fast .hypr-tier-badge {
+  background-color: rgba(3, 105, 161, 0.12);
+  color: #0369a1;
+}
+
+.hypr-tier-std .hypr-tier-badge {
+  background-color: rgba(100, 116, 139, 0.12);
+  color: #475569;
+}
+
+.hypr-tier-flagship label:first-child {
+  color: #b45309;
+}
+.hypr-tier-flagship .hypr-tier-badge {
+  background-color: rgba(180, 83, 9, 0.12);
+  color: #b45309;
+}

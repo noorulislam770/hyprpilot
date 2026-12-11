@@ -491,10 +491,112 @@ impl NativeChatPane {
         provider_dropdown.add_css_class("hypr-composer-picker");
         provider_dropdown.set_tooltip_text(Some("Switch provider (Ctrl+P / F2)"));
         provider_dropdown.set_enable_search(true);
+        {
+            let cfg_for_factory = config.clone();
+            let prov_factory = gtk4::SignalListItemFactory::new();
+            prov_factory.connect_setup(|_, list_item| {
+                let Some(item) = list_item.downcast_ref::<gtk4::ListItem>() else {
+                    return;
+                };
+                let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+                row.add_css_class("hypr-picker-row");
+                let name_lbl = gtk4::Label::new(None);
+                name_lbl.set_xalign(0.0);
+                name_lbl.set_hexpand(true);
+                name_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+                let badge = gtk4::Label::new(Some("No key"));
+                badge.add_css_class("hypr-picker-nokey-badge");
+                badge.set_visible(false);
+                row.append(&name_lbl);
+                row.append(&badge);
+                item.set_child(Some(&row));
+            });
+            prov_factory.connect_bind(move |_, list_item| {
+                let Some(item) = list_item.downcast_ref::<gtk4::ListItem>() else {
+                    return;
+                };
+                let Some(obj) = item.item().and_downcast::<gtk4::StringObject>() else {
+                    return;
+                };
+                let Some(row) = item.child().and_downcast::<gtk4::Box>() else {
+                    return;
+                };
+                let name = obj.string().to_string();
+                let configured = cfg_for_factory
+                    .borrow()
+                    .providers
+                    .iter()
+                    .find(|p| p.name == name)
+                    .map(|p| p.is_configured())
+                    .unwrap_or(true);
+                if let Some(name_lbl) = row.first_child().and_downcast::<gtk4::Label>() {
+                    name_lbl.set_text(&name);
+                }
+                if let Some(badge) = row.last_child().and_downcast::<gtk4::Label>() {
+                    badge.set_visible(!configured);
+                }
+                if configured {
+                    row.remove_css_class("hypr-provider-unconfigured");
+                } else {
+                    row.add_css_class("hypr-provider-unconfigured");
+                }
+            });
+            provider_dropdown.set_list_factory(Some(&prov_factory));
+        }
+
         let model_dropdown = gtk4::DropDown::from_strings(&[]);
         model_dropdown.add_css_class("hypr-composer-picker");
         model_dropdown.set_tooltip_text(Some("Switch model (Ctrl+M / F3)"));
         model_dropdown.set_enable_search(true);
+        {
+            let model_factory = gtk4::SignalListItemFactory::new();
+            model_factory.connect_setup(|_, list_item| {
+                let Some(item) = list_item.downcast_ref::<gtk4::ListItem>() else {
+                    return;
+                };
+                let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+                row.add_css_class("hypr-picker-row");
+                let name_lbl = gtk4::Label::new(None);
+                name_lbl.set_xalign(0.0);
+                name_lbl.set_hexpand(true);
+                name_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+                let tier_lbl = gtk4::Label::new(None);
+                tier_lbl.add_css_class("hypr-tier-badge");
+                row.append(&name_lbl);
+                row.append(&tier_lbl);
+                item.set_child(Some(&row));
+            });
+            model_factory.connect_bind(|_, list_item| {
+                let Some(item) = list_item.downcast_ref::<gtk4::ListItem>() else {
+                    return;
+                };
+                let Some(obj) = item.item().and_downcast::<gtk4::StringObject>() else {
+                    return;
+                };
+                let Some(row) = item.child().and_downcast::<gtk4::Box>() else {
+                    return;
+                };
+                let model_id = obj.string().to_string();
+                let tier = crate::ai::models::classify_model_tier(&model_id);
+                let tier_class = match tier {
+                    crate::ai::models::ModelTier::Free => "hypr-tier-free",
+                    crate::ai::models::ModelTier::Fast => "hypr-tier-fast",
+                    crate::ai::models::ModelTier::Standard => "hypr-tier-std",
+                    crate::ai::models::ModelTier::Flagship => "hypr-tier-flagship",
+                };
+                for cls in ["hypr-tier-free", "hypr-tier-fast", "hypr-tier-std", "hypr-tier-flagship"] {
+                    row.remove_css_class(cls);
+                }
+                row.add_css_class(tier_class);
+                if let Some(name_lbl) = row.first_child().and_downcast::<gtk4::Label>() {
+                    name_lbl.set_text(&model_id);
+                }
+                if let Some(tier_lbl) = row.last_child().and_downcast::<gtk4::Label>() {
+                    tier_lbl.set_text(tier.label());
+                }
+            });
+            model_dropdown.set_list_factory(Some(&model_factory));
+        }
 
         let attach_chips_box = gtk4::FlowBox::new();
         attach_chips_box.set_selection_mode(gtk4::SelectionMode::None);
