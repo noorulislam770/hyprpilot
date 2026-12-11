@@ -54,7 +54,7 @@
     Windows: %APPDATA%\hyprpilot\config.toml
 
   1. Run `hyprpilot-tui` once to generate the default config.toml.
-  2. Open config.toml and fill in `api_key = "YOUR_KEY"` under the matching [[providers]]
+  2. Open config.toml and fill in `token = "YOUR_KEY"` under the matching [[providers]]
      section, and set `active_provider_id = "gemini"` (or groq/openrouter/openai/anthropic).
   3. Save — `hyprpilotd` automatically reloads config.toml on your next message.
   4. In the TUI: Ctrl+P switches providers, Ctrl+M switches models, `:guide` opens this guide.

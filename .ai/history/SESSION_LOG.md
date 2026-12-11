@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.13.0` — Cycle 1: First-Run Onboarding CTA & Claude/ChatGPT/Gemini Visual Polish (2026-12-11, Antigravity)
+
+- **Welcome Onboarding CTA (`src/ui/native_chat.rs`, `src/ui/window.rs`)**: Added auto-toggling `.hypr-onboarding-card` on the Welcome screen when the active provider needs an API key, with 1-click **Add API Key** and **Setup Guide** actions.
+- **Visual Polish (`assets/style.css`, `assets/style_light.css`)**: Refined Welcome hero scale/tracking and circular floating jump-to-latest pill across Dark & Light themes; removed untracked `examples/` & `shots/` scratch folders.
+
+---
+
 ## `v0.12.2` — Bundled Getting Started Guides & In-App API Key Onboarding (2026-12-10, Antigravity)
 
 - **Bundled Guides (`docs/GETTING_STARTED.html`, `docs/GETTING_STARTED.txt`)**: Created offline-ready HTML + plain-text step-by-step install, API key, shortcut, updater, and bug-report guides, bundled into Arch, Ubuntu/Debian `.deb`, macOS, and Windows release archives.

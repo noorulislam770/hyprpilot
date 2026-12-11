@@ -863,6 +863,18 @@ fn build_main_window_inner(
     }
     {
         let open = open_settings.clone();
+        native_pane.set_on_open_settings(move || open());
+    }
+    {
+        let open = open_settings.clone();
+        let win = window.clone();
+        native_pane.set_on_open_guide(move || {
+            let os = open.clone();
+            show_onboarding_dialog(&win, move || os());
+        });
+    }
+    {
+        let open = open_settings.clone();
         let win = window.clone();
         guide_btn.connect_clicked(move |_| {
             let os = open.clone();

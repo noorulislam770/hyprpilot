@@ -2856,7 +2856,7 @@ impl TuiClient {
                      id = \"gemini\"\n\
                      name = \"Google Gemini\"\n\
                      kind = \"gemini\"\n\
-                     api_key = \"YOUR_API_KEY_HERE\"\n\
+                     token = \"YOUR_API_KEY_HERE\"\n\
                      ```\n\n\
                      `hyprpilotd` reloads `config.toml` automatically on your next prompt.\n\
                      Or configure it visually in the GUI via **Settings (Ctrl+,) -> Native AI & Tokens -> Test**.\n\n\

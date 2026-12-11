@@ -126,6 +126,9 @@ struct ChatState {
     live_render_pending: bool,
     syncing: bool,
     w_badge: gtk4::Label,
+    onboarding_card: gtk4::Box,
+    on_open_settings: Option<Rc<dyn Fn()>>,
+    on_open_guide: Option<Rc<dyn Fn()>>,
     sidebar_open: bool,
     welcome_recent_box: gtk4::Box,
     welcome_recent_flow: gtk4::FlowBox,
@@ -312,9 +315,46 @@ impl NativeChatPane {
             chip_buttons.push((btn, *prompt));
         }
 
+        // First-run API key onboarding CTA (shown only when active provider needs a key)
+        let onboarding_card = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+        onboarding_card.add_css_class("hypr-onboarding-card");
+        onboarding_card.set_valign(gtk4::Align::Center);
+        let ob_text_col = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+        ob_text_col.set_hexpand(true);
+        let ob_title = gtk4::Label::new(Some("Connect an AI provider to start chatting"));
+        ob_title.add_css_class("hypr-onboarding-title");
+        ob_title.set_xalign(0.0);
+        let ob_sub = gtk4::Label::new(Some(
+            "Free tiers on Google Gemini, Groq, and OpenRouter — or run Ollama locally with no key.",
+        ));
+        ob_sub.add_css_class("hypr-onboarding-sub");
+        ob_sub.set_xalign(0.0);
+        ob_sub.set_wrap(true);
+        ob_text_col.append(&ob_title);
+        ob_text_col.append(&ob_sub);
+
+        let ob_guide_btn = gtk4::Button::with_label("Setup Guide");
+        ob_guide_btn.add_css_class("flat");
+        ob_guide_btn.add_css_class("hypr-edit-banner-cancel");
+        ob_guide_btn.set_valign(gtk4::Align::Center);
+
+        let ob_settings_btn = gtk4::Button::with_label("Add API Key");
+        ob_settings_btn.add_css_class("flat");
+        ob_settings_btn.add_css_class("hypr-update-action-btn");
+        ob_settings_btn.set_valign(gtk4::Align::Center);
+
+        onboarding_card.append(&ob_text_col);
+        onboarding_card.append(&ob_guide_btn);
+        onboarding_card.append(&ob_settings_btn);
+        let initial_needs_key = config.borrow().active_provider().is_some_and(|p| {
+            p.auth_mode.requires_token() && p.token.trim().is_empty()
+        });
+        onboarding_card.set_visible(initial_needs_key);
+
         welcome_box.append(&greet_row);
         welcome_box.append(&w_sub);
         welcome_box.append(&welcome_composer_slot);
+        welcome_box.append(&onboarding_card);
         welcome_box.append(&chips_flow);
         welcome_box.append(&welcome_recent_box);
         welcome_clamp.set_child(Some(&welcome_box));
@@ -586,6 +626,9 @@ impl NativeChatPane {
             live_render_pending: false,
             syncing: false,
             w_badge,
+            onboarding_card,
+            on_open_settings: None,
+            on_open_guide: None,
             sidebar_open: true,
             welcome_recent_box,
             welcome_recent_flow,
@@ -652,6 +695,25 @@ impl NativeChatPane {
         }
 
         pane.sync_providers_from_config();
+        {
+            let st_rc = pane.state.clone();
+            ob_settings_btn.connect_clicked(move |_| {
+                let cb = st_rc.borrow().on_open_settings.clone();
+                if let Some(f) = cb {
+                    f();
+                }
+            });
+        }
+        {
+            let st_rc = pane.state.clone();
+            ob_guide_btn.connect_clicked(move |_| {
+                let cb = st_rc.borrow().on_open_guide.clone();
+                if let Some(f) = cb {
+                    f();
+                }
+            });
+        }
+
         pane.refresh_history();
         pane.wire_signals(
             new_chat_btn,
@@ -1159,7 +1221,23 @@ impl NativeChatPane {
         true
     }
 
+    pub fn set_on_open_settings<F: Fn() + 'static>(&self, cb: F) {
+        self.state.borrow_mut().on_open_settings = Some(Rc::new(cb));
+    }
+
+    pub fn set_on_open_guide<F: Fn() + 'static>(&self, cb: F) {
+        self.state.borrow_mut().on_open_guide = Some(Rc::new(cb));
+    }
+
+    pub fn refresh_onboarding_cta(&self) {
+        let needs_key = self.config.borrow().active_provider().is_some_and(|p| {
+            p.auth_mode.requires_token() && p.token.trim().is_empty()
+        });
+        self.state.borrow().onboarding_card.set_visible(needs_key);
+    }
+
     pub fn sync_providers_from_config(&self) {
+        self.refresh_onboarding_cta();
         let (labels, ids, active_idx, linux_quick) = {
             let cfg = self.config.borrow();
             let labels: Vec<String> = cfg.providers.iter().map(|p| p.name.clone()).collect();

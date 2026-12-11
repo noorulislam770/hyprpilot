@@ -10,6 +10,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.13.0] - 2026-12-11
+
+Cycle 1 — First-Run API Key Onboarding CTA, Claude/ChatGPT/Gemini GUI Visual Polish, and Workspace Cleanup.
+
+### Added
+
+- **First-Run API Key Onboarding Card (`src/ui/native_chat.rs`, `src/ui/window.rs`, `assets/style*.css`)**:
+  - Automatically displays a sleek, non-intrusive `"Connect an AI provider to start chatting"` card on the Welcome screen whenever the active provider requires a token and has no API key yet, with 1-click **Add API Key** (opens Settings) and **Setup Guide** CTAs; auto-hides the moment a key is added or Ollama is selected.
+
+### Changed
+
+- **Claude / ChatGPT / Gemini Visual Synthesis (`assets/style.css`, `assets/style_light.css`)**:
+  - Refined Welcome hero typography (`32px`, tight `-0.4px` tracking) and elevated circular jump-to-latest pill (`border-radius: 999px`) across Dark & Light themes.
+  - Cleaned up untracked local scratch directories (`examples/`, `shots/`).
+
+---
+
 ## [0.12.2] - 2026-12-10
 
 Bundled Cross-Platform Getting Started Guide (`GETTING_STARTED.html` & `.txt`) + In-App API Key Onboarding (GUI & TUI).
@@ -474,7 +491,8 @@ Initial public implementation and multi-client daemon unification of HyprPilot.
 - Shared multi-chat session daemon (`hyprpilotd`) with SQLite WAL history (`HistoryDb`), concurrent per-chat SSE streaming (`OpenAI-compatible`, `Anthropic`, `Gemini`), automatic lightweight model ranking, and real-time multi-client event broadcasting.
 - Behavior integration suite (`tests/behavior_integration.rs`) and `--self-test` GTK verification mode.
 
-[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.2...HEAD
+[Unreleased]: https://github.com/noorulislam770/hyprpilot/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/noorulislam770/hyprpilot/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/noorulislam770/hyprpilot/compare/v0.11.1...v0.12.0
