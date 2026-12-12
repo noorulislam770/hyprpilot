@@ -10,6 +10,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.24.0] - 2026-12-12
+
+Issue #6 Fix (`analyze_dir`, Agent Watchdog, Duplicate-Call Loop Breaker & Live Streaming Status) + Full-Text History Pagination, In-Thread `Ctrl+F`, Actionable Error Recovery, and Drag-and-Drop / Clipboard Image Paste.
+
+### Added
+- **Native Recursive Directory Analysis Tool (`src/agent.rs` — Fixes #6)**:
+  - Added auto-allowed cross-platform `analyze_dir` tool (`{"path": "~/Downloads", "recursive": true, "top_files": 10}`) providing total files/subdirectories/bytes, created/modified date ranges, top-40 extension/file-type breakdown with sizes, percentages, and per-type date spans, and top-N largest files under a 250k-entry / 15-second budget.
+  - Added modified timestamps (`YYYY-MM-DD`) to `list_dir_sync` and bounded timeouts via `run_blocking_with_timeout` across `find_largest_files`, `analyze_dir`, `list_dir`, and `read_file`.
+- **Daemon-Backed Full-Text History Search & Pagination (`src/storage/db.rs`, `src/daemon.rs`, GUI & TUI)**:
+  - Added `HistoryDb::list_conversations_paged(query, limit, offset)` searching both conversation titles and full message bodies beyond 100 entries.
+  - Added `DaemonCmd::SearchConversations` / `DaemonEvent::SearchResults`, `"Load older chats…"` sidebar pagination in GUI (`src/ui/native_chat.rs`), and `'m: More'` + full-body server search in TUI `Modal::History` (`src/bin/hyprpilot-tui.rs`).
+- **GUI In-Thread Find Bar (`src/ui/native_chat.rs`, `src/ui/window.rs`, `assets/style*.css`)**:
+  - Added `Ctrl+F` find bar inside active conversations (`0 / 0` counter, `Enter` next / `Shift+Enter` prev / `Esc` close, `.hypr-find-match` / `.hypr-find-current` highlights, auto-scroll to active match).
+- **GUI Drag-and-Drop & `Ctrl+V` Image Paste (`src/ui/native_chat.rs`)**:
+  - Added `gtk4::DropTarget` (files/URIs) over the chat pane with `.hypr-drop-active` highlight and `Ctrl+V` clipboard `gdk::Texture` PNG capture straight into composer attachments.
+- **Friendly Error Classification & Contextual Recovery (`src/ai/mod.rs`, GUI & TUI)**:
+  - Added `classify_friendly_error()` with `ErrorRecoveryHint` (`OpenSettings`, `SwitchModel`, `Retry`, `CheckNetwork`), `Retry-After` extraction on HTTP 429 responses, contextual recovery buttons on GUI error cards, and actionable recovery hints on TUI error cards.
+
+### Fixed
+- **Agent Mode Hang / Stuck Streaming on Directory Inventory Prompts (`src/daemon.rs`, `src/agent.rs`, `src/ui/native_chat.rs` — Fixes #6)**:
+  - Extended `ToolTagStreamFilter` to also strip split fenced ```` ```tool_call ... ``` ```` blocks live during streaming.
+  - Added 20-second SSE heartbeat status updates (`Waiting for <model> (Ns)`) and 120s/180s stall watchdog timeouts so stalled model turns fail gracefully instead of remaining wedged in `Streaming...`.
+  - Added duplicate `(tool, args)` call signature detection across agent steps and a clear fallback notice when a model stops without writing summary prose after running tools.
+  - Fixed GUI `apply_global_state` so `status_lbl` updates live with daemon `Running`, `Analyzing`, `Waiting`, and `SSH password` progress while streaming.
+
+---
+
 ## [0.23.0] - 2026-12-12
 
 Custom Standalone Rust `axum` Telemetry Server (`server/`) & Privacy-First Opt-In Client Telemetry.

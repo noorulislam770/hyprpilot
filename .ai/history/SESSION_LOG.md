@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.24.0` — Issue #6 Fix (`analyze_dir`, Stall Watchdog, Live Status) & Daily-Driver UX (2026-12-12, Antigravity)
+
+- **GitHub Issue #6 Fixed (`src/agent.rs`, `src/daemon.rs`, `src/ui/native_chat.rs`)**: Added auto-allowed native recursive directory inventory tool `analyze_dir` (file type breakdown, sizes, created/modified date ranges, largest files, 250k/15s budget), timestamps on `list_dir_sync`, timeout guards on blocking FS scans, `ToolTagStreamFilter` fenced ```` ```tool_call ```` handling, 20s SSE heartbeat + 120s/180s stall watchdog, duplicate tool call loop breaker, and live GUI streaming status updates (`Running` / `Analyzing` / `Waiting`).
+- **Search, Recovery & Attachments (`src/storage/db.rs`, `src/ai/mod.rs`, `src/ui/native_chat.rs`, `src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`)**: Added `list_conversations_paged` + `DaemonCmd::SearchConversations` + pagination in GUI & TUI, GUI in-thread `Ctrl+F` find bar, `classify_friendly_error` with contextual recovery buttons/hints & `Retry-After` parsing, and GUI drag-and-drop + `Ctrl+V` clipboard image paste.
+
+---
+
 ## `v0.23.0` — Rust Axum Telemetry Server & Opt-In Anonymous Client Telemetry (2026-12-12, Antigravity)
 
 - **Standalone Server (`server/`)**: Built self-contained `hyprpilot-telemetry-server` (`axum 0.8` + `rusqlite` WAL + `tower-http`, isolated `[workspace]`) with `/v1/health`, rate-limited `/v1/telemetry/events` (`64 KiB` cap, strict schema/UUIDv4/PII validation, UTC-day `installations` & `daily_rollups`), bearer-protected `/v1/admin/summary`, and embedded dark `/admin` dashboard (`server/Dockerfile`, `server/README.md`).

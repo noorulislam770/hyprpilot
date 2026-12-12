@@ -142,17 +142,18 @@ pub fn agent_system_prompt_for(env: &crate::context::RuntimeEnvironment) -> Stri
          </tool_call>\n\n\
          Available tools:\n\
          1. `find_largest_files` — `{{\"path\": \"~\", \"limit\": 20}}` (fast native cross-platform scan for largest files)\n\
-         2. `list_dir` — `{{\"path\": \"~/Downloads\", \"max_entries\": 100}}`\n\
-         3. `read_file` — `{{\"path\": \"{diff_example}\", \"start_line\": 1, \"max_lines\": 250}}`\n\
-         4. `write_new_file` — `{{\"path\": \"~/notes.txt\", \"content\": \"...\"}}` (auto-runs for new files; asks approval to overwrite)\n\
-         5. `ssh_read_file` — `{{\"host\": \"user@host\", \"remote_path\": \"~/config.conf\"}}`\n\
-         6. `diff_files` — `{{\"local_path\": \"{diff_example}\", \"other_path\": \"~/other.conf\", \"remote_host\": \"user@host\"}}` (omit `remote_host` for two local files)\n\
-         7. `ssh_run` — `{{\"host\": \"user@host\", \"command\": \"uname -a\"}}`\n\
-         8. `run_shell` — `{{\"command\": \"{shell_example}\", \"cwd\": \"~\"}}`\n\n\
+         2. `analyze_dir` — `{{\"path\": \"~/Downloads\", \"recursive\": true, \"top_files\": 10}}` (fast native inventory: total files/sizes, per-file-type breakdown, date ranges, and largest files)\n\
+         3. `list_dir` — `{{\"path\": \"~/Downloads\", \"max_entries\": 100}}` (lists items with sizes and dates)\n\
+         4. `read_file` — `{{\"path\": \"{diff_example}\", \"start_line\": 1, \"max_lines\": 250}}`\n\
+         5. `write_new_file` — `{{\"path\": \"~/notes.txt\", \"content\": \"...\"}}` (auto-runs for new files; asks approval to overwrite)\n\
+         6. `ssh_read_file` — `{{\"host\": \"user@host\", \"remote_path\": \"~/config.conf\"}}`\n\
+         7. `diff_files` — `{{\"local_path\": \"{diff_example}\", \"other_path\": \"~/other.conf\", \"remote_host\": \"user@host\"}}` (omit `remote_host` for two local files)\n\
+         8. `ssh_run` — `{{\"host\": \"user@host\", \"command\": \"uname -a\"}}`\n\
+         9. `run_shell` — `{{\"command\": \"{shell_example}\", \"cwd\": \"~\"}}`\n\n\
          Rules:\n\
          - Always put arguments inside the `\"args\"` object.\n\
          - Never tell the user to run a command themselves when a tool can do it for you.\n\
-         - Prefer dedicated tools (`find_largest_files`, `diff_files`, `ssh_read_file`, `read_file`) over raw `run_shell` when they fit.\n\
+         - Prefer dedicated tools (`analyze_dir`, `find_largest_files`, `diff_files`, `ssh_read_file`, `read_file`) over raw `run_shell` when they fit. For directory summaries by file type, counts, sizes, and date ranges, always call `analyze_dir`.\n\
          - NEVER invent, guess, or fabricate command results! If a tool was blocked, rejected, or returned an error, tell the user honestly what failed instead of claiming a result.\n\
          - For diffs, present the result cleanly in a ```diff fenced code block plus a concise summary of key differences.\n\
          - After receiving `<tool_result>`, either call another tool if needed or give the final answer.",
@@ -361,6 +362,8 @@ pub fn format_tool_card_markdown(call: &ToolCall, status: &str, output: &str) ->
         "diff_files" | "find_largest_files" | "get_weather" | "web_search" | "web_fetch"
     ) {
         24
+    } else if call.tool == "analyze_dir" {
+        28
     } else {
         10
     };
@@ -913,9 +916,12 @@ pub fn classify_tool_call_with_policy(
 /// Evaluates the risk of a [`ToolCall`] before executing it.
 pub fn classify_tool_call(call: &ToolCall) -> CommandRisk {
     match call.tool.as_str() {
-        "find_largest_files" | "list_dir" | "read_file" | "ssh_read_file" | "diff_files" => {
-            CommandRisk::AutoAllow
-        }
+        "find_largest_files"
+        | "analyze_dir"
+        | "list_dir"
+        | "read_file"
+        | "ssh_read_file"
+        | "diff_files" => CommandRisk::AutoAllow,
         "write_new_file" => {
             let raw = arg_str(&call.args, &["path", "file", "file_path"]);
             if raw.trim().is_empty() {
@@ -950,6 +956,11 @@ pub fn summarize_tool_call(call: &ToolCall) -> String {
             let path = call.args.get("path").and_then(|v| v.as_str()).unwrap_or("~");
             let limit = call.args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20);
             format!("Scan top {limit} largest files in {path}")
+        }
+        "analyze_dir" => {
+            let path = arg_str(&call.args, &["path", "dir", "directory"]);
+            let target = if path.is_empty() { "." } else { path };
+            format!("Analyze directory {target}")
         }
         "list_dir" => {
             let path = call.args.get("path").and_then(|v| v.as_str()).unwrap_or(".");
@@ -1037,9 +1048,33 @@ pub async fn execute_tool_call(call: &ToolCall, ssh_password: Option<&str>) -> T
                 .and_then(|v| v.as_u64())
                 .unwrap_or(20)
                 .clamp(1, 100) as usize;
-            let res = tokio::task::spawn_blocking(move || find_largest_files_sync(&path, limit))
-                .await
-                .unwrap_or_else(|e| Err(anyhow::anyhow!("scan task failed: {e}")));
+            let res = run_blocking_with_timeout(move || find_largest_files_sync(&path, limit)).await;
+            match res {
+                Ok(out) => ToolOutcome::Completed { ok: true, output: out },
+                Err(e) => ToolOutcome::Completed {
+                    ok: false,
+                    output: format!("Error: {e}"),
+                },
+            }
+        }
+        "analyze_dir" => {
+            let raw = arg_str(&call.args, &["path", "dir", "directory"]);
+            let path = expand_local_path(if raw.is_empty() { "." } else { raw });
+            let recursive = call
+                .args
+                .get("recursive")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let top_files = call
+                .args
+                .get("top_files")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(10)
+                .clamp(1, 50) as usize;
+            let res = run_blocking_with_timeout(move || {
+                analyze_dir_sync(&path, recursive, top_files)
+            })
+            .await;
             match res {
                 Ok(out) => ToolOutcome::Completed { ok: true, output: out },
                 Err(e) => ToolOutcome::Completed {
@@ -1058,7 +1093,7 @@ pub async fn execute_tool_call(call: &ToolCall, ssh_password: Option<&str>) -> T
                 .and_then(|v| v.as_u64())
                 .unwrap_or(100)
                 .clamp(1, 500) as usize;
-            match list_dir_sync(&path, max_entries) {
+            match run_blocking_with_timeout(move || list_dir_sync(&path, max_entries)).await {
                 Ok(out) => ToolOutcome::Completed { ok: true, output: out },
                 Err(e) => ToolOutcome::Completed {
                     ok: false,
@@ -1082,7 +1117,9 @@ pub async fn execute_tool_call(call: &ToolCall, ssh_password: Option<&str>) -> T
                 .and_then(|v| v.as_u64())
                 .unwrap_or(250)
                 .clamp(1, 1000) as usize;
-            match read_file_sync(&path, start_line, max_lines) {
+            match run_blocking_with_timeout(move || read_file_sync(&path, start_line, max_lines))
+                .await
+            {
                 Ok(out) => ToolOutcome::Completed { ok: true, output: out },
                 Err(e) => ToolOutcome::Completed {
                     ok: false,
@@ -1292,23 +1329,50 @@ fn shell_single_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
+async fn run_blocking_with_timeout<F>(f: F) -> Result<String>
+where
+    F: FnOnce() -> Result<String> + Send + 'static,
+{
+    match tokio::time::timeout(
+        Duration::from_secs(COMMAND_TIMEOUT_SECS),
+        tokio::task::spawn_blocking(f),
+    )
+    .await
+    {
+        Ok(Ok(res)) => res,
+        Ok(Err(e)) => Err(anyhow::anyhow!("blocking tool task failed: {e}")),
+        Err(_) => Err(anyhow::anyhow!(
+            "Filesystem operation timed out after {COMMAND_TIMEOUT_SECS}s"
+        )),
+    }
+}
+
+fn format_sys_time_date(t: std::time::SystemTime) -> (i64, String) {
+    let dt: chrono::DateTime<chrono::Local> = t.into();
+    (dt.timestamp(), dt.format("%Y-%m-%d").to_string())
+}
+
 fn find_largest_files_sync(root: &Path, limit: usize) -> Result<String> {
     if !root.exists() {
         anyhow::bail!("Path `{}` does not exist", root.display());
     }
+    let started = std::time::Instant::now();
+    let deadline = Duration::from_secs(15);
     let mut stack = vec![root.to_path_buf()];
     let mut files: Vec<(u64, PathBuf)> = Vec::new();
     let mut scanned = 0usize;
+    let mut truncated = false;
     const MAX_ENTRIES_SCANNED: usize = 250_000;
 
-    while let Some(dir) = stack.pop() {
+    'walk: while let Some(dir) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&dir) else {
             continue;
         };
         for entry in rd.flatten() {
             scanned += 1;
-            if scanned > MAX_ENTRIES_SCANNED {
-                break;
+            if scanned > MAX_ENTRIES_SCANNED || started.elapsed() >= deadline {
+                truncated = true;
+                break 'walk;
             }
             let Ok(ft) = entry.file_type() else {
                 continue;
@@ -1336,11 +1400,13 @@ fn find_largest_files_sync(root: &Path, limit: usize) -> Result<String> {
     files.sort_by(|a, b| b.0.cmp(&a.0));
     files.truncate(limit);
 
+    let note = if truncated { " (partial scan cap reached)" } else { "" };
     let mut out = format!(
-        "Top {} largest files under {} (scanned {} entries):\n",
+        "Top {} largest files under {} (scanned {} entries{}):\n",
         files.len(),
         root.display(),
-        scanned
+        scanned,
+        note
     );
     for (idx, (size, path)) in files.iter().enumerate() {
         out.push_str(&format!(
@@ -1353,26 +1419,248 @@ fn find_largest_files_sync(root: &Path, limit: usize) -> Result<String> {
     Ok(out)
 }
 
+#[derive(Default)]
+struct TypeBucket {
+    count: usize,
+    total_bytes: u64,
+    min_date: Option<(i64, String)>,
+    max_date: Option<(i64, String)>,
+}
+
+fn update_date_bounds(
+    min_slot: &mut Option<(i64, String)>,
+    max_slot: &mut Option<(i64, String)>,
+    ts: i64,
+    label: &str,
+) {
+    if min_slot.as_ref().is_none_or(|(m, _)| ts < *m) {
+        *min_slot = Some((ts, label.to_string()));
+    }
+    if max_slot.as_ref().is_none_or(|(m, _)| ts > *m) {
+        *max_slot = Some((ts, label.to_string()));
+    }
+}
+
+fn analyze_dir_sync(root: &Path, recursive: bool, top_files: usize) -> Result<String> {
+    if !root.exists() {
+        anyhow::bail!("Path `{}` does not exist", root.display());
+    }
+    if !root.is_dir() {
+        anyhow::bail!("Path `{}` is not a directory", root.display());
+    }
+
+    let started = std::time::Instant::now();
+    let deadline = Duration::from_secs(15);
+    const MAX_ENTRIES_SCANNED: usize = 250_000;
+
+    let mut stack = vec![root.to_path_buf()];
+    let mut visited_dirs = 0usize;
+    let mut total_dirs = 0usize;
+    let mut total_files = 0usize;
+    let mut total_bytes: u64 = 0;
+    let mut scanned = 0usize;
+    let mut partial = false;
+    let mut global_min_created: Option<(i64, String)> = None;
+    let mut global_max_created: Option<(i64, String)> = None;
+    let mut global_min_modified: Option<(i64, String)> = None;
+    let mut global_max_modified: Option<(i64, String)> = None;
+    let mut buckets: std::collections::HashMap<String, TypeBucket> =
+        std::collections::HashMap::new();
+    let mut file_records: Vec<(u64, String, PathBuf)> = Vec::new();
+
+    'walk: while let Some(dir) = stack.pop() {
+        visited_dirs += 1;
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in rd.flatten() {
+            scanned += 1;
+            if scanned > MAX_ENTRIES_SCANNED || started.elapsed() >= deadline {
+                partial = true;
+                break 'walk;
+            }
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if ft.is_symlink() {
+                continue;
+            }
+            let p = entry.path();
+            if ft.is_dir() {
+                total_dirs += 1;
+                if recursive {
+                    if let Some(name) = p.file_name().and_then(|s| s.to_str()) {
+                        if matches!(name, "proc" | "sys" | "dev" | "run") && dir == Path::new("/") {
+                            continue;
+                        }
+                    }
+                    stack.push(p);
+                }
+            } else if ft.is_file() {
+                let Ok(meta) = entry.metadata() else {
+                    continue;
+                };
+                let size = meta.len();
+                total_files += 1;
+                total_bytes = total_bytes.saturating_add(size);
+
+                let mod_pair = meta.modified().ok().map(format_sys_time_date);
+                let cre_pair = meta
+                    .created()
+                    .ok()
+                    .map(format_sys_time_date)
+                    .or_else(|| mod_pair.clone());
+
+                if let Some((ts, ref lbl)) = cre_pair {
+                    update_date_bounds(&mut global_min_created, &mut global_max_created, ts, lbl);
+                }
+                if let Some((ts, ref lbl)) = mod_pair {
+                    update_date_bounds(
+                        &mut global_min_modified,
+                        &mut global_max_modified,
+                        ts,
+                        lbl,
+                    );
+                }
+
+                let ext = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .map(|s| format!(".{}", s.to_ascii_lowercase()))
+                    .unwrap_or_else(|| "(no ext)".to_string());
+                let bucket = buckets.entry(ext).or_default();
+                bucket.count += 1;
+                bucket.total_bytes = bucket.total_bytes.saturating_add(size);
+                let rep_date = cre_pair.or(mod_pair);
+                let date_lbl = rep_date
+                    .as_ref()
+                    .map(|(_, l)| l.clone())
+                    .unwrap_or_else(|| "unknown".to_string());
+                if let Some((ts, ref lbl)) = rep_date {
+                    update_date_bounds(&mut bucket.min_date, &mut bucket.max_date, ts, lbl);
+                }
+                file_records.push((size, date_lbl, p));
+            }
+        }
+    }
+
+    let mut sorted_types: Vec<(String, TypeBucket)> = buckets.into_iter().collect();
+    sorted_types.sort_by(|a, b| {
+        b.1.total_bytes
+            .cmp(&a.1.total_bytes)
+            .then_with(|| b.1.count.cmp(&a.1.count))
+            .then_with(|| a.0.cmp(&b.0))
+    });
+
+    let fmt_range = |min_s: &Option<(i64, String)>, max_s: &Option<(i64, String)>| -> String {
+        match (min_s, max_s) {
+            (Some((_, a)), Some((_, b))) if a == b => a.clone(),
+            (Some((_, a)), Some((_, b))) => format!("{a} to {b}"),
+            _ => "unknown".to_string(),
+        }
+    };
+
+    let mut out = format!(
+        "Directory Analysis: {} ({})\n",
+        root.display(),
+        if recursive { "recursive" } else { "top-level only" }
+    );
+    out.push_str(&format!(
+        "Totals: {} files across {} subdirectories (visited {}), {} total\n",
+        total_files,
+        total_dirs,
+        visited_dirs,
+        human_bytes(total_bytes)
+    ));
+    out.push_str(&format!(
+        "Created range: {} | Modified range: {}\n",
+        fmt_range(&global_min_created, &global_max_created),
+        fmt_range(&global_min_modified, &global_max_modified)
+    ));
+    if partial {
+        out.push_str("Note: Partial scan (entry cap or 15s scan budget reached).\n");
+    }
+
+    if !sorted_types.is_empty() {
+        out.push_str("\nFile types (sorted by total size):\n");
+        let show_types = 40usize;
+        for (ext, b) in sorted_types.iter().take(show_types) {
+            let pct = if total_bytes > 0 {
+                (b.total_bytes as f64 / total_bytes as f64) * 100.0
+            } else {
+                0.0
+            };
+            out.push_str(&format!(
+                "  {:<12} {:>6} files  {:>10} ({:>5.1}%)  dates: {}\n",
+                ext,
+                b.count,
+                human_bytes(b.total_bytes),
+                pct,
+                fmt_range(&b.min_date, &b.max_date)
+            ));
+        }
+        if sorted_types.len() > show_types {
+            let rest = &sorted_types[show_types..];
+            let rem_files: usize = rest.iter().map(|(_, b)| b.count).sum();
+            let rem_bytes: u64 = rest.iter().map(|(_, b)| b.total_bytes).sum();
+            out.push_str(&format!(
+                "  ... +{} other types ({} files, {})\n",
+                rest.len(),
+                rem_files,
+                human_bytes(rem_bytes)
+            ));
+        }
+    }
+
+    file_records.sort_by(|a, b| b.0.cmp(&a.0));
+    file_records.truncate(top_files);
+    if !file_records.is_empty() {
+        out.push_str(&format!("\nTop {} largest files:\n", file_records.len()));
+        for (idx, (size, date_lbl, path)) in file_records.iter().enumerate() {
+            let rel = path
+                .strip_prefix(root)
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| path.display().to_string());
+            out.push_str(&format!(
+                "  {:>2}. {:>10}  {}  {}\n",
+                idx + 1,
+                human_bytes(*size),
+                date_lbl,
+                rel
+            ));
+        }
+    }
+
+    Ok(truncate_output(out))
+}
+
 fn list_dir_sync(dir: &Path, max_entries: usize) -> Result<String> {
     let rd = std::fs::read_dir(dir)
         .with_context(|| format!("Cannot list directory `{}`", dir.display()))?;
-    let mut rows: Vec<(bool, u64, String)> = Vec::new();
+    let mut rows: Vec<(bool, u64, String, String)> = Vec::new();
     for entry in rd.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let meta = entry.metadata().ok();
         let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
         let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
-        rows.push((is_dir, size, name));
+        let date = meta
+            .as_ref()
+            .and_then(|m| m.modified().ok())
+            .map(|t| format_sys_time_date(t).1)
+            .unwrap_or_else(|| "----------".to_string());
+        rows.push((is_dir, size, date, name));
     }
-    rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.2.cmp(&b.2)));
+    rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.3.cmp(&b.3)));
     let total = rows.len();
     rows.truncate(max_entries);
     let mut out = format!("Directory {} ({total} items):\n", dir.display());
-    for (is_dir, size, name) in rows {
+    for (is_dir, size, date, name) in rows {
         if is_dir {
-            out.push_str(&format!("  [DIR ]  {name}/\n"));
+            out.push_str(&format!("  [DIR ]  {date}  {name}/\n"));
         } else {
-            out.push_str(&format!("  {:>8}  {name}\n", human_bytes(size)));
+            out.push_str(&format!("  {:>8}  {date}  {name}\n", human_bytes(size)));
         }
     }
     Ok(truncate_output(out))
@@ -1883,5 +2171,38 @@ mod tests {
         assert_eq!(f_calls.len(), 1);
         assert_eq!(f_calls[0].tool, "get_weather");
         assert_eq!(strip_tool_calls(fenced), "Wait:");
+    }
+
+    #[test]
+    fn analyze_dir_aggregates_types_sizes_and_dates() {
+        let tmp = std::env::temp_dir().join(format!(
+            "hyprpilot-analyze-test-{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let sub = tmp.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(tmp.join("a.pdf"), b"12345").unwrap();
+        std::fs::write(sub.join("b.PDF"), b"1234567").unwrap();
+        std::fs::write(tmp.join("README"), b"abc").unwrap();
+
+        let call = ToolCall {
+            tool: "analyze_dir".into(),
+            args: serde_json::json!({ "path": tmp }),
+        };
+        assert_eq!(classify_tool_call(&call), CommandRisk::AutoAllow);
+
+        let report = analyze_dir_sync(&tmp, true, 5).unwrap();
+        assert!(report.contains("3 files across 1 subdirectories"));
+        assert!(report.contains("15 B total"));
+        assert!(report.contains(".pdf"));
+        assert!(report.contains("2 files"));
+        assert!(report.contains("(no ext)"));
+        assert!(report.contains("sub/b.PDF") || report.contains("sub\\b.PDF"));
+
+        let listed = list_dir_sync(&tmp, 20).unwrap();
+        assert!(listed.contains("a.pdf"));
+        assert!(listed.contains("[DIR ]"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

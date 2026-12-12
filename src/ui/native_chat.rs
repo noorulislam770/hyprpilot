@@ -133,6 +133,14 @@ struct ChatState {
     /// True while a background reconnect to `hyprpilotd` is in progress.
     reconnecting: bool,
     search_entry: gtk4::SearchEntry,
+    search_results: Option<Vec<WireConversation>>,
+    history_extra_pages: Vec<WireConversation>,
+    history_has_more: bool,
+    find_bar: gtk4::Box,
+    find_entry: gtk4::SearchEntry,
+    find_count_lbl: gtk4::Label,
+    find_matches: Vec<gtk4::Widget>,
+    find_idx: usize,
     content_stack: gtk4::Stack,
     msg_box: gtk4::Box,
     scrolled: gtk4::ScrolledWindow,
@@ -247,6 +255,30 @@ impl NativeChatPane {
         root.set_vexpand(true);
         root.set_hexpand(true);
         root.add_css_class("hypr-chat-root");
+
+        // In-thread Ctrl+F find bar (hidden until invoked)
+        let find_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        find_bar.add_css_class("hypr-find-bar");
+        find_bar.set_visible(false);
+        let find_entry = gtk4::SearchEntry::new();
+        find_entry.set_hexpand(true);
+        find_entry.set_placeholder_text(Some("Find in conversation (Enter next · Shift+Enter prev · Esc close)"));
+        let find_count_lbl = gtk4::Label::new(Some("0 / 0"));
+        find_count_lbl.add_css_class("hypr-find-count");
+        let find_prev_btn = gtk4::Button::from_icon_name("hp-chevron-up-symbolic");
+        find_prev_btn.add_css_class("flat");
+        find_prev_btn.set_tooltip_text(Some("Previous match (Shift+Enter)"));
+        let find_next_btn = gtk4::Button::from_icon_name("hp-chevron-down-symbolic");
+        find_next_btn.add_css_class("flat");
+        find_next_btn.set_tooltip_text(Some("Next match (Enter)"));
+        let find_close_btn = gtk4::Button::from_icon_name("hp-close-symbolic");
+        find_close_btn.add_css_class("flat");
+        find_close_btn.set_tooltip_text(Some("Close find bar (Esc)"));
+        find_bar.append(&find_entry);
+        find_bar.append(&find_count_lbl);
+        find_bar.append(&find_prev_btn);
+        find_bar.append(&find_next_btn);
+        find_bar.append(&find_close_btn);
 
         let content_stack = gtk4::Stack::new();
         content_stack.set_vexpand(true);
@@ -826,8 +858,30 @@ impl NativeChatPane {
         let composer_dock = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         composer_dock.add_css_class("hypr-composer-dock");
 
+        root.append(&find_bar);
         root.append(&content_stack);
         root.append(&composer_dock);
+
+        // Drag-and-drop file/image attachment support over the chat pane
+        let drop_target = gtk4::DropTarget::new(
+            gdk::FileList::static_type(),
+            gdk::DragAction::COPY,
+        );
+        drop_target.set_types(&[gdk::FileList::static_type(), gtk4::gio::File::static_type()]);
+        {
+            let cc = composer_card.clone();
+            drop_target.connect_enter(move |_, _, _| {
+                cc.add_css_class("hypr-drop-active");
+                gdk::DragAction::COPY
+            });
+        }
+        {
+            let cc = composer_card.clone();
+            drop_target.connect_leave(move |_| {
+                cc.remove_css_class("hypr-drop-active");
+            });
+        }
+        root.add_controller(drop_target.clone());
 
         // Move the composer between the welcome page (centered) and the bottom dock.
         {
@@ -868,6 +922,7 @@ impl NativeChatPane {
             .and_then(|db| db.list_conversations("").ok())
             .map(|rows| rows.into_iter().map(WireConversation::from).collect())
             .unwrap_or_default();
+        let initial_has_more = initial_history.len() >= 100;
 
         let state = Rc::new(RefCell::new(ChatState {
             daemon: None,
@@ -895,6 +950,14 @@ impl NativeChatPane {
             row_titles: std::collections::HashMap::new(),
             reconnecting: false,
             search_entry: search_entry.clone(),
+            search_results: None,
+            history_extra_pages: Vec::new(),
+            history_has_more: initial_has_more,
+            find_bar: find_bar.clone(),
+            find_entry: find_entry.clone(),
+            find_count_lbl,
+            find_matches: Vec::new(),
+            find_idx: 0,
             content_stack,
             msg_box,
             scrolled,
@@ -1091,6 +1154,57 @@ impl NativeChatPane {
         }
 
         pane.refresh_history();
+        {
+            let pane_drop = pane.clone();
+            let cc_drop = composer_card.clone();
+            drop_target.connect_drop(move |_, value, _, _| {
+                cc_drop.remove_css_class("hypr-drop-active");
+                let mut attached = false;
+                if let Ok(list) = value.get::<gdk::FileList>() {
+                    for f in list.files() {
+                        if let Some(p) = f.path() {
+                            pane_drop.attach_file_path(&p);
+                            attached = true;
+                        }
+                    }
+                } else if let Ok(file) = value.get::<gtk4::gio::File>() {
+                    if let Some(p) = file.path() {
+                        pane_drop.attach_file_path(&p);
+                        attached = true;
+                    }
+                }
+                attached
+            });
+        }
+        {
+            let pane_find = pane.clone();
+            find_entry.connect_search_changed(move |_| pane_find.run_find_in_thread());
+            let pane_prev = pane.clone();
+            find_prev_btn.connect_clicked(move |_| pane_prev.step_find_match(-1));
+            let pane_next = pane.clone();
+            find_next_btn.connect_clicked(move |_| pane_next.step_find_match(1));
+            let pane_close = pane.clone();
+            find_close_btn.connect_clicked(move |_| pane_close.close_find_bar());
+            let fk = gtk4::EventControllerKey::new();
+            let pane_fk = pane.clone();
+            fk.connect_key_pressed(move |_, key, _, mods| match key {
+                gdk::Key::Escape => {
+                    pane_fk.close_find_bar();
+                    gtk4::glib::Propagation::Stop
+                }
+                gdk::Key::Return | gdk::Key::KP_Enter => {
+                    let delta = if mods.contains(gdk::ModifierType::SHIFT_MASK) {
+                        -1
+                    } else {
+                        1
+                    };
+                    pane_fk.step_find_match(delta);
+                    gtk4::glib::Propagation::Stop
+                }
+                _ => gtk4::glib::Propagation::Proceed,
+            });
+            find_entry.add_controller(fk);
+        }
         pane.wire_signals(
             new_chat_btn,
             search_entry,
@@ -1317,7 +1431,23 @@ impl NativeChatPane {
         }
         {
             let pane = self.clone();
-            search_entry.connect_search_changed(move |_| pane.refresh_history());
+            search_entry.connect_search_changed(move |se| {
+                let q = se.text().to_string();
+                let has_daemon = {
+                    let mut st = pane.state.borrow_mut();
+                    st.search_results = None;
+                    st.history_extra_pages.clear();
+                    st.daemon.is_some()
+                };
+                if has_daemon {
+                    pane.send_daemon(DaemonCmd::SearchConversations {
+                        query: q,
+                        limit: 100,
+                        offset: 0,
+                    });
+                }
+                pane.refresh_history();
+            });
         }
         {
             let pane = self.clone();
@@ -1391,10 +1521,42 @@ impl NativeChatPane {
                         return gtk4::glib::Propagation::Stop;
                     }
                 }
-                if mods.contains(gdk::ModifierType::CONTROL_MASK)
+                if (mods.contains(gdk::ModifierType::CONTROL_MASK)
+                    || (cfg!(target_os = "macos") && mods.contains(gdk::ModifierType::META_MASK)))
                     && !mods.contains(gdk::ModifierType::SHIFT_MASK)
                 {
                     match key {
+                        gdk::Key::v | gdk::Key::V => {
+                            if let Some(display) = gdk::Display::default() {
+                                let cb = display.clipboard();
+                                let fmts = cb.formats();
+                                let has_text = fmts.contain_mime_type("text/plain")
+                                    || fmts.contain_mime_type("text/plain;charset=utf-8");
+                                let has_img = fmts.contains_type(gdk::Texture::static_type())
+                                    || fmts.contain_mime_type("image/png")
+                                    || fmts.contain_mime_type("image/jpeg")
+                                    || fmts.contain_mime_type("image/webp");
+                                if !has_text && has_img {
+                                    let pane_paste = pane.clone();
+                                    cb.read_texture_async(
+                                        gtk4::gio::Cancellable::NONE,
+                                        move |res| {
+                                            if let Ok(Some(tex)) = res {
+                                                let bytes = tex.save_to_png_bytes();
+                                                let ts = chrono::Utc::now().timestamp_millis();
+                                                let tmp = std::env::temp_dir().join(format!(
+                                                    "hyprpilot-paste-{ts}.png"
+                                                ));
+                                                if std::fs::write(&tmp, bytes.as_ref()).is_ok() {
+                                                    pane_paste.attach_file_path(&tmp);
+                                                }
+                                            }
+                                        },
+                                    );
+                                    return gtk4::glib::Propagation::Stop;
+                                }
+                            }
+                        }
                         gdk::Key::y | gdk::Key::Y => {
                             pane.copy_last_reply();
                             return gtk4::glib::Propagation::Stop;
@@ -1487,6 +1649,168 @@ impl NativeChatPane {
 
     pub fn current_status_text(&self) -> String {
         self.state.borrow().status_lbl.text().to_string()
+    }
+
+    pub fn open_find_bar(&self) {
+        let (content_stack, find_bar, find_entry, has_msgs) = {
+            let st = self.state.borrow();
+            (
+                st.content_stack.clone(),
+                st.find_bar.clone(),
+                st.find_entry.clone(),
+                !st.messages.is_empty(),
+            )
+        };
+        if has_msgs {
+            content_stack.set_visible_child_name("thread");
+        }
+        find_bar.set_visible(true);
+        find_entry.grab_focus();
+        find_entry.select_region(0, -1);
+        self.run_find_in_thread();
+    }
+
+    pub fn close_find_bar(&self) {
+        let matches = {
+            let mut st = self.state.borrow_mut();
+            st.find_bar.set_visible(false);
+            st.find_count_lbl.set_text("0 / 0");
+            st.find_idx = 0;
+            std::mem::take(&mut st.find_matches)
+        };
+        for w in matches {
+            w.remove_css_class("hypr-find-match");
+            w.remove_css_class("hypr-find-current");
+        }
+        self.focus_input();
+    }
+
+    pub fn is_find_bar_visible(&self) -> bool {
+        self.state.borrow().find_bar.is_visible()
+    }
+
+    fn collect_widget_text(root: &gtk4::Widget, out: &mut String) {
+        let mut stack = vec![root.clone()];
+        while let Some(w) = stack.pop() {
+            if let Ok(lbl) = w.clone().downcast::<gtk4::Label>() {
+                let t = lbl.text();
+                if !t.is_empty() {
+                    out.push_str(&t);
+                    out.push('\n');
+                }
+            } else if let Ok(tv) = w.clone().downcast::<gtk4::TextView>() {
+                let buf = tv.buffer();
+                let t = buf.text(&buf.start_iter(), &buf.end_iter(), false);
+                if !t.is_empty() {
+                    out.push_str(&t);
+                    out.push('\n');
+                }
+            }
+            let mut child = w.first_child();
+            while let Some(c) = child {
+                stack.push(c.clone());
+                child = c.next_sibling();
+            }
+        }
+    }
+
+    fn run_find_in_thread(&self) {
+        let (needle, msg_box, count_lbl, old_matches) = {
+            let mut st = self.state.borrow_mut();
+            let old = std::mem::take(&mut st.find_matches);
+            (
+                st.find_entry.text().to_string(),
+                st.msg_box.clone(),
+                st.find_count_lbl.clone(),
+                old,
+            )
+        };
+        for w in old_matches {
+            w.remove_css_class("hypr-find-match");
+            w.remove_css_class("hypr-find-current");
+        }
+        let q = needle.trim().to_ascii_lowercase();
+        if q.is_empty() {
+            count_lbl.set_text("0 / 0");
+            self.state.borrow_mut().find_idx = 0;
+            return;
+        }
+        let mut found = Vec::new();
+        let mut child = msg_box.first_child();
+        while let Some(w) = child {
+            let mut buf = String::new();
+            Self::collect_widget_text(&w, &mut buf);
+            if buf.to_ascii_lowercase().contains(&q) {
+                w.add_css_class("hypr-find-match");
+                found.push(w.clone());
+            }
+            child = w.next_sibling();
+        }
+        let total = found.len();
+        {
+            let mut st = self.state.borrow_mut();
+            st.find_matches = found;
+            st.find_idx = 0;
+        }
+        if total == 0 {
+            count_lbl.set_text("0 / 0");
+        } else {
+            self.highlight_and_scroll_find_match();
+        }
+    }
+
+    fn step_find_match(&self, delta: isize) {
+        {
+            let mut st = self.state.borrow_mut();
+            let total = st.find_matches.len();
+            if total == 0 {
+                st.find_count_lbl.set_text("0 / 0");
+                return;
+            }
+            if delta >= 0 {
+                st.find_idx = (st.find_idx + 1) % total;
+            } else {
+                st.find_idx = if st.find_idx == 0 {
+                    total - 1
+                } else {
+                    st.find_idx - 1
+                };
+            }
+        }
+        self.highlight_and_scroll_find_match();
+    }
+
+    fn highlight_and_scroll_find_match(&self) {
+        let (target, idx, total, count_lbl, msg_box, scrolled) = {
+            let st = self.state.borrow();
+            let total = st.find_matches.len();
+            for (i, w) in st.find_matches.iter().enumerate() {
+                if i == st.find_idx {
+                    w.add_css_class("hypr-find-current");
+                } else {
+                    w.remove_css_class("hypr-find-current");
+                }
+            }
+            (
+                st.find_matches.get(st.find_idx).cloned(),
+                st.find_idx,
+                total,
+                st.find_count_lbl.clone(),
+                st.msg_box.clone(),
+                st.scrolled.clone(),
+            )
+        };
+        count_lbl.set_text(&format!("{} / {}", idx + 1, total));
+        if let Some(w) = target {
+            if let Some(bounds) = w.compute_bounds(&msg_box) {
+                let adj = scrolled.vadjustment();
+                let y = bounds.y() as f64;
+                let dest = (y - adj.page_size() * 0.25)
+                    .max(0.0)
+                    .min((adj.upper() - adj.page_size()).max(0.0));
+                adj.set_value(dest);
+            }
+        }
     }
 
     pub fn clear_input(&self) {
@@ -1740,6 +2064,11 @@ impl NativeChatPane {
             st.syncing = true;
             st.provider_ids = ids;
             st.history = gs.history;
+            if st.history_extra_pages.is_empty() && st.history.len() < 100 {
+                st.history_has_more = false;
+            } else if st.history_extra_pages.is_empty() && st.history.len() >= 100 {
+                st.history_has_more = true;
+            }
             st.active_streams = gs.active_streams;
             if let Some(req) = gs.pending_agent_prompt {
                 if st.last_responded_agent_request_id != Some(req.request_id) {
@@ -1836,6 +2165,16 @@ impl NativeChatPane {
             } else {
                 status_lbl.set_visible(false);
             }
+        } else if !gs.status.trim().is_empty()
+            && (gs.status.starts_with("Running")
+                || gs.status.starts_with("Waiting")
+                || gs.status.starts_with("Analyzing")
+                || gs.status.starts_with("SSH password")
+                || gs.status.starts_with("Streaming")
+                || gs.status.starts_with("Regenerating"))
+        {
+            status_lbl.set_text(&gs.status);
+            status_lbl.set_visible(true);
         }
         self.state.borrow_mut().syncing = false;
 
@@ -1897,6 +2236,10 @@ impl NativeChatPane {
             active_cid,
             list,
             cached_history,
+            search_results,
+            extra_pages,
+            history_has_more,
+            has_daemon,
             active_streams,
             db_search,
             welcome_recent_box,
@@ -1908,6 +2251,10 @@ impl NativeChatPane {
                 st.active_conversation_id,
                 st.history_list.clone(),
                 st.history.clone(),
+                st.search_results.clone(),
+                st.history_extra_pages.clone(),
+                st.history_has_more,
+                st.daemon.is_some(),
                 st.active_streams.clone(),
                 st.db_search.is_some(),
                 st.welcome_recent_box.clone(),
@@ -1926,20 +2273,35 @@ impl NativeChatPane {
             list.remove(&child);
         }
 
-        let summaries: Vec<WireConversation> = if query.trim().is_empty() || !db_search {
-            cached_history
-        } else {
-            let st = self.state.borrow();
-            match &st.db_search {
-                Some(db) => db
-                    .list_conversations(&query)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(WireConversation::from)
-                    .collect(),
-                None => cached_history,
+        let (summaries, show_load_more): (Vec<WireConversation>, bool) = if !query.trim().is_empty()
+        {
+            if let Some(res) = search_results {
+                (res, history_has_more && has_daemon)
+            } else if db_search {
+                let st = self.state.borrow();
+                let (rows, more) = st
+                    .db_search
+                    .as_ref()
+                    .and_then(|db| db.list_conversations_paged(&query, 100, 0).ok())
+                    .unwrap_or_default();
+                (
+                    rows.into_iter().map(WireConversation::from).collect(),
+                    more && has_daemon,
+                )
+            } else {
+                (cached_history, false)
             }
+        } else {
+            let mut combined = cached_history;
+            for extra in extra_pages {
+                if !combined.iter().any(|c| c.id == extra.id) {
+                    combined.push(extra);
+                }
+            }
+            let more = has_daemon && (history_has_more || combined.len() >= 100 && combined.len() % 100 == 0);
+            (combined, more)
         };
+        let loaded_count = summaries.len();
 
         self.state.borrow_mut().row_titles = summaries
             .iter()
@@ -2143,6 +2505,29 @@ impl NativeChatPane {
             lb_row.set_tooltip_text(Some(&tip));
             lb_row.set_child(Some(&row_box));
             list.append(&lb_row);
+        }
+        if show_load_more {
+            let more_btn = gtk4::Button::with_label("Load older chats…");
+            more_btn.add_css_class("flat");
+            more_btn.add_css_class("hypr-load-more-btn");
+            more_btn.set_tooltip_text(Some("Fetch the next 100 matching conversations"));
+            let pane_more = self.clone();
+            let q_more = query.clone();
+            more_btn.connect_clicked(move |btn| {
+                btn.set_sensitive(false);
+                btn.set_label("Loading…");
+                pane_more.send_daemon(DaemonCmd::SearchConversations {
+                    query: q_more.clone(),
+                    limit: 100,
+                    offset: loaded_count,
+                });
+            });
+            let more_row = gtk4::ListBoxRow::new();
+            more_row.set_activatable(false);
+            more_row.set_selectable(false);
+            more_row.add_css_class("hypr-recents-static");
+            more_row.set_child(Some(&more_btn));
+            list.append(&more_row);
         }
         self.emit_bg_activity();
     }
@@ -2557,6 +2942,9 @@ impl NativeChatPane {
             st.status_lbl.set_visible(false);
         }
         self.refresh_history();
+        if self.is_find_bar_visible() {
+            self.run_find_in_thread();
+        }
         self.scroll_to_bottom();
     }
 
@@ -2568,6 +2956,49 @@ impl NativeChatPane {
             }
             DaemonEvent::ConversationSync(cv) => {
                 self.apply_conversation_view(cv);
+            }
+            DaemonEvent::SearchResults {
+                query,
+                results,
+                has_more,
+                offset,
+            } => {
+                let matches_active = {
+                    let mut st = self.state.borrow_mut();
+                    let cur = st.search_entry.text().to_string();
+                    if cur != query {
+                        false
+                    } else {
+                        st.history_has_more = has_more;
+                        if query.trim().is_empty() {
+                            if offset == 0 {
+                                st.history = results;
+                                st.history_extra_pages.clear();
+                            } else {
+                                for r in results {
+                                    if !st.history.iter().any(|h| h.id == r.id)
+                                        && !st.history_extra_pages.iter().any(|h| h.id == r.id)
+                                    {
+                                        st.history_extra_pages.push(r);
+                                    }
+                                }
+                            }
+                        } else if offset == 0 {
+                            st.search_results = Some(results);
+                        } else {
+                            let dest = st.search_results.get_or_insert_with(Vec::new);
+                            for r in results {
+                                if !dest.iter().any(|h| h.id == r.id) {
+                                    dest.push(r);
+                                }
+                            }
+                        }
+                        true
+                    }
+                };
+                if matches_active {
+                    self.refresh_history();
+                }
             }
             DaemonEvent::StreamStarted {
                 conversation_id,
@@ -2719,6 +3150,9 @@ impl NativeChatPane {
                     }
                     self.scroll_to_bottom_if_following();
                 }
+                if self.is_find_bar_visible() {
+                    self.run_find_in_thread();
+                }
                 self.refresh_history();
             }
         }
@@ -2831,16 +3265,23 @@ impl NativeChatPane {
     }
 
     fn append_error_bubble(&self, msg: &str) {
+        let friendly = crate::ai::classify_friendly_error(msg);
         let card = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
         card.add_css_class("hypr-error-card");
         let icon = gtk4::Label::new(Some("!"));
         icon.add_css_class("hypr-error-icon");
         icon.set_valign(gtk4::Align::Start);
-        let col = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+        let col = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         col.set_hexpand(true);
-        let title = gtk4::Label::new(Some("The request failed"));
+        let title = gtk4::Label::new(Some(&friendly.headline));
         title.add_css_class("hypr-error-title");
         title.set_xalign(0.0);
+        title.set_wrap(true);
+        let guidance = gtk4::Label::new(Some(&friendly.guidance));
+        guidance.add_css_class("hypr-error-guidance");
+        guidance.set_wrap(true);
+        guidance.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+        guidance.set_xalign(0.0);
         let lbl = gtk4::Label::new(Some(msg));
         lbl.set_wrap(true);
         lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
@@ -2848,17 +3289,57 @@ impl NativeChatPane {
         lbl.set_xalign(0.0);
         lbl.add_css_class("hypr-error-body");
         col.append(&title);
+        col.append(&guidance);
         col.append(&lbl);
-        card.append(&icon);
-        card.append(&col);
+
+        let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        actions.set_margin_top(4);
+        match friendly.hint {
+            crate::ai::ErrorRecoveryHint::OpenSettings => {
+                let set_btn = gtk4::Button::with_label("Open Settings");
+                set_btn.add_css_class("hypr-action-pill");
+                set_btn.set_tooltip_text(Some("Verify API key & provider settings (Ctrl+,)"));
+                let st_rc = self.state.clone();
+                set_btn.connect_clicked(move |_| {
+                    if let Some(cb) = st_rc.borrow().on_open_settings.clone() {
+                        cb();
+                    }
+                });
+                actions.append(&set_btn);
+            }
+            crate::ai::ErrorRecoveryHint::SwitchModel => {
+                let mod_btn = gtk4::Button::with_label("Switch Model");
+                mod_btn.add_css_class("hypr-action-pill");
+                mod_btn.set_tooltip_text(Some("Choose another model (Ctrl+M)"));
+                let pane_mod = self.clone();
+                mod_btn.connect_clicked(move |_| pane_mod.open_model_picker());
+                actions.append(&mod_btn);
+            }
+            crate::ai::ErrorRecoveryHint::CheckNetwork => {
+                let set_btn = gtk4::Button::with_label("Provider Settings");
+                set_btn.add_css_class("flat");
+                set_btn.add_css_class("hypr-action-pill");
+                let st_rc = self.state.clone();
+                set_btn.connect_clicked(move |_| {
+                    if let Some(cb) = st_rc.borrow().on_open_settings.clone() {
+                        cb();
+                    }
+                });
+                actions.append(&set_btn);
+            }
+            crate::ai::ErrorRecoveryHint::Retry => {}
+        }
         let retry_btn = gtk4::Button::with_label("Retry");
         retry_btn.add_css_class("flat");
         retry_btn.add_css_class("hypr-action-pill");
-        retry_btn.set_valign(gtk4::Align::Center);
-        retry_btn.set_tooltip_text(Some("Retry last prompt"));
+        retry_btn.set_tooltip_text(Some("Retry last prompt (Ctrl+Shift+R)"));
         let pane_retry = self.clone();
         retry_btn.connect_clicked(move |_| pane_retry.regenerate_last_reply());
-        card.append(&retry_btn);
+        actions.append(&retry_btn);
+        col.append(&actions);
+
+        card.append(&icon);
+        card.append(&col);
         self.state.borrow().msg_box.append(&card);
     }
 

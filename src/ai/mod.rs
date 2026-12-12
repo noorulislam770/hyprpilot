@@ -176,6 +176,120 @@ pub fn build_common_headers(provider: &ProviderProfile) -> Result<HeaderMap> {
     Ok(headers)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorRecoveryHint {
+    OpenSettings,
+    SwitchModel,
+    Retry,
+    CheckNetwork,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FriendlyApiError {
+    pub headline: String,
+    pub guidance: String,
+    pub hint: ErrorRecoveryHint,
+}
+
+/// Maps raw provider/HTTP/network error strings into clear user-facing guidance and recovery actions.
+pub fn classify_friendly_error(raw: &str) -> FriendlyApiError {
+    let lower = raw.to_ascii_lowercase();
+    if lower.contains("http 401")
+        || lower.contains("http 403")
+        || lower.contains("unauthorized")
+        || lower.contains("invalid api key")
+        || lower.contains("invalid x-api-key")
+        || lower.contains("api_key_invalid")
+        || lower.contains("authentication")
+        || lower.contains("permission_denied")
+    {
+        return FriendlyApiError {
+            headline: "Authentication failed".into(),
+            guidance: "Your API key was rejected or lacks permission. Verify your credentials and active provider in Settings.".into(),
+            hint: ErrorRecoveryHint::OpenSettings,
+        };
+    }
+    if lower.contains("http 404")
+        || lower.contains("model_not_found")
+        || lower.contains("is not found")
+        || lower.contains("not_found")
+        || lower.contains("does not exist")
+        || lower.contains("unknown model")
+    {
+        return FriendlyApiError {
+            headline: "Model or endpoint not found".into(),
+            guidance: "The selected model ID is unavailable on this provider. Pick another model from the selector or refresh the model list.".into(),
+            hint: ErrorRecoveryHint::SwitchModel,
+        };
+    }
+    if lower.contains("http 429")
+        || lower.contains("rate limit")
+        || lower.contains("rate_limit")
+        || lower.contains("resource_exhausted")
+        || lower.contains("too many requests")
+        || lower.contains("quota")
+    {
+        let retry_note = extract_retry_after_note(&lower)
+            .map(|s| format!(" (retry after {s})"))
+            .unwrap_or_default();
+        return FriendlyApiError {
+            headline: format!("Rate limit or quota reached{retry_note}"),
+            guidance: "Wait briefly before retrying, or switch to another model or provider.".into(),
+            hint: ErrorRecoveryHint::Retry,
+        };
+    }
+    if lower.contains("http 500")
+        || lower.contains("http 502")
+        || lower.contains("http 503")
+        || lower.contains("http 504")
+        || lower.contains("overloaded")
+        || lower.contains("service unavailable")
+        || lower.contains("bad gateway")
+    {
+        return FriendlyApiError {
+            headline: "Upstream provider temporarily unavailable".into(),
+            guidance: "The AI provider returned a transient server error. Wait a few seconds and press Retry.".into(),
+            hint: ErrorRecoveryHint::Retry,
+        };
+    }
+    if lower.contains("dns")
+        || lower.contains("failed to lookup address")
+        || lower.contains("connection refused")
+        || lower.contains("error sending request")
+        || lower.contains("timed out")
+        || lower.contains("timeout")
+        || lower.contains("stalled for")
+        || lower.contains("network")
+    {
+        return FriendlyApiError {
+            headline: "Network connection or stream timeout".into(),
+            guidance: "Check your internet connection or local provider endpoint URL, then retry or switch models.".into(),
+            hint: ErrorRecoveryHint::CheckNetwork,
+        };
+    }
+    FriendlyApiError {
+        headline: "Request failed".into(),
+        guidance: "Review the error details below, then retry or switch model/provider.".into(),
+        hint: ErrorRecoveryHint::Retry,
+    }
+}
+
+fn extract_retry_after_note(lower: &str) -> Option<String> {
+    let idx = lower.find("retry-after:")?;
+    let rest = lower[idx + "retry-after:".len()..].trim_start();
+    let tok: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '.')
+        .collect();
+    if tok.is_empty() {
+        None
+    } else if tok.chars().all(|c| c.is_ascii_digit()) {
+        Some(format!("{tok}s"))
+    } else {
+        Some(tok)
+    }
+}
+
 pub async fn consume_sse_stream_with_stats<F>(
     resp: reqwest::Response,
     tx: &mpsc::UnboundedSender<StreamEvent>,
@@ -186,8 +300,17 @@ where
 {
     if !resp.status().is_success() {
         let status = resp.status();
+        let retry_after = resp
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
         let body = resp.text().await.unwrap_or_default();
         let snippet: String = body.chars().take(400).collect();
+        if let Some(ra) = retry_after {
+            anyhow::bail!("HTTP {status} (retry-after: {ra}): {snippet}");
+        }
         anyhow::bail!("HTTP {status}: {snippet}");
     }
 
@@ -282,5 +405,18 @@ mod tests {
         assert_eq!(out[0].role, "user");
         assert_eq!(out[0].content, "first failed\n\nretry");
         assert_eq!(out[1].role, "assistant");
+    }
+
+    #[test]
+    fn classifies_common_provider_errors() {
+        let auth = classify_friendly_error("HTTP 401 Unauthorized: invalid api key");
+        assert!(matches!(auth.hint, ErrorRecoveryHint::OpenSettings));
+        let not_found = classify_friendly_error("HTTP 404 Not Found: model_not_found");
+        assert!(matches!(not_found.hint, ErrorRecoveryHint::SwitchModel));
+        let rate = classify_friendly_error("HTTP 429 Too Many Requests (retry-after: 15): quota exceeded");
+        assert!(matches!(rate.hint, ErrorRecoveryHint::Retry));
+        assert!(rate.headline.contains("15s"));
+        let net = classify_friendly_error("error sending request: dns error: failed to lookup address");
+        assert!(matches!(net.hint, ErrorRecoveryHint::CheckNetwork));
     }
 }

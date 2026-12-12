@@ -1772,3 +1772,64 @@ menubutton.hypr-header-action > button:focus-visible,
   font-size: 12px;
   color: #DCE3EE;
 }
+
+/* ---- In-Thread Find Bar & Highlights ------------------------------------- */
+.hypr-find-bar {
+  background-color: #161B27;
+  border-bottom: 1px solid rgba(148, 175, 220, 0.14);
+  padding: 6px 14px;
+}
+
+.hypr-find-count {
+  font-size: 12px;
+  color: #9AA6BA;
+  min-width: 48px;
+}
+
+.hypr-find-match {
+  background-color: rgba(105, 190, 225, 0.08);
+  border-radius: 12px;
+  outline: 1px solid rgba(105, 190, 225, 0.35);
+}
+
+.hypr-find-current {
+  background-color: rgba(217, 119, 87, 0.14);
+  border-radius: 12px;
+  outline: 2px solid rgba(217, 119, 87, 0.72);
+}
+
+/* ---- Drag-and-Drop Composer Highlight ------------------------------------ */
+.composer-card.hypr-drop-active {
+  border-color: #69BEE1;
+  background-color: #1F293D;
+  box-shadow: 0 0 0 2px rgba(105, 190, 225, 0.25);
+}
+
+/* ---- Sidebar Load More & Error Recovery Guidance ------------------------- */
+.hypr-load-more-btn {
+  margin: 6px 10px 10px 10px;
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #8CD3F2;
+  background-color: rgba(105, 190, 225, 0.08);
+}
+
+.hypr-load-more-btn:hover {
+  background-color: rgba(105, 190, 225, 0.16);
+}
+
+.hypr-error-guidance {
+  font-size: 12.5px;
+  color: #DCE3EE;
+  margin-top: 2px;
+  margin-bottom: 2px;
+}
+
+.hypr-agent-from-badge {
+  font-size: 11px;
+  color: #8CD3F2;
+  background-color: rgba(105, 190, 225, 0.12);
+  padding: 2px 7px;
+  border-radius: 999px;
+}

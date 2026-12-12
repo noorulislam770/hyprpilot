@@ -1181,6 +1181,10 @@ fn build_main_window_inner(
                     return gtk4::glib::Propagation::Stop;
                 }
                 gdk::Key::Escape => {
+                    if np.is_find_bar_visible() {
+                        np.close_find_bar();
+                        return gtk4::glib::Propagation::Stop;
+                    }
                     if pp_key.root.is_visible() {
                         spo_key(false);
                         return gtk4::glib::Propagation::Stop;
@@ -1301,6 +1305,11 @@ fn build_main_window_inner(
                     }
                     gdk::Key::b | gdk::Key::B | gdk::Key::backslash => {
                         sp.set_show_sidebar(!sp.shows_sidebar());
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::f | gdk::Key::F => {
+                        vs.set_visible_child_name("native");
+                        np.open_find_bar();
                         return gtk4::glib::Propagation::Stop;
                     }
                     gdk::Key::g | gdk::Key::G | gdk::Key::k | gdk::Key::K => {
@@ -1504,6 +1513,7 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) -> adw::Window {
         &[
             ("Start new chat", "Ctrl + N"),
             ("Search chat history", "Ctrl + G  /  Ctrl + K  /  F4  /  Alt + H"),
+            ("Find inside current chat", "Ctrl + F"),
             ("Toggle sidebar", "Ctrl + B  /  Ctrl + \\"),
         ],
     );

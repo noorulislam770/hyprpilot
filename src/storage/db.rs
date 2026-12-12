@@ -235,16 +235,30 @@ impl HistoryDb {
     }
 
     pub fn list_conversations(&self, query: &str) -> Result<Vec<ConversationSummary>> {
+        let (rows, _) = self.list_conversations_paged(query, 100, 0)?;
+        Ok(rows)
+    }
+
+    /// Queries conversations (including message bodies when `query` is non-empty) with pagination.
+    /// Returns `(page, has_more)`.
+    pub fn list_conversations_paged(
+        &self,
+        query: &str,
+        limit: usize,
+        offset: usize,
+    ) -> Result<(Vec<ConversationSummary>, bool)> {
         let trimmed = query.trim();
+        let fetch_limit = limit.clamp(1, 200) as i64 + 1;
+        let offset_i = offset as i64;
         let mut out = Vec::new();
         if trimmed.is_empty() {
             let mut stmt = self.conn.prepare(
                 "SELECT id, title, provider_id, model, updated_at, pinned, parent_conversation_id
                  FROM conversations
                  ORDER BY pinned DESC, updated_at DESC, id DESC
-                 LIMIT 100",
+                 LIMIT ?1 OFFSET ?2",
             )?;
-            let rows = stmt.query_map([], map_summary)?;
+            let rows = stmt.query_map(params![fetch_limit, offset_i], map_summary)?;
             for r in rows {
                 out.push(r?);
             }
@@ -256,14 +270,19 @@ impl HistoryDb {
                  LEFT JOIN messages m ON m.conversation_id = c.id
                  WHERE c.title LIKE ?1 OR m.content LIKE ?1
                  ORDER BY c.pinned DESC, c.updated_at DESC, c.id DESC
-                 LIMIT 100",
+                 LIMIT ?2 OFFSET ?3",
             )?;
-            let rows = stmt.query_map(params![pattern], map_summary)?;
+            let rows = stmt.query_map(params![pattern, fetch_limit, offset_i], map_summary)?;
             for r in rows {
                 out.push(r?);
             }
         }
-        Ok(out)
+        let max_len = limit.clamp(1, 200);
+        let has_more = out.len() > max_len;
+        if has_more {
+            out.truncate(max_len);
+        }
+        Ok((out, has_more))
     }
 
     pub fn get_messages(&self, conversation_id: i64) -> Result<Vec<ChatMessage>> {
@@ -468,5 +487,32 @@ mod tests {
             derive_title_from_prompt("## `How to` debug systemd units cleanly"),
             "How to debug systemd units cleanly"
         );
+    }
+
+    #[test]
+    fn paged_history_and_body_search_beyond_limit() {
+        let db = HistoryDb::open(Path::new(":memory:")).unwrap();
+        let old = db.create_conversation("Archive Note", "p", "m").unwrap();
+        db.add_message(old, "assistant", "needle-in-old-body-token-999")
+            .unwrap();
+        for i in 0..105 {
+            let id = db
+                .create_conversation(&format!("Recent #{i}"), "p", "m")
+                .unwrap();
+            db.add_message(id, "user", "routine chat").unwrap();
+        }
+        let (page1, has_more1) = db.list_conversations_paged("", 50, 0).unwrap();
+        assert_eq!(page1.len(), 50);
+        assert!(has_more1);
+        let (page3, has_more3) = db.list_conversations_paged("", 50, 100).unwrap();
+        assert_eq!(page3.len(), 6);
+        assert!(!has_more3);
+
+        let (found, more_found) = db
+            .list_conversations_paged("needle-in-old-body-token-999", 50, 0)
+            .unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, old);
+        assert!(!more_found);
     }
 }

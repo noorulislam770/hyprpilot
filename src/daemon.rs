@@ -165,6 +165,13 @@ pub enum DaemonCmd {
     DeleteConversation {
         conversation_id: i64,
     },
+    SearchConversations {
+        query: String,
+        #[serde(default = "default_search_limit")]
+        limit: usize,
+        #[serde(default)]
+        offset: usize,
+    },
     RenameConversation {
         conversation_id: i64,
         title: String,
@@ -308,6 +315,12 @@ pub enum DaemonEvent {
         stats: Option<ResponseStats>,
         #[serde(default)]
         error: Option<String>,
+    },
+    SearchResults {
+        query: String,
+        results: Vec<WireConversation>,
+        has_more: bool,
+        offset: usize,
     },
     Shutdown,
     Disconnected,
@@ -1112,6 +1125,29 @@ fn handle_daemon_cmd(
             }
             guard.broadcast_global();
         }
+        DaemonCmd::SearchConversations {
+            query,
+            limit,
+            offset,
+        } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            let page_limit = if limit == 0 { 100 } else { limit.clamp(1, 200) };
+            let (rows, has_more) = guard
+                .db
+                .as_ref()
+                .and_then(|db| db.list_conversations_paged(&query, page_limit, offset).ok())
+                .unwrap_or_default();
+            let results = rows.into_iter().map(WireConversation::from).collect();
+            guard.send_to_client(
+                client_id,
+                DaemonEvent::SearchResults {
+                    query,
+                    results,
+                    has_more,
+                    offset,
+                },
+            );
+        }
         DaemonCmd::RenameConversation {
             conversation_id,
             title,
@@ -1658,9 +1694,17 @@ fn regenerate_in_daemon(
     spawn_stream_task(core, runtime, http, setup.0, setup.1, setup.2, setup.3, setup.4);
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum FilterTagState {
+    #[default]
+    Outside,
+    XmlToolTag,
+    FencedToolTag,
+}
+
 #[derive(Default)]
 struct ToolTagStreamFilter {
-    in_tag: bool,
+    state: FilterTagState,
     buf: String,
 }
 
@@ -1673,64 +1717,135 @@ impl ToolTagStreamFilter {
             return None;
         }
         for i in 0..=h_bytes.len() - n_bytes.len() {
-            if h_bytes[i..i + n_bytes.len()].eq_ignore_ascii_case(n_bytes) {
+            if h_bytes[i..i + n_bytes.len()].eq_ignore_ascii_case(nb_or_empty(n_bytes)) {
                 return Some(i);
             }
         }
         None
     }
 
+    fn pending_open_prefix_len(buf: &str) -> Option<usize> {
+        // Hold back trailing partial `<tool_call` or ```` ```tool_call ```` prefix across chunk edges.
+        let xml_pat = "<tool_call";
+        let fence_pat = "```tool_call";
+        let mut best: Option<usize> = None;
+        for (marker, pat) in [('<', xml_pat), ('`', fence_pat)] {
+            if let Some(pos) = buf.rfind(marker) {
+                // For fenced blocks, verify all leading backticks back to a triple-backtick start.
+                let start = if marker == '`' {
+                    let bytes = buf.as_bytes();
+                    let mut p = pos;
+                    while p > 0 && bytes[p - 1] == b'`' {
+                        p -= 1;
+                    }
+                    p
+                } else {
+                    pos
+                };
+                let tail = &buf[start..];
+                if !tail.is_empty()
+                    && tail.len() <= pat.len()
+                    && pat[..tail.len()].eq_ignore_ascii_case(tail)
+                {
+                    best = Some(best.map_or(start, |b| b.min(start)));
+                }
+            }
+        }
+        best
+    }
+
     fn push(&mut self, chunk: &str) -> String {
         self.buf.push_str(chunk);
         let mut out = String::new();
         loop {
-            if !self.in_tag {
-                if let Some(idx) = Self::find_ci(&self.buf, "<tool_call") {
-                    out.push_str(&self.buf[..idx]);
-                    self.buf.drain(..idx);
-                    self.in_tag = true;
-                    continue;
+            match self.state {
+                FilterTagState::Outside => {
+                    let xml_idx = Self::find_ci(&self.buf, "<tool_call");
+                    let fence_idx = Self::find_ci(&self.buf, "```tool_call");
+                    match (xml_idx, fence_idx) {
+                        (Some(xi), fi) if fi.is_none_or(|f| xi <= f) => {
+                            out.push_str(&self.buf[..xi]);
+                            self.buf.drain(..xi);
+                            self.state = FilterTagState::XmlToolTag;
+                        }
+                        (_, Some(fi)) => {
+                            out.push_str(&self.buf[..fi]);
+                            self.buf.drain(..fi);
+                            self.state = FilterTagState::FencedToolTag;
+                        }
+                        _ => {
+                            if let Some(hold_at) = Self::pending_open_prefix_len(&self.buf) {
+                                out.push_str(&self.buf[..hold_at]);
+                                self.buf.drain(..hold_at);
+                                break;
+                            }
+                            out.push_str(&self.buf);
+                            self.buf.clear();
+                            break;
+                        }
+                    }
                 }
-                if let Some(lt) = self.buf.rfind('<') {
-                    let tail = &self.buf[lt..];
-                    if tail.len() <= "<tool_call".len()
-                        && "<tool_call"[..tail.len()].eq_ignore_ascii_case(tail)
-                    {
-                        out.push_str(&self.buf[..lt]);
-                        self.buf.drain(..lt);
+                FilterTagState::XmlToolTag => {
+                    if let Some(end) = Self::find_ci(&self.buf, "</tool_call>") {
+                        self.buf.drain(..end + "</tool_call>".len());
+                        self.state = FilterTagState::Outside;
+                    } else {
+                        let keep = "</tool_call>".len().saturating_sub(1);
+                        if self.buf.len() > keep {
+                            let mut cut = self.buf.len() - keep;
+                            while cut < self.buf.len() && !self.buf.is_char_boundary(cut) {
+                                cut += 1;
+                            }
+                            self.buf.drain(..cut);
+                        }
                         break;
                     }
                 }
-                out.push_str(&self.buf);
-                self.buf.clear();
-                break;
-            } else if let Some(end) = Self::find_ci(&self.buf, "</tool_call>") {
-                self.buf.drain(..end + "</tool_call>".len());
-                self.in_tag = false;
-            } else {
-                // Keep only enough tail bytes to recognize a split `</tool_call>` closing tag.
-                let keep = "</tool_call>".len().saturating_sub(1);
-                if self.buf.len() > keep {
-                    let mut cut = self.buf.len() - keep;
-                    while cut < self.buf.len() && !self.buf.is_char_boundary(cut) {
-                        cut += 1;
+                FilterTagState::FencedToolTag => {
+                    // Search for closing ``` only AFTER the opening ```tool_call marker.
+                    let search_from = "```tool_call".len().min(self.buf.len());
+                    if let Some(rel_end) = self.buf[search_from..].find("```") {
+                        self.buf.drain(..search_from + rel_end + 3);
+                        self.state = FilterTagState::Outside;
+                    } else {
+                        let keep = 2usize.max(search_from);
+                        if self.buf.len() > keep {
+                            let mut cut = self.buf.len() - 2;
+                            if cut < search_from {
+                                cut = search_from;
+                            }
+                            while cut < self.buf.len() && !self.buf.is_char_boundary(cut) {
+                                cut += 1;
+                            }
+                            if cut > search_from {
+                                // Drop body bytes up to keep tail while preserving ``` prefix check.
+                                self.buf.drain(search_from..cut);
+                            }
+                        }
+                        break;
                     }
-                    self.buf.drain(..cut);
                 }
-                break;
             }
         }
         out
     }
 
     fn finish(&mut self) -> String {
-        if self.in_tag {
+        if self.state != FilterTagState::Outside {
             self.buf.clear();
             String::new()
         } else {
             std::mem::take(&mut self.buf)
         }
     }
+}
+
+fn nb_or_empty(b: &[u8]) -> &[u8] {
+    b
+}
+
+fn default_search_limit() -> usize {
+    100
 }
 
 fn default_true_flag() -> bool {
@@ -1786,7 +1901,21 @@ fn spawn_stream_task(
             }
         };
 
+        let mut seen_tool_signatures: std::collections::HashSet<String> =
+            std::collections::HashSet::new();
+        let mut consecutive_dup_turns = 0usize;
+        let mut ran_any_tool = false;
+
         for step_idx in 0..max_steps {
+            if step_idx > 0 {
+                let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                guard.status = format!(
+                    "Analyzing tool results (step {}/{max_steps} • {model_name})...",
+                    step_idx + 1
+                );
+                guard.broadcast_global();
+            }
+
             let (tx, mut rx) = mpsc::unbounded_channel();
             let http_task = rt.spawn(stream_chat(
                 client.clone(),
@@ -1797,7 +1926,17 @@ fn spawn_stream_task(
             ));
 
             let mut turn_text = String::new();
+            let mut turn_visible_text = String::new();
             let mut tag_filter = ToolTagStreamFilter::default();
+            let mut last_chunk_at = tokio::time::Instant::now();
+            let stall_limit = if step_idx == 0 {
+                Duration::from_secs(180)
+            } else {
+                Duration::from_secs(120)
+            };
+            let heartbeat = tokio::time::sleep(Duration::from_secs(20));
+            tokio::pin!(heartbeat);
+
             loop {
                 tokio::select! {
                     biased;
@@ -1805,15 +1944,38 @@ fn spawn_stream_task(
                         stopped_early = true;
                         break;
                     }
+                    _ = &mut heartbeat => {
+                        let elapsed = last_chunk_at.elapsed();
+                        if elapsed >= stall_limit {
+                            err_msg = Some(format!(
+                                "Model `{model_name}` stalled for {}s without sending output. Retry or switch to a more capable model.",
+                                elapsed.as_secs()
+                            ));
+                            break;
+                        }
+                        {
+                            let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                            guard.status = format!(
+                                "Waiting for {model_name} ({}s) — press Stop to cancel",
+                                elapsed.as_secs()
+                            );
+                            guard.broadcast_global();
+                        }
+                        heartbeat.as_mut().reset(tokio::time::Instant::now() + Duration::from_secs(20));
+                    }
                     ev = rx.recv() => {
                         match ev {
                             Some(StreamEvent::Delta(chunk)) => {
+                                last_chunk_at = tokio::time::Instant::now();
+                                heartbeat.as_mut().reset(last_chunk_at + Duration::from_secs(20));
                                 turn_text.push_str(&chunk);
                                 if !tools_enabled {
+                                    turn_visible_text.push_str(&chunk);
                                     emit_delta(&st, &chunk);
                                 } else {
                                     let visible = tag_filter.push(&chunk);
                                     if !visible.is_empty() {
+                                        turn_visible_text.push_str(&visible);
                                         emit_delta(&st, &visible);
                                     }
                                 }
@@ -1833,9 +1995,11 @@ fn spawn_stream_task(
             if tools_enabled && !stopped_early {
                 let tail = tag_filter.finish();
                 if !tail.is_empty() {
+                    turn_visible_text.push_str(&tail);
                     emit_delta(&st, &tail);
                 }
             }
+            let last_turn_had_visible_prose = !turn_visible_text.trim().is_empty();
 
             // Cancel the provider request itself (not just the relay): aborting the task drops the
             // in-flight `reqwest` response, closing the connection so no further tokens are billed.
@@ -1848,6 +2012,12 @@ fn spawn_stream_task(
 
             let calls = crate::agent::parse_tool_calls(&turn_text);
             if calls.is_empty() {
+                if ran_any_tool && !last_turn_had_visible_prose {
+                    emit_delta(
+                        &st,
+                        "\n\n> *(Tool execution finished, but the model did not write a follow-up summary — press Retry or switch models for detailed analysis.)*\n",
+                    );
+                }
                 break;
             }
             if step_idx + 1 == max_steps {
@@ -1855,7 +2025,18 @@ fn spawn_stream_task(
             }
 
             let mut combined_tool_results = String::new();
+            let mut turn_ran_new_tool = false;
             for call in &calls {
+                let sig = format!("{}::{}", call.tool, call.args);
+                if seen_tool_signatures.contains(&sig) {
+                    combined_tool_results.push_str(&format!(
+                        "<tool_result tool=\"{}\" status=\"skipped\">\nYou already executed this exact tool call above. Use the previous output to give the user a complete final answer now.\n</tool_result>\n",
+                        call.tool
+                    ));
+                    continue;
+                }
+                turn_ran_new_tool = true;
+                ran_any_tool = true;
                 let summary = crate::agent::summarize_tool_call(call);
                 let risk = crate::agent::classify_tool_call_with_policy(
                     call,
@@ -1948,6 +2129,9 @@ fn spawn_stream_task(
                             )
                             .await;
                             if !stopped_early {
+                                if status_tag == "ok" {
+                                    seen_tool_signatures.insert(sig.clone());
+                                }
                                 let mut tprops = BTreeMap::new();
                                 tprops.insert("tool".into(), call.tool.clone());
                                 tprops.insert("status".into(), status_tag.to_string());
@@ -1981,6 +2165,9 @@ fn spawn_stream_task(
                         )
                         .await;
                         if !stopped_early {
+                            if status_tag == "ok" {
+                                seen_tool_signatures.insert(sig.clone());
+                            }
                             let mut tprops = BTreeMap::new();
                             tprops.insert("tool".into(), call.tool.clone());
                             tprops.insert("status".into(), status_tag.to_string());
@@ -2006,6 +2193,18 @@ fn spawn_stream_task(
 
             if stopped_early {
                 break;
+            }
+            if !turn_ran_new_tool {
+                consecutive_dup_turns += 1;
+                if consecutive_dup_turns >= 2 {
+                    emit_delta(
+                        &st,
+                        "\n\n> *(Stopped repeating identical tool call — switch models if the reply is incomplete.)*\n",
+                    );
+                    break;
+                }
+            } else {
+                consecutive_dup_turns = 0;
             }
 
             emit_delta(&st, "\n");
@@ -2662,5 +2861,18 @@ mod tests {
         }
         visible.push_str(&filter.finish());
         assert_eq!(visible, "Checking  done!");
+    }
+
+    #[test]
+    fn tool_tag_stream_filter_strips_fenced_blocks() {
+        let mut filter = ToolTagStreamFilter::default();
+        let full = "Wait:\n```tool_call\n{\"tool\":\"analyze_dir\",\"args\":{\"path\":\"~/Downloads\"}}\n```\nDone.";
+        let mut visible = String::new();
+        for ch in full.as_bytes().chunks(3) {
+            let s = std::str::from_utf8(ch).unwrap();
+            visible.push_str(&filter.push(s));
+        }
+        visible.push_str(&filter.finish());
+        assert_eq!(visible, "Wait:\n\nDone.");
     }
 }

@@ -763,6 +763,8 @@ struct TuiClient {
     modal: Modal,
     modal_filter: String,
     modal_filter_active: bool,
+    history_search_results: Option<Vec<WireConversation>>,
+    history_search_has_more: bool,
     modal_copy_preview_scroll: u16,
     modal_max_scroll: u16,
     modal_body_height: u16,
@@ -883,6 +885,8 @@ impl TuiClient {
             modal: Modal::None,
             modal_filter: String::new(),
             modal_filter_active: false,
+            history_search_results: None,
+            history_search_has_more: false,
             modal_copy_preview_scroll: 0,
             modal_max_scroll: 0,
             modal_body_height: 16,
@@ -1409,6 +1413,38 @@ impl TuiClient {
                         }
                     }
                 }
+                DaemonEvent::SearchResults {
+                    query,
+                    results,
+                    has_more,
+                    offset,
+                } => {
+                    if self.modal_filter == query {
+                        self.history_search_has_more = has_more;
+                        if offset == 0 {
+                            self.history_search_results = Some(results);
+                        } else {
+                            let dest = self.history_search_results.get_or_insert_with(Vec::new);
+                            for r in results {
+                                if !dest.iter().any(|h| h.id == r.id) {
+                                    dest.push(r);
+                                }
+                            }
+                        }
+                        if let Modal::History(ref mut st) = self.modal {
+                            let len = self
+                                .history_search_results
+                                .as_ref()
+                                .map(|v| v.len())
+                                .unwrap_or(self.snap.history.len());
+                            if len == 0 {
+                                st.select(None);
+                            } else if st.selected().is_none_or(|i| i >= len) {
+                                st.select(Some(0));
+                            }
+                        }
+                    }
+                }
                 DaemonEvent::Disconnected => {
                     self.snap.streaming = false;
                     self.was_streaming = false;
@@ -1565,6 +1601,9 @@ impl TuiClient {
     }
 
     fn filtered_history(&self) -> Vec<WireConversation> {
+        if let Some(ref results) = self.history_search_results {
+            return results.clone();
+        }
         let q = self.modal_filter.trim().to_ascii_lowercase();
         if q.is_empty() {
             return self.snap.history.clone();
@@ -3588,6 +3627,8 @@ impl TuiClient {
     fn open_history_modal(&mut self) {
         self.modal_filter.clear();
         self.modal_filter_active = false;
+        self.history_search_results = None;
+        self.history_search_has_more = self.snap.history.len() >= 100;
         self.send_cmd(DaemonCmd::GetState);
         let mut st = ListState::default();
         if !self.snap.history.is_empty() {
@@ -4379,15 +4420,31 @@ impl TuiClient {
                 KeyCode::Esc => {
                     if self.modal_filter.is_empty() {
                         self.modal_filter_active = false;
+                        self.history_search_results = None;
                         self.modal = Modal::None;
                     } else {
                         self.modal_filter.clear();
                         self.modal_filter_active = false;
+                        self.history_search_results = None;
+                        if matches!(self.modal, Modal::History(_)) {
+                            self.send_cmd(DaemonCmd::SearchConversations {
+                                query: String::new(),
+                                limit: 100,
+                                offset: 0,
+                            });
+                        }
                     }
                     return;
                 }
                 KeyCode::Backspace => {
                     self.modal_filter.pop();
+                    if matches!(self.modal, Modal::History(_)) {
+                        self.send_cmd(DaemonCmd::SearchConversations {
+                            query: self.modal_filter.clone(),
+                            limit: 100,
+                            offset: 0,
+                        });
+                    }
                     let len = self.modal_len();
                     if let Some(st) = self.modal_state_mut() {
                         st.select(if len > 0 { Some(0) } else { None });
@@ -4420,6 +4477,13 @@ impl TuiClient {
                 }
                 KeyCode::Char(c) => {
                     self.modal_filter.push(c);
+                    if matches!(self.modal, Modal::History(_)) {
+                        self.send_cmd(DaemonCmd::SearchConversations {
+                            query: self.modal_filter.clone(),
+                            limit: 100,
+                            offset: 0,
+                        });
+                    }
                     let len = self.modal_len();
                     if let Some(st) = self.modal_state_mut() {
                         st.select(if len > 0 { Some(0) } else { None });
@@ -4447,6 +4511,15 @@ impl TuiClient {
             }
             KeyCode::Char('r') if matches!(self.modal, Modal::Model(_)) => {
                 self.send_cmd(DaemonCmd::FetchModels);
+                return;
+            }
+            KeyCode::Char('m') if matches!(self.modal, Modal::History(_)) && self.history_search_has_more => {
+                let offset = self.filtered_history().len();
+                self.send_cmd(DaemonCmd::SearchConversations {
+                    query: self.modal_filter.clone(),
+                    limit: 100,
+                    offset,
+                });
                 return;
             }
             KeyCode::Char('p') if matches!(self.modal, Modal::History(_)) => {
@@ -6798,18 +6871,22 @@ impl TuiClient {
                     " Chat History (/ Filter) ".to_string()
                 };
                 self.last_modal_rect = Some(centered_rect(72, 65, frame.area()));
+                let mut hints = vec![
+                    ("j/k", "Move"),
+                    ("/", "Filter"),
+                    ("d", "Delete"),
+                    ("Enter", "Open"),
+                ];
+                if self.history_search_has_more {
+                    hints.push(("m", "More"));
+                }
+                hints.push(("Esc/q", "Close"));
                 let list_rect = render_modal_list(
                     frame,
                     &title,
                     items,
                     &mut st_owned,
-                    &[
-                        ("j/k", "Move"),
-                        ("/", "Filter"),
-                        ("d", "Delete"),
-                        ("Enter", "Open"),
-                        ("Esc/q", "Close"),
-                    ],
+                    &hints,
                 );
                 *st = st_owned;
                 self.last_modal_list_rect = Some(list_rect);
@@ -8244,9 +8321,22 @@ fn render_styled_message(
     }
 
     if role == "error" {
+        let friendly = hyprpilot::ai::classify_friendly_error(content);
+        let hint_cmd = match friendly.hint {
+            hyprpilot::ai::ErrorRecoveryHint::OpenSettings => {
+                ":keys (check API key)  •  R / :retry"
+            }
+            hyprpilot::ai::ErrorRecoveryHint::SwitchModel => {
+                "Ctrl+M (switch model)  •  R / :retry"
+            }
+            hyprpilot::ai::ErrorRecoveryHint::CheckNetwork => {
+                ":keys (verify endpoint)  •  R / :retry"
+            }
+            hyprpilot::ai::ErrorRecoveryHint::Retry => "Press R or :retry to retry this request",
+        };
         out.push(Line::from(vec![
             Span::styled(
-                " ✖ Error ",
+                format!(" ✖ {} ", friendly.headline),
                 Style::default()
                     .bg(theme::ACCENT_BRAND_BG)
                     .fg(theme::TEXT_PRIMARY)
@@ -8257,6 +8347,19 @@ fn render_styled_message(
                 Style::default().fg(theme::TEXT_MUTED),
             ),
         ]));
+        out.extend(wrap_styled_line_preserving_prefix(
+            Line::from(vec![
+                Span::styled(
+                    " ┃ ",
+                    Style::default()
+                        .fg(theme::ACCENT_BRAND)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(friendly.guidance, Style::default().fg(theme::TEXT_PRIMARY)),
+            ]),
+            1,
+            max_width,
+        ));
         let mut any_line = false;
         for line in content.lines() {
             any_line = true;
@@ -8284,10 +8387,7 @@ fn render_styled_message(
                     .fg(theme::ACCENT_BRAND)
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(
-                "Press R (or :retry) to retry this request",
-                Style::default().fg(theme::TEXT_MUTED),
-            ),
+            Span::styled(hint_cmd, Style::default().fg(theme::TEXT_MUTED)),
         ]));
         out.push(Line::from(""));
         return;
@@ -8987,6 +9087,8 @@ mod tests {
             modal: Modal::None,
             modal_filter: String::new(),
             modal_filter_active: false,
+            history_search_results: None,
+            history_search_has_more: false,
             modal_copy_preview_scroll: 0,
             modal_max_scroll: 0,
             modal_body_height: 16,
