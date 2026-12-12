@@ -16,7 +16,7 @@ optdepends=(
 provides=('hyprpilot')
 conflicts=('hyprpilot')
 source=("https://github.com/noorulislam770/hyprpilot/releases/download/v${pkgver}/hyprpilot-v${pkgver}-linux-x86_64.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('cf801f5293e76b4d2fac2314a86ba62b20908ac071baa80584f3f5ab4ef77b5c')
 
 package() {
   cd "${srcdir}/hyprpilot-v${pkgver}-linux-x86_64"
