@@ -1,8 +1,8 @@
 use anyhow::{Context, Result};
 use crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
-    KeyboardEnhancementFlags, MouseButton, MouseEvent, MouseEventKind, PopKeyboardEnhancementFlags,
-    PushKeyboardEnhancementFlags,
+    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+    Event, KeyCode, KeyEventKind, KeyModifiers, KeyboardEnhancementFlags, MouseButton, MouseEvent,
+    MouseEventKind, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
 };
 use crossterm::execute;
 use crossterm::terminal::{
@@ -429,7 +429,6 @@ enum MouseAction {
     OpenProvider,
     OpenModel,
     OpenApiKeys,
-    ToggleLinux,
     ToggleWeb,
     ToggleAgent,
     TogglePreview,
@@ -686,6 +685,7 @@ fn base64_encode(data: &[u8]) -> String {
 fn restore_terminal() {
     let _ = execute!(
         io::stdout(),
+        DisableBracketedPaste,
         DisableMouseCapture,
         PopKeyboardEnhancementFlags,
         LeaveAlternateScreen
@@ -708,7 +708,7 @@ impl TerminalGuard {
         let mut stdout = io::stdout();
         execute!(stdout, EnterAlternateScreen)?;
         if mouse_and_keys {
-            execute!(stdout, EnableMouseCapture)?;
+            execute!(stdout, EnableMouseCapture, EnableBracketedPaste)?;
             let _ = execute!(
                 stdout,
                 PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
@@ -830,6 +830,8 @@ struct TuiClient {
     restart_after_update: Option<std::path::PathBuf>,
     pending_attachments: Vec<hyprpilot::attachments::Attachment>,
     configured_providers: Option<std::collections::HashSet<String>>,
+    bug_action_rx: Option<std::sync::mpsc::Receiver<String>>,
+    key_test_rx: Option<std::sync::mpsc::Receiver<String>>,
 }
 
 impl TuiClient {
@@ -954,6 +956,8 @@ impl TuiClient {
                     .map(|p| p.id)
                     .collect()
             }),
+            bug_action_rx: None,
+            key_test_rx: None,
         };
         client.send_cmd(DaemonCmd::GetState);
         client.start_update_check(false);
@@ -1099,6 +1103,37 @@ impl TuiClient {
         }
     }
 
+    fn poll_background_actions(&mut self) {
+        if let Some(rx) = self.bug_action_rx.as_ref() {
+            match rx.try_recv() {
+                Ok(msg) => {
+                    self.bug_action_rx = None;
+                    self.local_notice = Some(msg);
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.bug_action_rx = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if let Some(rx) = self.key_test_rx.as_ref() {
+            match rx.try_recv() {
+                Ok(msg) => {
+                    self.key_test_rx = None;
+                    if let Modal::ApiKeys { status, .. } = &mut self.modal {
+                        *status = Some(msg);
+                    } else {
+                        self.local_notice = Some(msg);
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.key_test_rx = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+    }
+
     fn send_cmd(&mut self, cmd: DaemonCmd) {
         self.daemon.send(cmd);
     }
@@ -1175,6 +1210,7 @@ impl TuiClient {
     fn poll_server(&mut self) {
         self.poll_connection();
         self.poll_updater();
+        self.poll_background_actions();
         while let Ok(ev) = self.rx.try_recv() {
             match ev {
                 DaemonEvent::Hello { .. } => {}
@@ -1410,6 +1446,48 @@ impl TuiClient {
         self.input_cursor = idx + 1;
     }
 
+    fn handle_paste(&mut self, pasted: &str) {
+        let normalized = pasted.replace("\r\n", "\n").replace('\r', "\n");
+        let single_line = normalized.replace('\n', " ");
+        match &mut self.modal {
+            Modal::ApiKeys {
+                editing,
+                input,
+                status,
+                ..
+            } => {
+                if *editing {
+                    input.push_str(single_line.trim());
+                } else {
+                    *status = Some("Press Enter or 'e' first to edit the selected key.".into());
+                }
+            }
+            Modal::AgentPrompt { input, .. } => {
+                input.push_str(&single_line);
+            }
+            Modal::None => {
+                match self.vim_mode {
+                    VimMode::Command => {
+                        self.command_buf.push_str(&single_line);
+                    }
+                    VimMode::Search => {
+                        self.search_query.push_str(&single_line);
+                        self.update_search_matches();
+                    }
+                    _ => {
+                        if self.vim_mode != VimMode::Insert {
+                            self.vim_mode = VimMode::Insert;
+                        }
+                        for ch in normalized.chars() {
+                            self.insert_char_at_cursor(ch);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn delete_char_before_cursor(&mut self) {
         let idx = self.input_cursor.min(self.input_char_len());
         if idx == 0 {
@@ -1529,7 +1607,6 @@ impl TuiClient {
             MouseAction::OpenProvider => self.open_provider_modal(),
             MouseAction::OpenModel => self.open_model_modal(),
             MouseAction::OpenApiKeys => self.open_api_keys_modal(),
-            MouseAction::ToggleLinux => self.send_cmd(DaemonCmd::ToggleLinuxQuick),
             MouseAction::ToggleWeb => self.send_cmd(DaemonCmd::ToggleWebSearch),
             MouseAction::ToggleAgent => self.send_cmd(DaemonCmd::ToggleAgentMode),
             MouseAction::TogglePreview => self.toggle_artifact_preview(),
@@ -2283,7 +2360,6 @@ impl TuiClient {
                     };
                 }
                 KeyCode::Char('y') => self.open_copy_modal(),
-                KeyCode::Char('l') => self.send_cmd(DaemonCmd::ToggleLinuxQuick),
                 _ => {}
             }
             return;
@@ -3065,6 +3141,10 @@ impl TuiClient {
             "web" => {
                 self.send_cmd(DaemonCmd::ToggleWebSearch);
             }
+            "quick" | "linux" => {
+                self.local_notice =
+                    Some("Quick Mode is now automatic via Smart OS Context.".into());
+            }
             "retry" | "regen" | "regenerate" => {
                 self.regenerate_last();
             }
@@ -3127,45 +3207,58 @@ impl TuiClient {
                     self.local_notice = Some("Usage: :bug <short description of the bug>".into());
                 } else {
                     let status_snap = self.snap.status.clone();
-                    self.local_notice = Some("Submitting bug report with sanitized diagnostics...".into());
-                    let diag = hyprpilot::bug_report::DiagnosticsSnapshot::capture("tui", &status_snap);
-                    match hyprpilot::bug_report::submit_bug_report_blocking(&title, &title, "", &diag) {
-                        Ok(hyprpilot::bug_report::BugSubmitOutcome::CreatedOnGitHub {
-                            issue_number,
-                            ..
-                        }) => {
-                            self.local_notice = Some(format!(
+                    self.local_notice = Some("Submitting bug report in background...".into());
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    self.bug_action_rx = Some(rx);
+                    std::thread::spawn(move || {
+                        let diag = hyprpilot::bug_report::DiagnosticsSnapshot::capture(
+                            "tui",
+                            &status_snap,
+                        );
+                        let msg = match hyprpilot::bug_report::submit_bug_report_blocking(
+                            &title, &title, "", &diag,
+                        ) {
+                            Ok(hyprpilot::bug_report::BugSubmitOutcome::CreatedOnGitHub {
+                                issue_number,
+                                ..
+                            }) => format!(
                                 "✓ Filed GitHub Issue #{issue_number} — you'll be notified when fixed!"
-                            ));
-                        }
-                        Ok(hyprpilot::bug_report::BugSubmitOutcome::OpenedPrefilledBrowser { .. }) => {
-                            self.local_notice = Some(
-                                "Opened pre-filled GitHub bug form in your browser".into(),
-                            );
-                        }
-                        Err(e) => {
-                            self.local_notice = Some(format!("Bug report failed: {e}"));
-                        }
-                    }
+                            ),
+                            Ok(
+                                hyprpilot::bug_report::BugSubmitOutcome::OpenedPrefilledBrowser {
+                                    ..
+                                },
+                            ) => "Opened pre-filled GitHub bug form in your browser".to_string(),
+                            Err(e) => format!("Bug report failed: {e}"),
+                        };
+                        let _ = tx.send(msg);
+                    });
                 }
             }
             "bugs" => {
                 if arg.eq_ignore_ascii_case("track") {
                     let num_str = parts.next().unwrap_or("").trim().trim_start_matches('#');
                     match num_str.parse::<u64>() {
-                        Ok(num) => match hyprpilot::bug_report::track_existing_issue_blocking(num) {
-                            Ok(bug) => {
-                                self.local_notice = Some(format!(
-                                    "✓ Tracking #{} '{}' [{}]",
-                                    bug.issue_number,
-                                    bug.title,
-                                    bug.last_status.label()
-                                ));
-                            }
-                            Err(e) => {
-                                self.local_notice = Some(format!("Track failed: {e}"));
-                            }
-                        },
+                        Ok(num) => {
+                            self.local_notice =
+                                Some(format!("Fetching GitHub Issue #{num} in background..."));
+                            let (tx, rx) = std::sync::mpsc::channel();
+                            self.bug_action_rx = Some(rx);
+                            std::thread::spawn(move || {
+                                let msg =
+                                    match hyprpilot::bug_report::track_existing_issue_blocking(num)
+                                    {
+                                        Ok(bug) => format!(
+                                            "✓ Tracking #{} '{}' [{}]",
+                                            bug.issue_number,
+                                            bug.title,
+                                            bug.last_status.label()
+                                        ),
+                                        Err(e) => format!("Track failed: {e}"),
+                                    };
+                                let _ = tx.send(msg);
+                            });
+                        }
                         Err(_) => {
                             self.local_notice = Some("Usage: :bugs track <issue_number>".into());
                         }
@@ -3637,6 +3730,7 @@ impl TuiClient {
 
         if matches!(self.modal, Modal::ApiKeys { .. }) {
             let mut save_pair: Option<(String, String)> = None;
+            let mut test_id: Option<String> = None;
             let mut close = false;
             if let Modal::ApiKeys {
                 list_state,
@@ -3709,6 +3803,14 @@ impl TuiClient {
                                 }
                             }
                         }
+                        KeyCode::Char('t') => {
+                            if let Some(idx) = list_state.selected() {
+                                if let Some((id, name, _, _)) = entries.get(idx) {
+                                    test_id = Some(id.clone());
+                                    *status = Some(format!("Testing {name}..."));
+                                }
+                            }
+                        }
                         KeyCode::Char('d') | KeyCode::Delete => {
                             if let Some(idx) = list_state.selected() {
                                 if let Some((id, _, req, _)) = entries.get(idx) {
@@ -3726,25 +3828,78 @@ impl TuiClient {
                 self.modal = Modal::None;
                 return;
             }
+            if let Some(tid) = test_id {
+                let (tx, rx) = std::sync::mpsc::channel();
+                self.key_test_rx = Some(rx);
+                std::thread::spawn(move || {
+                    let msg = match hyprpilot::storage::config::AppConfig::load() {
+                        Ok(cfg) => match cfg.providers.into_iter().find(|p| p.id == tid) {
+                            Some(profile) => {
+                                let started = std::time::Instant::now();
+                                let res = tokio::runtime::Builder::new_current_thread()
+                                    .enable_all()
+                                    .build()
+                                    .map_err(anyhow::Error::from)
+                                    .and_then(|rt| {
+                                        rt.block_on(async {
+                                            let client = reqwest::Client::builder()
+                                                .connect_timeout(std::time::Duration::from_secs(10))
+                                                .timeout(std::time::Duration::from_secs(20))
+                                                .build()?;
+                                            hyprpilot::ai::models::fetch_available_models(
+                                                &client, &profile,
+                                            )
+                                            .await
+                                        })
+                                    });
+                                let ms = started.elapsed().as_millis();
+                                match res {
+                                    Ok(fetched) => format!(
+                                        "✓ Connected to {} ({} models, {ms} ms)",
+                                        profile.name,
+                                        fetched.models.len()
+                                    ),
+                                    Err(e) => {
+                                        format!("✗ Connection failed ({ms} ms): {e:#}")
+                                    }
+                                }
+                            }
+                            None => format!("Provider '{tid}' not found"),
+                        },
+                        Err(e) => format!("Failed to read config: {e}"),
+                    };
+                    let _ = tx.send(msg);
+                });
+                return;
+            }
             if let Some((pid, new_token)) = save_pair {
                 let outcome = hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
+                    let active_unconfigured = !cfg
+                        .active_provider()
+                        .is_some_and(|p| p.is_configured());
                     if let Some(p) = cfg.providers.iter_mut().find(|p| p.id == pid) {
                         p.token = new_token.clone();
                         let masked = p.masked_token();
                         let pname = p.name.clone();
+                        let mut switched = false;
+                        if !new_token.is_empty() && active_unconfigured && cfg.active_provider_id != pid
+                        {
+                            cfg.active_provider_id = pid.clone();
+                            switched = true;
+                        }
                         cfg.save()?;
-                        Ok((pname, masked))
+                        Ok((pname, masked, switched))
                     } else {
                         anyhow::bail!("provider '{pid}' not found")
                     }
                 });
                 match outcome {
-                    Ok((pname, masked)) => {
+                    Ok((pname, masked, switched)) => {
                         self.refresh_configured_providers();
                         // ReloadConfig refreshes hyprpilotd's in-memory AppConfig and broadcasts
                         // GlobalSnapshot to all connected GUI & TUI clients so keys never get clobbered.
                         self.send_cmd(DaemonCmd::ReloadConfig);
-                        if !new_token.is_empty() && pid == self.snap.provider_id {
+                        if !new_token.is_empty() && (switched || pid == self.snap.provider_id) {
                             self.send_cmd(DaemonCmd::FetchModels);
                         }
                         if let Modal::ApiKeys {
@@ -3756,6 +3911,8 @@ impl TuiClient {
                             }
                             *status = Some(if new_token.is_empty() {
                                 format!("Cleared API key for {pname}.")
+                            } else if switched {
+                                format!("Saved API key & activated {pname}!")
                             } else {
                                 format!("Saved API key for {pname} to config.toml!")
                             });
@@ -4007,7 +4164,7 @@ impl TuiClient {
         } = &mut self.modal
         {
             const HELP_TABS: usize = 5;
-            const CONFIG_ITEMS: usize = 16;
+            const CONFIG_ITEMS: usize = 15;
             if *awaiting_key {
                 let new_key = match code {
                     KeyCode::Esc => {
@@ -4019,15 +4176,15 @@ impl TuiClient {
                     _ => return,
                 };
                 let action = match *selected {
-                    7 => "toggle_preview",
-                    8 => "swap_side",
-                    9 => "copy_section",
-                    10 => "search",
-                    11 => "command",
-                    12 => "focus_left",
-                    13 => "focus_right",
-                    14 => "help",
-                    15 => "new_chat",
+                    6 => "toggle_preview",
+                    7 => "swap_side",
+                    8 => "copy_section",
+                    9 => "search",
+                    10 => "command",
+                    11 => "focus_left",
+                    12 => "focus_right",
+                    13 => "help",
+                    14 => "new_chat",
                     _ => {
                         *awaiting_key = false;
                         return;
@@ -4124,8 +4281,7 @@ impl TuiClient {
                     3 => self.send_cmd(DaemonCmd::ToggleAutoPreview),
                     4 => self.send_cmd(DaemonCmd::ToggleStartMode),
                     5 => self.send_cmd(DaemonCmd::ToggleShowTips),
-                    6 => self.send_cmd(DaemonCmd::ToggleLinuxQuick),
-                    7..=15 => {
+                    6..=14 => {
                         *awaiting_key = true;
                     }
                     _ => {}
@@ -5334,42 +5490,6 @@ impl TuiClient {
         } else {
             " ✦ HyprPilot "
         };
-        let quick_short = hyprpilot::context::quick_mode_short_label(
-            hyprpilot::context::detect_environment(),
-        );
-        let linux_text = if compact_hdr {
-            if self.snap.linux_quick_mode {
-                format!(
-                    " {}:ON ",
-                    if quick_short == "Linux" { "Lnx" } else { quick_short }
-                )
-            } else {
-                format!(
-                    " {}:OFF ",
-                    if quick_short == "Linux" { "Lnx" } else { quick_short }
-                )
-            }
-        } else if self.snap.linux_quick_mode {
-            format!(" {quick_short}:ON ")
-        } else {
-            format!(" {quick_short}:OFF ")
-        };
-        let linux_badge = if self.snap.linux_quick_mode {
-            Span::styled(
-                linux_text.clone(),
-                Style::default()
-                    .bg(theme::BG_COPY_PILL)
-                    .fg(theme::ACCENT_OK)
-                    .add_modifier(Modifier::BOLD),
-            )
-        } else {
-            Span::styled(
-                linux_text.clone(),
-                Style::default()
-                    .bg(theme::BG_CHIP_LABEL)
-                    .fg(theme::TEXT_MUTED),
-            )
-        };
 
         let web_text = if self.snap.web_search_enabled {
             " Web:ON "
@@ -5444,8 +5564,6 @@ impl TuiClient {
             + 1
             + prov_text.width()
             + 1
-            + linux_text.width()
-            + 1
             + web_text.width()
             + 1
             + agent_text.width()
@@ -5508,7 +5626,6 @@ impl TuiClient {
         push_hdr_hitbox(brand_text.width(), None);
         push_hdr_hitbox(prov_text.width(), Some(MouseAction::OpenProvider));
         push_hdr_hitbox(model_text.width(), Some(MouseAction::OpenModel));
-        push_hdr_hitbox(linux_text.width(), Some(MouseAction::ToggleLinux));
         push_hdr_hitbox(web_text.width(), Some(MouseAction::ToggleWeb));
         push_hdr_hitbox(agent_text.width(), Some(MouseAction::ToggleAgent));
         if !bg_text.is_empty() {
@@ -5560,8 +5677,6 @@ impl TuiClient {
                     .fg(theme::ACCENT_WARM)
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::raw(" "),
-            linux_badge,
             Span::raw(" "),
             web_badge,
             Span::raw(" "),
@@ -6152,7 +6267,7 @@ impl TuiClient {
                     frame.render_widget(path_line, body_split[0]);
 
                     let kb = &self.snap.keybinds;
-                    let rows: [(&str, String); 16] = [
+                    let rows: [(&str, String); 15] = [
                         (
                             "Zen Mode (Chat-Only Default)",
                             if self.snap.zen_mode {
@@ -6185,10 +6300,6 @@ impl TuiClient {
                         (
                             "Show Inspector Tips Panel",
                             if self.snap.show_tips { "ON" } else { "OFF" }.into(),
-                        ),
-                        (
-                            "Linux Quick Prompt Mode",
-                            if self.snap.linux_quick_mode { "ON" } else { "OFF" }.into(),
                         ),
                         ("Key: Toggle Preview", kb.toggle_preview.clone()),
                         ("Key: Swap Preview Side", kb.swap_side.clone()),
@@ -6800,15 +6911,6 @@ impl TuiClient {
                     kv("Output Tokens", format!("{total_out}"), theme::ACCENT_OK),
                     kv("Total Tokens", format!("{total_tok}"), theme::ACCENT_WARM),
                     kv("Avg Latency", avg_s, theme::ACCENT_SECONDARY),
-                    kv(
-                        "Linux Quick Mode",
-                        if self.snap.linux_quick_mode { "ON".into() } else { "OFF".into() },
-                        if self.snap.linux_quick_mode {
-                            theme::ACCENT_OK
-                        } else {
-                            theme::TEXT_MUTED
-                        },
-                    ),
                 ];
 
                 let spec_total = spec_lines.len();
@@ -7379,6 +7481,7 @@ impl TuiClient {
                     &[
                         ("j/k", "Move"),
                         ("Enter/e", "Set Key"),
+                        ("t", "Test"),
                         ("d", "Clear Key"),
                         ("Esc/q", "Close"),
                     ]
@@ -8576,6 +8679,7 @@ fn main() -> Result<()> {
                     }
                 }
                 Event::Mouse(me) => client.handle_mouse(me),
+                Event::Paste(text) => client.handle_paste(&text),
                 _ => {}
             }
         }
@@ -8583,6 +8687,7 @@ fn main() -> Result<()> {
     let restart_path = client.restart_after_update.take();
     drop(_guard);
     if let Some(bin_path) = restart_path {
+        hyprpilot::daemon::stop_running_daemon_for_upgrade();
         hyprpilot::platform::process::exec_or_relaunch(&bin_path, &[])?;
     }
     Ok(())
@@ -8863,6 +8968,8 @@ mod tests {
             restart_after_update: None,
             pending_attachments: Vec::new(),
             configured_providers: None,
+            bug_action_rx: None,
+            key_test_rx: None,
         };
         (client, tx, cmd_rx)
     }

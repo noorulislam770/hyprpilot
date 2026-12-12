@@ -67,11 +67,13 @@ pub fn show_settings_dialog<F>(
     parent: &adw::ApplicationWindow,
     config: Rc<RefCell<AppConfig>>,
     runtime: Rc<Runtime>,
+    initial_tab: Option<&str>,
     on_saved: F,
-) where
+) -> adw::Window
+where
     F: Fn(&AppConfig) + 'static,
 {
-    // Start from the on-disk config: the daemon may have saved model/provider/portal/quick-mode
+    // Start from the on-disk config: the daemon may have saved model/provider/portal
     // changes (from the TUI or the chat pickers) since this window last loaded it, and saving a
     // stale copy on close would silently revert them.
     if let Ok(disk_cfg) = AppConfig::load() {
@@ -91,7 +93,8 @@ pub fn show_settings_dialog<F>(
     let recording = Rc::new(Cell::new(RecordTarget::None));
     let (general_page, apply_recorded) =
         build_general_page(config.clone(), recording.clone(), parent.application());
-    let providers_page = build_providers_page(config.clone(), runtime, on_saved.clone());
+    let (providers_page, flush_provider_edits) =
+        build_providers_page(config.clone(), runtime, on_saved.clone());
     let portals_page = build_portals_page(config.clone(), on_saved.clone());
 
     let general_title = "General";
@@ -102,6 +105,10 @@ pub fn show_settings_dialog<F>(
     p2.set_icon_name(Some("hp-server-symbolic"));
     let p3 = view_stack.add_titled(&portals_page, Some("portals"), "Web Portals");
     p3.set_icon_name(Some("hp-globe-symbolic"));
+
+    if let Some(tab) = initial_tab {
+        view_stack.set_visible_child_name(tab);
+    }
 
     let switcher = adw::ViewSwitcher::new();
     switcher.set_stack(Some(&view_stack));
@@ -145,7 +152,9 @@ pub fn show_settings_dialog<F>(
 
     let cfg_close = config.clone();
     let on_saved_close = on_saved.clone();
+    let flush_close = flush_provider_edits;
     settings_win.connect_close_request(move |_| {
+        flush_close();
         let mut cfg = cfg_close.borrow().clone();
         if let Ok(disk_cfg) = AppConfig::load() {
             cfg.active_portal_id = disk_cfg.active_portal_id;
@@ -160,6 +169,7 @@ pub fn show_settings_dialog<F>(
 
     SETTINGS_OPEN.with(|open| open.set(true));
     settings_win.present();
+    settings_win
 }
 
 type RecordedCb = Rc<dyn Fn(RecordTarget, Option<String>)>;
@@ -476,21 +486,6 @@ fn build_general_page(
         };
     });
 
-    let env = crate::context::detect_environment();
-    let linux_row = adw::SwitchRow::new();
-    linux_row.set_title(crate::context::quick_mode_label(env));
-    linux_row.set_subtitle(&format!(
-        "Prefer concise answers with copyable {} commands",
-        env.shell
-    ));
-    linux_row.set_active(config.borrow().linux_quick_mode);
-    let cfg_l = config.clone();
-    linux_row.connect_active_notify(move |r| {
-        let mut c = cfg_l.borrow_mut();
-        c.linux_quick_mode = r.is_active();
-        let _ = c.save();
-    });
-
     let web_row = adw::SwitchRow::new();
     web_row.set_title("Live Web Search &amp; Weather");
     web_row.set_subtitle("Allow read-only live weather, web search, and page fetches (Alt+W)");
@@ -556,7 +551,6 @@ fn build_general_page(
 
     behavior_group.add(&view_row);
     behavior_group.add(&theme_row);
-    behavior_group.add(&linux_row);
     behavior_group.add(&web_row);
     behavior_group.add(&smart_ctx_row);
     behavior_group.add(&esc_row);
@@ -668,6 +662,7 @@ fn build_general_page(
         let app_ref = app.clone();
         install_btn.connect_clicked(move |_| {
             if let Some(bin_path) = installed.borrow().clone() {
+                crate::daemon::stop_running_daemon_for_upgrade();
                 let _ = std::fs::remove_file(crate::storage::config::socket_path());
                 let _ = std::process::Command::new(&bin_path)
                     .stdin(std::process::Stdio::null())
@@ -769,7 +764,7 @@ fn build_providers_page(
     config: Rc<RefCell<AppConfig>>,
     runtime: Rc<Runtime>,
     on_saved: Rc<dyn Fn(&AppConfig)>,
-) -> adw::PreferencesPage {
+) -> (adw::PreferencesPage, Rc<dyn Fn()>) {
     let page = adw::PreferencesPage::new();
     page.set_title("Native AI & Tokens");
     page.set_icon_name(Some("hp-server-symbolic"));
@@ -1133,6 +1128,46 @@ fn build_providers_page(
         fetch_btn.connect_clicked(move |_| tf());
     }
 
+    let flush_provider_edits: Rc<dyn Fn()> = {
+        let cfg_fl = config.clone();
+        let sel_fl = selector.clone();
+        let auth_fl = auth_row.clone();
+        let tok_fl = token_row.clone();
+        let url_fl = base_url_row.clone();
+        let mod_fl = model_row.clone();
+        let hdr_fl = headers_row.clone();
+        Rc::new(move || {
+            let idx = sel_fl.selected() as usize;
+            let mut cfg = cfg_fl.borrow_mut();
+            let mut changed = false;
+            if let Some(p) = cfg.providers.get_mut(idx) {
+                let auth_mode = idx_to_auth(auth_fl.selected());
+                let token = tok_fl.text().trim().to_string();
+                let base_url = url_fl.text().trim().to_string();
+                let model = mod_fl.text().trim().to_string();
+                let headers = parse_headers(&hdr_fl.text());
+                if p.auth_mode != auth_mode
+                    || p.token != token
+                    || p.base_url != base_url
+                    || (!model.is_empty() && p.model != model)
+                    || p.extra_headers != headers
+                {
+                    p.auth_mode = auth_mode;
+                    p.token = token;
+                    p.base_url = base_url;
+                    if !model.is_empty() {
+                        p.model = model;
+                    }
+                    p.extra_headers = headers;
+                    changed = true;
+                }
+            }
+            if changed {
+                let _ = cfg.save();
+            }
+        })
+    };
+
     {
         let cfg_test = config.clone();
         let sel_test = selector.clone();
@@ -1143,7 +1178,9 @@ fn build_providers_page(
         let lbl_test = saved_lbl.clone();
         let rt_test = runtime.clone();
         let btn_test = test_btn.clone();
+        let flush_test = flush_provider_edits.clone();
         test_btn.connect_clicked(move |_| {
+            flush_test();
             let idx = sel_test.selected() as usize;
             let Some(mut profile) = cfg_test.borrow().providers.get(idx).cloned() else {
                 return;
@@ -1444,7 +1481,7 @@ fn build_providers_page(
     page.add(&group);
     page.add(&add_group);
     page.add(&guide_group);
-    page
+    (page, flush_provider_edits)
 }
 
 fn build_portals_page(

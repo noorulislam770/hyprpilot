@@ -2,7 +2,7 @@ use gtk4::gdk;
 use gtk4::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::rc::Rc;
@@ -18,6 +18,75 @@ use crate::APP_NAME;
 use crate::hyprland::snapshot_and_save_geometry;
 use crate::preview::expand_user_path;
 use crate::storage::config::{AppConfig, socket_path};
+
+#[derive(Clone)]
+struct OverlayGuard {
+    portal_pane: Rc<WebPortalPane>,
+    preview_pane: Rc<PreviewPane>,
+    depth: Rc<Cell<usize>>,
+}
+
+impl OverlayGuard {
+    fn new(portal_pane: Rc<WebPortalPane>, preview_pane: Rc<PreviewPane>) -> Self {
+        Self {
+            portal_pane,
+            preview_pane,
+            depth: Rc::new(Cell::new(0)),
+        }
+    }
+
+    fn push(&self) {
+        let prev = self.depth.get();
+        self.depth.set(prev + 1);
+        if prev == 0 {
+            self.portal_pane.set_native_overlays_visible(false);
+            self.preview_pane.set_native_overlays_visible(false);
+        }
+    }
+
+    fn pop(&self) {
+        let cur = self.depth.get();
+        if cur > 0 {
+            self.depth.set(cur - 1);
+            if cur == 1 {
+                self.portal_pane.set_native_overlays_visible(true);
+                self.preview_pane.set_native_overlays_visible(true);
+            }
+        }
+    }
+
+    fn attach_window(&self, win: &(impl IsA<gtk4::Window> + gtk4::prelude::WidgetExt)) {
+        self.push();
+        let released = Rc::new(Cell::new(false));
+        let guard = self.clone();
+        win.connect_destroy(move |_| {
+            if !released.replace(true) {
+                guard.pop();
+            }
+        });
+    }
+
+    fn attach_popover(&self, popover: &gtk4::Popover) {
+        let active = Rc::new(Cell::new(false));
+        let guard_v = self.clone();
+        let active_v = active.clone();
+        popover.connect_visible_notify(move |p| {
+            let vis = p.is_visible();
+            if vis && !active_v.replace(true) {
+                guard_v.push();
+            } else if !vis && active_v.replace(false) {
+                guard_v.pop();
+            }
+        });
+        let guard_c = self.clone();
+        let active_c = active;
+        popover.connect_closed(move |_| {
+            if active_c.replace(false) {
+                guard_c.pop();
+            }
+        });
+    }
+}
 
 pub fn build_main_window(app: &adw::Application) -> adw::ApplicationWindow {
     build_main_window_inner(app, true, None)
@@ -58,6 +127,7 @@ fn build_main_window_inner(
     let portal_pane = Rc::new(WebPortalPane::new(config.clone()));
     let preview_pane = Rc::new(PreviewPane::new(Some(window.clone().upcast())));
     preview_pane.root.set_visible(false);
+    let overlay_guard = OverlayGuard::new(portal_pane.clone(), preview_pane.clone());
 
     // The preview engine lives inside the chat area: artifacts render inline in messages, and
     // the full viewer (Expand / opened files) slides in as a sheet over the conversation
@@ -180,6 +250,7 @@ fn build_main_window_inner(
     let menu_popover = gtk4::Popover::new();
     menu_popover.set_child(Some(&menu_box));
     menu_popover.set_has_arrow(false);
+    overlay_guard.attach_popover(&menu_popover);
     let menu_row = |icon: &str, label: &str, accel: &str| -> gtk4::Button {
         let btn = gtk4::Button::new();
         btn.add_css_class("flat");
@@ -340,17 +411,48 @@ fn build_main_window_inner(
         let sb_badge = sidebar_update_badge.clone();
         let hdr_btn = header_update_btn.clone();
         let app_ref = app.clone();
+        let win_ref = window.clone();
+        let np_upd = native_pane.clone();
+        let og_upd = overlay_guard.clone();
         move || {
-            // If already installed, remove IPC socket BEFORE relaunching so the new binary does
-            // not connect to the dying process and exit.
+            // If already installed, stop old daemon cleanly and remove IPC socket BEFORE relaunching
+            // so the new binary spawns the new daemon and does not exit on the dying GUI socket.
             if let Some(bin_path) = installed_bin.borrow().clone() {
-                let _ = std::fs::remove_file(crate::storage::config::socket_path());
-                let _ = std::process::Command::new(&bin_path)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .spawn();
-                quit_app(&app_ref);
+                let do_restart = {
+                    let app_c = app_ref.clone();
+                    move || {
+                        crate::daemon::stop_running_daemon_for_upgrade();
+                        let _ = std::fs::remove_file(crate::storage::config::socket_path());
+                        let _ = std::process::Command::new(&bin_path)
+                            .stdin(std::process::Stdio::null())
+                            .stdout(std::process::Stdio::null())
+                            .stderr(std::process::Stdio::null())
+                            .spawn();
+                        quit_app(&app_c);
+                    }
+                };
+                if np_upd.has_active_streams() {
+                    let alert = adw::AlertDialog::builder()
+                        .heading("Response still streaming")
+                        .body("A chat response is currently streaming. Restart HyprPilot now anyway?")
+                        .build();
+                    alert.add_response("cancel", "Cancel");
+                    alert.add_response("restart", "Restart Now");
+                    alert.set_response_appearance("restart", adw::ResponseAppearance::Destructive);
+                    alert.set_default_response(Some("cancel"));
+                    alert.set_close_response("cancel");
+                    og_upd.push();
+                    let og_rel = og_upd.clone();
+                    alert.connect_response(None, move |_, resp| {
+                        og_rel.pop();
+                        if resp == "restart" {
+                            do_restart();
+                        }
+                    });
+                    alert.present(Some(&win_ref));
+                } else {
+                    do_restart();
+                }
                 return;
             }
             let Some(info) = pending.borrow().clone() else {
@@ -446,9 +548,11 @@ fn build_main_window_inner(
         let pending = pending_update.clone();
         let win = window.clone();
         let install_from_notes = start_update_install.clone();
+        let og = overlay_guard.clone();
         update_notes_btn.connect_clicked(move |_| {
             if let Some(info) = pending.borrow().as_ref() {
-                show_whats_new_dialog(&win, info, install_from_notes.clone());
+                let dlg = show_whats_new_dialog(&win, info, install_from_notes.clone());
+                og.attach_window(&dlg);
             }
         });
     }
@@ -636,7 +740,12 @@ fn build_main_window_inner(
     }
     {
         let win = window.clone();
-        report_bug_btn.connect_clicked(move |_| show_bug_report_dialog(&win));
+        let np = native_pane.clone();
+        let og = overlay_guard.clone();
+        report_bug_btn.connect_clicked(move |_| {
+            let dlg = show_bug_report_dialog(&win, &np.current_status_text());
+            og.attach_window(&dlg);
+        });
     }
     {
         let pending = pending_update.clone();
@@ -644,11 +753,13 @@ fn build_main_window_inner(
         let install = start_update_install.clone();
         let check = trigger_update_check.clone();
         let win = window.clone();
+        let og = overlay_guard.clone();
         sidebar_update_btn.connect_clicked(move |_| {
             if installed.borrow().is_some() {
                 install();
             } else if let Some(info) = pending.borrow().as_ref() {
-                show_whats_new_dialog(&win, info, install.clone());
+                let dlg = show_whats_new_dialog(&win, info, install.clone());
+                og.attach_window(&dlg);
             } else {
                 check(true);
             }
@@ -660,11 +771,13 @@ fn build_main_window_inner(
         let install = start_update_install.clone();
         let check = trigger_update_check.clone();
         let win = window.clone();
+        let og = overlay_guard.clone();
         header_update_btn.connect_clicked(move |_| {
             if installed.borrow().is_some() {
                 install();
             } else if let Some(info) = pending.borrow().as_ref() {
-                show_whats_new_dialog(&win, info, install.clone());
+                let dlg = show_whats_new_dialog(&win, info, install.clone());
+                og.attach_window(&dlg);
             } else {
                 check(true);
             }
@@ -900,12 +1013,22 @@ fn build_main_window_inner(
                 };
                 if let Some(first) = updates.first() {
                     if pending_bug.borrow().is_none() {
-                        lbl_bug.set_text(&format!(
-                            "Bug #{} ('{}') is now marked {}!",
-                            first.issue_number,
-                            first.title,
-                            first.new_status.label()
-                        ));
+                        let summary = if updates.len() == 1 {
+                            format!(
+                                "Bug #{} ('{}') is now marked {}!",
+                                first.issue_number,
+                                first.title,
+                                first.new_status.label()
+                            )
+                        } else {
+                            let list: Vec<String> = updates
+                                .iter()
+                                .take(4)
+                                .map(|u| format!("#{} ({})", u.issue_number, u.new_status.label()))
+                                .collect();
+                            format!("{} reported bugs updated: {}", updates.len(), list.join(", "))
+                        };
+                        lbl_bug.set_text(&summary);
                         act_bug.set_visible(false);
                         notes_bug.set_visible(false);
                         rev_bug.set_reveal_child(true);
@@ -944,22 +1067,28 @@ fn build_main_window_inner(
         quit_btn.connect_clicked(move |_| quit_app(&app_ref));
     }
 
-    // Settings launchers (headerbar + sidebar)
-    let open_settings: Rc<dyn Fn()> = Rc::new({
+    // Settings launchers (headerbar + sidebar + onboarding)
+    let open_settings_tab: Rc<dyn Fn(Option<&'static str>)> = Rc::new({
         let win = window.clone();
         let cfg = config.clone();
         let np = native_pane.clone();
         let pp = portal_pane.clone();
         let rt = runtime.clone();
-        move || {
+        let og = overlay_guard.clone();
+        move |tab: Option<&'static str>| {
             let np2 = np.clone();
             let pp2 = pp.clone();
-            show_settings_dialog(&win, cfg.clone(), rt.clone(), move |_| {
+            let dlg = show_settings_dialog(&win, cfg.clone(), rt.clone(), tab, move |_| {
                 np2.sync_providers_from_config();
                 np2.notify_config_reloaded();
                 pp2.rebuild_tabs();
             });
+            og.attach_window(&dlg);
         }
+    });
+    let open_settings: Rc<dyn Fn()> = Rc::new({
+        let open_tab = open_settings_tab.clone();
+        move || open_tab(None)
     });
     {
         let open = open_settings.clone();
@@ -970,28 +1099,36 @@ fn build_main_window_inner(
         sidebar_settings_btn.connect_clicked(move |_| open());
     }
     {
-        let open = open_settings.clone();
-        native_pane.set_on_open_settings(move || open());
+        let open_tab = open_settings_tab.clone();
+        native_pane.set_on_open_settings(move || open_tab(Some("providers")));
     }
     {
-        let open = open_settings.clone();
+        let open_tab = open_settings_tab;
         let win = window.clone();
+        let og = overlay_guard.clone();
         native_pane.set_on_open_guide(move || {
-            let os = open.clone();
-            show_onboarding_dialog(&win, move || os());
+            let os = open_tab.clone();
+            let dlg = show_onboarding_dialog(&win, move || os(Some("providers")));
+            og.attach_window(&dlg);
         });
     }
     {
         let open = open_settings.clone();
         let win = window.clone();
+        let og = overlay_guard.clone();
         guide_btn.connect_clicked(move |_| {
             let os = open.clone();
-            show_onboarding_dialog(&win, move || os());
+            let dlg = show_onboarding_dialog(&win, move || os());
+            og.attach_window(&dlg);
         });
     }
     {
         let win = window.clone();
-        shortcuts_btn.connect_clicked(move |_| show_shortcuts_dialog(&win));
+        let og = overlay_guard.clone();
+        shortcuts_btn.connect_clicked(move |_| {
+            let dlg = show_shortcuts_dialog(&win);
+            og.attach_window(&dlg);
+        });
     }
 
     // Keyboard shortcuts (Bubble phase so modal dialogs & popovers handle Esc first)
@@ -1007,6 +1144,7 @@ fn build_main_window_inner(
         let open_set = open_settings.clone();
         let pp_key = preview_pane.clone();
         let spo_key = set_preview_open.clone();
+        let og_key = overlay_guard;
         key_ctrl.connect_key_pressed(move |_, key, _, mods| {
             let has_ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
             let has_shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
@@ -1014,7 +1152,8 @@ fn build_main_window_inner(
 
             match key {
                 gdk::Key::F1 => {
-                    show_shortcuts_dialog(&win);
+                    let dlg = show_shortcuts_dialog(&win);
+                    og_key.attach_window(&dlg);
                     return gtk4::glib::Propagation::Stop;
                 }
                 gdk::Key::F2 => {
@@ -1106,7 +1245,8 @@ fn build_main_window_inner(
                             return gtk4::glib::Propagation::Stop;
                         }
                         gdk::Key::question | gdk::Key::slash => {
-                            show_shortcuts_dialog(&win);
+                            let dlg = show_shortcuts_dialog(&win);
+                            og_key.attach_window(&dlg);
                             return gtk4::glib::Propagation::Stop;
                         }
                         _ => {}
@@ -1146,10 +1286,6 @@ fn build_main_window_inner(
                         pp_key.prompt_open_file();
                         return gtk4::glib::Propagation::Stop;
                     }
-                    gdk::Key::l | gdk::Key::L => {
-                        np.toggle_linux_quick();
-                        return gtk4::glib::Propagation::Stop;
-                    }
                     gdk::Key::y | gdk::Key::Y => {
                         np.copy_last_reply();
                         return gtk4::glib::Propagation::Stop;
@@ -1187,7 +1323,8 @@ fn build_main_window_inner(
                         return gtk4::glib::Propagation::Stop;
                     }
                     gdk::Key::question => {
-                        show_shortcuts_dialog(&win);
+                        let dlg = show_shortcuts_dialog(&win);
+                        og_key.attach_window(&dlg);
                         return gtk4::glib::Propagation::Stop;
                     }
                     _ => {}
@@ -1312,7 +1449,7 @@ fn toggle_fullscreen(win: &adw::ApplicationWindow) {
     }
 }
 
-fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) {
+fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) -> adw::Window {
     let dialog = adw::Window::builder()
         .title("Keyboard Shortcuts")
         .transient_for(parent)
@@ -1370,17 +1507,12 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) {
             ("Toggle sidebar", "Ctrl + B  /  Ctrl + \\"),
         ],
     );
-    let quick_shortcut_lbl = format!(
-        "Toggle {}",
-        crate::context::quick_mode_label(crate::context::detect_environment())
-    );
     add_group(
         "Model, Provider &amp; Modes",
         &[
             ("Switch AI provider", "Ctrl + P  /  F2  /  Alt + P"),
             ("Switch AI model", "Ctrl + M  /  F3  /  Alt + M"),
             ("Refresh available models", "Ctrl + R  /  F5"),
-            (&quick_shortcut_lbl, "Ctrl + L"),
             ("Toggle Live Web Search", "Alt + W"),
             ("Toggle System Agent mode", "Alt + A"),
         ],
@@ -1427,9 +1559,13 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) {
     });
     dialog.add_controller(kc);
     dialog.present();
+    dialog
 }
 
-fn show_onboarding_dialog<F: Fn() + 'static>(parent: &adw::ApplicationWindow, open_settings: F) {
+fn show_onboarding_dialog<F: Fn() + 'static>(
+    parent: &adw::ApplicationWindow,
+    open_settings: F,
+) -> adw::Window {
     let dialog = adw::Window::builder()
         .title("HyprPilot Setup & API Key Guide")
         .transient_for(parent)
@@ -1531,9 +1667,10 @@ fn show_onboarding_dialog<F: Fn() + 'static>(parent: &adw::ApplicationWindow, op
     });
     dialog.add_controller(kc);
     dialog.present();
+    dialog
 }
 
-fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
+fn show_bug_report_dialog(parent: &adw::ApplicationWindow, recent_status: &str) -> adw::Window {
     let dialog = adw::Window::builder()
         .title("Report a Bug")
         .transient_for(parent)
@@ -1548,7 +1685,7 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
     header.add_css_class("claude-header");
 
     let page = adw::PreferencesPage::new();
-    let diag = crate::bug_report::DiagnosticsSnapshot::capture("gui", "");
+    let diag = crate::bug_report::DiagnosticsSnapshot::capture("gui", recent_status);
 
     let form_group = adw::PreferencesGroup::new();
     form_group.set_title("Describe the Issue");
@@ -1628,11 +1765,31 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
     token_row.set_title("GitHub Personal Access Token (not saved to disk)");
     token_exp.add_row(&token_row);
 
+    let status_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    status_row.set_margin_top(8);
+
     let status_lbl = gtk4::Label::new(None);
     status_lbl.set_halign(gtk4::Align::Start);
+    status_lbl.set_hexpand(true);
     status_lbl.set_wrap(true);
-    status_lbl.set_margin_top(8);
     status_lbl.set_visible(false);
+
+    let view_issue_btn = gtk4::Button::with_label("View Issue ↗");
+    view_issue_btn.add_css_class("flat");
+    view_issue_btn.add_css_class("hypr-header-action");
+    view_issue_btn.set_valign(gtk4::Align::Center);
+    view_issue_btn.set_visible(false);
+    let last_issue_url: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    {
+        let u_ref = last_issue_url.clone();
+        view_issue_btn.connect_clicked(move |_| {
+            if let Some(url) = u_ref.borrow().as_ref() {
+                crate::ui::open_uri_external(url);
+            }
+        });
+    }
+    status_row.append(&status_lbl);
+    status_row.append(&view_issue_btn);
 
     let submit_btn = gtk4::Button::with_label("Submit Bug Report to GitHub");
     submit_btn.add_css_class("suggested-action");
@@ -1645,7 +1802,7 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
     form_group.add(&steps_frame);
     form_group.add(&diag_exp);
     form_group.add(&token_exp);
-    form_group.add(&status_lbl);
+    form_group.add(&status_row);
     form_group.add(&submit_btn);
     page.add(&form_group);
 
@@ -1670,10 +1827,50 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
     track_status.set_visible(false);
     hist_group.add(&track_status);
 
+    let tracked_list = gtk4::ListBox::new();
+    tracked_list.set_selection_mode(gtk4::SelectionMode::None);
+    tracked_list.add_css_class("boxed-list");
+    tracked_list.set_margin_top(6);
+    hist_group.add(&tracked_list);
+
+    let rebuild_tracked_list: Rc<dyn Fn()> = {
+        let lb = tracked_list.clone();
+        Rc::new(move || {
+            while let Some(child) = lb.first_child() {
+                lb.remove(&child);
+            }
+            let tracked = crate::bug_report::load_tracked_bugs();
+            if tracked.is_empty() {
+                let empty = adw::ActionRow::new();
+                empty.set_use_markup(false);
+                empty.set_title("No tracked bugs yet");
+                empty.set_subtitle("Submit a bug above or enter an existing issue # to track.");
+                lb.append(&empty);
+                return;
+            }
+            for bug in tracked.iter().rev().take(6) {
+                let row = adw::ActionRow::new();
+                row.set_use_markup(false);
+                row.set_title(&format!("#{} — {}", bug.issue_number, bug.title));
+                row.set_subtitle(&format!("Status: {}", bug.last_status.label()));
+                let open_btn = gtk4::Button::from_icon_name("hp-external-link-symbolic");
+                open_btn.add_css_class("flat");
+                open_btn.set_valign(gtk4::Align::Center);
+                open_btn.set_tooltip_text(Some("Open issue on GitHub"));
+                let url = bug.html_url.clone();
+                open_btn.connect_clicked(move |_| crate::ui::open_uri_external(&url));
+                row.add_suffix(&open_btn);
+                lb.append(&row);
+            }
+        })
+    };
+    rebuild_tracked_list();
+
     {
         let tr = track_row.clone();
         let ts = track_status.clone();
         let tb = track_btn.clone();
+        let rebuild_track = rebuild_tracked_list.clone();
         track_btn.connect_clicked(move |_| {
             let raw = tr.text().to_string();
             let cleaned = raw.trim().trim_start_matches('#');
@@ -1699,6 +1896,7 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
             let ts_ui = ts.clone();
             let tb_ui = tb.clone();
             let tr_ui = tr.clone();
+            let rb_ui = rebuild_track.clone();
             gtk4::glib::MainContext::default().spawn_local(async move {
                 tb_ui.set_sensitive(true);
                 let Ok(res) = rx.await else { return };
@@ -1713,6 +1911,7 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
                             bug.title,
                             bug.last_status.label()
                         ));
+                        rb_ui();
                     }
                     Err(e) => {
                         ts_ui.remove_css_class("hypr-success-banner");
@@ -1722,21 +1921,6 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
                 }
             });
         });
-    }
-
-    let tracked = crate::bug_report::load_tracked_bugs();
-    for bug in tracked.iter().rev().take(6) {
-        let row = adw::ActionRow::new();
-        row.set_use_markup(false);
-        row.set_title(&format!("#{} — {}", bug.issue_number, bug.title));
-        row.set_subtitle(&format!("Status: {}", bug.last_status.label()));
-        let open_btn = gtk4::Button::from_icon_name("hp-external-link-symbolic");
-        open_btn.add_css_class("flat");
-        open_btn.set_valign(gtk4::Align::Center);
-        let url = bug.html_url.clone();
-        open_btn.connect_clicked(move |_| crate::ui::open_uri_external(&url));
-        row.add_suffix(&open_btn);
-        hist_group.add(&row);
     }
     page.add(&hist_group);
 
@@ -1748,6 +1932,9 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
         let st_lbl = status_lbl.clone();
         let btn = submit_btn.clone();
         let diag_c = diag.clone();
+        let rebuild_sub = rebuild_tracked_list;
+        let view_btn = view_issue_btn;
+        let url_store = last_issue_url;
         submit_btn.connect_clicked(move |_| {
             let title = title_r.text().to_string();
             let token_val = token_r.text().to_string();
@@ -1762,6 +1949,7 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
                 st_lbl.add_css_class("hypr-error-banner");
                 st_lbl.set_text("Please enter a short bug title first.");
                 st_lbl.set_visible(true);
+                view_btn.set_visible(false);
                 return;
             }
             btn.set_sensitive(false);
@@ -1769,6 +1957,7 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
             st_lbl.remove_css_class("hypr-success-banner");
             st_lbl.set_text("Submitting bug report...");
             st_lbl.set_visible(true);
+            view_btn.set_visible(false);
 
             let diag_bg = diag_c.clone();
             let (tx, rx) = tokio::sync::oneshot::channel();
@@ -1786,6 +1975,9 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
             });
             let st_ui = st_lbl.clone();
             let btn_ui = btn.clone();
+            let rb_ui = rebuild_sub.clone();
+            let vb_ui = view_btn.clone();
+            let us_ui = url_store.clone();
             gtk4::glib::MainContext::default().spawn_local(async move {
                 btn_ui.set_sensitive(true);
                 let Ok(res) = rx.await else { return };
@@ -1797,8 +1989,11 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
                         st_ui.remove_css_class("hypr-error-banner");
                         st_ui.add_css_class("hypr-success-banner");
                         st_ui.set_text(&format!(
-                            "✓ Submitted GitHub Issue #{issue_number} ({html_url}). HyprPilot will notify you when it's fixed or closed."
+                            "✓ Submitted GitHub Issue #{issue_number}. HyprPilot will notify you when it's fixed or closed."
                         ));
+                        *us_ui.borrow_mut() = Some(html_url);
+                        vb_ui.set_visible(true);
+                        rb_ui();
                     }
                     Ok(crate::bug_report::BugSubmitOutcome::OpenedPrefilledBrowser { .. }) => {
                         st_ui.remove_css_class("hypr-error-banner");
@@ -1833,13 +2028,14 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
     });
     dialog.add_controller(kc);
     dialog.present();
+    dialog
 }
 
 fn show_whats_new_dialog(
     parent: &adw::ApplicationWindow,
     info: &crate::updater::UpdateInfo,
     on_install: Rc<dyn Fn()>,
-) {
+) -> adw::Window {
     let dialog = adw::Window::builder()
         .title("What's New in HyprPilot")
         .transient_for(parent)
@@ -1933,6 +2129,7 @@ fn show_whats_new_dialog(
     });
     dialog.add_controller(kc);
     dialog.present();
+    dialog
 }
 
 pub fn run_gui_self_test(app: &adw::Application) {
@@ -1963,8 +2160,6 @@ pub fn run_gui_self_test(app: &adw::Application) {
 
     let pane = NativeChatPane::new_with_sync(config.clone(), runtime.clone(), false);
     pane.self_test_render_and_reset();
-    pane.toggle_linux_quick();
-    pane.toggle_linux_quick();
     pane.clear_input();
 
     // Exercise Settings modal + Shortcuts dialog open without RefCell re-entrancy panic
@@ -1972,7 +2167,7 @@ pub fn run_gui_self_test(app: &adw::Application) {
     let portal = Rc::new(WebPortalPane::new(config.clone()));
     let pane2 = pane.clone();
     let portal2 = portal.clone();
-    show_settings_dialog(&win, config, runtime, move |_| {
+    show_settings_dialog(&win, config, runtime, None, move |_| {
         pane2.sync_providers_from_config();
         portal2.rebuild_tabs();
     });

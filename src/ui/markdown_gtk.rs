@@ -494,6 +494,7 @@ pub fn render_markdown_widgets_with_preview(
                 let lbl = gtk4::Label::new(None);
                 lbl.set_markup(&pango);
                 lbl.set_wrap(true);
+                lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                 lbl.set_selectable(true);
                 lbl.set_xalign(0.0);
                 lbl.add_css_class(match level {
@@ -507,6 +508,7 @@ pub fn render_markdown_widgets_with_preview(
                 let lbl = gtk4::Label::new(None);
                 lbl.set_markup(&pango);
                 lbl.set_wrap(true);
+                lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                 lbl.set_selectable(true);
                 lbl.set_xalign(0.0);
                 lbl.add_css_class("md-paragraph");
@@ -526,6 +528,7 @@ pub fn render_markdown_widgets_with_preview(
                 let text_lbl = gtk4::Label::new(None);
                 text_lbl.set_markup(&pango);
                 text_lbl.set_wrap(true);
+                text_lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                 text_lbl.set_selectable(true);
                 text_lbl.set_xalign(0.0);
                 text_lbl.set_hexpand(true);
@@ -540,6 +543,7 @@ pub fn render_markdown_widgets_with_preview(
                 let lbl = gtk4::Label::new(None);
                 lbl.set_markup(&pango);
                 lbl.set_wrap(true);
+                lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                 lbl.set_selectable(true);
                 lbl.set_xalign(0.0);
                 lbl.set_hexpand(true);
@@ -639,6 +643,8 @@ pub fn copy_button(text: &str, tooltip: &str, with_label: bool) -> gtk4::Button 
 fn code_scroller(code: &str) -> gtk4::ScrolledWindow {
     let scroller = gtk4::ScrolledWindow::new();
     scroller.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Never);
+    scroller.set_propagate_natural_width(false);
+    scroller.set_hexpand(true);
     scroller.add_css_class("code-card-body");
     let code_lbl = gtk4::Label::new(Some(code));
     code_lbl.add_css_class("code-card-text");
@@ -701,6 +707,8 @@ fn build_tool_card(
     summary_lbl.add_css_class("hypr-tool-summary");
     summary_lbl.set_xalign(0.0);
     summary_lbl.set_hexpand(true);
+    summary_lbl.set_width_chars(1);
+    summary_lbl.set_max_width_chars(72);
     summary_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
     summary_lbl.set_tooltip_text(Some(summary));
     summary_lbl.set_valign(gtk4::Align::Center);
@@ -766,14 +774,18 @@ fn build_tool_card(
     full_cmd.add_css_class("hypr-tool-cmd-full");
     full_cmd.set_xalign(0.0);
     full_cmd.set_hexpand(true);
+    full_cmd.set_width_chars(1);
     full_cmd.set_wrap(true);
+    full_cmd.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
     full_cmd.set_selectable(true);
     body_bar.append(&full_cmd);
     body_bar.append(&copy_button(out_text, "Copy tool output", true));
 
     let scroller = gtk4::ScrolledWindow::new();
     scroller.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
+    scroller.set_propagate_natural_width(false);
     scroller.set_propagate_natural_height(true);
+    scroller.set_hexpand(true);
     scroller.set_max_content_height(240);
 
     let out_lbl = gtk4::Label::new(None);

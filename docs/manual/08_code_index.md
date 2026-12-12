@@ -2,9 +2,9 @@
 
 This index is automatically generated from the live Rust source tree (`scripts/gen_code_index.py`) every time `./scripts/docs.sh` builds or checks documentation.
 
-- **Total Files Indexed**: 26 (`26921` lines of Rust)
-- **Data Types / Enums / Constants**: 119
-- **Production Functions & Methods**: 444
+- **Total Files Indexed**: 26 (`27391` lines of Rust)
+- **Data Types / Enums / Constants**: 120
+- **Production Functions & Methods**: 456
 - **Automated Tests**: 68
 
 ## Subsystem Code Reference Chapters
@@ -21,14 +21,14 @@ This index is automatically generated from the live Rust source tree (`scripts/g
 
 | Caller Subsystem | Callee Subsystem | Direct Internal Call Edges |
 | --- | --- | ---: |
-| [`daemon`](crate::manual::code_ref::daemon) | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) | 39 |
+| [`daemon`](crate::manual::code_ref::daemon) | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) | 40 |
 | [`gui`](crate::manual::code_ref::gui) | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) | 39 |
-| [`tui`](crate::manual::code_ref::tui) | [`ai_and_preview`](crate::manual::code_ref::ai_and_preview) | 31 |
-| [`tui`](crate::manual::code_ref::tui) | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) | 25 |
+| [`tui`](crate::manual::code_ref::tui) | [`ai_and_preview`](crate::manual::code_ref::ai_and_preview) | 32 |
+| [`tui`](crate::manual::code_ref::tui) | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) | 27 |
 | [`gui`](crate::manual::code_ref::gui) | [`ai_and_preview`](crate::manual::code_ref::ai_and_preview) | 13 |
 | [`daemon`](crate::manual::code_ref::daemon) | [`ai_and_preview`](crate::manual::code_ref::ai_and_preview) | 6 |
-| [`gui`](crate::manual::code_ref::gui) | [`daemon`](crate::manual::code_ref::daemon) | 3 |
-| [`tui`](crate::manual::code_ref::tui) | [`daemon`](crate::manual::code_ref::daemon) | 3 |
+| [`gui`](crate::manual::code_ref::gui) | [`daemon`](crate::manual::code_ref::daemon) | 5 |
+| [`tui`](crate::manual::code_ref::tui) | [`daemon`](crate::manual::code_ref::daemon) | 4 |
 | [`ai_and_preview`](crate::manual::code_ref::ai_and_preview) | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) | 2 |
 | [`ai_and_preview`](crate::manual::code_ref::ai_and_preview) | [`daemon`](crate::manual::code_ref::daemon) | 1 |
 
@@ -36,18 +36,18 @@ This index is automatically generated from the live Rust source tree (`scripts/g
 
 | File | Lines | Types | Functions/Methods | Tests | Reference Chapter |
 | --- | ---: | ---: | ---: | ---: | --- |
-| [`src/daemon.rs`](../code_ref/daemon/index.html#file-src-daemon-rs) ([src](../../../src/hyprpilot/daemon.rs.html)) | 2508 | 15 | 39 | 7 | [`daemon`](crate::manual::code_ref::daemon) |
+| [`src/daemon.rs`](../code_ref/daemon/index.html#file-src-daemon-rs) ([src](../../../src/hyprpilot/daemon.rs.html)) | 2549 | 15 | 41 | 7 | [`daemon`](crate::manual::code_ref::daemon) |
 | [`src/bin/hyprpilotd.rs`](../code_ref/daemon/index.html#file-src-bin-hyprpilotd-rs) ([src](../../../src/hyprpilotd/hyprpilotd.rs.html)) | 26 | 0 | 1 | 0 | [`daemon`](crate::manual::code_ref::daemon) |
 | [`build.rs`](../code_ref/daemon/index.html#file-build-rs) ([src](../../../src/hyprpilot_build/build.rs.html)) | 46 | 0 | 3 | 0 | [`daemon`](crate::manual::code_ref::daemon) |
 | [`src/main.rs`](../code_ref/gui/index.html#file-src-main-rs) ([src](../../../src/hyprpilot_bin/main.rs.html)) | 214 | 0 | 2 | 0 | [`gui`](crate::manual::code_ref::gui) |
 | [`src/ui/mod.rs`](../code_ref/gui/index.html#file-src-ui-mod-rs) ([src](../../../src/hyprpilot/ui/mod.rs.html)) | 95 | 2 | 5 | 0 | [`gui`](crate::manual::code_ref::gui) |
-| [`src/ui/window.rs`](../code_ref/gui/index.html#file-src-ui-window-rs) ([src](../../../src/hyprpilot/ui/window.rs.html)) | 1986 | 0 | 12 | 0 | [`gui`](crate::manual::code_ref::gui) |
-| [`src/ui/native_chat.rs`](../code_ref/gui/index.html#file-src-ui-native_chat-rs) ([src](../../../src/hyprpilot/ui/native_chat.rs.html)) | 3170 | 4 | 75 | 5 | [`gui`](crate::manual::code_ref::gui) |
-| [`src/ui/markdown_gtk.rs`](../code_ref/gui/index.html#file-src-ui-markdown_gtk-rs) ([src](../../../src/hyprpilot/ui/markdown_gtk.rs.html)) | 1255 | 5 | 21 | 2 | [`gui`](crate::manual::code_ref::gui) |
-| [`src/ui/preview.rs`](../code_ref/gui/index.html#file-src-ui-preview-rs) ([src](../../../src/hyprpilot/ui/preview.rs.html)) | 820 | 2 | 20 | 0 | [`gui`](crate::manual::code_ref::gui) |
-| [`src/ui/web_portal.rs`](../code_ref/gui/index.html#file-src-ui-web_portal-rs) ([src](../../../src/hyprpilot/ui/web_portal.rs.html)) | 765 | 3 | 8 | 0 | [`gui`](crate::manual::code_ref::gui) |
-| [`src/ui/settings.rs`](../code_ref/gui/index.html#file-src-ui-settings-rs) ([src](../../../src/hyprpilot/ui/settings.rs.html)) | 1729 | 3 | 12 | 1 | [`gui`](crate::manual::code_ref::gui) |
-| [`src/bin/hyprpilot-tui.rs`](../code_ref/tui/index.html#file-src-bin-hyprpilot-tui-rs) ([src](../../../src/hyprpilot_tui/hyprpilot-tui.rs.html)) | 9318 | 44 | 88 | 21 | [`tui`](crate::manual::code_ref::tui) |
+| [`src/ui/window.rs`](../code_ref/gui/index.html#file-src-ui-window-rs) ([src](../../../src/hyprpilot/ui/window.rs.html)) | 2181 | 1 | 17 | 0 | [`gui`](crate::manual::code_ref::gui) |
+| [`src/ui/native_chat.rs`](../code_ref/gui/index.html#file-src-ui-native_chat-rs) ([src](../../../src/hyprpilot/ui/native_chat.rs.html)) | 3141 | 4 | 76 | 5 | [`gui`](crate::manual::code_ref::gui) |
+| [`src/ui/markdown_gtk.rs`](../code_ref/gui/index.html#file-src-ui-markdown_gtk-rs) ([src](../../../src/hyprpilot/ui/markdown_gtk.rs.html)) | 1267 | 5 | 21 | 2 | [`gui`](crate::manual::code_ref::gui) |
+| [`src/ui/preview.rs`](../code_ref/gui/index.html#file-src-ui-preview-rs) ([src](../../../src/hyprpilot/ui/preview.rs.html)) | 837 | 2 | 21 | 0 | [`gui`](crate::manual::code_ref::gui) |
+| [`src/ui/web_portal.rs`](../code_ref/gui/index.html#file-src-ui-web_portal-rs) ([src](../../../src/hyprpilot/ui/web_portal.rs.html)) | 855 | 3 | 9 | 0 | [`gui`](crate::manual::code_ref::gui) |
+| [`src/ui/settings.rs`](../code_ref/gui/index.html#file-src-ui-settings-rs) ([src](../../../src/hyprpilot/ui/settings.rs.html)) | 1766 | 3 | 12 | 1 | [`gui`](crate::manual::code_ref::gui) |
+| [`src/bin/hyprpilot-tui.rs`](../code_ref/tui/index.html#file-src-bin-hyprpilot-tui-rs) ([src](../../../src/hyprpilot_tui/hyprpilot-tui.rs.html)) | 9425 | 44 | 90 | 21 | [`tui`](crate::manual::code_ref::tui) |
 | [`src/ai/mod.rs`](../code_ref/ai_and_preview/index.html#file-src-ai-mod-rs) ([src](../../../src/hyprpilot/ai/mod.rs.html)) | 286 | 3 | 8 | 1 | [`ai_and_preview`](crate::manual::code_ref::ai_and_preview) |
 | [`src/ai/openai_compat.rs`](../code_ref/ai_and_preview/index.html#file-src-ai-openai_compat-rs) ([src](../../../src/hyprpilot/ai/openai_compat.rs.html)) | 128 | 0 | 3 | 1 | [`ai_and_preview`](crate::manual::code_ref::ai_and_preview) |
 | [`src/ai/anthropic.rs`](../code_ref/ai_and_preview/index.html#file-src-ai-anthropic-rs) ([src](../../../src/hyprpilot/ai/anthropic.rs.html)) | 158 | 0 | 3 | 1 | [`ai_and_preview`](crate::manual::code_ref::ai_and_preview) |
@@ -67,33 +67,33 @@ This index is automatically generated from the live Rust source tree (`scripts/g
 
 | Symbol | File | Outgoing Calls | Incoming Callers |
 | --- | --- | ---: | ---: |
-| [`build_main_window_inner`](../code_ref/gui/index.html#fn-src-ui-window-rs-build_main_window_inner-33) | `src/ui/window.rs:33` | 52 | 3 |
-| [`TuiClient::handle_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2162) | `src/bin/hyprpilot-tui.rs:2162` | 23 | 4 |
+| [`build_main_window_inner`](../code_ref/gui/index.html#fn-src-ui-window-rs-build_main_window_inner-102) | `src/ui/window.rs:102` | 57 | 3 |
+| [`TuiClient::handle_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2239) | `src/bin/hyprpilot-tui.rs:2239` | 23 | 4 |
+| [`TuiClient::handle_modal_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3577) | `src/bin/hyprpilot-tui.rs:3577` | 22 | 2 |
 | [`handle_daemon_cmd`](../code_ref/daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-910) | `src/daemon.rs:910` | 23 | 1 |
-| [`TuiClient::handle_modal_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-3484) | `src/bin/hyprpilot-tui.rs:3484` | 19 | 2 |
-| [`TuiClient::execute_vim_command`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-2951) | `src/bin/hyprpilot-tui.rs:2951` | 17 | 2 |
-| [`NativeChatPane::new_with_sync`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-174) | `src/ui/native_chat.rs:174` | 17 | 2 |
-| [`TuiClient::render_active_modal`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-6046) | `src/bin/hyprpilot-tui.rs:6046` | 17 | 1 |
-| [`TuiClient::render`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-5122) | `src/bin/hyprpilot-tui.rs:5122` | 13 | 4 |
+| [`TuiClient::execute_vim_command`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-3027) | `src/bin/hyprpilot-tui.rs:3027` | 17 | 2 |
+| [`NativeChatPane::new_with_sync`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-173) | `src/ui/native_chat.rs:173` | 17 | 2 |
+| [`TuiClient::render_active_modal`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-6161) | `src/bin/hyprpilot-tui.rs:6161` | 17 | 1 |
+| [`TuiClient::render`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-5278) | `src/bin/hyprpilot-tui.rs:5278` | 13 | 4 |
 | [`render_markdown_lines`](../code_ref/ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_lines-47) | `src/markdown.rs:47` | 6 | 11 |
+| [`main`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-8608) | `src/bin/hyprpilot-tui.rs:8608` | 16 | 0 |
 | [`start_prompt_in_daemon`](../code_ref/daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1358) | `src/daemon.rs:1358` | 15 | 1 |
 | [`run_daemon`](../code_ref/daemon/index.html#fn-src-daemon-rs-run_daemon-667) | `src/daemon.rs:667` | 14 | 1 |
-| [`NativeChatPane::refresh_history`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-1923) | `src/ui/native_chat.rs:1923` | 8 | 7 |
+| [`NativeChatPane::refresh_history`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-1894) | `src/ui/native_chat.rs:1894` | 8 | 7 |
 | [`PreviewPane::open_file`](../code_ref/gui/index.html#fn-src-ui-preview-rs-previewpane-open_file-441) | `src/ui/preview.rs:441` | 12 | 3 |
-| [`TuiClient::handle_normal_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2476) | `src/bin/hyprpilot-tui.rs:2476` | 13 | 1 |
-| [`main`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-8505) | `src/bin/hyprpilot-tui.rs:8505` | 14 | 0 |
+| [`TuiClient::handle_normal_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2552) | `src/bin/hyprpilot-tui.rs:2552` | 13 | 1 |
 | [`AppConfig::load`](../code_ref/storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-453) | `src/storage/config.rs:453` | 4 | 10 |
-| [`NativeChatPane::send_daemon`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1273) | `src/ui/native_chat.rs:1273` | 0 | 14 |
-| [`run_gui_self_test`](../code_ref/gui/index.html#fn-src-ui-window-rs-run_gui_self_test-1938) | `src/ui/window.rs:1938` | 13 | 1 |
-| [`TuiClient::handle_insert_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2376) | `src/bin/hyprpilot-tui.rs:2376` | 11 | 2 |
+| [`NativeChatPane::send_daemon`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1262) | `src/ui/native_chat.rs:1262` | 0 | 14 |
+| [`TuiClient::handle_insert_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2452) | `src/bin/hyprpilot-tui.rs:2452` | 11 | 2 |
 | [`toggle_tui_or_launch`](../code_ref/storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377) | `src/hyprland/mod.rs:377` | 12 | 1 |
-| [`NativeChatPane::wire_signals`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1299) | `src/ui/native_chat.rs:1299` | 11 | 2 |
-| [`NativeChatPane::append_rendered_message`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-2894) | `src/ui/native_chat.rs:2894` | 10 | 3 |
-| [`TuiClient::trigger_mouse_action`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1520) | `src/bin/hyprpilot-tui.rs:1520` | 8 | 3 |
-| [`spawn_stream_task`](../code_ref/daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1626) | `src/daemon.rs:1626` | 9 | 2 |
+| [`NativeChatPane::wire_signals`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1288) | `src/ui/native_chat.rs:1288` | 11 | 2 |
+| [`NativeChatPane::append_rendered_message`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-2865) | `src/ui/native_chat.rs:2865` | 10 | 3 |
+| [`run_gui_self_test`](../code_ref/gui/index.html#fn-src-ui-window-rs-run_gui_self_test-2135) | `src/ui/window.rs:2135` | 12 | 1 |
+| [`TuiClient::trigger_mouse_action`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-trigger_mouse_action-1598) | `src/bin/hyprpilot-tui.rs:1598` | 8 | 3 |
+| [`spawn_stream_task`](../code_ref/daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1643) | `src/daemon.rs:1643` | 9 | 2 |
 | [`main`](../code_ref/gui/index.html#fn-src-main-rs-main-19) | `src/main.rs:19` | 11 | 0 |
-| [`NativeChatPane::handle_daemon_event`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-2592) | `src/ui/native_chat.rs:2592` | 10 | 1 |
+| [`NativeChatPane::handle_daemon_event`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-2563) | `src/ui/native_chat.rs:2563` | 10 | 1 |
 | [`PreviewPane::refresh_current_pdf`](../code_ref/gui/index.html#fn-src-ui-preview-rs-previewpane-refresh_current_pdf-609) | `src/ui/preview.rs:609` | 7 | 4 |
-| [`TuiClient::send_cmd`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1102) | `src/bin/hyprpilot-tui.rs:1102` | 0 | 10 |
+| [`TuiClient::send_cmd`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1137) | `src/bin/hyprpilot-tui.rs:1137` | 0 | 10 |
+| [`TuiClient::poll_server`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1210) | `src/bin/hyprpilot-tui.rs:1210` | 6 | 4 |
 | [`AppConfig::save`](../code_ref/storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-504) | `src/storage/config.rs:504` | 3 | 7 |
-| [`NativeChatPane::load_conversation`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2259) | `src/ui/native_chat.rs:2259` | 8 | 2 |

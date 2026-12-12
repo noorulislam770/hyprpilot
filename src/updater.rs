@@ -350,33 +350,83 @@ pub fn verify_checksum_manifest(
     Ok(())
 }
 
-/// Determines the target directory where updated HyprPilot binaries should be installed.
-///
-/// Prefers the directory of the running binary if writable and not inside a Cargo `target/`
-/// build tree; otherwise falls back to `~/.local/bin`.
-pub fn resolve_install_dir() -> PathBuf {
+/// Returns `true` when a raw Windows path string points inside `Program Files`.
+pub fn is_protected_windows_install_dir(raw: &str) -> bool {
+    let norm = raw.replace('\\', "/").to_ascii_lowercase();
+    norm.contains("/program files/")
+        || norm.ends_with("/program files")
+        || norm.contains("/program files (x86)/")
+        || norm.ends_with("/program files (x86)")
+}
+
+/// Returns `true` when `path` is a system/admin-owned installation directory.
+pub fn is_protected_install_dir(path: &Path) -> bool {
+    let s = path.to_string_lossy();
+    if cfg!(target_os = "windows") || is_protected_windows_install_dir(&s) {
+        return is_protected_windows_install_dir(&s);
+    }
+    let norm = s.as_ref();
+    norm == "/usr/bin"
+        || norm.starts_with("/usr/bin/")
+        || norm == "/usr/local/bin"
+        || norm.starts_with("/usr/local/bin/")
+        || norm == "/opt"
+        || norm.starts_with("/opt/")
+}
+
+/// Determines the target directory where updated HyprPilot binaries should be installed,
+/// returning an actionable error when the running installation resides in a protected
+/// system directory without write permission.
+pub fn resolve_install_dir_checked() -> Result<PathBuf> {
     if let Ok(explicit) = std::env::var("HYPRPILOT_INSTALL_DIR") {
         let p = PathBuf::from(explicit.trim());
         if !p.as_os_str().is_empty() {
-            return p;
+            return Ok(p);
         }
     }
 
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
-            let parent_str = parent.to_string_lossy();
+            let parent_str = parent.to_string_lossy().replace('\\', "/");
             let is_cargo_target =
                 parent_str.ends_with("/target/debug") || parent_str.ends_with("/target/release");
-            if !is_cargo_target && dir_is_writable(parent) {
-                return parent.to_path_buf();
+            if !is_cargo_target {
+                if dir_is_writable(parent) {
+                    return Ok(parent.to_path_buf());
+                }
+                if is_protected_install_dir(parent) {
+                    if cfg!(target_os = "windows") {
+                        bail!(
+                            "HyprPilot is installed in {} which requires Administrator permission to update. Open PowerShell as Administrator and run install-windows.ps1 or 'hyprpilot-tui --update'.",
+                            parent.display()
+                        );
+                    }
+                    bail!(
+                        "HyprPilot is installed in {} which requires elevated permissions to update. Run 'sudo hyprpilot --update' or re-run 'sudo ./install.sh --system'.",
+                        parent.display()
+                    );
+                }
             }
         }
     }
 
-    dirs::home_dir()
+    Ok(dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".local")
-        .join("bin")
+        .join("bin"))
+}
+
+/// Determines the target directory where updated HyprPilot binaries should be installed.
+///
+/// Prefers the directory of the running binary if writable and not inside a Cargo `target/`
+/// build tree; otherwise falls back to `~/.local/bin`.
+pub fn resolve_install_dir() -> PathBuf {
+    resolve_install_dir_checked().unwrap_or_else(|_| {
+        dirs::home_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join(".local")
+            .join("bin")
+    })
 }
 
 fn dir_is_writable(dir: &Path) -> bool {
@@ -760,7 +810,7 @@ where
     // Release archives contain a single top-level directory `hyprpilot-<tag>-<os>-<arch>/`.
     let source_root = find_extracted_root(&extract_dir);
 
-    let install_dir = resolve_install_dir();
+    let install_dir = resolve_install_dir_checked()?;
     fs::create_dir_all(&install_dir)
         .with_context(|| format!("failed to create install directory {}", install_dir.display()))?;
 
@@ -784,6 +834,13 @@ where
         );
     }
 
+    // Keep any existing duplicate HyprPilot binaries in writable PATH dirs / ~/.local/bin in sync
+    // so GUI, TUI, toggle, and daemon never diverge across versions.
+    sync_existing_binary_mirrors(&source_root, &install_dir);
+
+    #[cfg(target_os = "windows")]
+    sync_windows_runtime_assets(&source_root, &install_dir);
+
     // Also update the SVG icon if bundled in the release archive.
     let icon_src = source_root.join("dev.noor.HyprPilot.svg");
     if icon_src.is_file() {
@@ -794,6 +851,9 @@ where
             }
         }
     }
+
+    // Stop any running pre-upgrade `hyprpilotd` so the next client connect / restart uses the new daemon.
+    crate::daemon::stop_running_daemon_for_upgrade();
 
     on_progress(&format!("Updated to v{}!", info.latest_version));
     Ok(InstallOutcome {
@@ -814,6 +874,76 @@ where
         .build()
         .context("failed to build async runtime for update install")?;
     rt.block_on(download_and_install(info, on_progress))
+}
+
+fn sync_existing_binary_mirrors(source_root: &Path, primary_dir: &Path) {
+    let primary_canon = fs::canonicalize(primary_dir).unwrap_or_else(|_| primary_dir.to_path_buf());
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(home) = dirs::home_dir() {
+        candidates.push(home.join(".local").join("bin"));
+    }
+    if let Some(path_var) = std::env::var_os("PATH") {
+        candidates.extend(std::env::split_paths(&path_var));
+    }
+    let mut seen = std::collections::HashSet::new();
+    seen.insert(primary_canon);
+    for dir in candidates {
+        let Ok(canon) = fs::canonicalize(&dir) else {
+            continue;
+        };
+        if !seen.insert(canon) || !dir_is_writable(&dir) {
+            continue;
+        }
+        for bin in RELEASE_BINARIES {
+            let bin_file = binary_filename(bin);
+            let dst = dir.join(&bin_file);
+            let src = source_root.join(&bin_file);
+            if dst.is_file() && src.is_file() {
+                let _ = atomic_replace_file(&src, &dst, true);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn sync_windows_runtime_assets(source_root: &Path, install_dir: &Path) {
+    if let Ok(entries) = fs::read_dir(source_root) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file()
+                && path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("dll"))
+            {
+                if let Some(name) = path.file_name() {
+                    let _ = atomic_replace_file(&path, &install_dir.join(name), false);
+                }
+            }
+        }
+    }
+    for subdir in ["share", "lib", "etc"] {
+        let src_sub = source_root.join(subdir);
+        if src_sub.is_dir() {
+            let _ = copy_dir_recursive(&src_sub, &install_dir.join(subdir));
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let sp = entry.path();
+        let dp = dst.join(entry.file_name());
+        if sp.is_dir() {
+            copy_dir_recursive(&sp, &dp)?;
+        } else if sp.is_file() {
+            let _ = atomic_replace_file(&sp, &dp, false);
+        }
+    }
+    Ok(())
 }
 
 fn find_extracted_root(extract_dir: &Path) -> PathBuf {
@@ -988,5 +1118,18 @@ mod tests {
         assert!(out.contains("0.20.0") && out.contains("Visual polish"));
         assert!(out.contains("0.19.0") && out.contains("Agent Mode"));
         assert!(!out.contains("0.14.0"));
+    }
+
+    #[test]
+    fn protected_windows_install_dir_detection() {
+        assert!(is_protected_windows_install_dir(
+            r"C:\Program Files\HyprPilot"
+        ));
+        assert!(is_protected_windows_install_dir(
+            r"C:\Program Files (x86)\HyprPilot"
+        ));
+        assert!(!is_protected_windows_install_dir(
+            r"C:\Users\Alice\.local\bin"
+        ));
     }
 }

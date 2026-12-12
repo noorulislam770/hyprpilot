@@ -259,7 +259,7 @@ pub fn build_system_prompt(
     let custom = config.custom_system_prompt.trim();
     if !custom.is_empty() {
         parts.push(custom.to_string());
-    } else if config.linux_quick_mode {
+    } else if config.smart_context {
         parts.push(format!(
             "You are HyprPilot, a concise AI assistant running on {} ({}, {}). \
              Prefer direct, accurate answers with copyable {} commands when relevant. \

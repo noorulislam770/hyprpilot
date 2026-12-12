@@ -1567,12 +1567,27 @@ struct ToolTagStreamFilter {
 }
 
 impl ToolTagStreamFilter {
+    fn find_ci(haystack: &str, needle_lower: &str) -> Option<usize> {
+        // ASCII case-insensitive substring search preserves UTF-8 byte offsets cleanly.
+        let h_bytes = haystack.as_bytes();
+        let n_bytes = needle_lower.as_bytes();
+        if n_bytes.is_empty() || h_bytes.len() < n_bytes.len() {
+            return None;
+        }
+        for i in 0..=h_bytes.len() - n_bytes.len() {
+            if h_bytes[i..i + n_bytes.len()].eq_ignore_ascii_case(n_bytes) {
+                return Some(i);
+            }
+        }
+        None
+    }
+
     fn push(&mut self, chunk: &str) -> String {
         self.buf.push_str(chunk);
         let mut out = String::new();
         loop {
             if !self.in_tag {
-                if let Some(idx) = self.buf.find("<tool_call") {
+                if let Some(idx) = Self::find_ci(&self.buf, "<tool_call") {
                     out.push_str(&self.buf[..idx]);
                     self.buf.drain(..idx);
                     self.in_tag = true;
@@ -1580,7 +1595,9 @@ impl ToolTagStreamFilter {
                 }
                 if let Some(lt) = self.buf.rfind('<') {
                     let tail = &self.buf[lt..];
-                    if "<tool_call>".starts_with(tail) {
+                    if tail.len() <= "<tool_call".len()
+                        && "<tool_call"[..tail.len()].eq_ignore_ascii_case(tail)
+                    {
                         out.push_str(&self.buf[..lt]);
                         self.buf.drain(..lt);
                         break;
@@ -1589,7 +1606,7 @@ impl ToolTagStreamFilter {
                 out.push_str(&self.buf);
                 self.buf.clear();
                 break;
-            } else if let Some(end) = self.buf.find("</tool_call>") {
+            } else if let Some(end) = Self::find_ci(&self.buf, "</tool_call>") {
                 self.buf.drain(..end + "</tool_call>".len());
                 self.in_tag = false;
             } else {
@@ -2308,6 +2325,30 @@ fn try_connect_matching_build(sock: &std::path::Path) -> Result<Option<LocalStre
         return Ok(None);
     }
     Ok(None)
+}
+
+/// Asks a running `hyprpilotd` instance to checkpoint and shut down so a newly updated daemon
+/// binary can launch cleanly on next connect or restart. Best-effort and never blocks long.
+pub fn stop_running_daemon_for_upgrade() {
+    let sock = daemon_socket_path();
+    let Ok(mut stream) = LocalStream::connect(&sock) else {
+        return;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
+    let _ = read_line_unbuffered(&mut stream);
+    let _ = stream.set_read_timeout(None);
+    if let Ok(mut quit_line) = serde_json::to_string(&DaemonCmd::QuitDaemon { force: true }) {
+        quit_line.push('\n');
+        let _ = stream.write_all(quit_line.as_bytes());
+        let _ = stream.flush();
+    }
+    drop(stream);
+    for _ in 0..20 {
+        if !sock.exists() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 fn spawn_daemon_process() -> Result<()> {

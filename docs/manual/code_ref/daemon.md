@@ -6,13 +6,13 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 
 | File | Lines | Types / Consts | Functions & Methods | Tests |
 | --- | ---: | ---: | ---: | ---: |
-| [`src/daemon.rs`](#file-src-daemon-rs) ([src](../../../../src/hyprpilot/daemon.rs.html)) | 2508 | 15 | 39 | 7 |
+| [`src/daemon.rs`](#file-src-daemon-rs) ([src](../../../../src/hyprpilot/daemon.rs.html)) | 2549 | 15 | 41 | 7 |
 | [`src/bin/hyprpilotd.rs`](#file-src-bin-hyprpilotd-rs) ([src](../../../../src/hyprpilotd/hyprpilotd.rs.html)) | 26 | 0 | 1 | 0 |
 | [`build.rs`](#file-build-rs) ([src](../../../../src/hyprpilot_build/build.rs.html)) | 46 | 0 | 3 | 0 |
 
 <a id="file-src-daemon-rs"></a>
 
-## File: `src/daemon.rs` (2508 lines) — [View Full Source](../../../../src/hyprpilot/daemon.rs.html)
+## File: `src/daemon.rs` (2549 lines) — [View Full Source](../../../../src/hyprpilot/daemon.rs.html)
 
 > Shared multi-chat session daemon (`hyprpilotd`) and client connector. Owns `HistoryDb`, `AppConfig`, `TuiConfig`, per-client viewports, and concurrent per-conversation Tokio streaming tasks. See `crate::manual::daemon_and_ipc` for wire schemas and sequence diagrams.
 
@@ -45,7 +45,7 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
   - *Fields*: `lock_path: PathBuf`, `sock_path: Option<PathBuf>`
 - **`struct ToolTagStreamFilter`** (`private`, [L1564–L1567](../../../../src/hyprpilot/daemon.rs.html#1564))
   - *Fields*: `in_tag: bool`, `buf: String`
-- **`struct DaemonHandle`** (`pub`, [L2123–L2125](../../../../src/hyprpilot/daemon.rs.html#2123))
+- **`struct DaemonHandle`** (`pub`, [L2140–L2142](../../../../src/hyprpilot/daemon.rs.html#2140))
   - *Fields*: `tx: mpsc::UnboundedSender<DaemonCmd>`
 
 ### Functions & Methods (with Call Graph)
@@ -72,7 +72,7 @@ pub fn wire_messages_from_db(msgs: Vec<ChatMessage>) -> Vec<WireMessage>
 
 - **What it does**: Converts stored messages into wire messages, decoding per-response stats.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-471), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2287)
+- **Called by**: [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-471), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2258)
 
 <a id="fn-src-daemon-rs-daemoncmd-mutates_config-245"></a>
 
@@ -84,7 +84,7 @@ fn mutates_config(&self) -> bool
 
 - **What it does**: Commands that change `config.toml` / `tui.toml` (prompt starts reload on their own).
 - **Calls**: *none (leaf)*
-- **Called by**: [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910), [`[test] config_mutating_commands_are_flagged`](#fn-src-daemon-rs-config_mutating_commands_are_flagged-2375)
+- **Called by**: [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910), [`[test] config_mutating_commands_are_flagged`](#fn-src-daemon-rs-config_mutating_commands_are_flagged-2416)
 
 <a id="fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-344"></a>
 
@@ -132,7 +132,7 @@ fn new(config: AppConfig, tui_config: TuiConfig, db: Option<HistoryDb>) -> Self
 
 - **What it does**: Constructs a new instance `new` on `DaemonCore`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`run_daemon`](#fn-src-daemon-rs-run_daemon-667), [`[test] unforced_quit_from_a_stale_client_spares_a_shared_daemon`](#fn-src-daemon-rs-unforced_quit_from_a_stale_client_spares_a_shared_daemon-2390), [`[test] multi_client_concurrent_chats_and_idle_auto_follow`](#fn-src-daemon-rs-multi_client_concurrent_chats_and_idle_auto_follow-2414)
+- **Called by**: [`run_daemon`](#fn-src-daemon-rs-run_daemon-667), [`[test] unforced_quit_from_a_stale_client_spares_a_shared_daemon`](#fn-src-daemon-rs-unforced_quit_from_a_stale_client_spares_a_shared_daemon-2431), [`[test] multi_client_concurrent_chats_and_idle_auto_follow`](#fn-src-daemon-rs-multi_client_concurrent_chats_and_idle_auto_follow-2455)
 
 <a id="fn-src-daemon-rs-daemoncore-global_state-389"></a>
 
@@ -156,7 +156,7 @@ fn conversation_view(&self, conversation_id: Option<i64>) -> ConversationView
 
 - **What it does**: Executes `conversation view` on `DaemonCore`; calls `HistoryDb::get_conversation`, `HistoryDb::get_messages`, `wire_messages_from_db`.
 - **Calls**: [`HistoryDb::get_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_conversation-149), [`HistoryDb::get_messages`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_messages-269), [`wire_messages_from_db`](#fn-src-daemon-rs-wire_messages_from_db-77)
-- **Called by**: [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1358), [`[test] multi_client_concurrent_chats_and_idle_auto_follow`](#fn-src-daemon-rs-multi_client_concurrent_chats_and_idle_auto_follow-2414)
+- **Called by**: [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1358), [`[test] multi_client_concurrent_chats_and_idle_auto_follow`](#fn-src-daemon-rs-multi_client_concurrent_chats_and_idle_auto_follow-2455)
 
 <a id="fn-src-daemon-rs-daemoncore-broadcast-523"></a>
 
@@ -168,7 +168,7 @@ fn broadcast(&mut self, ev: DaemonEvent)
 
 - **What it does**: Executes `broadcast` on `DaemonCore`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-527), [`trigger_daemon_shutdown`](#fn-src-daemon-rs-trigger_daemon_shutdown-639), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1358), [`regenerate_in_daemon`](#fn-src-daemon-rs-regenerate_in_daemon-1486), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1626)
+- **Called by**: [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-527), [`trigger_daemon_shutdown`](#fn-src-daemon-rs-trigger_daemon_shutdown-639), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1358), [`regenerate_in_daemon`](#fn-src-daemon-rs-regenerate_in_daemon-1486), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1643)
 
 <a id="fn-src-daemon-rs-daemoncore-broadcast_global-527"></a>
 
@@ -180,7 +180,7 @@ fn broadcast_global(&mut self)
 
 - **What it does**: Executes `broadcast global` on `DaemonCore`; calls `DaemonCore::global_state`, `DaemonCore::broadcast`.
 - **Calls**: [`DaemonCore::global_state`](#fn-src-daemon-rs-daemoncore-global_state-389), [`DaemonCore::broadcast`](#fn-src-daemon-rs-daemoncore-broadcast-523)
-- **Called by**: [`spawn_daemon_fetch`](#fn-src-daemon-rs-spawn_daemon_fetch-858), [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1358), [`regenerate_in_daemon`](#fn-src-daemon-rs-regenerate_in_daemon-1486), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1626), [`run_agent_tool_with_ssh_prompt`](#fn-src-daemon-rs-run_agent_tool_with_ssh_prompt-1991)
+- **Called by**: [`spawn_daemon_fetch`](#fn-src-daemon-rs-spawn_daemon_fetch-858), [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1358), [`regenerate_in_daemon`](#fn-src-daemon-rs-regenerate_in_daemon-1486), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1643), [`run_agent_tool_with_ssh_prompt`](#fn-src-daemon-rs-run_agent_tool_with_ssh_prompt-2008)
 
 <a id="fn-src-daemon-rs-daemoncore-send_to_client-532"></a>
 
@@ -192,7 +192,7 @@ fn send_to_client(&mut self, client_id: u64, ev: DaemonEvent)
 
 - **What it does**: Serializes and transmits `send to client` on `DaemonCore`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1358), [`[test] multi_client_concurrent_chats_and_idle_auto_follow`](#fn-src-daemon-rs-multi_client_concurrent_chats_and_idle_auto_follow-2414)
+- **Called by**: [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1358), [`[test] multi_client_concurrent_chats_and_idle_auto_follow`](#fn-src-daemon-rs-multi_client_concurrent_chats_and_idle_auto_follow-2455)
 
 <a id="fn-src-daemon-rs-daemoncore-set_client_view-544"></a>
 
@@ -204,7 +204,7 @@ fn set_client_view(&mut self, client_id: u64, conversation_id: Option<i64>)
 
 - **What it does**: Executes `set client view` on `DaemonCore`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1358), [`[test] multi_client_concurrent_chats_and_idle_auto_follow`](#fn-src-daemon-rs-multi_client_concurrent_chats_and_idle_auto_follow-2414)
+- **Called by**: [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1358), [`[test] multi_client_concurrent_chats_and_idle_auto_follow`](#fn-src-daemon-rs-multi_client_concurrent_chats_and_idle_auto_follow-2455)
 
 <a id="fn-src-daemon-rs-lockfileguard-drop-557"></a>
 
@@ -240,7 +240,7 @@ fn try_acquire_pid_lock(lock_path: &Path) -> Result<bool>
 
 - **What it does**: Executes `try acquire pid lock`; calls `pid_is_alive`.
 - **Calls**: [`pid_is_alive`](#fn-src-daemon-rs-pid_is_alive-565)
-- **Called by**: [`run_daemon`](#fn-src-daemon-rs-run_daemon-667), [`connect_or_spawn_daemon`](#fn-src-daemon-rs-connect_or_spawn_daemon-2161)
+- **Called by**: [`run_daemon`](#fn-src-daemon-rs-run_daemon-667), [`connect_or_spawn_daemon`](#fn-src-daemon-rs-connect_or_spawn_daemon-2178)
 
 <a id="fn-src-daemon-rs-ensure_private_dir-627"></a>
 
@@ -252,7 +252,7 @@ fn ensure_private_dir(dir: &Path) -> Result<()>
 
 - **What it does**: Executes `ensure private dir`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`run_daemon`](#fn-src-daemon-rs-run_daemon-667), [`connect_or_spawn_daemon`](#fn-src-daemon-rs-connect_or_spawn_daemon-2161)
+- **Called by**: [`run_daemon`](#fn-src-daemon-rs-run_daemon-667), [`connect_or_spawn_daemon`](#fn-src-daemon-rs-connect_or_spawn_daemon-2178)
 
 <a id="fn-src-daemon-rs-quit_allowed-634"></a>
 
@@ -263,8 +263,8 @@ fn quit_allowed(core: &DaemonCore, requester: u64) -> bool
 ```
 
 - **What it does**: Whether an unforced `DaemonCmd::QuitDaemon` from `requester` may stop the daemon.
-- **Calls**: [`daemon_binary_replaced`](#fn-src-daemon-rs-daemon_binary_replaced-2144)
-- **Called by**: [`run_daemon`](#fn-src-daemon-rs-run_daemon-667), [`[test] unforced_quit_from_a_stale_client_spares_a_shared_daemon`](#fn-src-daemon-rs-unforced_quit_from_a_stale_client_spares_a_shared_daemon-2390)
+- **Calls**: [`daemon_binary_replaced`](#fn-src-daemon-rs-daemon_binary_replaced-2161)
+- **Called by**: [`run_daemon`](#fn-src-daemon-rs-run_daemon-667), [`[test] unforced_quit_from_a_stale_client_spares_a_shared_daemon`](#fn-src-daemon-rs-unforced_quit_from_a_stale_client_spares_a_shared_daemon-2431)
 
 <a id="fn-src-daemon-rs-trigger_daemon_shutdown-639"></a>
 
@@ -287,7 +287,7 @@ pub fn run_daemon() -> Result<()>
 ```
 
 - **What it does**: Executes `run daemon`; calls `HistoryDb::checkpoint_wal`, `daemon_socket_path`, `ensure_private_dir`, `try_acquire_pid_lock`.
-- **Calls**: [`HistoryDb::checkpoint_wal`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-checkpoint_wal-130), [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-321), [`ensure_private_dir`](#fn-src-daemon-rs-ensure_private_dir-627), [`try_acquire_pid_lock`](#fn-src-daemon-rs-try_acquire_pid_lock-593), [`daemon_binary_replaced`](#fn-src-daemon-rs-daemon_binary_replaced-2144), [`AppConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load_or_recover-494), [`TuiConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-load_or_recover-432), [`HistoryDb::open_default`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-open_default-36), [`build_http_client`](../ai_and_preview/index.html#fn-src-ai-mod-rs-build_http_client-18), [`DaemonCore::new`](#fn-src-daemon-rs-daemoncore-new-368), [`maybe_trigger_daemon_fetch`](#fn-src-daemon-rs-maybe_trigger_daemon_fetch-837), [`trigger_daemon_shutdown`](#fn-src-daemon-rs-trigger_daemon_shutdown-639), [`quit_allowed`](#fn-src-daemon-rs-quit_allowed-634), [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910)
+- **Calls**: [`HistoryDb::checkpoint_wal`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-checkpoint_wal-130), [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-321), [`ensure_private_dir`](#fn-src-daemon-rs-ensure_private_dir-627), [`try_acquire_pid_lock`](#fn-src-daemon-rs-try_acquire_pid_lock-593), [`daemon_binary_replaced`](#fn-src-daemon-rs-daemon_binary_replaced-2161), [`AppConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load_or_recover-494), [`TuiConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-tuiconfig-load_or_recover-432), [`HistoryDb::open_default`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-open_default-36), [`build_http_client`](../ai_and_preview/index.html#fn-src-ai-mod-rs-build_http_client-18), [`DaemonCore::new`](#fn-src-daemon-rs-daemoncore-new-368), [`maybe_trigger_daemon_fetch`](#fn-src-daemon-rs-maybe_trigger_daemon_fetch-837), [`trigger_daemon_shutdown`](#fn-src-daemon-rs-trigger_daemon_shutdown-639), [`quit_allowed`](#fn-src-daemon-rs-quit_allowed-634), [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910)
 - **Called by**: [`src/bin/hyprpilotd.rs::main`](#fn-src-bin-hyprpilotd-rs-main-3)
 
 <a id="fn-src-daemon-rs-maybe_trigger_daemon_fetch-837"></a>
@@ -335,7 +335,7 @@ fn start_prompt_in_daemon( core: &Arc<Mutex<DaemonCore>>, runtime: &Arc<Runtime>
 ```
 
 - **What it does**: Executes `start prompt in daemon`; calls `DaemonCore::refresh_configs_from_disk`, `AppConfig::active_provider`, `DaemonCore::broadcast_global`, `HistoryDb::get_conversation`.
-- **Calls**: [`DaemonCore::refresh_configs_from_disk`](#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-344), [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-512), [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-527), [`HistoryDb::get_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_conversation-149), [`HistoryDb::update_conversation_meta`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-update_conversation_meta-178), [`DaemonCore::set_client_view`](#fn-src-daemon-rs-daemoncore-set_client_view-544), [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-471), [`DaemonCore::send_to_client`](#fn-src-daemon-rs-daemoncore-send_to_client-532), [`HistoryDb::create_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-create_conversation-134), [`HistoryDb::add_message_with_meta`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-add_message_with_meta-204), [`HistoryDb::get_messages`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_messages-269), [`DaemonCore::broadcast`](#fn-src-daemon-rs-daemoncore-broadcast-523), [`derive_title_from_prompt`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-derive_title_from_prompt-359), [`history_for_model`](#fn-src-daemon-rs-history_for_model-2107), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1626)
+- **Calls**: [`DaemonCore::refresh_configs_from_disk`](#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-344), [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-512), [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-527), [`HistoryDb::get_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_conversation-149), [`HistoryDb::update_conversation_meta`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-update_conversation_meta-178), [`DaemonCore::set_client_view`](#fn-src-daemon-rs-daemoncore-set_client_view-544), [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-471), [`DaemonCore::send_to_client`](#fn-src-daemon-rs-daemoncore-send_to_client-532), [`HistoryDb::create_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-create_conversation-134), [`HistoryDb::add_message_with_meta`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-add_message_with_meta-204), [`HistoryDb::get_messages`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_messages-269), [`DaemonCore::broadcast`](#fn-src-daemon-rs-daemoncore-broadcast-523), [`derive_title_from_prompt`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-derive_title_from_prompt-359), [`history_for_model`](#fn-src-daemon-rs-history_for_model-2124), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1643)
 - **Called by**: [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910)
 
 <a id="fn-src-daemon-rs-regenerate_in_daemon-1486"></a>
@@ -347,12 +347,24 @@ fn regenerate_in_daemon( core: &Arc<Mutex<DaemonCore>>, runtime: &Arc<Runtime>, 
 ```
 
 - **What it does**: Executes `regenerate in daemon`; calls `DaemonCore::refresh_configs_from_disk`, `AppConfig::active_provider`, `HistoryDb::get_conversation`, `HistoryDb::get_messages`.
-- **Calls**: [`DaemonCore::refresh_configs_from_disk`](#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-344), [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-512), [`HistoryDb::get_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_conversation-149), [`HistoryDb::get_messages`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_messages-269), [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-527), [`DaemonCore::broadcast`](#fn-src-daemon-rs-daemoncore-broadcast-523), [`history_for_model`](#fn-src-daemon-rs-history_for_model-2107), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1626)
+- **Calls**: [`DaemonCore::refresh_configs_from_disk`](#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-344), [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-512), [`HistoryDb::get_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_conversation-149), [`HistoryDb::get_messages`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_messages-269), [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-527), [`DaemonCore::broadcast`](#fn-src-daemon-rs-daemoncore-broadcast-523), [`history_for_model`](#fn-src-daemon-rs-history_for_model-2124), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1643)
 - **Called by**: [`handle_daemon_cmd`](#fn-src-daemon-rs-handle_daemon_cmd-910)
 
-<a id="fn-src-daemon-rs-tooltagstreamfilter-push-1570"></a>
+<a id="fn-src-daemon-rs-tooltagstreamfilter-find_ci-1570"></a>
 
-#### `ToolTagStreamFilter::push` — `private` ([L1570–L1609](../../../../src/hyprpilot/daemon.rs.html#1570))
+#### `ToolTagStreamFilter::find_ci` — `private` ([L1570–L1583](../../../../src/hyprpilot/daemon.rs.html#1570))
+
+```rust,ignore
+fn find_ci(haystack: &str, needle_lower: &str) -> Option<usize>
+```
+
+- **What it does**: Executes `find ci` on `ToolTagStreamFilter`.
+- **Calls**: *none (leaf)*
+- **Called by**: *entry point / closure / external*
+
+<a id="fn-src-daemon-rs-tooltagstreamfilter-push-1585"></a>
+
+#### `ToolTagStreamFilter::push` — `private` ([L1585–L1626](../../../../src/hyprpilot/daemon.rs.html#1585))
 
 ```rust,ignore
 fn push(&mut self, chunk: &str) -> String
@@ -362,9 +374,9 @@ fn push(&mut self, chunk: &str) -> String
 - **Calls**: *none (leaf)*
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-daemon-rs-tooltagstreamfilter-finish-1611"></a>
+<a id="fn-src-daemon-rs-tooltagstreamfilter-finish-1628"></a>
 
-#### `ToolTagStreamFilter::finish` — `private` ([L1611–L1618](../../../../src/hyprpilot/daemon.rs.html#1611))
+#### `ToolTagStreamFilter::finish` — `private` ([L1628–L1635](../../../../src/hyprpilot/daemon.rs.html#1628))
 
 ```rust,ignore
 fn finish(&mut self) -> String
@@ -372,11 +384,11 @@ fn finish(&mut self) -> String
 
 - **What it does**: Executes `finish` on `ToolTagStreamFilter`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1626), [`[test] tool_tag_stream_filter_strips_split_chunks`](#fn-src-daemon-rs-tool_tag_stream_filter_strips_split_chunks-2497), [`render_markdown_lines_cached`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_lines_cached-16)
+- **Called by**: [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1643), [`[test] tool_tag_stream_filter_strips_split_chunks`](#fn-src-daemon-rs-tool_tag_stream_filter_strips_split_chunks-2538), [`render_markdown_lines_cached`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_lines_cached-16)
 
-<a id="fn-src-daemon-rs-default_true_flag-1621"></a>
+<a id="fn-src-daemon-rs-default_true_flag-1638"></a>
 
-#### `default_true_flag` — `private` ([L1621–L1623](../../../../src/hyprpilot/daemon.rs.html#1621))
+#### `default_true_flag` — `private` ([L1638–L1640](../../../../src/hyprpilot/daemon.rs.html#1638))
 
 ```rust,ignore
 fn default_true_flag() -> bool
@@ -386,21 +398,21 @@ fn default_true_flag() -> bool
 - **Calls**: *none (leaf)*
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-daemon-rs-spawn_stream_task-1626"></a>
+<a id="fn-src-daemon-rs-spawn_stream_task-1643"></a>
 
-#### `spawn_stream_task` — `private` ([L1626–L1987](../../../../src/hyprpilot/daemon.rs.html#1626))
+#### `spawn_stream_task` — `private` ([L1643–L2004](../../../../src/hyprpilot/daemon.rs.html#1643))
 
 ```rust,ignore
 fn spawn_stream_task( core: &Arc<Mutex<DaemonCore>>, runtime: &Arc<Runtime>, http: &reqwest::Client, provider: crate::storage::config::ProviderProfile, system_prompt: Option<String>, history_msgs: Vec<AiMessage>, conv_id: i64, mut abort_rx: oneshot::Receiver<()>, )
 ```
 
 - **What it does**: Spawns background async/OS task for `spawn stream task`; calls `DaemonCore::broadcast`, `ToolTagStreamFilter::finish`, `DaemonCore::broadcast_global`, `ResponseStats::format_compact`.
-- **Calls**: [`DaemonCore::broadcast`](#fn-src-daemon-rs-daemoncore-broadcast-523), [`ToolTagStreamFilter::finish`](#fn-src-daemon-rs-tooltagstreamfilter-finish-1611), [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-527), [`ResponseStats::format_compact`](../ai_and_preview/index.html#fn-src-ai-mod-rs-responsestats-format_compact-88), [`HistoryDb::upsert_regenerated_assistant`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-upsert_regenerated_assistant-226), [`HistoryDb::add_message_with_meta`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-add_message_with_meta-204), [`stream_chat`](../ai_and_preview/index.html#fn-src-ai-mod-rs-stream_chat-117), [`run_agent_tool_with_ssh_prompt`](#fn-src-daemon-rs-run_agent_tool_with_ssh_prompt-1991), [`coalesce_same_role_messages`](../ai_and_preview/index.html#fn-src-ai-mod-rs-coalesce_same_role_messages-29)
+- **Calls**: [`DaemonCore::broadcast`](#fn-src-daemon-rs-daemoncore-broadcast-523), [`ToolTagStreamFilter::finish`](#fn-src-daemon-rs-tooltagstreamfilter-finish-1628), [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-527), [`ResponseStats::format_compact`](../ai_and_preview/index.html#fn-src-ai-mod-rs-responsestats-format_compact-88), [`HistoryDb::upsert_regenerated_assistant`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-upsert_regenerated_assistant-226), [`HistoryDb::add_message_with_meta`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-add_message_with_meta-204), [`stream_chat`](../ai_and_preview/index.html#fn-src-ai-mod-rs-stream_chat-117), [`run_agent_tool_with_ssh_prompt`](#fn-src-daemon-rs-run_agent_tool_with_ssh_prompt-2008), [`coalesce_same_role_messages`](../ai_and_preview/index.html#fn-src-ai-mod-rs-coalesce_same_role_messages-29)
 - **Called by**: [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1358), [`regenerate_in_daemon`](#fn-src-daemon-rs-regenerate_in_daemon-1486)
 
-<a id="fn-src-daemon-rs-run_agent_tool_with_ssh_prompt-1991"></a>
+<a id="fn-src-daemon-rs-run_agent_tool_with_ssh_prompt-2008"></a>
 
-#### `run_agent_tool_with_ssh_prompt` — `private` ([L1991–L2102](../../../../src/hyprpilot/daemon.rs.html#1991))
+#### `run_agent_tool_with_ssh_prompt` — `private` ([L2008–L2119](../../../../src/hyprpilot/daemon.rs.html#2008))
 
 ```rust,ignore
 async fn run_agent_tool_with_ssh_prompt( st: &Arc<Mutex<DaemonCore>>, conv_id: i64, call: &crate::agent::ToolCall, summary: &str, abort_rx: &mut oneshot::Receiver<()>, stopped_early: &mut bool, ) -> (&'static str, String, String)
@@ -408,11 +420,11 @@ async fn run_agent_tool_with_ssh_prompt( st: &Arc<Mutex<DaemonCore>>, conv_id: i
 
 - **What it does**: Runs a single agent tool call, transparently pausing for an interactive SSH password prompt if a remote host rejects passwordless (`BatchMode=yes`) authentication.
 - **Calls**: [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-527)
-- **Called by**: [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1626)
+- **Called by**: [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-1643)
 
-<a id="fn-src-daemon-rs-history_for_model-2107"></a>
+<a id="fn-src-daemon-rs-history_for_model-2124"></a>
 
-#### `history_for_model` — `private` ([L2107–L2120](../../../../src/hyprpilot/daemon.rs.html#2107))
+#### `history_for_model` — `private` ([L2124–L2137](../../../../src/hyprpilot/daemon.rs.html#2124))
 
 ```rust,ignore
 fn history_for_model(rows: Vec<ChatMessage>) -> Vec<AiMessage>
@@ -420,11 +432,11 @@ fn history_for_model(rows: Vec<ChatMessage>) -> Vec<AiMessage>
 
 - **What it does**: Builds the message list sent to a provider from stored chat rows: drops legacy `[Stopped]` placeholders and empty turns, then merges consecutive same-role turns (left behind by failed or stopped requests) so every provider receives a strictly alternating conversation.
 - **Calls**: [`coalesce_same_role_messages`](../ai_and_preview/index.html#fn-src-ai-mod-rs-coalesce_same_role_messages-29)
-- **Called by**: [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1358), [`regenerate_in_daemon`](#fn-src-daemon-rs-regenerate_in_daemon-1486), [`[test] history_for_model_drops_placeholders_and_alternates_roles`](#fn-src-daemon-rs-history_for_model_drops_placeholders_and_alternates_roles-2359)
+- **Called by**: [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1358), [`regenerate_in_daemon`](#fn-src-daemon-rs-regenerate_in_daemon-1486), [`[test] history_for_model_drops_placeholders_and_alternates_roles`](#fn-src-daemon-rs-history_for_model_drops_placeholders_and_alternates_roles-2400)
 
-<a id="fn-src-daemon-rs-daemonhandle-from_sender-2128"></a>
+<a id="fn-src-daemon-rs-daemonhandle-from_sender-2145"></a>
 
-#### `DaemonHandle::from_sender` — `pub` ([L2128–L2130](../../../../src/hyprpilot/daemon.rs.html#2128))
+#### `DaemonHandle::from_sender` — `pub` ([L2145–L2147](../../../../src/hyprpilot/daemon.rs.html#2145))
 
 ```rust,ignore
 pub fn from_sender(tx: mpsc::UnboundedSender<DaemonCmd>) -> Self
@@ -432,11 +444,11 @@ pub fn from_sender(tx: mpsc::UnboundedSender<DaemonCmd>) -> Self
 
 - **What it does**: Executes `from sender` on `DaemonHandle`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-8746)
+- **Called by**: [`[test] make_test_client`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-make_test_client-8851)
 
-<a id="fn-src-daemon-rs-daemonhandle-send-2132"></a>
+<a id="fn-src-daemon-rs-daemonhandle-send-2149"></a>
 
-#### `DaemonHandle::send` — `pub` ([L2132–L2134](../../../../src/hyprpilot/daemon.rs.html#2132))
+#### `DaemonHandle::send` — `pub` ([L2149–L2151](../../../../src/hyprpilot/daemon.rs.html#2149))
 
 ```rust,ignore
 pub fn send(&self, cmd: DaemonCmd)
@@ -446,9 +458,9 @@ pub fn send(&self, cmd: DaemonCmd)
 - **Calls**: *none (leaf)*
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-daemon-rs-default_true-2137"></a>
+<a id="fn-src-daemon-rs-default_true-2154"></a>
 
-#### `default_true` — `private` ([L2137–L2139](../../../../src/hyprpilot/daemon.rs.html#2137))
+#### `default_true` — `private` ([L2154–L2156](../../../../src/hyprpilot/daemon.rs.html#2154))
 
 ```rust,ignore
 fn default_true() -> bool
@@ -458,9 +470,9 @@ fn default_true() -> bool
 - **Calls**: *none (leaf)*
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-daemon-rs-daemon_binary_replaced-2144"></a>
+<a id="fn-src-daemon-rs-daemon_binary_replaced-2161"></a>
 
-#### `daemon_binary_replaced` — `private` ([L2144–L2159](../../../../src/hyprpilot/daemon.rs.html#2144))
+#### `daemon_binary_replaced` — `private` ([L2161–L2176](../../../../src/hyprpilot/daemon.rs.html#2161))
 
 ```rust,ignore
 fn daemon_binary_replaced() -> bool
@@ -470,21 +482,21 @@ fn daemon_binary_replaced() -> bool
 - **Calls**: *none (leaf)*
 - **Called by**: [`quit_allowed`](#fn-src-daemon-rs-quit_allowed-634), [`run_daemon`](#fn-src-daemon-rs-run_daemon-667)
 
-<a id="fn-src-daemon-rs-connect_or_spawn_daemon-2161"></a>
+<a id="fn-src-daemon-rs-connect_or_spawn_daemon-2178"></a>
 
-#### `connect_or_spawn_daemon` — `pub` ([L2161–L2248](../../../../src/hyprpilot/daemon.rs.html#2161))
+#### `connect_or_spawn_daemon` — `pub` ([L2178–L2265](../../../../src/hyprpilot/daemon.rs.html#2178))
 
 ```rust,ignore
 pub fn connect_or_spawn_daemon( role: ClientKind, ) -> Result<(DaemonHandle, mpsc::UnboundedReceiver<DaemonEvent>)>
 ```
 
 - **What it does**: Establishes connection and initializes client state `connect or spawn daemon`; calls `daemon_socket_path`, `ensure_private_dir`, `try_connect_matching_build`, `try_acquire_pid_lock`.
-- **Calls**: [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-321), [`ensure_private_dir`](#fn-src-daemon-rs-ensure_private_dir-627), [`try_connect_matching_build`](#fn-src-daemon-rs-try_connect_matching_build-2271), [`try_acquire_pid_lock`](#fn-src-daemon-rs-try_acquire_pid_lock-593), [`spawn_daemon_process`](#fn-src-daemon-rs-spawn_daemon_process-2313)
-- **Called by**: [`NativeChatPane::connect_daemon_in_background`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1147), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-836), [`TuiClient::poll_connection`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_connection-1124)
+- **Calls**: [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-321), [`ensure_private_dir`](#fn-src-daemon-rs-ensure_private_dir-627), [`try_connect_matching_build`](#fn-src-daemon-rs-try_connect_matching_build-2288), [`try_acquire_pid_lock`](#fn-src-daemon-rs-try_acquire_pid_lock-593), [`spawn_daemon_process`](#fn-src-daemon-rs-spawn_daemon_process-2354)
+- **Called by**: [`NativeChatPane::connect_daemon_in_background`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1136), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-838), [`TuiClient::poll_connection`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_connection-1159)
 
-<a id="fn-src-daemon-rs-read_line_unbuffered-2251"></a>
+<a id="fn-src-daemon-rs-read_line_unbuffered-2268"></a>
 
-#### `read_line_unbuffered` — `private` ([L2251–L2269](../../../../src/hyprpilot/daemon.rs.html#2251))
+#### `read_line_unbuffered` — `private` ([L2268–L2286](../../../../src/hyprpilot/daemon.rs.html#2268))
 
 ```rust,ignore
 fn read_line_unbuffered(stream: &mut LocalStream) -> Option<String>
@@ -492,23 +504,35 @@ fn read_line_unbuffered(stream: &mut LocalStream) -> Option<String>
 
 - **What it does**: Read one newline-delimited line directly from `LocalStream` without `BufReader` over-read.
 - **Calls**: *none (leaf)*
-- **Called by**: [`try_connect_matching_build`](#fn-src-daemon-rs-try_connect_matching_build-2271)
+- **Called by**: [`try_connect_matching_build`](#fn-src-daemon-rs-try_connect_matching_build-2288), [`stop_running_daemon_for_upgrade`](#fn-src-daemon-rs-stop_running_daemon_for_upgrade-2332)
 
-<a id="fn-src-daemon-rs-try_connect_matching_build-2271"></a>
+<a id="fn-src-daemon-rs-try_connect_matching_build-2288"></a>
 
-#### `try_connect_matching_build` — `private` ([L2271–L2311](../../../../src/hyprpilot/daemon.rs.html#2271))
+#### `try_connect_matching_build` — `private` ([L2288–L2328](../../../../src/hyprpilot/daemon.rs.html#2288))
 
 ```rust,ignore
 fn try_connect_matching_build(sock: &std::path::Path) -> Result<Option<LocalStream>>
 ```
 
 - **What it does**: Executes `try connect matching build`; calls `read_line_unbuffered`.
-- **Calls**: [`read_line_unbuffered`](#fn-src-daemon-rs-read_line_unbuffered-2251)
-- **Called by**: [`connect_or_spawn_daemon`](#fn-src-daemon-rs-connect_or_spawn_daemon-2161)
+- **Calls**: [`read_line_unbuffered`](#fn-src-daemon-rs-read_line_unbuffered-2268)
+- **Called by**: [`connect_or_spawn_daemon`](#fn-src-daemon-rs-connect_or_spawn_daemon-2178)
 
-<a id="fn-src-daemon-rs-spawn_daemon_process-2313"></a>
+<a id="fn-src-daemon-rs-stop_running_daemon_for_upgrade-2332"></a>
 
-#### `spawn_daemon_process` — `private` ([L2313–L2339](../../../../src/hyprpilot/daemon.rs.html#2313))
+#### `stop_running_daemon_for_upgrade` — `pub` ([L2332–L2352](../../../../src/hyprpilot/daemon.rs.html#2332))
+
+```rust,ignore
+pub fn stop_running_daemon_for_upgrade()
+```
+
+- **What it does**: Asks a running `hyprpilotd` instance to checkpoint and shut down so a newly updated daemon binary can launch cleanly on next connect or restart. Best-effort and never blocks long.
+- **Calls**: [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-321), [`read_line_unbuffered`](#fn-src-daemon-rs-read_line_unbuffered-2268)
+- **Called by**: [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-102), [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`src/bin/hyprpilot-tui.rs::main`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-8608)
+
+<a id="fn-src-daemon-rs-spawn_daemon_process-2354"></a>
+
+#### `spawn_daemon_process` — `private` ([L2354–L2380](../../../../src/hyprpilot/daemon.rs.html#2354))
 
 ```rust,ignore
 fn spawn_daemon_process() -> Result<()>
@@ -516,24 +540,24 @@ fn spawn_daemon_process() -> Result<()>
 
 - **What it does**: Spawns background async/OS task for `spawn daemon process`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`connect_or_spawn_daemon`](#fn-src-daemon-rs-connect_or_spawn_daemon-2161)
+- **Called by**: [`connect_or_spawn_daemon`](#fn-src-daemon-rs-connect_or_spawn_daemon-2178)
 
 ### Unit / Integration Tests
 
-<a id="fn-src-daemon-rs-row-2346"></a>
-- **`row`** ([L2346–L2356](../../../../src/hyprpilot/daemon.rs.html#2346)) — Automated test verifying: row. Exercises: *self-contained*
-<a id="fn-src-daemon-rs-history_for_model_drops_placeholders_and_alternates_roles-2359"></a>
-- **`history_for_model_drops_placeholders_and_alternates_roles`** ([L2359–L2372](../../../../src/hyprpilot/daemon.rs.html#2359)) — Automated test verifying: history for model drops placeholders and alternates roles. Exercises: [`history_for_model`](#fn-src-daemon-rs-history_for_model-2107)
-<a id="fn-src-daemon-rs-config_mutating_commands_are_flagged-2375"></a>
-- **`config_mutating_commands_are_flagged`** ([L2375–L2380](../../../../src/hyprpilot/daemon.rs.html#2375)) — Automated test verifying: config mutating commands are flagged. Exercises: [`DaemonCmd::mutates_config`](#fn-src-daemon-rs-daemoncmd-mutates_config-245)
-<a id="fn-src-daemon-rs-hello_without_replaceable_field_defaults_to_replaceable-2383"></a>
-- **`hello_without_replaceable_field_defaults_to_replaceable`** ([L2383–L2387](../../../../src/hyprpilot/daemon.rs.html#2383)) — Automated test verifying: hello without replaceable field defaults to replaceable. Exercises: *self-contained*
-<a id="fn-src-daemon-rs-unforced_quit_from_a_stale_client_spares_a_shared_daemon-2390"></a>
-- **`unforced_quit_from_a_stale_client_spares_a_shared_daemon`** ([L2390–L2411](../../../../src/hyprpilot/daemon.rs.html#2390)) — Automated test verifying: unforced quit from a stale client spares a shared daemon. Exercises: [`DaemonCore::new`](#fn-src-daemon-rs-daemoncore-new-368), [`quit_allowed`](#fn-src-daemon-rs-quit_allowed-634)
-<a id="fn-src-daemon-rs-multi_client_concurrent_chats_and_idle_auto_follow-2414"></a>
-- **`multi_client_concurrent_chats_and_idle_auto_follow`** ([L2414–L2494](../../../../src/hyprpilot/daemon.rs.html#2414)) — Automated test verifying: multi client concurrent chats and idle auto follow. Exercises: [`DaemonCore::set_client_view`](#fn-src-daemon-rs-daemoncore-set_client_view-544), [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-471), [`DaemonCore::send_to_client`](#fn-src-daemon-rs-daemoncore-send_to_client-532), [`DaemonCore::new`](#fn-src-daemon-rs-daemoncore-new-368)
-<a id="fn-src-daemon-rs-tool_tag_stream_filter_strips_split_chunks-2497"></a>
-- **`tool_tag_stream_filter_strips_split_chunks`** ([L2497–L2507](../../../../src/hyprpilot/daemon.rs.html#2497)) — Automated test verifying: tool tag stream filter strips split chunks. Exercises: [`ToolTagStreamFilter::finish`](#fn-src-daemon-rs-tooltagstreamfilter-finish-1611)
+<a id="fn-src-daemon-rs-row-2387"></a>
+- **`row`** ([L2387–L2397](../../../../src/hyprpilot/daemon.rs.html#2387)) — Automated test verifying: row. Exercises: *self-contained*
+<a id="fn-src-daemon-rs-history_for_model_drops_placeholders_and_alternates_roles-2400"></a>
+- **`history_for_model_drops_placeholders_and_alternates_roles`** ([L2400–L2413](../../../../src/hyprpilot/daemon.rs.html#2400)) — Automated test verifying: history for model drops placeholders and alternates roles. Exercises: [`history_for_model`](#fn-src-daemon-rs-history_for_model-2124)
+<a id="fn-src-daemon-rs-config_mutating_commands_are_flagged-2416"></a>
+- **`config_mutating_commands_are_flagged`** ([L2416–L2421](../../../../src/hyprpilot/daemon.rs.html#2416)) — Automated test verifying: config mutating commands are flagged. Exercises: [`DaemonCmd::mutates_config`](#fn-src-daemon-rs-daemoncmd-mutates_config-245)
+<a id="fn-src-daemon-rs-hello_without_replaceable_field_defaults_to_replaceable-2424"></a>
+- **`hello_without_replaceable_field_defaults_to_replaceable`** ([L2424–L2428](../../../../src/hyprpilot/daemon.rs.html#2424)) — Automated test verifying: hello without replaceable field defaults to replaceable. Exercises: *self-contained*
+<a id="fn-src-daemon-rs-unforced_quit_from_a_stale_client_spares_a_shared_daemon-2431"></a>
+- **`unforced_quit_from_a_stale_client_spares_a_shared_daemon`** ([L2431–L2452](../../../../src/hyprpilot/daemon.rs.html#2431)) — Automated test verifying: unforced quit from a stale client spares a shared daemon. Exercises: [`DaemonCore::new`](#fn-src-daemon-rs-daemoncore-new-368), [`quit_allowed`](#fn-src-daemon-rs-quit_allowed-634)
+<a id="fn-src-daemon-rs-multi_client_concurrent_chats_and_idle_auto_follow-2455"></a>
+- **`multi_client_concurrent_chats_and_idle_auto_follow`** ([L2455–L2535](../../../../src/hyprpilot/daemon.rs.html#2455)) — Automated test verifying: multi client concurrent chats and idle auto follow. Exercises: [`DaemonCore::set_client_view`](#fn-src-daemon-rs-daemoncore-set_client_view-544), [`DaemonCore::conversation_view`](#fn-src-daemon-rs-daemoncore-conversation_view-471), [`DaemonCore::send_to_client`](#fn-src-daemon-rs-daemoncore-send_to_client-532), [`DaemonCore::new`](#fn-src-daemon-rs-daemoncore-new-368)
+<a id="fn-src-daemon-rs-tool_tag_stream_filter_strips_split_chunks-2538"></a>
+- **`tool_tag_stream_filter_strips_split_chunks`** ([L2538–L2548](../../../../src/hyprpilot/daemon.rs.html#2538)) — Automated test verifying: tool tag stream filter strips split chunks. Exercises: [`ToolTagStreamFilter::finish`](#fn-src-daemon-rs-tooltagstreamfilter-finish-1628)
 
 <a id="file-src-bin-hyprpilotd-rs"></a>
 

@@ -143,7 +143,6 @@ struct ChatState {
     provider_ids: Vec<String>,
     model_dropdown: gtk4::DropDown,
     model_ids: Vec<String>,
-    linux_btn: gtk4::ToggleButton,
     web_btn: gtk4::ToggleButton,
     agent_btn: gtk4::ToggleButton,
     agent_prompt_banner: gtk4::Box,
@@ -672,15 +671,6 @@ impl NativeChatPane {
         attach_btn.set_valign(gtk4::Align::Center);
         attach_btn.set_tooltip_text(Some("Attach file or image (PNG/JPG/WebP, PDF, code/text)"));
 
-        let runtime_env = crate::context::detect_environment();
-        let linux_btn = gtk4::ToggleButton::with_label(crate::context::quick_mode_label(runtime_env));
-        linux_btn.add_css_class("hypr-mode-chip");
-        linux_btn.set_valign(gtk4::Align::Center);
-        linux_btn.set_tooltip_text(Some(
-            "Concise answers tailored to your OS and shell (Ctrl+L)",
-        ));
-        linux_btn.set_active(config.borrow().linux_quick_mode);
-
         let web_btn = gtk4::ToggleButton::with_label("Web");
         web_btn.add_css_class("hypr-mode-chip");
         web_btn.add_css_class("hypr-web-chip");
@@ -718,7 +708,6 @@ impl NativeChatPane {
         send_btn.set_sensitive(false);
 
         controls.append(&attach_btn);
-        controls.append(&linux_btn);
         controls.append(&web_btn);
         controls.append(&agent_btn);
         controls.append(&controls_spacer);
@@ -770,12 +759,14 @@ impl NativeChatPane {
         agent_prompt_cmd.add_css_class("hypr-agent-banner-cmd");
         agent_prompt_cmd.set_xalign(0.0);
         agent_prompt_cmd.set_wrap(true);
+        agent_prompt_cmd.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         agent_prompt_cmd.set_selectable(true);
 
         let agent_prompt_detail = gtk4::Label::new(None);
         agent_prompt_detail.add_css_class("hypr-agent-banner-desc");
         agent_prompt_detail.set_xalign(0.0);
         agent_prompt_detail.set_wrap(true);
+        agent_prompt_detail.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
         agent_prompt_detail.set_selectable(true);
 
         let agent_password_entry = gtk4::PasswordEntry::new();
@@ -914,7 +905,6 @@ impl NativeChatPane {
             provider_ids: Vec::new(),
             model_dropdown: model_dropdown.clone(),
             model_ids: Vec::new(),
-            linux_btn: linux_btn.clone(),
             web_btn: web_btn.clone(),
             agent_btn: agent_btn.clone(),
             agent_prompt_banner,
@@ -1108,7 +1098,6 @@ impl NativeChatPane {
             stop_btn,
             composer,
             placeholder_lbl,
-            linux_btn,
             provider_dropdown,
             model_dropdown,
             chip_buttons,
@@ -1304,7 +1293,6 @@ impl NativeChatPane {
         stop_btn: gtk4::Button,
         composer: gtk4::TextView,
         placeholder_lbl: gtk4::Label,
-        linux_btn: gtk4::ToggleButton,
         provider_dropdown: gtk4::DropDown,
         model_dropdown: gtk4::DropDown,
         chip_buttons: Vec<(gtk4::Button, &'static str)>,
@@ -1330,21 +1318,6 @@ impl NativeChatPane {
         {
             let pane = self.clone();
             search_entry.connect_search_changed(move |_| pane.refresh_history());
-        }
-        {
-            let pane = self.clone();
-            linux_btn.connect_toggled(move |b| {
-                if pane.state.borrow().syncing {
-                    return;
-                }
-                let active = b.is_active();
-                if pane.state.borrow().daemon.is_some() {
-                    pane.config.borrow_mut().linux_quick_mode = active;
-                    pane.send_daemon(DaemonCmd::SetLinuxQuick { enabled: active });
-                } else {
-                    pane.update_config_offline(|c| c.linux_quick_mode = active);
-                }
-            });
         }
         {
             let pane = self.clone();
@@ -1493,11 +1466,6 @@ impl NativeChatPane {
         dd.activate();
     }
 
-    pub fn toggle_linux_quick(&self) {
-        let btn = self.state.borrow().linux_btn.clone();
-        btn.set_active(!btn.is_active());
-    }
-
     pub fn toggle_agent_mode(&self) {
         let btn = self.state.borrow().agent_btn.clone();
         btn.set_active(!btn.is_active());
@@ -1510,6 +1478,15 @@ impl NativeChatPane {
 
     pub fn is_streaming(&self) -> bool {
         self.state.borrow().current_streaming
+    }
+
+    pub fn has_active_streams(&self) -> bool {
+        let st = self.state.borrow();
+        st.current_streaming || !st.active_streams.is_empty()
+    }
+
+    pub fn current_status_text(&self) -> String {
+        self.state.borrow().status_lbl.text().to_string()
     }
 
     pub fn clear_input(&self) {
@@ -1652,7 +1629,7 @@ impl NativeChatPane {
 
     pub fn sync_providers_from_config(&self) {
         self.refresh_onboarding_cta();
-        let (labels, ids, active_idx, linux_quick, web_search, agent_mode) = {
+        let (labels, ids, active_idx, web_search, agent_mode) = {
             let cfg = self.config.borrow();
             let labels: Vec<String> = cfg.providers.iter().map(|p| p.name.clone()).collect();
             let ids: Vec<String> = cfg.providers.iter().map(|p| p.id.clone()).collect();
@@ -1664,7 +1641,6 @@ impl NativeChatPane {
                 labels,
                 ids,
                 active_idx,
-                cfg.linux_quick_mode,
                 cfg.web_search_enabled,
                 cfg.agent_mode,
             )
@@ -1672,13 +1648,12 @@ impl NativeChatPane {
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         let prov_list = gtk4::StringList::new(&refs);
 
-        let (dropdown, linux_btn, web_btn, agent_btn) = {
+        let (dropdown, web_btn, agent_btn) = {
             let mut st = self.state.borrow_mut();
             st.syncing = true;
             st.provider_ids = ids;
             (
                 st.provider_dropdown.clone(),
-                st.linux_btn.clone(),
                 st.web_btn.clone(),
                 st.agent_btn.clone(),
             )
@@ -1686,7 +1661,6 @@ impl NativeChatPane {
 
         dropdown.set_model(Some(&prov_list));
         dropdown.set_selected(active_idx as u32);
-        linux_btn.set_active(linux_quick);
         web_btn.set_active(web_search);
         agent_btn.set_active(agent_mode);
 
@@ -1755,7 +1729,6 @@ impl NativeChatPane {
 
         let (
             dropdown,
-            linux_btn,
             web_btn,
             agent_btn,
             w_badge,
@@ -1808,7 +1781,6 @@ impl NativeChatPane {
             }
             (
                 st.provider_dropdown.clone(),
-                st.linux_btn.clone(),
                 st.web_btn.clone(),
                 st.agent_btn.clone(),
                 st.w_badge.clone(),
@@ -1821,7 +1793,6 @@ impl NativeChatPane {
         if !labels.is_empty() {
             dropdown.set_selected(active_idx as u32);
         }
-        linux_btn.set_active(gs.linux_quick_mode);
         web_btn.set_active(gs.web_search_enabled);
         agent_btn.set_active(gs.agent_mode);
         self.refresh_onboarding_cta();

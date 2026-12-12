@@ -4,6 +4,16 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.22.0` — Issue #5 Fixes & Cross-Platform P0 UX Hardening (2026-12-12, Antigravity)
+
+- **GitHub Issue #5 Triaged & Fixed**:
+  - **Multi-binary Updater + Daemon Restart (`src/updater.rs`, `src/daemon.rs`, `src/ui/window.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**: Added `resolve_install_dir_checked()` (clear elevation error for protected dirs), `sync_existing_binary_mirrors()` across writable `PATH` dirs, Windows `DLL`/`share`/`lib`/`etc` runtime syncing, `stop_running_daemon_for_upgrade()`, and active-stream restart confirmation dialog.
+  - **Viewport Overflow & Gemini `<tool_call>` Tolerance (`src/ui/markdown_gtk.rs`, `src/ui/native_chat.rs`, `src/agent.rs`, `src/daemon.rs`)**: Set `WrapMode::WordChar` on Markdown/banner labels, constrained `summary_lbl` (`1..=72`), disabled horizontal natural-width propagation on scrollers, and added case-insensitive `<tool_call ...>`, EOF unclosed block, and fenced ` ```tool_call ` parsing + SSE filtering.
+  - **Removed Quick Linux Button (`src/ui/native_chat.rs`, `src/ui/settings.rs`, `src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`, `src/context.rs`)**: Removed GUI/TUI Quick Linux buttons/Settings toggle/`Ctrl+L` in favor of automatic `smart_context` while keeping `linux_quick_mode` serde-compatible.
+- **Remaining P0 UX Hardening**: Added `OverlayGuard` + Windows WebView2 URL sync (`src/ui/web_portal.rs`, `src/ui/preview.rs`, `src/ui/window.rs`), non-blocking TUI `:bug`/`:bugs track`, live GUI tracked-bug refresh + `"View Issue ↗"` + multi-bug banner, Onboarding `initial_tab = Some("providers")`, Settings provider edit auto-flush on close/`Test`, TUI bracketed paste (`EnableBracketedPaste` + `Event::Paste`), and `:keys` auto-activation + background `t: Test`.
+
+---
+
 ## `v0.21.0` — Live Web Browsing, Cumulative Update Changelogs, Smart OS Context & UX Audit (2026-12-12, Antigravity)
 
 - **Live Web Browsing Integrity (`src/web.rs`, `src/agent.rs`, `src/daemon.rs`, `src/preview.rs`)**: Added zero-API-key `get_weather` (`wttr.in` + Open-Meteo fallback), `web_search` (DuckDuckGo HTML + Wikipedia fallback), and SSRF-safe `web_fetch` (blocking loopback/RFC1918/link-local/metadata/CGNAT + redirect checks + 1 MiB cap + `<noscript>`/`<svg>`-stripped Markdown). Auto-allowed read-only web tools via `classify_tool_call_with_policy`, replaced raw chunk matching with stateful `ToolTagStreamFilter` holdback buffering, and added live step progress + max-step exhaustion notices.

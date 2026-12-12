@@ -28,6 +28,8 @@ struct WinPortalState {
     active_id: String,
     url_label: gtk4::Label,
     syncing: bool,
+    overlay_suppressed: bool,
+    copied_flash: bool,
 }
 
 #[cfg(feature = "web-portal")]
@@ -298,10 +300,12 @@ impl WebPortalPane {
                 active_id,
                 url_label,
                 syncing: false,
+                overlay_suppressed: false,
+                copied_flash: false,
             }));
 
             let pane = Self {
-                root,
+                root: root.clone(),
                 config,
                 win_inner: win_inner.clone(),
                 on_portal_change: Rc::new(RefCell::new(None)),
@@ -310,12 +314,79 @@ impl WebPortalPane {
 
             {
                 let st_ref = win_inner.clone();
-                url_btn.connect_clicked(move |_| {
-                    let st = st_ref.borrow();
-                    if let Some(host) = st.views.get(&st.active_id) {
-                        if let Some(url) = host.current_url() {
-                            crate::ui::copy_to_clipboard(&url);
+                let root_weak = root.downgrade();
+                gtk4::glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
+                    if root_weak.upgrade().is_none() {
+                        return gtk4::glib::ControlFlow::Break;
+                    }
+                    let (copied, active_url, shown_url, lbl) = {
+                        let st = st_ref.borrow();
+                        let cur = st
+                            .views
+                            .get(&st.active_id)
+                            .and_then(|h| h.current_url())
+                            .or_else(|| st.urls.get(&st.active_id).cloned())
+                            .unwrap_or_default();
+                        (
+                            st.copied_flash,
+                            cur,
+                            st.url_label.text().to_string(),
+                            st.url_label.clone(),
+                        )
+                    };
+                    if !copied && !active_url.is_empty() && active_url != shown_url {
+                        lbl.set_text(&active_url);
+                        let mut st = st_ref.borrow_mut();
+                        let aid = st.active_id.clone();
+                        if let Some(host_url_entry) = st.urls.get_mut(&aid) {
+                            *host_url_entry = active_url;
                         }
+                    }
+                    gtk4::glib::ControlFlow::Continue
+                });
+            }
+
+            {
+                let st_ref = win_inner.clone();
+                url_btn.connect_clicked(move |btn| {
+                    let current = {
+                        let mut st = st_ref.borrow_mut();
+                        let url = st
+                            .views
+                            .get(&st.active_id)
+                            .and_then(|h| h.current_url())
+                            .or_else(|| st.urls.get(&st.active_id).cloned());
+                        if url.is_some() {
+                            st.copied_flash = true;
+                        }
+                        url
+                    };
+                    if let Some(url) = current {
+                        crate::ui::copy_to_clipboard(&url);
+                        st_ref.borrow().url_label.set_text("Copied URL ✓");
+                        btn.add_css_class("hypr-copied");
+                        let st_reset = st_ref.clone();
+                        let btn_w = btn.downgrade();
+                        gtk4::glib::timeout_add_local_once(
+                            std::time::Duration::from_millis(1500),
+                            move || {
+                                let (lbl, restore_url) = {
+                                    let mut st = st_reset.borrow_mut();
+                                    st.copied_flash = false;
+                                    let u = st
+                                        .views
+                                        .get(&st.active_id)
+                                        .and_then(|h| h.current_url())
+                                        .or_else(|| st.urls.get(&st.active_id).cloned())
+                                        .unwrap_or_default();
+                                    (st.url_label.clone(), u)
+                                };
+                                lbl.set_text(&restore_url);
+                                if let Some(b) = btn_w.upgrade() {
+                                    b.remove_css_class("hypr-copied");
+                                }
+                            },
+                        );
                     }
                 });
             }
@@ -725,8 +796,9 @@ impl WebPortalPane {
             st.syncing = true;
             st.active_id = id.to_string();
             st.stack.set_visible_child_name(id);
+            let allow_visible = !st.overlay_suppressed;
             for (vid, host) in &st.views {
-                host.set_visible(vid == id);
+                host.set_visible(allow_visible && vid == id);
             }
             let display_url = st
                 .views
@@ -750,6 +822,24 @@ impl WebPortalPane {
         config.borrow_mut().active_portal_id = id.to_string();
         if let Some(cb) = on_portal_change.borrow().as_ref() {
             cb(id);
+        }
+    }
+
+    /// Shows or hides native child WebView2 surfaces so GTK popovers/dialogs are never occluded.
+    pub fn set_native_overlays_visible(&self, visible: bool) {
+        #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
+        {
+            let mapped = self.root.is_mapped();
+            let mut st = self.win_inner.borrow_mut();
+            st.overlay_suppressed = !visible;
+            let active = st.active_id.clone();
+            for (vid, host) in &st.views {
+                host.set_visible(visible && mapped && vid == &active);
+            }
+        }
+        #[cfg(not(all(target_os = "windows", not(feature = "web-portal"))))]
+        {
+            let _ = visible;
         }
     }
 }

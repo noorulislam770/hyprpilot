@@ -784,6 +784,23 @@ impl PreviewPane {
         }
     }
 
+    /// Shows or hides the Windows child WebView2 preview surface beneath modal dialogs/popovers.
+    pub fn set_native_overlays_visible(&self, visible: bool) {
+        #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
+        {
+            let st = self.state.borrow();
+            let showing_web =
+                self.root.is_visible() && st.stack.visible_child_name().as_deref() == Some("web");
+            if let Some(ref host) = st.win_webview {
+                host.set_visible(visible && showing_web);
+            }
+        }
+        #[cfg(not(all(target_os = "windows", not(feature = "web-portal"))))]
+        {
+            let _ = visible;
+        }
+    }
+
     pub fn self_test_preview(&self) {
         self.preview_inline(
             PreviewKind::Markdown,

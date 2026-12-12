@@ -10,6 +10,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.22.0] - 2026-12-12
+
+Issue #5 Fixes & Cross-Platform P0 UX Hardening (Updater Daemon Restart + PATH Sync, Viewport Wrapping + Gemini `<tool_call>` Tolerance, Quick Button Removal, Windows WebView2 Z-Order, Non-Blocking Bug Reporting, Settings Key Flush & TUI Bracketed Paste).
+
+### Fixed & Changed
+- **Updater Multi-Binary Sync, Protected Install Checks & Daemon Restart (Fixes #5)**:
+  - Added `is_protected_windows_install_dir()`, `is_protected_install_dir()`, and `resolve_install_dir_checked()` in `src/updater.rs` so non-writable protected installs (`Program Files`, `/usr/bin`, `/usr/local/bin`, `/opt/`) report clear elevation instructions instead of silently writing shadow copies into `~/.local/bin`.
+  - Added `sync_existing_binary_mirrors()` to keep any duplicate HyprPilot binaries across writable `PATH` locations synchronized, synced Windows runtime DLL/`share`/`lib`/`etc` assets (`sync_windows_runtime_assets`), and added `stop_running_daemon_for_upgrade()` (`src/daemon.rs`) called after install and before relaunch across GUI, TUI, and Settings.
+  - Added an `adw::AlertDialog` confirmation guard before `"Restart Now"` in `src/ui/window.rs` whenever `native_pane.has_active_streams()` is true.
+- **Prevent GUI Viewport Overflow & Harden Gemini `<tool_call>` Handling (Fixes #5)**:
+  - Set `WrapMode::WordChar` across Markdown labels (`Heading`, `Paragraph`, `ListItem`, `Blockquote`, `full_cmd`) and agent banners, constrained `summary_lbl` (`1..=72` chars), and disabled horizontal natural-width propagation on code and tool-output `GtkScrolledWindow`s (`src/ui/markdown_gtk.rs`, `src/ui/native_chat.rs`).
+  - Hardened `parse_tool_calls()`, `strip_tool_calls()` (`src/agent.rs`), and `ToolTagStreamFilter` (`src/daemon.rs`) for case-insensitive `<tool_call ...>` attributes, unclosed trailing tags at EOF, `function`/`parameters` aliases, and fenced ```` ```tool_call ```` blocks; clarified in `web_tools_system_prompt()` never to invoke local shell/file tools when System Agent Mode is off.
+- **Remove Quick Linux Button in Favor of Automatic Smart OS Context (Fixes #5)**:
+  - Removed the Quick Mode toggle button (`linux_btn` / `Lnx` badge), Settings `SwitchRow`, `Ctrl+L` shortcut, and Help/Inspector rows from both GUI (`src/ui/native_chat.rs`, `src/ui/settings.rs`, `src/ui/window.rs`) and TUI (`src/bin/hyprpilot-tui.rs`), while preserving `linux_quick_mode` serde compatibility and keeping `smart_context` active automatically (`src/context.rs`).
+- **Windows WebView2 Z-Order & URL Sync (`src/ui/web_portal.rs`, `src/ui/preview.rs`, `src/ui/window.rs`)**:
+  - Added `set_native_overlays_visible(bool)` + reference-counted `OverlayGuard` in `src/ui/window.rs` so child WebView2 surfaces hide beneath menus and modal dialogs and restore cleanly on close; added 500ms Windows portal URL sync and `"Copied URL ✓"` feedback.
+- **Non-Blocking Bug Reporting, Settings Key Persistence & TUI Paste (`src/ui/settings.rs`, `src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`)**:
+  - Moved TUI `:bug` and `:bugs track` calls onto background threads; passed live `native_pane.current_status_text()` into `DiagnosticsSnapshot::capture("gui", ...)`; rebuilt `"Your Reported Bugs"` live after submit/track, added `"View Issue ↗"`, and aggregated multi-bug resolution banners.
+  - Added `initial_tab` to `show_settings_dialog` so Onboarding `"Add API Key"` opens directly on `AI Providers`, and added `flush_provider_edits` on dialog close and before `Test`.
+  - Enabled `EnableBracketedPaste` / `DisableBracketedPaste` + `Event::Paste` handling across TUI composer, Command/Search bars, `Modal::ApiKeys`, and `Modal::AgentPrompt`, plus `t: Test` connectivity checks and automatic unconfigured-provider activation in `:keys`.
+
+---
+
 ## [0.21.0] - 2026-12-12
 
 Live Web Browsing Integrity, Cumulative Multi-Version Changelogs, Intelligent OS Context Engine, Cloud Architecture Blueprint & End-to-End UX Audit.

@@ -99,7 +99,8 @@ pub fn web_tools_system_prompt() -> String {
      3. `web_fetch` — `{\"url\": \"https://example.com/article\", \"max_chars\": 8000}`\n\n\
      Rules:\n\
      - Never say you lack internet access or guess real-time weather/facts when these tools are available.\n\
-     - Cite sources cleanly when summarizing fetched results, and state honestly if a web call fails."
+     - Cite sources cleanly when summarizing fetched results, and state honestly if a web call fails.\n\
+     - Unless System Agent Mode instructions are also present below, ONLY these 3 web tools exist — never call `run_shell`, `read_file`, `list_dir`, or `ssh_run` when System Agent Mode is off (instead give the user a copyable command or ask them to enable Agent Mode with Alt+A)."
         .to_string()
 }
 
@@ -159,74 +160,176 @@ pub fn agent_system_prompt_for(env: &crate::context::RuntimeEnvironment) -> Stri
     )
 }
 
-/// Extracts all `<tool_call>...</tool_call>` JSON blocks from an assistant response.
+fn find_ci(haystack: &str, needle_lower: &str) -> Option<usize> {
+    let hb = haystack.as_bytes();
+    let nb = needle_lower.as_bytes();
+    if nb.is_empty() || hb.len() < nb.len() {
+        return None;
+    }
+    for i in 0..=hb.len() - nb.len() {
+        if hb[i..i + nb.len()].eq_ignore_ascii_case(nb) {
+            return Some(i);
+        }
+    }
+    None
+}
+
+fn find_next_tool_call_span(text: &str) -> Option<(usize, usize, usize, bool)> {
+    // Returns (block_start, body_start, block_end, has_close) for `<tool_call...>...` or fenced ```tool_call.
+    let mut best: Option<(usize, usize, usize, bool)> = None;
+
+    let mut scan_offset = 0usize;
+    while scan_offset < text.len() {
+        let slice = &text[scan_offset..];
+        let Some(rel_start) = find_ci(slice, "<tool_call") else {
+            break;
+        };
+        let abs_start = scan_offset + rel_start;
+        let after_tag = &text[abs_start + "<tool_call".len()..];
+        let next_ch = after_tag.chars().next();
+        if !matches!(next_ch, Some('>') | Some(' ') | Some('\t') | Some('\n') | Some('\r')) {
+            scan_offset = abs_start + "<tool_call".len();
+            continue;
+        }
+        let Some(open_end) = after_tag.find('>') else {
+            break;
+        };
+        let body_start = abs_start + "<tool_call".len() + open_end + 1;
+        let after_open = &text[body_start..];
+        if let Some(close_rel) = find_ci(after_open, "</tool_call>") {
+            best = Some((
+                abs_start,
+                body_start,
+                body_start + close_rel + "</tool_call>".len(),
+                true,
+            ));
+        } else {
+            best = Some((abs_start, body_start, text.len(), false));
+        }
+        break;
+    }
+
+    if let Some(f_rel) = find_ci(text, "```tool_call") {
+        let after_f = &text[f_rel + "```tool_call".len()..];
+        let body_rel = after_f
+            .find('\n')
+            .map(|nl| nl + 1)
+            .unwrap_or(0);
+        let body_start = f_rel + "```tool_call".len() + body_rel;
+        let after_body = &text[body_start..];
+        let candidate = if let Some(end_rel) = after_body.find("```") {
+            (f_rel, body_start, body_start + end_rel + 3, true)
+        } else {
+            (f_rel, body_start, text.len(), false)
+        };
+        if best.is_none_or(|b| candidate.0 < b.0) {
+            best = Some(candidate);
+        }
+    }
+
+    best
+}
+
+fn parse_tool_json_body(raw: &str) -> Option<ToolCall> {
+    let trimmed = raw.trim();
+    let cleaned = if trimmed.starts_with("```") {
+        let after_open = trimmed.trim_start_matches('`');
+        let body = after_open
+            .find('\n')
+            .map(|nl| &after_open[nl + 1..])
+            .unwrap_or(after_open);
+        body.trim().trim_end_matches("```").trim()
+    } else {
+        trimmed
+    };
+    let Value::Object(obj) = serde_json::from_str::<Value>(cleaned).ok()? else {
+        return None;
+    };
+    let tool = obj
+        .get("tool")
+        .or_else(|| obj.get("name"))
+        .or_else(|| obj.get("function"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if tool.is_empty() {
+        return None;
+    }
+    let mut merged = serde_json::Map::new();
+    if let Some(a) = obj
+        .get("args")
+        .or_else(|| obj.get("arguments"))
+        .or_else(|| obj.get("parameters"))
+    {
+        match a {
+            Value::Object(m) => {
+                for (k, v) in m {
+                    merged.insert(k.clone(), v.clone());
+                }
+            }
+            Value::String(s) => {
+                if let Ok(Value::Object(m)) = serde_json::from_str::<Value>(s) {
+                    for (k, v) in m {
+                        merged.insert(k, v);
+                    }
+                } else if !s.trim().is_empty() {
+                    merged.insert("command".to_string(), Value::String(s.clone()));
+                }
+            }
+            _ => {}
+        }
+    }
+    for (k, v) in &obj {
+        if !matches!(
+            k.as_str(),
+            "tool" | "name" | "function" | "args" | "arguments" | "parameters"
+        ) {
+            merged.entry(k.clone()).or_insert_with(|| v.clone());
+        }
+    }
+    Some(ToolCall {
+        tool,
+        args: Value::Object(merged),
+    })
+}
+
+/// Extracts all `<tool_call>...</tool_call>` (and fenced ```` ```tool_call ````) JSON blocks
+/// from an assistant response.
 ///
 /// Tolerates common LLM formatting variations:
-/// - `tool` or `name` for the tool identifier
-/// - `args` or `arguments` as an object (or stringified JSON)
+/// - `tool`, `name`, or `function` for the tool identifier
+/// - `args`, `arguments`, or `parameters` as an object (or stringified JSON)
+/// - `<tool_call ...>` attributes, case-insensitive tags, or unclosed trailing `<tool_call>` at EOF
 /// - top-level arguments placed next to `tool` (e.g. `{"tool": "run_shell", "command": "wg show"}`)
 pub fn parse_tool_calls(text: &str) -> Vec<ToolCall> {
     let mut calls = Vec::new();
-    let mut rest = text;
-    while let Some(start) = rest.find("<tool_call>") {
-        let after_start = &rest[start + "<tool_call>".len()..];
-        let Some(end) = after_start.find("</tool_call>") else {
+    let mut offset = 0usize;
+    while offset < text.len() {
+        let Some((_start, body_start, block_end, has_close)) =
+            find_next_tool_call_span(&text[offset..])
+        else {
             break;
         };
-        let raw = after_start[..end].trim();
-        // Strip optional ```json / ```JSON ... ``` fences inside the tag if the model added them.
-        let cleaned = if raw.starts_with("```") {
-            let after_open = raw.trim_start_matches('`');
-            let body = after_open
-                .find('\n')
-                .map(|nl| &after_open[nl + 1..])
-                .unwrap_or(after_open);
-            body.trim().trim_end_matches("```").trim()
-        } else {
-            raw
-        };
-        if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(cleaned) {
-            let tool = obj
-                .get("tool")
-                .or_else(|| obj.get("name"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            if !tool.is_empty() {
-                let mut merged = serde_json::Map::new();
-                if let Some(a) = obj.get("args").or_else(|| obj.get("arguments")) {
-                    match a {
-                        Value::Object(m) => {
-                            for (k, v) in m {
-                                merged.insert(k.clone(), v.clone());
-                            }
-                        }
-                        Value::String(s) => {
-                            if let Ok(Value::Object(m)) = serde_json::from_str::<Value>(s) {
-                                for (k, v) in m {
-                                    merged.insert(k, v);
-                                }
-                            } else if !s.trim().is_empty() {
-                                merged.insert("command".to_string(), Value::String(s.clone()));
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                // Merge any top-level keys (e.g. `{"tool":"run_shell","command":"wg show"}`)
-                for (k, v) in &obj {
-                    if !matches!(k.as_str(), "tool" | "name" | "args" | "arguments") {
-                        merged.entry(k.clone()).or_insert_with(|| v.clone());
-                    }
-                }
-                calls.push(ToolCall {
-                    tool,
-                    args: Value::Object(merged),
-                });
+        let abs_body_start = offset + body_start;
+        let abs_block_end = offset + block_end;
+        let body_end = if has_close {
+            let slice = &text[abs_body_start..abs_block_end];
+            if let Some(close_rel) = find_ci(slice, "</tool_call>") {
+                abs_body_start + close_rel
+            } else {
+                abs_block_end.saturating_sub(3)
             }
+        } else {
+            abs_block_end
+        };
+        if let Some(call) = parse_tool_json_body(&text[abs_body_start..body_end]) {
+            calls.push(call);
         }
-        rest = &after_start[end + "</tool_call>".len()..];
+        if !has_close || abs_block_end <= offset {
+            break;
+        }
+        offset = abs_block_end;
     }
     calls
 }
@@ -292,21 +395,24 @@ pub fn format_tool_card_markdown(call: &ToolCall, status: &str, output: &str) ->
     format!("\n\n**{icon} {label}** · `{summary}`\n```{fence_lang}\n{preview}\n```\n")
 }
 
-/// Removes `<tool_call>...</tool_call>` blocks when presenting clean assistant prose.
+/// Removes `<tool_call>...</tool_call>` (and fenced ```` ```tool_call ````) blocks when
+/// presenting clean assistant prose.
 pub fn strip_tool_calls(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(start) = rest.find("<tool_call>") {
-        out.push_str(&rest[..start]);
-        let after = &rest[start + "<tool_call>".len()..];
-        if let Some(end) = after.find("</tool_call>") {
-            rest = &after[end + "</tool_call>".len()..];
-        } else {
-            rest = "";
+    let mut offset = 0usize;
+    while offset < text.len() {
+        let Some((rel_start, _body_start, rel_end, has_close)) =
+            find_next_tool_call_span(&text[offset..])
+        else {
+            out.push_str(&text[offset..]);
+            break;
+        };
+        out.push_str(&text[offset..offset + rel_start]);
+        if !has_close {
             break;
         }
+        offset += rel_end;
     }
-    out.push_str(rest);
     out.trim().to_string()
 }
 
@@ -1755,5 +1861,27 @@ mod tests {
             classify_tool_call_with_policy(&local_shell, false, true),
             CommandRisk::Blocked(_)
         ));
+    }
+
+    #[test]
+    fn tolerates_gemini_tool_call_variants_and_strips_cleanly() {
+        let attr_tag = "Checking disk.\n<TOOL_CALL name=\"shell\">{\"function\":\"run_shell\",\"parameters\":{\"command\":\"df -h\"}}</TOOL_CALL>";
+        let calls = parse_tool_calls(attr_tag);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].tool, "run_shell");
+        assert_eq!(summarize_tool_call(&calls[0]), "df -h");
+        assert_eq!(strip_tool_calls(attr_tag), "Checking disk.");
+
+        let unclosed = "Running:\n<tool_call>\n{\"tool\":\"run_shell\",\"command\":\"df -h\"}\n";
+        let uc_calls = parse_tool_calls(unclosed);
+        assert_eq!(uc_calls.len(), 1);
+        assert_eq!(summarize_tool_call(&uc_calls[0]), "df -h");
+        assert_eq!(strip_tool_calls(unclosed), "Running:");
+
+        let fenced = "Wait:\n```tool_call\n{\"tool\":\"get_weather\",\"args\":{\"location\":\"Lahore\"}}\n```";
+        let f_calls = parse_tool_calls(fenced);
+        assert_eq!(f_calls.len(), 1);
+        assert_eq!(f_calls[0].tool, "get_weather");
+        assert_eq!(strip_tool_calls(fenced), "Wait:");
     }
 }
