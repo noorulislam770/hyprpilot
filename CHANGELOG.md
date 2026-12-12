@@ -10,6 +10,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.28.0] - 2026-12-13
+
+Issue #7 GUI Tool Card & Chat Layout Polish, Cloud Phase 2 Zero-Knowledge E2EE Cross-Device Sync (Server + Client), Admin Password Rotation / Clean Telemetry Reset, and Automated Package Checksum Sync.
+
+### Added
+- **Cloud Phase 2: Zero-Knowledge E2EE Cross-Device Sync (`src/sync.rs`, `src/storage/db.rs`, `src/storage/config.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`, `server/src/{db,lib,dashboard}.rs`)**:
+  - Added server endpoints `/v1/auth/register`, `/v1/auth/login`, `/v1/auth/logout`, `/v1/auth/me`, `/v1/sync/pull`, and `/v1/sync/push` backed by PBKDF2-HMAC-SHA256 (`210,000` rounds via `ring`), SHA-256 bearer tokens, and `sync_records` ciphertext storage.
+  - Added desktop zero-knowledge encryption engine (`src/sync.rs`) encrypting conversations, tombstones, and non-secret preferences locally using `AES-256-GCM` (random 96-bit nonce + AAD) before upload, with Lamport conflict resolution preserving concurrent edits as branches.
+  - Added GUI **Cloud Account & E2EE Sync** panel in Settings, TUI `:sync register|login|now|logout|status` commands, and 10-minute background auto-sync in `hyprpilotd`.
+- **Admin Console Controls (`server/src/{lib,db,dashboard}.rs`)**:
+  - Added `POST /v1/admin/password` (live admin password rotation stored as PBKDF2 hash in `admin_settings`), `POST /v1/admin/reset-telemetry`, **"Password"** modal, **"Reset Telemetry"** action, and E2EE Sync account/blob KPI counts in `/admin`.
+- **Package Manager Checksum Automation (`scripts/gen-packaging.sh`, `.github/workflows/release.yml`)**:
+  - Added `--from-release [vX.Y.Z]` checksum fetcher to `scripts/gen-packaging.sh` and automatic post-release `packaging/` SHA-256 commit step in `.github/workflows/release.yml`.
+
+### Fixed
+- **GitHub Issue #7 — GUI Tool Card & Main Chat Box Spacing (`src/ui/markdown_gtk.rs`, `src/agent.rs`, `src/ui/native_chat.rs`, `assets/style*.css`)**:
+  - Added missing CSS styling for all rendered tool-card classes (`.hypr-tool-summary`, `.hypr-tool-meta`, `.hypr-tool-header-static`, `.hypr-tool-body`, `.hypr-tool-body-bar`, `.hypr-tool-cmd-full`, `.hypr-tool-status-icon`), wrapped non-diff command outputs cleanly with balanced padding, prefixed expanded commands with `$ `, and escaped backticks/nested fences safely in `format_tool_card_markdown()`.
+  - Styled `.hypr-composer-status` as an ellipsized single-line pill and unified horizontal gutters, composer card padding, and placeholder alignment across Welcome, Thread, and Composer regions.
+
+---
+
 ## [0.27.0] - 2026-12-12
 
 Live Fly.io Cloud Telemetry Deployment, Login-Protected Meta/Google-Style Analytics Console (`/admin`), GitHub Auto-Deploy CI/CD, and Default-On Opt-Out Desktop Telemetry.

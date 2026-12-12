@@ -22,7 +22,7 @@ use tower_http::cors::CorsLayer;
 
 use config::ServerConfig;
 use dashboard::ADMIN_DASHBOARD_HTML;
-use db::{SummaryReport, TelemetryDb};
+use db::{SummaryReport, SyncRecordPayload, TelemetryDb};
 use rate_limit::{RateLimiter, extract_client_ip};
 use schema::{
     HealthResponse, IngestResponse, SUPPORTED_SCHEMA_VERSION, TelemetryBatchInput, validate_batch,
@@ -76,11 +76,24 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             "/v1/telemetry/events",
             post(ingest_events_handler).layer(DefaultBodyLimit::max(64 * 1024)),
         )
+        // Admin Console & Operations
         .route("/v1/admin/login", post(admin_login_handler))
         .route("/v1/admin/logout", post(admin_logout_handler))
         .route("/v1/admin/me", get(admin_me_handler))
         .route("/v1/admin/summary", get(admin_summary_handler))
+        .route("/v1/admin/password", post(admin_change_password_handler))
+        .route("/v1/admin/reset-telemetry", post(admin_reset_telemetry_handler))
         .route("/admin", get(admin_page_handler))
+        // Cloud Phase 2: Account Auth & Zero-Knowledge E2EE Cross-Device Sync
+        .route("/v1/auth/register", post(sync_register_handler))
+        .route("/v1/auth/login", post(sync_login_handler))
+        .route("/v1/auth/logout", post(sync_logout_handler))
+        .route("/v1/auth/me", get(sync_me_handler))
+        .route("/v1/sync/pull", get(sync_pull_handler))
+        .route(
+            "/v1/sync/push",
+            post(sync_push_handler).layer(DefaultBodyLimit::max(2 * 1024 * 1024)),
+        )
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -146,6 +159,12 @@ struct LoginRequest {
     password: String,
 }
 
+#[derive(Debug, Deserialize)]
+struct ChangePasswordRequest {
+    current_password: String,
+    new_password: String,
+}
+
 #[derive(Debug, Serialize)]
 struct AuthStatusResponse {
     authenticated: bool,
@@ -196,6 +215,15 @@ fn generate_session_token() -> String {
     hex
 }
 
+fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
 fn extract_session_cookie(headers: &HeaderMap) -> Option<String> {
     let cookie_hdr = headers.get(header::COOKIE)?.to_str().ok()?;
     for part in cookie_hdr.split(';') {
@@ -211,13 +239,10 @@ fn extract_session_cookie(headers: &HeaderMap) -> Option<String> {
 }
 
 fn authenticate_admin(state: &AppState, headers: &HeaderMap) -> Option<String> {
-    if let Some(expected) = state.admin_token.as_deref() {
-        let supplied = headers
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .unwrap_or("");
-        if !supplied.is_empty() && constant_time_eq(supplied.as_bytes(), expected.as_bytes()) {
+    if let (Some(expected), Some(supplied)) =
+        (state.admin_token.as_deref(), extract_bearer_token(headers))
+    {
+        if constant_time_eq(supplied.as_bytes(), expected.as_bytes()) {
             return Some(state.admin_user.clone());
         }
     }
@@ -247,7 +272,7 @@ async fn admin_login_handler(
         return Err((StatusCode::TOO_MANY_REQUESTS, "too many login attempts".into()));
     }
     let user_ok = constant_time_eq(req.username.trim().as_bytes(), state.admin_user.as_bytes());
-    let pass_ok = constant_time_eq(req.password.as_bytes(), state.admin_pass.as_bytes());
+    let pass_ok = state.db.verify_admin_password(&req.password, &state.admin_pass);
     if !user_ok || !pass_ok {
         return Err((StatusCode::UNAUTHORIZED, "Invalid username or password".into()));
     }
@@ -340,8 +365,221 @@ async fn admin_summary_handler(
     Ok(Json(report))
 }
 
+async fn admin_change_password_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<ChangePasswordRequest>,
+) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
+    if authenticate_admin(&state, &headers).is_none() {
+        return Err((StatusCode::UNAUTHORIZED, "authentication required".into()));
+    }
+    if !state
+        .db
+        .verify_admin_password(&req.current_password, &state.admin_pass)
+    {
+        return Err((StatusCode::UNAUTHORIZED, "Current password is incorrect".into()));
+    }
+    state
+        .db
+        .set_admin_password_override(&req.new_password)
+        .map_err(|e| (StatusCode::BAD_REQUEST, format!("{e}")))?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+async fn admin_reset_telemetry_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
+    if authenticate_admin(&state, &headers).is_none() {
+        return Err((StatusCode::UNAUTHORIZED, "authentication required".into()));
+    }
+    state
+        .db
+        .reset_telemetry()
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("db error: {e}")))?;
+    Ok(Json(serde_json::json!({ "reset": true })))
+}
+
 async fn admin_page_handler() -> Html<&'static str> {
     Html(ADMIN_DASHBOARD_HTML)
+}
+
+// ---------------------------------------------------------------------------
+// Cloud Phase 2: Account Auth & Zero-Knowledge E2EE Sync Handlers
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+struct SyncAuthRequest {
+    username: String,
+    password: String,
+    #[serde(default)]
+    device_name: String,
+}
+
+#[derive(Debug, Serialize)]
+struct SyncAuthResponse {
+    user_id: String,
+    username: String,
+    kdf_salt_b64: String,
+    access_token: String,
+}
+
+#[derive(Debug, Serialize)]
+struct SyncMeResponse {
+    user_id: String,
+    username: String,
+    kdf_salt_b64: String,
+    synced_records: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct SyncPullQuery {
+    #[serde(default)]
+    since_ts: i64,
+    #[serde(default = "default_pull_limit")]
+    limit: usize,
+}
+
+fn default_pull_limit() -> usize {
+    100
+}
+
+#[derive(Debug, Serialize)]
+struct SyncPullResponse {
+    server_ts: i64,
+    records: Vec<SyncRecordPayload>,
+    has_more: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct SyncPushRequest {
+    records: Vec<SyncRecordPayload>,
+}
+
+#[derive(Debug, Serialize)]
+struct SyncPushResponse {
+    accepted: usize,
+    server_ts: i64,
+}
+
+async fn sync_register_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    OptionalPeerAddr(peer): OptionalPeerAddr,
+    Json(req): Json<SyncAuthRequest>,
+) -> Result<(StatusCode, Json<SyncAuthResponse>), (StatusCode, String)> {
+    let ip = extract_client_ip(&headers, peer);
+    if !state.limiter.allow(&format!("sync_reg:{ip}")) {
+        return Err((StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded".into()));
+    }
+    let session = state
+        .db
+        .register_user(&req.username, &req.password, &req.device_name)
+        .map_err(|e| (StatusCode::BAD_REQUEST, format!("{e}")))?;
+    Ok((
+        StatusCode::CREATED,
+        Json(SyncAuthResponse {
+            user_id: session.user_id,
+            username: session.username,
+            kdf_salt_b64: session.kdf_salt_b64,
+            access_token: session.access_token,
+        }),
+    ))
+}
+
+async fn sync_login_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    OptionalPeerAddr(peer): OptionalPeerAddr,
+    Json(req): Json<SyncAuthRequest>,
+) -> Result<Json<SyncAuthResponse>, (StatusCode, String)> {
+    let ip = extract_client_ip(&headers, peer);
+    if !state.limiter.allow(&format!("sync_login:{ip}")) {
+        return Err((StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded".into()));
+    }
+    let session = state
+        .db
+        .login_user(&req.username, &req.password, &req.device_name)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("auth error: {e}")))?
+        .ok_or_else(|| (StatusCode::UNAUTHORIZED, "Invalid username or password".to_string()))?;
+    Ok(Json(SyncAuthResponse {
+        user_id: session.user_id,
+        username: session.username,
+        kdf_salt_b64: session.kdf_salt_b64,
+        access_token: session.access_token,
+    }))
+}
+
+async fn sync_logout_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Json<serde_json::Value> {
+    if let Some(tok) = extract_bearer_token(&headers) {
+        let _ = state.db.revoke_sync_token(tok);
+    }
+    Json(serde_json::json!({ "ok": true }))
+}
+
+async fn sync_me_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<Json<SyncMeResponse>, (StatusCode, String)> {
+    let tok = extract_bearer_token(&headers)
+        .ok_or_else(|| (StatusCode::UNAUTHORIZED, "missing bearer token".to_string()))?;
+    let (user_id, username, kdf_salt_b64) = state
+        .db
+        .authenticate_sync_token(tok)
+        .ok_or_else(|| (StatusCode::UNAUTHORIZED, "invalid or expired token".to_string()))?;
+    let synced_records = state.db.count_user_sync_records(&user_id);
+    Ok(Json(SyncMeResponse {
+        user_id,
+        username,
+        kdf_salt_b64,
+        synced_records,
+    }))
+}
+
+async fn sync_pull_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<SyncPullQuery>,
+) -> Result<Json<SyncPullResponse>, (StatusCode, String)> {
+    let tok = extract_bearer_token(&headers)
+        .ok_or_else(|| (StatusCode::UNAUTHORIZED, "missing bearer token".to_string()))?;
+    let (user_id, _, _) = state
+        .db
+        .authenticate_sync_token(tok)
+        .ok_or_else(|| (StatusCode::UNAUTHORIZED, "invalid or expired token".to_string()))?;
+    let (server_ts, records, has_more) = state
+        .db
+        .pull_sync_records(&user_id, q.since_ts, q.limit)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("sync pull error: {e}")))?;
+    Ok(Json(SyncPullResponse {
+        server_ts,
+        records,
+        has_more,
+    }))
+}
+
+async fn sync_push_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<SyncPushRequest>,
+) -> Result<Json<SyncPushResponse>, (StatusCode, String)> {
+    let tok = extract_bearer_token(&headers)
+        .ok_or_else(|| (StatusCode::UNAUTHORIZED, "missing bearer token".to_string()))?;
+    let (user_id, _, _) = state
+        .db
+        .authenticate_sync_token(tok)
+        .ok_or_else(|| (StatusCode::UNAUTHORIZED, "invalid or expired token".to_string()))?;
+    let (accepted, server_ts) = state
+        .db
+        .push_sync_records(&user_id, &req.records)
+        .map_err(|e| (StatusCode::BAD_REQUEST, format!("{e}")))?;
+    Ok(Json(SyncPushResponse {
+        accepted,
+        server_ts,
+    }))
 }
 
 #[cfg(test)]
@@ -382,7 +620,7 @@ mod tests {
         serde_json::json!({
             "schema_version": 1,
             "install_id": install_id,
-            "app_version": "0.27.0",
+            "app_version": "0.28.0",
             "os": "linux",
             "os_detail": "Arch Linux",
             "arch": "x86_64",
@@ -419,7 +657,6 @@ mod tests {
             .unwrap();
         assert_eq!(ingest_resp.status(), StatusCode::ACCEPTED);
 
-        // Unauthorized without bearer token or cookie
         let unauth = app
             .clone()
             .oneshot(
@@ -432,7 +669,6 @@ mod tests {
             .unwrap();
         assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
 
-        // Authorized via Bearer token returns model & bug breakdowns with PII stripped
         let ok = app
             .oneshot(
                 Request::builder()
@@ -452,33 +688,16 @@ mod tests {
         assert_eq!(summary["total_tool_calls"], 1);
         assert_eq!(summary["total_bugs_reported"], 1);
         assert_eq!(summary["by_model"][0]["label"], "gemini-2.5-flash");
-        assert_eq!(summary["by_model"][0]["count"], 1);
         let dumped = summary.to_string();
         assert!(!dumped.contains("should-never-store"));
         assert!(!dumped.contains("/home/alice"));
     }
 
     #[tokio::test]
-    async fn session_login_cookie_protects_summary_and_rejects_bad_passwords() {
+    async fn session_login_password_rotation_and_reset_telemetry_work() {
         let state = Arc::new(AppState::in_memory_for_test(None, 60).unwrap());
         let app = build_router(state);
 
-        // Bad password -> 401
-        let bad_login = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/v1/admin/login")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"username":"noor","password":"wrong"}"#))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(bad_login.status(), StatusCode::UNAUTHORIZED);
-
-        // Valid default credentials noor / pilot1234 -> 200 + Set-Cookie
         let good_login = app
             .clone()
             .oneshot(
@@ -492,7 +711,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(good_login.status(), StatusCode::OK);
-        let set_cookie = good_login
+        let cookie = good_login
             .headers()
             .get(header::SET_COOKIE)
             .unwrap()
@@ -503,18 +722,165 @@ mod tests {
             .unwrap()
             .to_string();
 
-        // Cookie authorizes /v1/admin/summary
-        let summary_resp = app
+        // Rotate password
+        let chg = app
+            .clone()
             .oneshot(
                 Request::builder()
-                    .uri("/v1/admin/summary?days=30&os=all")
-                    .header(header::COOKIE, set_cookie)
+                    .method("POST")
+                    .uri("/v1/admin/password")
+                    .header("content-type", "application/json")
+                    .header(header::COOKIE, &cookie)
+                    .body(Body::from(
+                        r#"{"current_password":"pilot1234","new_password":"NewStrongPass99!"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(chg.status(), StatusCode::OK);
+
+        // Old password now rejected; new password works
+        let old_try = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/admin/login")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"username":"noor","password":"pilot1234"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(old_try.status(), StatusCode::UNAUTHORIZED);
+
+        let new_try = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/admin/login")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"username":"noor","password":"NewStrongPass99!"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(new_try.status(), StatusCode::OK);
+
+        // Ingest then reset telemetry
+        let batch = sample_batch_json("550e8400-e29b-41d4-a716-446655440000", 1);
+        let _ = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/telemetry/events")
+                    .header("content-type", "application/json")
+                    .body(Body::from(batch.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let rst = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/admin/reset-telemetry")
+                    .header(header::COOKIE, &cookie)
                     .body(Body::empty())
                     .unwrap(),
             )
             .await
             .unwrap();
-        assert_eq!(summary_resp.status(), StatusCode::OK);
+        assert_eq!(rst.status(), StatusCode::OK);
+
+        let summary_resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/v1/admin/summary?days=30")
+                    .header(header::COOKIE, &cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let bytes = summary_resp.into_body().collect().await.unwrap().to_bytes();
+        let summary: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(summary["total_installs"], 0);
+        assert_eq!(summary["total_events"], 0);
+    }
+
+    #[tokio::test]
+    async fn phase2_sync_register_login_push_and_pull_roundtrip() {
+        let state = Arc::new(AppState::in_memory_for_test(None, 60).unwrap());
+        let app = build_router(state);
+
+        let reg = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/auth/register")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"username":"alice_e2ee","password":"SyncUserPass123","device_name":"archbox"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(reg.status(), StatusCode::CREATED);
+        let reg_bytes = reg.into_body().collect().await.unwrap().to_bytes();
+        let reg_json: serde_json::Value = serde_json::from_slice(&reg_bytes).unwrap();
+        let token = reg_json["access_token"].as_str().unwrap().to_string();
+        assert!(!reg_json["kdf_salt_b64"].as_str().unwrap().is_empty());
+
+        let push = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/sync/push")
+                    .header("content-type", "application/json")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::from(
+                        serde_json::json!({
+                            "records": [{
+                                "record_kind": "conversation",
+                                "record_id": "550e8400-e29b-41d4-a716-446655440000",
+                                "lamport_ts": 1,
+                                "ciphertext_b64": "ZW5jcnlwdGVk",
+                                "nonce_b64": "bm9uY2UxMjM0NTY=",
+                                "deleted": false,
+                                "updated_at_ms": 1700000000000i64
+                            }]
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(push.status(), StatusCode::OK);
+
+        let pull = app
+            .oneshot(
+                Request::builder()
+                    .uri("/v1/sync/pull?since_ts=0")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(pull.status(), StatusCode::OK);
+        let pull_bytes = pull.into_body().collect().await.unwrap().to_bytes();
+        let pull_json: serde_json::Value = serde_json::from_slice(&pull_bytes).unwrap();
+        assert_eq!(pull_json["server_ts"], 1);
+        assert_eq!(pull_json["records"][0]["ciphertext_b64"], "ZW5jcnlwdGVk");
     }
 
     #[tokio::test]

@@ -4,16 +4,40 @@ set -euo pipefail
 # Generates Arch AUR (PKGBUILD), macOS Homebrew (hyprpilot.rb), and Windows WinGet
 # manifests stamped with the current Cargo.toml version and optional SHA256SUMS.txt.
 #
-# Usage: ./scripts/gen-packaging.sh [sha256sums_file] [out_root]
+# Usage:
+#   ./scripts/gen-packaging.sh [sha256sums_file] [out_root]
+#   ./scripts/gen-packaging.sh --from-release [vX.Y.Z]
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
 TAG="v${VERSION}"
-SUMS_FILE="${1:-}"
-OUT_ROOT="${2:-$ROOT_DIR/packaging}"
 REPO="noorulislam770/hyprpilot"
+
+TMP_SUMS=""
+cleanup() {
+    if [[ -n "$TMP_SUMS" && -f "$TMP_SUMS" ]]; then
+        rm -f "$TMP_SUMS"
+    fi
+}
+trap cleanup EXIT
+
+if [[ "${1:-}" == "--from-release" ]]; then
+    REL_TAG="${2:-$TAG}"
+    REL_VER="${REL_TAG#v}"
+    TAG="v${REL_VER}"
+    VERSION="$REL_VER"
+    TMP_SUMS="$(mktemp)"
+    URL="https://github.com/${REPO}/releases/download/${TAG}/SHA256SUMS.txt"
+    echo "==> Downloading ${URL} ..."
+    curl -fsSL "$URL" -o "$TMP_SUMS"
+    SUMS_FILE="$TMP_SUMS"
+    OUT_ROOT="${3:-$ROOT_DIR/packaging}"
+else
+    SUMS_FILE="${1:-}"
+    OUT_ROOT="${2:-$ROOT_DIR/packaging}"
+fi
 
 lookup_sha() {
     local asset="$1"
@@ -29,6 +53,7 @@ WIN_ZIP="hyprpilot-${TAG}-windows-x86_64.zip"
 SHA_LINUX="$(lookup_sha "$LINUX_TAR")"; [[ -z "$SHA_LINUX" ]] && SHA_LINUX="SKIP"
 SHA_MACOS="$(lookup_sha "$MACOS_TAR")"; [[ -z "$SHA_MACOS" ]] && SHA_MACOS="SKIP"
 SHA_WIN="$(lookup_sha "$WIN_ZIP")";     [[ -z "$SHA_WIN" ]]   && SHA_WIN="0000000000000000000000000000000000000000000000000000000000000000"
+SHA_WIN="${SHA_WIN^^}"
 
 mkdir -p "${OUT_ROOT}/aur" "${OUT_ROOT}/homebrew" "${OUT_ROOT}/winget"
 

@@ -770,7 +770,12 @@ fn build_tool_card(
 
     let body_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     body_bar.add_css_class("hypr-tool-body-bar");
-    let full_cmd = gtk4::Label::new(Some(summary));
+    let display_cmd = if summary.trim_start().starts_with('$') {
+        summary.to_string()
+    } else {
+        format!("$ {summary}")
+    };
+    let full_cmd = gtk4::Label::new(Some(&display_cmd));
     full_cmd.add_css_class("hypr-tool-cmd-full");
     full_cmd.set_xalign(0.0);
     full_cmd.set_hexpand(true);
@@ -782,16 +787,31 @@ fn build_tool_card(
     body_bar.append(&copy_button(out_text, "Copy tool output", true));
 
     let scroller = gtk4::ScrolledWindow::new();
-    scroller.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
+    scroller.set_policy(
+        if is_diff {
+            gtk4::PolicyType::Automatic
+        } else {
+            gtk4::PolicyType::Never
+        },
+        gtk4::PolicyType::Automatic,
+    );
     scroller.set_propagate_natural_width(false);
     scroller.set_propagate_natural_height(true);
     scroller.set_hexpand(true);
-    scroller.set_max_content_height(240);
+    scroller.set_max_content_height(260);
 
     let out_lbl = gtk4::Label::new(None);
     out_lbl.add_css_class("hypr-tool-output");
     out_lbl.set_xalign(0.0);
     out_lbl.set_valign(gtk4::Align::Start);
+    out_lbl.set_margin_top(8);
+    out_lbl.set_margin_bottom(10);
+    out_lbl.set_margin_start(12);
+    out_lbl.set_margin_end(12);
+    out_lbl.set_wrap(!is_diff);
+    if !is_diff {
+        out_lbl.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+    }
     out_lbl.set_selectable(true);
     if is_diff {
         out_lbl.set_markup(&render_diff_pango(out_text));
@@ -1262,6 +1282,21 @@ mod tests {
                 output: None,
                 ..
             }
+        ));
+    }
+
+    #[test]
+    fn tool_card_unescapes_shell_ampersands_and_redirects() {
+        let md = "**✓ Ran** · `cd ~/Downloads && ls -la 2>&1`\n```text\ntotal 4\n```\n";
+        let blocks = parse_markdown_blocks(md);
+        assert_eq!(blocks.len(), 1);
+        assert!(matches!(
+            blocks[0],
+            MdBlock::ToolCard {
+                status: ToolCardStatus::Ok,
+                ref summary,
+                ..
+            } if summary == "cd ~/Downloads && ls -la 2>&1"
         ));
     }
 }

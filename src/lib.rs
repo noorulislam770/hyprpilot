@@ -29,6 +29,7 @@ pub mod markdown;
 pub mod platform;
 pub mod preview;
 pub mod storage;
+pub mod sync;
 pub mod telemetry;
 #[cfg(feature = "gui")]
 pub mod ui;

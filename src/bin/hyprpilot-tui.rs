@@ -3285,6 +3285,71 @@ impl TuiClient {
                     }
                 }
             }
+            "sync" => {
+                let sub = arg.to_ascii_lowercase();
+                let p1 = parts.next().unwrap_or("").trim().to_string();
+                let p2 = parts.next().unwrap_or("").trim().to_string();
+                let p3 = parts.next().unwrap_or("").trim().to_string();
+                match sub.as_str() {
+                    "register" | "login" => {
+                        if p1.is_empty() || p2.is_empty() {
+                            self.local_notice = Some(format!(
+                                "Usage: :sync {sub} <username> <password> [passphrase]"
+                            ));
+                        } else {
+                            let is_reg = sub == "register";
+                            match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
+                                if is_reg {
+                                    hyprpilot::sync::register_account_blocking(&mut cfg, &p1, &p2, &p3)?;
+                                } else {
+                                    hyprpilot::sync::login_account_blocking(&mut cfg, &p1, &p2, &p3)?;
+                                }
+                                let db = hyprpilot::storage::db::HistoryDb::open_default()?;
+                                let rep = hyprpilot::sync::sync_now_blocking(&db, &mut cfg)?;
+                                Ok((cfg.sync_username, rep))
+                            }) {
+                                Ok((user, rep)) => {
+                                    self.send_cmd(DaemonCmd::ReloadConfig);
+                                    self.send_cmd(DaemonCmd::GetState);
+                                    self.local_notice = Some(format!(
+                                        "Cloud E2EE signed in as @{user} ({} pushed, {} pulled)",
+                                        rep.pushed, rep.pulled
+                                    ));
+                                }
+                                Err(e) => self.local_notice = Some(format!("Sync auth failed: {e}")),
+                            }
+                        }
+                    }
+                    "now" | "pull" | "push" => {
+                        self.send_cmd(DaemonCmd::SyncNow);
+                        self.local_notice = Some("Running encrypted Cloud E2EE sync...".into());
+                    }
+                    "logout" | "signout" => {
+                        match hyprpilot::storage::config::AppConfig::load()
+                            .and_then(|mut cfg| hyprpilot::sync::logout_account_blocking(&mut cfg))
+                        {
+                            Ok(()) => {
+                                self.send_cmd(DaemonCmd::ReloadConfig);
+                                self.local_notice = Some("Signed out of Cloud E2EE sync.".into());
+                            }
+                            Err(e) => self.local_notice = Some(format!("Logout failed: {e}")),
+                        }
+                    }
+                    _ => match hyprpilot::storage::config::AppConfig::load() {
+                        Ok(cfg) if cfg.sync_enabled && !cfg.sync_username.is_empty() => {
+                            self.local_notice = Some(format!(
+                                "E2EE Sync ON: @{} (cursor {}) | :sync now|logout",
+                                cfg.sync_username, cfg.sync_cursor
+                            ));
+                        }
+                        _ => {
+                            self.local_notice = Some(
+                                "E2EE Sync OFF | :sync register|login <user> <pass> [phrase]".into(),
+                            );
+                        }
+                    },
+                }
+            }
             "quick" | "linux" => {
                 self.local_notice =
                     Some("Quick Mode is now automatic via Smart OS Context.".into());

@@ -124,6 +124,45 @@ impl HistoryDb {
                 [],
             )?;
         }
+        let mut has_sync_id = false;
+        {
+            let mut stmt = self.conn.prepare("PRAGMA table_info(conversations)")?;
+            let cols = stmt.query_map([], |row| row.get::<_, String>(1))?;
+            for name in cols.flatten() {
+                if name == "sync_id" {
+                    has_sync_id = true;
+                }
+            }
+        }
+        if !has_sync_id {
+            self.conn
+                .execute("ALTER TABLE conversations ADD COLUMN sync_id TEXT", [])?;
+        }
+        self.conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS sync_tombstones (
+                sync_id TEXT PRIMARY KEY,
+                deleted_at TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_conversations_sync_id ON conversations(sync_id);",
+        )?;
+        // Backfill missing sync_id values on existing local chats so E2EE sync is lossless.
+        let missing_ids: Vec<i64> = {
+            let mut stmt = self
+                .conn
+                .prepare("SELECT id FROM conversations WHERE sync_id IS NULL OR sync_id = ''")?;
+            let mut out = Vec::new();
+            for row in stmt.query_map([], |r| r.get::<_, i64>(0))? {
+                out.push(row?);
+            }
+            out
+        };
+        for cid in missing_ids {
+            let sid = crate::telemetry::generate_uuid_v4();
+            self.conn.execute(
+                "UPDATE conversations SET sync_id = ?1 WHERE id = ?2",
+                params![sid, cid],
+            )?;
+        }
         Ok(())
     }
 
@@ -138,10 +177,11 @@ impl HistoryDb {
         model: &str,
     ) -> Result<i64> {
         let now = Utc::now().to_rfc3339();
+        let sync_id = crate::telemetry::generate_uuid_v4();
         self.conn.execute(
-            "INSERT INTO conversations (title, provider_id, model, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![title, provider_id, model, now, now],
+            "INSERT INTO conversations (title, provider_id, model, created_at, updated_at, sync_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![title, provider_id, model, now, now, sync_id],
         )?;
         Ok(self.conn.last_insert_rowid())
     }
@@ -338,8 +378,187 @@ impl HistoryDb {
     }
 
     pub fn delete_conversation(&self, id: i64) -> Result<()> {
+        let sync_id: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT sync_id FROM conversations WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .ok();
+        if let Some(sid) = sync_id.filter(|s| !s.trim().is_empty()) {
+            let now = Utc::now().to_rfc3339();
+            let _ = self.conn.execute(
+                "INSERT INTO sync_tombstones (sync_id, deleted_at) VALUES (?1, ?2)
+                 ON CONFLICT(sync_id) DO UPDATE SET deleted_at = excluded.deleted_at",
+                params![sid, now],
+            );
+        }
         self.conn
             .execute("DELETE FROM conversations WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    pub fn export_conversations_for_sync(&self) -> Result<Vec<SyncedConversation>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, COALESCE(sync_id, ''), title, provider_id, model, updated_at, pinned
+             FROM conversations
+             ORDER BY updated_at DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, i64>(6).unwrap_or(0) != 0,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, mut sync_id, title, provider_id, model, updated_at, pinned) = row?;
+            if sync_id.trim().is_empty() {
+                sync_id = crate::telemetry::generate_uuid_v4();
+                let _ = self.conn.execute(
+                    "UPDATE conversations SET sync_id = ?1 WHERE id = ?2",
+                    params![sync_id, id],
+                );
+            }
+            let messages = self
+                .get_messages(id)?
+                .into_iter()
+                .map(|m| SyncedMessage {
+                    role: m.role,
+                    content: m.content,
+                    model: m.model,
+                    stats_json: m.stats_json,
+                    created_at: m.created_at,
+                })
+                .collect();
+            out.push(SyncedConversation {
+                sync_id,
+                title,
+                provider_id,
+                model,
+                updated_at,
+                pinned,
+                messages,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn list_sync_tombstones(&self) -> Result<Vec<(String, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT sync_id, deleted_at FROM sync_tombstones")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn import_synced_conversation(&self, remote: &SyncedConversation) -> Result<()> {
+        let existing: Option<(i64, String)> = self
+            .conn
+            .query_row(
+                "SELECT id, updated_at FROM conversations WHERE sync_id = ?1",
+                params![remote.sync_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .ok();
+
+        let tx = self.conn.unchecked_transaction()?;
+        if let Some((local_id, local_updated_at)) = existing {
+            let local_msg_cnt = self.get_messages(local_id)?.len();
+            if local_updated_at == remote.updated_at && local_msg_cnt == remote.messages.len() {
+                tx.commit()?;
+                return Ok(());
+            }
+            if local_updated_at > remote.updated_at && local_msg_cnt != remote.messages.len() {
+                // Concurrent local edit is newer -> preserve remote copy as conflict branch.
+                let branch_title = format!("{} (cloud branch)", remote.title);
+                let branch_sid = crate::telemetry::generate_uuid_v4();
+                tx.execute(
+                    "INSERT INTO conversations (title, provider_id, model, created_at, updated_at, pinned, parent_conversation_id, sync_id)
+                     VALUES (?1, ?2, ?3, ?4, ?4, 0, ?5, ?6)",
+                    params![
+                        branch_title,
+                        remote.provider_id,
+                        remote.model,
+                        remote.updated_at,
+                        local_id,
+                        branch_sid
+                    ],
+                )?;
+                let new_id = self.conn.last_insert_rowid();
+                for m in &remote.messages {
+                    tx.execute(
+                        "INSERT INTO messages (conversation_id, role, content, model, stats_json, created_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                        params![new_id, m.role, m.content, m.model, m.stats_json, m.created_at],
+                    )?;
+                }
+                tx.commit()?;
+                return Ok(());
+            }
+            tx.execute(
+                "UPDATE conversations SET title = ?1, provider_id = ?2, model = ?3, updated_at = ?4, pinned = ?5 WHERE id = ?6",
+                params![
+                    remote.title,
+                    remote.provider_id,
+                    remote.model,
+                    remote.updated_at,
+                    if remote.pinned { 1i64 } else { 0i64 },
+                    local_id
+                ],
+            )?;
+            tx.execute(
+                "DELETE FROM messages WHERE conversation_id = ?1",
+                params![local_id],
+            )?;
+            for m in &remote.messages {
+                tx.execute(
+                    "INSERT INTO messages (conversation_id, role, content, model, stats_json, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![local_id, m.role, m.content, m.model, m.stats_json, m.created_at],
+                )?;
+            }
+        } else {
+            tx.execute(
+                "INSERT INTO conversations (title, provider_id, model, created_at, updated_at, pinned, sync_id)
+                 VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6)",
+                params![
+                    remote.title,
+                    remote.provider_id,
+                    remote.model,
+                    remote.updated_at,
+                    if remote.pinned { 1i64 } else { 0i64 },
+                    remote.sync_id
+                ],
+            )?;
+            let new_id = self.conn.last_insert_rowid();
+            for m in &remote.messages {
+                tx.execute(
+                    "INSERT INTO messages (conversation_id, role, content, model, stats_json, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![new_id, m.role, m.content, m.model, m.stats_json, m.created_at],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn apply_synced_tombstone(&self, sync_id: &str) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM conversations WHERE sync_id = ?1", params![sync_id])?;
+        self.conn
+            .execute("DELETE FROM sync_tombstones WHERE sync_id = ?1", params![sync_id])?;
         Ok(())
     }
 
@@ -361,6 +580,29 @@ impl HistoryDb {
         }
         Ok(false)
     }
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SyncedMessage {
+    pub role: String,
+    pub content: String,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub stats_json: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SyncedConversation {
+    pub sync_id: String,
+    pub title: String,
+    pub provider_id: String,
+    pub model: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub pinned: bool,
+    pub messages: Vec<SyncedMessage>,
 }
 
 fn map_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConversationSummary> {

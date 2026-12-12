@@ -217,3 +217,19 @@ jobs:
           body_path: dist/RELEASE_NOTES.md
           make_latest: true
           files: dist/all/*
+
+      - name: Stamp packaging manifests with real release SHA-256 checksums
+        run: |
+          ./scripts/gen-packaging.sh dist/all/SHA256SUMS.txt packaging
+          if [[ -n "$(git status --porcelain packaging)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git fetch origin main
+            git checkout -B main origin/main
+            ./scripts/gen-packaging.sh dist/all/SHA256SUMS.txt packaging
+            git add packaging/
+            if [[ -n "$(git status --porcelain packaging)" ]]; then
+              git commit -m "chore(packaging): sync ${{ needs.meta.outputs.tag }} SHA256 checksums [skip ci]"
+              git push origin main
+            fi
+          fi

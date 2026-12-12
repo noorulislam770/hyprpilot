@@ -841,6 +841,10 @@ menubutton.hypr-header-action > button:focus-visible,
     color: #ECF0F6;
 }
 
+.hypr-welcome {
+    padding: 28px 24px 32px 24px;
+}
+
 .hypr-welcome-composer-slot {
     margin-bottom: 14px;
 }
@@ -868,7 +872,7 @@ menubutton.hypr-header-action > button:focus-visible,
 
 /* ---- Thread ---------------------------------------------------------------- */
 .hypr-thread {
-    padding: 24px 20px 28px 20px;
+    padding: 24px 24px 28px 24px;
 }
 
 .hypr-user-turn {
@@ -1171,20 +1175,24 @@ menubutton.hypr-header-action > button:focus-visible,
 }
 
 .hypr-composer-outer {
-    padding: 0 16px 10px 16px;
+    padding: 6px 24px 16px 24px;
 }
 
 .hypr-composer-status {
-    color: #8C98AE;
-    font-size: 12px;
-    margin-left: 10px;
+    color: #A8B4C6;
+    background-color: rgba(148, 175, 220, 0.08);
+    border: 1px solid rgba(148, 175, 220, 0.14);
+    border-radius: 999px;
+    padding: 3px 12px;
+    font-size: 11.5px;
+    font-weight: 500;
 }
 
 .composer-card {
     background-color: #1B2130;
-    border: 1px solid rgba(148, 175, 220, 0.16);
-    border-radius: 20px;
-    padding: 8px 10px 8px 12px;
+    border: 1px solid rgba(148, 175, 220, 0.18);
+    border-radius: 18px;
+    padding: 10px 14px;
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
     transition: border-color 120ms ease;
 }
@@ -1203,11 +1211,11 @@ menubutton.hypr-header-action > button:focus-visible,
 .hypr-composer-placeholder {
     color: #6C788E;
     font-size: 14.5px;
-    margin-top: 1px;
+    margin-top: 0;
 }
 
 .composer-controls {
-    padding-top: 2px;
+    padding: 4px 2px 0 2px;
 }
 
 .hypr-mode-chip {
@@ -1282,7 +1290,8 @@ menubutton.hypr-header-action > button:focus-visible,
 .hypr-composer-hint {
     font-size: 11px;
     color: #6C788E;
-    margin-top: 2px;
+    margin-top: 4px;
+    padding: 0 6px;
 }
 
 .hypr-composer-hint-model {
@@ -1687,42 +1696,47 @@ menubutton.hypr-header-action > button:focus-visible,
 /* Collapsible Claude-style Tool Call Cards */
 .hypr-tool-card {
   background-color: #161B27;
-  border: 1px solid rgba(148, 175, 220, 0.14);
-  border-radius: 11px;
-  margin-top: 4px;
-  margin-bottom: 4px;
+  border: 1px solid rgba(148, 175, 220, 0.16);
+  border-radius: 12px;
+  margin-top: 6px;
+  margin-bottom: 8px;
 }
 
 .hypr-tool-blocked {
-  border-color: rgba(232, 186, 98, 0.38);
+  border-color: rgba(232, 186, 98, 0.42);
 }
 
 .hypr-tool-rejected,
 .hypr-tool-failed {
-  border-color: rgba(217, 119, 87, 0.40);
+  border-color: rgba(217, 119, 87, 0.45);
 }
 
-.hypr-tool-header {
+.hypr-tool-header,
+.hypr-tool-header-static {
   background: transparent;
   border: none;
   box-shadow: none;
   border-radius: 0;
-  padding: 7px 10px;
-  min-height: 32px;
+  padding: 8px 12px;
+  min-height: 36px;
 }
 
 .hypr-tool-header:hover {
   background-color: rgba(148, 175, 220, 0.06);
 }
 
+.hypr-tool-ok .hypr-tool-status-icon,
 .hypr-tool-dot-ok {
   color: #76D098;
 }
 
+.hypr-tool-blocked .hypr-tool-status-icon,
 .hypr-tool-dot-warn {
   color: #E8BA62;
 }
 
+.hypr-tool-rejected .hypr-tool-status-icon,
+.hypr-tool-failed .hypr-tool-status-icon,
 .hypr-tool-dot-err {
   color: #F4A88E;
 }
@@ -1733,10 +1747,20 @@ menubutton.hypr-header-action > button:focus-visible,
   color: #ECF0F6;
 }
 
+.hypr-tool-summary,
 .hypr-tool-cmd {
   font-family: monospace;
   font-size: 12px;
-  color: #A8B4C6;
+  color: #B4C0D2;
+}
+
+.hypr-tool-meta {
+  font-size: 11px;
+  font-weight: 600;
+  color: #8C98AE;
+  background-color: rgba(148, 175, 220, 0.09);
+  border-radius: 999px;
+  padding: 2px 8px;
 }
 
 .hypr-tool-status-pill {
@@ -1758,13 +1782,25 @@ menubutton.hypr-header-action > button:focus-visible,
 }
 
 .hypr-tool-chevron {
-  color: #6C788E;
+  color: #7D89A0;
 }
 
+.hypr-tool-body,
 .hypr-tool-output-wrap {
   background-color: #0D1119;
-  border-top: 1px solid rgba(148, 175, 220, 0.10);
-  padding: 6px 10px 10px 10px;
+  border-top: 1px solid rgba(148, 175, 220, 0.12);
+}
+
+.hypr-tool-body-bar {
+  background-color: rgba(255, 255, 255, 0.02);
+  border-bottom: 1px solid rgba(148, 175, 220, 0.09);
+  padding: 6px 10px 6px 12px;
+}
+
+.hypr-tool-cmd-full {
+  font-family: monospace;
+  font-size: 11.5px;
+  color: #8FE0FF;
 }
 
 .hypr-tool-output {

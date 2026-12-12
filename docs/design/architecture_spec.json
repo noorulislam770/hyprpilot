@@ -227,11 +227,11 @@
     { "method": "POST", "path": "/v1/telemetry/events", "auth": "Rate-limited (IP in-mem)", "phase": "Phase 1 (Live)", "purpose": "Ingest up to 25 allowlisted anonymous events into installations + daily_rollups" },
     { "method": "GET", "path": "/v1/admin/summary?days=N", "auth": "Bearer HYPRPILOT_ADMIN_TOKEN", "phase": "Phase 1 (Live)", "purpose": "JSON aggregate counters by OS, version, frontend, events, updates, errors" },
     { "method": "GET", "path": "/admin", "auth": "Token UI in browser", "phase": "Phase 1 (Live)", "purpose": "Single-file dark-mode HTML analytics dashboard reading /v1/admin/summary" },
-    { "method": "POST", "path": "/v1/auth/device/start", "auth": "Public PKCE", "phase": "Phase 2 (Planned)", "purpose": "Issue device_code & user_code for browser OAuth login (GUI + headless TUI)" },
-    { "method": "POST", "path": "/v1/auth/device/token", "auth": "Device code poll", "phase": "Phase 2 (Planned)", "purpose": "Issue short-lived JWT access token + rotating 30d refresh token" },
-    { "method": "GET / POST", "path": "/v1/sync/pull & /push", "auth": "Bearer JWT", "phase": "Phase 2 (Planned)", "purpose": "Delta exchange of client-encrypted AES-256-GCM records with Lamport cursor" }
+    { "method": "POST", "path": "/v1/auth/register & /login", "auth": "Username + PBKDF2 Password", "phase": "Phase 2 (Live)", "purpose": "Register/sign-in E2EE sync account and receive 30d SHA-256 bearer token + KDF salt" },
+    { "method": "GET / POST", "path": "/v1/sync/pull & /push", "auth": "Bearer Sync Token", "phase": "Phase 2 (Live)", "purpose": "Delta exchange of client-encrypted AES-256-GCM records with Lamport cursor" }
   ],
   "releases_meta": {
+    "0.28.0": { "era": "Cloud & Architecture", "focus": "Issue #7 Tool Card & Chat Layout Polish, Cloud Phase 2 E2EE Sync (Server + Client) & Checksum Automation", "components": "src/sync.rs, src/ui/markdown_gtk.rs, src/ui/native_chat.rs, assets/style*.css, server/src/*, scripts/gen-packaging.sh" },
     "0.27.0": { "era": "Cloud & Architecture", "focus": "Live Fly.io Telemetry, Protected Analytics Web Console (`/admin`), Auto-Deploy & Opt-Out Client Telemetry", "components": "server/, .github/workflows/deploy-server.yml, src/telemetry.rs, src/storage/config.rs, src/daemon.rs, src/bug_report.rs" },
     "0.26.0": { "era": "Cloud & Architecture", "focus": "Reproducible Word Design/HLD/LLD Suite, Shared SVG Diagrams & Extended Release Atlas", "components": "docs/design/, scripts/gen_design_docs.py, docs/assets/*.svg, docs/manual/09-10, packaging/*" },
     "0.25.0": { "era": "Polish & Parity", "focus": "UX Checklist P1/P2 Completion, Agent Cross-Chat Context, Preview Zoom & macOS Shortcut Parity", "components": "src/agent.rs, src/preview.rs, src/export.rs, src/ui/*, scripts/install-*" },

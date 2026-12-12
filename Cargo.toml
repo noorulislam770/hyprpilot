@@ -1,6 +1,6 @@
 [package]
 name = "hyprpilot"
-version = "0.27.0"
+version = "0.28.0"
 edition = "2024"
 rust-version = "1.92"
 description = "Lightweight Copilot-style AI assistant for Arch Linux & Hyprland with native API streaming and persistent WebKitGTK web portals"
@@ -37,6 +37,7 @@ path = "src/bin/hyprpilotd.rs"
 
 [dependencies]
 anyhow = "1"
+base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 crossterm = "0.29"
 dirs = "6"
@@ -45,6 +46,7 @@ gtk4 = { version = "0.11", optional = true, features = ["v4_14"] }
 libadwaita = { version = "0.9", optional = true, features = ["v1_5"] }
 pulldown-cmark = "0.13"
 ratatui = { version = "0.30", features = ["crossterm_0_29"] }
+ring = "0.17"
 unicode-width = "0.2"
 reqwest = { version = "0.13", features = ["json", "stream"] }
 rusqlite = { version = "0.38", features = ["bundled"] }

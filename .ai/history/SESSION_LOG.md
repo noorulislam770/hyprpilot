@@ -4,6 +4,14 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.28.0` — Issue #7 Polish, Cloud Phase 2 E2EE Sync & Packaging Checksums (2026-12-13, Antigravity)
+
+- **GitHub Issue #7 Fixed (`src/ui/markdown_gtk.rs`, `src/agent.rs`, `src/ui/native_chat.rs`, `assets/style*.css`)**: Added CSS styling for every tool-card widget class, `$ ` body command bar prefix, word-char output wrapping, safe fence/backtick handling, ellipsized pill status bar, and unified Welcome/Thread/Composer gutters + placeholder alignment.
+- **Cloud Phase 2 E2EE Sync (`src/sync.rs`, `src/storage/{db,config}.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`, `server/src/{db,lib,dashboard}.rs`)**: Added `PBKDF2-HMAC-SHA256` (210k rounds) + `AES-256-GCM` zero-knowledge cross-device sync (`users`, `user_tokens`, `sync_records`, `sync_tombstones`, conflict branch preservation), admin password rotation, telemetry reset, GUI Settings E2EE controls, and TUI `:sync` commands.
+- **Packaging Checksum Automation (`scripts/gen-packaging.sh`, `.github/workflows/release.yml`)**: Added `--from-release` SHA-256 extractor and automatic post-release `packaging/` checksum commit workflow.
+
+---
+
 ## `v0.27.0` — Live Fly.io Telemetry, Protected Analytics Console & Default-On Opt-Out Client (2026-12-12, Antigravity)
 
 - **Fly.io Production Server & CI/CD (`server/`, `.github/workflows/deploy-server.yml`)**: Deployed `hyprpilot-telemetry` (`https://hyprpilot-telemetry.fly.dev`) with persistent 1 GB `/data` SQLite WAL volume, `HYPRPILOT_ADMIN_USER=noor` / `HYPRPILOT_ADMIN_PASS=pilot1234` login session cookie auth, and GitHub Actions auto-deploy via `FLY_API_TOKEN`.

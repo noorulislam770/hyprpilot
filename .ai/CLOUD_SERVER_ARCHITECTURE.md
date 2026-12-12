@@ -8,8 +8,8 @@ Architectural blueprint for a lightweight, zero-cost-tier backend service provid
 
 ## 1. Implementation Status & Deployment Stack ($0/month)
 
-- **Phase 1 Implemented (`v0.23.0`)**: Custom standalone Rust **`axum` + bundled SQLite WAL** telemetry server under [`server/`](../server/README.md) (`hyprpilot-telemetry-server`) with built-in `/admin` analytics dashboard + opt-in client batching (`src/telemetry.rs`, `src/daemon.rs`, GUI Settings `Privacy & Telemetry`, TUI `:telemetry`).
-- **Phase 2 Planned (Future)**: Optional user accounts + end-to-end encrypted (`Argon2id` + `AES-256-GCM`) cross-device sync.
+- **Phase 1 Implemented (`v0.23.0`–`v0.27.0`)**: Custom standalone Rust **`axum` + bundled SQLite WAL** telemetry server under [`server/`](../server/README.md) (`hyprpilot-telemetry-server`) deployed at `https://hyprpilot-telemetry.fly.dev` with login-protected `/admin` analytics console + default-on opt-out client batching (`src/telemetry.rs`, `src/daemon.rs`, GUI Settings, TUI `:telemetry`).
+- **Phase 2 Implemented (`v0.28.0`)**: User accounts + zero-knowledge end-to-end encrypted (`PBKDF2-HMAC-SHA256` 210k rounds + `AES-256-GCM` via `ring`) cross-device sync across Linux, Windows, and macOS (`src/sync.rs`, `/v1/auth/*`, `/v1/sync/*`, GUI Settings, TUI `:sync`).
 
 | Component | Active Self-Host Stack (`server/`) | Free Cloud PaaS / Edge Options | Notes |
 | --- | --- | --- | --- |

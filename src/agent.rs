@@ -352,7 +352,7 @@ fn arg_str<'a>(args: &'a Value, keys: &[&str]) -> &'a str {
 /// Formats a compact, Claude-style Markdown summary of a completed tool call and its output
 /// so the user can see exactly what ran and what the system returned.
 pub fn format_tool_card_markdown(call: &ToolCall, status: &str, output: &str) -> String {
-    let summary = summarize_tool_call(call);
+    let summary = summarize_tool_call(call).replace('`', "'");
     let (icon, label) = match status {
         "ok" => ("✓", "Ran"),
         "blocked" => ("⛔", "Blocked"),
@@ -397,7 +397,8 @@ pub fn format_tool_card_markdown(call: &ToolCall, status: &str, output: &str) ->
     } else {
         "text"
     };
-    format!("\n\n**{icon} {label}** · `{summary}`\n```{fence_lang}\n{preview}\n```\n")
+    let fence = if preview.contains("```") { "````" } else { "```" };
+    format!("\n\n**{icon} {label}** · `{summary}`\n{fence}{fence_lang}\n{preview}\n{fence}\n")
 }
 
 /// Removes `<tool_call>...</tool_call>` (and fenced ```` ```tool_call ````) blocks when

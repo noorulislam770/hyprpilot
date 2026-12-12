@@ -329,8 +329,24 @@ pub const ADMIN_DASHBOARD_HTML: &str = r####"<!DOCTYPE html>
           <button id="export-json-btn">Export JSON</button>
           <button id="export-csv-btn">Export CSV</button>
           <span id="user-pill" class="user-pill">noor</span>
+          <button id="pw-open-btn" class="ghost">Password</button>
           <button id="logout-btn" class="ghost">Sign Out</button>
         </div>
+      </div>
+
+      <!-- CHANGE PASSWORD MODAL -->
+      <div id="pw-modal" class="hidden" style="position:fixed;inset:0;background:rgba(5,9,16,0.75);display:grid;place-items:center;z-index:50;">
+        <form id="pw-form" class="login-card" style="max-width:380px;">
+          <h3 style="margin:0 0 6px;font-size:16px;">Rotate Admin Password</h3>
+          <p class="sub" style="margin:0 0 14px;">Updates login password immediately inside persistent SQLite storage.</p>
+          <div id="pw-msg" class="login-err hidden"></div>
+          <div class="field"><label for="pw-cur">Current Password</label><input id="pw-cur" type="password" required /></div>
+          <div class="field"><label for="pw-new">New Password (8+ chars)</label><input id="pw-new" type="password" minlength="8" required /></div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button type="button" id="pw-cancel-btn" class="ghost">Cancel</button>
+            <button type="submit" class="primary">Update Password</button>
+          </div>
+        </form>
       </div>
 
       <div id="dash-err" class="login-err hidden"></div>
@@ -413,7 +429,10 @@ pub const ADMIN_DASHBOARD_HTML: &str = r####"<!DOCTYPE html>
         <div class="card">
           <div class="card-hdr">
             <h3>Top Telemetry Events &amp; Dimension Keys</h3>
-            <input id="exp-filter" type="search" placeholder="Filter event or dimension..." style="width:260px;" />
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input id="exp-filter" type="search" placeholder="Filter event or dimension..." style="width:240px;" />
+              <button id="reset-tel-btn" style="border-color:rgba(251,113,133,0.45);color:#fda4af;">Reset Telemetry</button>
+            </div>
           </div>
           <div id="exp-table"></div>
         </div>
@@ -566,7 +585,7 @@ pub const ADMIN_DASHBOARD_HTML: &str = r####"<!DOCTYPE html>
         <div class="kpi"><div class="kpi-head"><span>AI Chats &amp; Tools</span><span>Usage</span></div><div class="kpi-val">${fmt(r.total_chats)}</div><div class="kpi-sub">${fmt(r.total_tool_calls)} agent/web tool calls · ${fmt(r.total_events)} events</div></div>
         <div class="kpi"><div class="kpi-head"><span>Leading Model</span><span>Share</span></div><div class="kpi-val">${topModelPct}</div><div class="kpi-sub">${topModel ? esc(topModel.label) : "No model data yet"}</div></div>
         <div class="kpi"><div class="kpi-head"><span>Bugs Reported</span><span>Feedback</span></div><div class="kpi-val">${fmt(r.total_bugs_reported)}</div><div class="kpi-sub">${fmt(r.total_errors)} API/app errors recorded</div></div>
-        <div class="kpi"><div class="kpi-head"><span>API Reliability</span><span>Health</span></div><div class="kpi-val">${relScore}%</div><div class="kpi-sub">Update success: <span class="badge-ok">${r.update_conversion_pct}%</span></div></div>
+        <div class="kpi"><div class="kpi-head"><span>API Reliability</span><span>Health</span></div><div class="kpi-val">${relScore}%</div><div class="kpi-sub">Update success: <span class="badge-ok">${r.update_conversion_pct}%</span> · E2EE Sync: ${fmt(r.sync_users_total)} users (${fmt(r.sync_records_total)} blobs)</div></div>
       `;
 
       renderTrendChart(r.daily);
@@ -741,6 +760,34 @@ pub const ADMIN_DASHBOARD_HTML: &str = r####"<!DOCTYPE html>
     $("logout-btn").addEventListener("click", async () => {
       await fetch("/v1/admin/logout", { method: "POST", credentials: "same-origin" });
       showLogin();
+    });
+    $("pw-open-btn").addEventListener("click", () => {
+      $("pw-msg").classList.add("hidden");
+      $("pw-cur").value = "";
+      $("pw-new").value = "";
+      $("pw-modal").classList.remove("hidden");
+    });
+    $("pw-cancel-btn").addEventListener("click", () => $("pw-modal").classList.add("hidden"));
+    $("pw-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      $("pw-msg").classList.add("hidden");
+      const res = await fetch("/v1/admin/password", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ current_password: $("pw-cur").value, new_password: $("pw-new").value }),
+      });
+      if (!res.ok) {
+        $("pw-msg").textContent = await res.text();
+        $("pw-msg").classList.remove("hidden");
+        return;
+      }
+      $("pw-modal").classList.add("hidden");
+    });
+    $("reset-tel-btn").addEventListener("click", async () => {
+      if (!confirm("Reset all telemetry install & rollup counters to 0? E2EE sync accounts are untouched.")) return;
+      const res = await fetch("/v1/admin/reset-telemetry", { method: "POST", credentials: "same-origin" });
+      if (res.ok) loadSummary();
     });
     $("refresh-btn").addEventListener("click", () => { checkHealth(); loadSummary(); });
     $("days-sel").addEventListener("change", loadSummary);

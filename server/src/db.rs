@@ -1,13 +1,22 @@
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
+use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use chrono::{Duration, Utc};
-use rusqlite::{Connection, params};
-use serde::Serialize;
+use ring::{
+    digest, pbkdf2,
+    rand::{SecureRandom, SystemRandom},
+};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
+use std::num::NonZeroU32;
 use std::path::Path;
 use std::sync::Mutex;
 
 use crate::schema::ValidatedBatch;
+
+const PBKDF2_ITERS: u32 = 210_000;
+const TOKEN_TTL_MS: i64 = 30 * 24 * 3600 * 1000;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct DimCount {
@@ -46,6 +55,8 @@ pub struct SummaryReport {
     pub total_errors: u64,
     pub error_rate_pct: f64,
     pub update_conversion_pct: f64,
+    pub sync_users_total: u64,
+    pub sync_records_total: u64,
     pub by_os: Vec<DimCount>,
     pub by_arch: Vec<DimCount>,
     pub by_version: Vec<DimCount>,
@@ -63,8 +74,101 @@ pub struct SummaryReport {
     pub daily: Vec<DailyPoint>,
 }
 
+#[derive(Debug, Clone)]
+pub struct AuthSessionInfo {
+    pub user_id: String,
+    pub username: String,
+    pub kdf_salt_b64: String,
+    pub access_token: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct SyncRecordPayload {
+    pub record_kind: String,
+    pub record_id: String,
+    pub lamport_ts: i64,
+    pub ciphertext_b64: String,
+    pub nonce_b64: String,
+    #[serde(default)]
+    pub deleted: bool,
+    #[serde(default)]
+    pub updated_at_ms: i64,
+}
+
 pub struct TelemetryDb {
     conn: Mutex<Connection>,
+}
+
+fn rand_bytes<const N: usize>() -> Result<[u8; N]> {
+    let mut buf = [0u8; N];
+    SystemRandom::new()
+        .fill(&mut buf)
+        .map_err(|_| anyhow::anyhow!("CSPRNG failed"))?;
+    Ok(buf)
+}
+
+fn rand_hex(len_bytes: usize) -> Result<String> {
+    let mut buf = vec![0u8; len_bytes];
+    SystemRandom::new()
+        .fill(&mut buf)
+        .map_err(|_| anyhow::anyhow!("CSPRNG failed"))?;
+    let mut s = String::with_capacity(len_bytes * 2);
+    for b in buf {
+        use std::fmt::Write as _;
+        let _ = write!(&mut s, "{b:02x}");
+    }
+    Ok(s)
+}
+
+pub fn generate_uuid_v4_string() -> Result<String> {
+    let mut b = rand_bytes::<16>()?;
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    Ok(format!(
+        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+        b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]
+    ))
+}
+
+fn hash_password(password: &str) -> Result<(String, String)> {
+    let salt = rand_bytes::<16>()?;
+    let mut hash = [0u8; 32];
+    pbkdf2::derive(
+        pbkdf2::PBKDF2_HMAC_SHA256,
+        NonZeroU32::new(PBKDF2_ITERS).unwrap(),
+        &salt,
+        password.as_bytes(),
+        &mut hash,
+    );
+    Ok((B64.encode(salt), B64.encode(hash)))
+}
+
+fn verify_password(password: &str, salt_b64: &str, hash_b64: &str) -> bool {
+    let Ok(salt) = B64.decode(salt_b64.as_bytes()) else {
+        return false;
+    };
+    let Ok(expected) = B64.decode(hash_b64.as_bytes()) else {
+        return false;
+    };
+    pbkdf2::verify(
+        pbkdf2::PBKDF2_HMAC_SHA256,
+        NonZeroU32::new(PBKDF2_ITERS).unwrap(),
+        &salt,
+        password.as_bytes(),
+        &expected,
+    )
+    .is_ok()
+}
+
+fn sha256_hex(raw: &str) -> String {
+    let d = digest::digest(&digest::SHA256, raw.as_bytes());
+    let mut out = String::with_capacity(64);
+    for b in d.as_ref() {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
 }
 
 fn sorted_dim_vec(map: BTreeMap<String, u64>, limit: usize) -> Vec<DimCount> {
@@ -138,13 +242,316 @@ impl TelemetryDb {
                 PRIMARY KEY (day, os, app_version, event, dim_key)
             );
 
+            CREATE TABLE IF NOT EXISTS admin_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS users (
+                user_id TEXT PRIMARY KEY,
+                username TEXT NOT NULL UNIQUE,
+                pw_salt_b64 TEXT NOT NULL,
+                pw_hash_b64 TEXT NOT NULL,
+                kdf_salt_b64 TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS user_tokens (
+                token_sha256 TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                device_name TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                expires_at_ms INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS sync_records (
+                user_id TEXT NOT NULL,
+                record_kind TEXT NOT NULL,
+                record_id TEXT NOT NULL,
+                lamport_ts INTEGER NOT NULL,
+                ciphertext_b64 TEXT NOT NULL,
+                nonce_b64 TEXT NOT NULL,
+                deleted INTEGER NOT NULL DEFAULT 0,
+                updated_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (user_id, record_kind, record_id)
+            );
+
             CREATE INDEX IF NOT EXISTS idx_installs_last_seen ON installations(last_seen_day);
             CREATE INDEX IF NOT EXISTS idx_rollups_day ON daily_rollups(day);
+            CREATE INDEX IF NOT EXISTS idx_sync_cursor ON sync_records(user_id, lamport_ts);
             ",
         )?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
+    }
+
+    pub fn verify_admin_password(&self, candidate: &str, env_fallback: &str) -> bool {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let stored: Option<String> = conn
+            .query_row(
+                "SELECT value FROM admin_settings WHERE key = 'admin_pw_pbkdf2'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .unwrap_or(None);
+        if let Some(combined) = stored {
+            if let Some((salt, hash)) = combined.split_once(':') {
+                return verify_password(candidate, salt, hash);
+            }
+            return false;
+        }
+        candidate.as_bytes().len() == env_fallback.as_bytes().len()
+            && candidate
+                .as_bytes()
+                .iter()
+                .zip(env_fallback.as_bytes())
+                .fold(0u8, |acc, (&a, &b)| acc | (a ^ b))
+                == 0
+    }
+
+    pub fn set_admin_password_override(&self, new_pass: &str) -> Result<()> {
+        if new_pass.len() < 8 {
+            bail!("New password must be at least 8 characters");
+        }
+        let (salt, hash) = hash_password(new_pass)?;
+        let val = format!("{salt}:{hash}");
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        conn.execute(
+            "INSERT INTO admin_settings (key, value) VALUES ('admin_pw_pbkdf2', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![val],
+        )?;
+        Ok(())
+    }
+
+    pub fn reset_telemetry(&self) -> Result<()> {
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM daily_rollups", [])?;
+        tx.execute("DELETE FROM installations", [])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn register_user(&self, username: &str, password: &str, device_name: &str) -> Result<AuthSessionInfo> {
+        let clean_user = username.trim().to_ascii_lowercase();
+        if clean_user.len() < 3
+            || clean_user.len() > 32
+            || !clean_user
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        {
+            bail!("Username must be 3-32 characters (letters, digits, '.', '_', '-')");
+        }
+        if password.len() < 8 {
+            bail!("Password must be at least 8 characters");
+        }
+        let user_id = generate_uuid_v4_string()?;
+        let (pw_salt_b64, pw_hash_b64) = hash_password(password)?;
+        let kdf_salt_b64 = B64.encode(rand_bytes::<16>()?);
+        let now_ms = Utc::now().timestamp_millis();
+
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM users WHERE username = ?1",
+            params![clean_user],
+            |r| r.get(0),
+        )?;
+        if exists > 0 {
+            bail!("Username is already registered");
+        }
+        conn.execute(
+            "INSERT INTO users (user_id, username, pw_salt_b64, pw_hash_b64, kdf_salt_b64, created_at_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![user_id, clean_user, pw_salt_b64, pw_hash_b64, kdf_salt_b64, now_ms],
+        )?;
+        drop(conn);
+        self.issue_user_token(&user_id, &clean_user, &kdf_salt_b64, device_name)
+    }
+
+    pub fn login_user(&self, username: &str, password: &str, device_name: &str) -> Result<Option<AuthSessionInfo>> {
+        let clean_user = username.trim().to_ascii_lowercase();
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let row: Option<(String, String, String, String)> = conn
+            .query_row(
+                "SELECT user_id, pw_salt_b64, pw_hash_b64, kdf_salt_b64 FROM users WHERE username = ?1",
+                params![clean_user],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?;
+        drop(conn);
+
+        let Some((user_id, pw_salt, pw_hash, kdf_salt)) = row else {
+            return Ok(None);
+        };
+        if !verify_password(password, &pw_salt, &pw_hash) {
+            return Ok(None);
+        }
+        let info = self.issue_user_token(&user_id, &clean_user, &kdf_salt, device_name)?;
+        Ok(Some(info))
+    }
+
+    fn issue_user_token(
+        &self,
+        user_id: &str,
+        username: &str,
+        kdf_salt_b64: &str,
+        device_name: &str,
+    ) -> Result<AuthSessionInfo> {
+        let token = format!("hps_{}", rand_hex(24)?);
+        let tok_hash = sha256_hex(&token);
+        let now_ms = Utc::now().timestamp_millis();
+        let exp_ms = now_ms + TOKEN_TTL_MS;
+        let clean_dev: String = device_name
+            .trim()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '-' | '.'))
+            .take(40)
+            .collect();
+        let dev = if clean_dev.is_empty() { "desktop" } else { clean_dev.as_str() };
+
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        conn.execute("DELETE FROM user_tokens WHERE expires_at_ms <= ?1", params![now_ms])?;
+        conn.execute(
+            "INSERT INTO user_tokens (token_sha256, user_id, device_name, created_at_ms, expires_at_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![tok_hash, user_id, dev, now_ms, exp_ms],
+        )?;
+        Ok(AuthSessionInfo {
+            user_id: user_id.to_string(),
+            username: username.to_string(),
+            kdf_salt_b64: kdf_salt_b64.to_string(),
+            access_token: token,
+        })
+    }
+
+    /// Returns `(user_id, username, kdf_salt_b64)` when bearer token is valid.
+    pub fn authenticate_sync_token(&self, token: &str) -> Option<(String, String, String)> {
+        let tok_hash = sha256_hex(token.trim());
+        let now_ms = Utc::now().timestamp_millis();
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        conn.query_row(
+            "SELECT u.user_id, u.username, u.kdf_salt_b64
+             FROM user_tokens t
+             JOIN users u ON u.user_id = t.user_id
+             WHERE t.token_sha256 = ?1 AND t.expires_at_ms > ?2",
+            params![tok_hash, now_ms],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .unwrap_or(None)
+    }
+
+    pub fn revoke_sync_token(&self, token: &str) -> Result<()> {
+        let tok_hash = sha256_hex(token.trim());
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        conn.execute("DELETE FROM user_tokens WHERE token_sha256 = ?1", params![tok_hash])?;
+        Ok(())
+    }
+
+    pub fn count_user_sync_records(&self, user_id: &str) -> u64 {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        conn.query_row(
+            "SELECT COUNT(*) FROM sync_records WHERE user_id = ?1 AND deleted = 0",
+            params![user_id],
+            |r| Ok(r.get::<_, i64>(0)?.max(0) as u64),
+        )
+        .unwrap_or(0)
+    }
+
+    pub fn push_sync_records(&self, user_id: &str, items: &[SyncRecordPayload]) -> Result<(usize, i64)> {
+        if items.len() > 50 {
+            bail!("maximum 50 sync records per push batch");
+        }
+        let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let tx = conn.transaction()?;
+        let mut max_ts: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(lamport_ts), 0) FROM sync_records WHERE user_id = ?1",
+            params![user_id],
+            |r| r.get(0),
+        )?;
+
+        let now_ms = Utc::now().timestamp_millis();
+        let mut accepted = 0usize;
+        {
+            let mut stmt = tx.prepare_cached(
+                "INSERT INTO sync_records (
+                    user_id, record_kind, record_id, lamport_ts, ciphertext_b64, nonce_b64, deleted, updated_at_ms
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(user_id, record_kind, record_id) DO UPDATE SET
+                    lamport_ts = excluded.lamport_ts,
+                    ciphertext_b64 = excluded.ciphertext_b64,
+                    nonce_b64 = excluded.nonce_b64,
+                    deleted = excluded.deleted,
+                    updated_at_ms = excluded.updated_at_ms",
+            )?;
+            for item in items {
+                let kind = item.record_kind.trim();
+                if kind != "conversation" && kind != "settings" {
+                    bail!("invalid record_kind '{kind}'");
+                }
+                let rec_id = item.record_id.trim();
+                if rec_id.is_empty() || rec_id.len() > 96 {
+                    bail!("invalid record_id");
+                }
+                if !item.deleted && (item.ciphertext_b64.is_empty() || item.nonce_b64.is_empty()) {
+                    bail!("ciphertext_b64 and nonce_b64 required for non-deleted records");
+                }
+                max_ts = (max_ts + 1).max(item.lamport_ts);
+                let upd = if item.updated_at_ms > 0 { item.updated_at_ms } else { now_ms };
+                stmt.execute(params![
+                    user_id,
+                    kind,
+                    rec_id,
+                    max_ts,
+                    item.ciphertext_b64,
+                    item.nonce_b64,
+                    if item.deleted { 1 } else { 0 },
+                    upd
+                ])?;
+                accepted += 1;
+            }
+        }
+        tx.commit()?;
+        Ok((accepted, max_ts))
+    }
+
+    pub fn pull_sync_records(
+        &self,
+        user_id: &str,
+        since_ts: i64,
+        limit: usize,
+    ) -> Result<(i64, Vec<SyncRecordPayload>, bool)> {
+        let cap = limit.clamp(1, 200) as i64;
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stmt = conn.prepare(
+            "SELECT record_kind, record_id, lamport_ts, ciphertext_b64, nonce_b64, deleted, updated_at_ms
+             FROM sync_records
+             WHERE user_id = ?1 AND lamport_ts > ?2
+             ORDER BY lamport_ts ASC
+             LIMIT ?3",
+        )?;
+        let mut rows = stmt.query(params![user_id, since_ts, cap + 1])?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next()? {
+            out.push(SyncRecordPayload {
+                record_kind: r.get(0)?,
+                record_id: r.get(1)?,
+                lamport_ts: r.get(2)?,
+                ciphertext_b64: r.get(3)?,
+                nonce_b64: r.get(4)?,
+                deleted: r.get::<_, i64>(5)? != 0,
+                updated_at_ms: r.get(6)?,
+            });
+        }
+        let has_more = out.len() as i64 > cap;
+        if has_more {
+            out.truncate(cap as usize);
+        }
+        let server_ts = out.last().map(|r| r.lamport_ts).unwrap_or(since_ts);
+        Ok((server_ts, out, has_more))
     }
 
     pub fn ingest_batch(&self, batch: &ValidatedBatch) -> Result<usize> {
@@ -252,6 +659,16 @@ impl TelemetryDb {
         } else {
             0.0
         };
+        let sync_users_total: u64 = conn
+            .query_row("SELECT COUNT(*) FROM users", [], |r| {
+                Ok(r.get::<_, i64>(0)?.max(0) as u64)
+            })
+            .unwrap_or(0);
+        let sync_records_total: u64 = conn
+            .query_row("SELECT COUNT(*) FROM sync_records WHERE deleted = 0", [], |r| {
+                Ok(r.get::<_, i64>(0)?.max(0) as u64)
+            })
+            .unwrap_or(0);
 
         let query_dim = |sql: &str, p1: &str| -> Result<Vec<DimCount>> {
             let mut stmt = conn.prepare(sql)?;
@@ -297,7 +714,6 @@ impl TelemetryDb {
             &cutoff,
         )?;
 
-        // Scan daily_rollups rows in window once for exact KV & daily analytics
         let mut total_events: u64 = 0;
         let mut total_chats: u64 = 0;
         let mut total_tool_calls: u64 = 0;
@@ -335,7 +751,6 @@ impl TelemetryDb {
                 total_events += cnt;
                 let d_entry = daily_ev_map.entry(day).or_insert((0, 0, 0, 0));
                 d_entry.0 += cnt;
-
                 let pairs = parse_dim_pairs(&dim_key);
 
                 match event.as_str() {
@@ -345,9 +760,7 @@ impl TelemetryDb {
                         for &(k, v) in &pairs {
                             match k {
                                 "model" => *model_map.entry(v.to_string()).or_insert(0) += cnt,
-                                "provider_kind" => {
-                                    *provider_map.entry(v.to_string()).or_insert(0) += cnt
-                                }
+                                "provider_kind" => *provider_map.entry(v.to_string()).or_insert(0) += cnt,
                                 "web_search" if v == "true" => {
                                     *feature_map.entry("Web Search".into()).or_insert(0) += cnt
                                 }
@@ -430,7 +843,6 @@ impl TelemetryDb {
             }
         }
 
-        // Remove zero-count placeholder entries if real chats exist, otherwise keep them cleanly
         if model_map.values().any(|&v| v > 0) {
             model_map.retain(|_, v| *v > 0);
         }
@@ -449,7 +861,6 @@ impl TelemetryDb {
             0.0
         };
 
-        // Per-day active & new installs lookup across window
         let mut active_by_day: BTreeMap<String, u64> = BTreeMap::new();
         {
             let mut stmt = conn.prepare(
@@ -513,6 +924,8 @@ impl TelemetryDb {
             total_errors,
             error_rate_pct,
             update_conversion_pct,
+            sync_users_total,
+            sync_records_total,
             by_os,
             by_arch,
             by_version,

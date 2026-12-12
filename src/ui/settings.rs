@@ -835,6 +835,167 @@ fn build_general_page(
     privacy_group.add(&tel_row);
     privacy_group.add(&tel_exp);
 
+    // Phase 2: Zero-Knowledge E2EE Cross-Device Sync Group
+    let sync_group = adw::PreferencesGroup::new();
+    sync_group.set_title("Cloud Account &amp; E2EE Cross-Device Sync");
+    sync_group.set_description(Some(
+        "Optional end-to-end encrypted conversation &amp; preference sync across Linux, Windows, and macOS. Chats are encrypted locally with AES-256-GCM before upload; API keys are never uploaded.",
+    ));
+
+    let sync_status_row = adw::ActionRow::new();
+    sync_status_row.set_use_markup(false);
+    sync_status_row.set_title("Sync Account Status");
+    let sync_status_text = |c: &AppConfig| -> String {
+        if c.sync_enabled && !c.sync_username.is_empty() {
+            format!("Signed in as @{} (cursor {})", c.sync_username, c.sync_cursor)
+        } else {
+            "Not signed in (local-only mode)".to_string()
+        }
+    };
+    sync_status_row.set_subtitle(&sync_status_text(&config.borrow()));
+
+    let sync_user_row = adw::EntryRow::new();
+    sync_user_row.set_title("Username (3-32 characters)");
+    if !config.borrow().sync_username.is_empty() {
+        sync_user_row.set_text(&config.borrow().sync_username);
+    }
+
+    let sync_pass_row = adw::PasswordEntryRow::new();
+    sync_pass_row.set_title("Account Password (min 8 chars)");
+
+    let sync_key_row = adw::PasswordEntryRow::new();
+    sync_key_row.set_title("E2EE Sync Passphrase (defaults to account password if blank)");
+
+    let sync_actions_row = adw::ActionRow::new();
+    sync_actions_row.set_use_markup(false);
+    sync_actions_row.set_title("Account & Sync Actions");
+    let sync_btn_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    sync_btn_box.set_valign(gtk4::Align::Center);
+    let sync_reg_btn = gtk4::Button::with_label("Create Account");
+    sync_reg_btn.add_css_class("suggested-action");
+    let sync_login_btn = gtk4::Button::with_label("Sign In");
+    let sync_now_btn = gtk4::Button::with_label("Sync Now");
+    let sync_logout_btn = gtk4::Button::with_label("Sign Out");
+    sync_logout_btn.add_css_class("flat");
+    sync_btn_box.append(&sync_reg_btn);
+    sync_btn_box.append(&sync_login_btn);
+    sync_btn_box.append(&sync_now_btn);
+    sync_btn_box.append(&sync_logout_btn);
+    sync_actions_row.add_suffix(&sync_btn_box);
+
+    let spawn_sync_auth = |is_register: bool| {
+        let cfg_rc = config.clone();
+        let u_row = sync_user_row.clone();
+        let p_row = sync_pass_row.clone();
+        let k_row = sync_key_row.clone();
+        let st_row = sync_status_row.clone();
+        move |btn: &gtk4::Button| {
+            let user = u_row.text().trim().to_string();
+            let pass = p_row.text().to_string();
+            let phrase = k_row.text().to_string();
+            let mut cfg_snap = cfg_rc.borrow().clone();
+            btn.set_sensitive(false);
+            st_row.set_subtitle(if is_register {
+                "Creating encrypted cloud account..."
+            } else {
+                "Signing in & syncing..."
+            });
+            let (tx, rx) = tokio::sync::oneshot::channel::<Result<(AppConfig, String), String>>();
+            std::thread::spawn(move || {
+                let res = (|| -> anyhow::Result<String> {
+                    if is_register {
+                        crate::sync::register_account_blocking(&mut cfg_snap, &user, &pass, &phrase)?;
+                    } else {
+                        crate::sync::login_account_blocking(&mut cfg_snap, &user, &pass, &phrase)?;
+                    }
+                    let db = crate::storage::db::HistoryDb::open_default()?;
+                    let rep = crate::sync::sync_now_blocking(&db, &mut cfg_snap)?;
+                    Ok(format!(
+                        "Signed in as @{} — synced ({} pushed, {} pulled)",
+                        cfg_snap.sync_username, rep.pushed, rep.pulled
+                    ))
+                })();
+                let _ = tx.send(match res {
+                    Ok(msg) => Ok((cfg_snap, msg)),
+                    Err(e) => Err(format!("{e}")),
+                });
+            });
+            let btn_ui = btn.clone();
+            let st_ui = st_row.clone();
+            let cfg_ui = cfg_rc.clone();
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                btn_ui.set_sensitive(true);
+                if let Ok(res) = rx.await {
+                    match res {
+                        Ok((new_cfg, msg)) => {
+                            *cfg_ui.borrow_mut() = new_cfg;
+                            st_ui.set_subtitle(&msg);
+                        }
+                        Err(e) => st_ui.set_subtitle(&format!("Error: {e}")),
+                    }
+                }
+            });
+        }
+    };
+    sync_reg_btn.connect_clicked(spawn_sync_auth(true));
+    sync_login_btn.connect_clicked(spawn_sync_auth(false));
+
+    {
+        let cfg_rc = config.clone();
+        let st_row = sync_status_row.clone();
+        sync_now_btn.connect_clicked(move |btn| {
+            let mut cfg_snap = cfg_rc.borrow().clone();
+            btn.set_sensitive(false);
+            st_row.set_subtitle("Syncing encrypted chats & preferences...");
+            let (tx, rx) = tokio::sync::oneshot::channel::<Result<(AppConfig, String), String>>();
+            std::thread::spawn(move || {
+                let res = crate::storage::db::HistoryDb::open_default()
+                    .and_then(|db| crate::sync::sync_now_blocking(&db, &mut cfg_snap));
+                let _ = tx.send(match res {
+                    Ok(rep) => Ok((
+                        cfg_snap,
+                        format!(
+                            "Synced at cursor {} ({} pushed, {} pulled)",
+                            rep.server_ts, rep.pushed, rep.pulled
+                        ),
+                    )),
+                    Err(e) => Err(format!("{e}")),
+                });
+            });
+            let btn_ui = btn.clone();
+            let st_ui = st_row.clone();
+            let cfg_ui = cfg_rc.clone();
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                btn_ui.set_sensitive(true);
+                if let Ok(res) = rx.await {
+                    match res {
+                        Ok((new_cfg, msg)) => {
+                            *cfg_ui.borrow_mut() = new_cfg;
+                            st_ui.set_subtitle(&msg);
+                        }
+                        Err(e) => st_ui.set_subtitle(&format!("Sync error: {e}")),
+                    }
+                }
+            });
+        });
+    }
+
+    {
+        let cfg_rc = config.clone();
+        let st_row = sync_status_row.clone();
+        sync_logout_btn.connect_clicked(move |_| {
+            let mut cfg = cfg_rc.borrow_mut();
+            let _ = crate::sync::logout_account_blocking(&mut cfg);
+            st_row.set_subtitle("Signed out (local-only mode)");
+        });
+    }
+
+    sync_group.add(&sync_status_row);
+    sync_group.add(&sync_user_row);
+    sync_group.add(&sync_pass_row);
+    sync_group.add(&sync_key_row);
+    sync_group.add(&sync_actions_row);
+
     if on_hyprland {
         page.add(&hypr_group);
     } else {
@@ -854,6 +1015,7 @@ fn build_general_page(
     page.add(&behavior_group);
     page.add(&updates_group);
     page.add(&privacy_group);
+    page.add(&sync_group);
     (page, recorded_cb)
 }
 

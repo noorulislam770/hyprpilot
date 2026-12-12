@@ -292,8 +292,8 @@ impl NativeChatPane {
 
         // Welcome page
         let welcome_clamp = adw::Clamp::new();
-        welcome_clamp.set_maximum_size(760);
-        welcome_clamp.set_tightening_threshold(560);
+        welcome_clamp.set_maximum_size(780);
+        welcome_clamp.set_tightening_threshold(600);
 
         let welcome_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         welcome_box.add_css_class("hypr-welcome");
@@ -473,9 +473,12 @@ impl NativeChatPane {
         let status_lbl = gtk4::Label::new(None);
         status_lbl.add_css_class("hypr-composer-status");
         status_lbl.set_halign(gtk4::Align::Center);
+        status_lbl.set_single_line_mode(true);
+        status_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        status_lbl.set_max_width_chars(82);
         status_lbl.set_visible(false);
 
-        let composer_card = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        let composer_card = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         composer_card.add_css_class("composer-card");
 
         // "Editing an earlier message" banner (ChatGPT/Claude edit): Send branches the chat.
@@ -504,16 +507,16 @@ impl NativeChatPane {
         composer.set_wrap_mode(gtk4::WrapMode::WordChar);
         composer.set_hexpand(true);
         composer.set_accepts_tab(false);
-        composer.set_top_margin(4);
-        composer.set_bottom_margin(4);
-        composer.set_left_margin(8);
-        composer.set_right_margin(8);
+        composer.set_top_margin(6);
+        composer.set_bottom_margin(6);
+        composer.set_left_margin(10);
+        composer.set_right_margin(10);
         composer.set_pixels_inside_wrap(3);
         composer.update_property(&[gtk4::accessible::Property::Label("Message HyprPilot")]);
 
         let comp_scroll = gtk4::ScrolledWindow::new();
         comp_scroll.set_hexpand(true);
-        comp_scroll.set_min_content_height(36);
+        comp_scroll.set_min_content_height(40);
         comp_scroll.set_max_content_height(200);
         comp_scroll.set_propagate_natural_height(true);
         comp_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
@@ -523,6 +526,8 @@ impl NativeChatPane {
         placeholder_lbl.add_css_class("hypr-composer-placeholder");
         placeholder_lbl.set_halign(gtk4::Align::Start);
         placeholder_lbl.set_valign(gtk4::Align::Start);
+        placeholder_lbl.set_margin_start(10);
+        placeholder_lbl.set_margin_top(6);
         placeholder_lbl.set_can_target(false);
 
         let composer_overlay = gtk4::Overlay::new();

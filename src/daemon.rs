@@ -243,6 +243,7 @@ pub enum DaemonCmd {
         props: BTreeMap<String, String>,
     },
     FlushTelemetry,
+    SyncNow,
     /// Ask the daemon to exit. Without `force` (what build-mismatch clients, including
     /// pre-`v0.5.1` ones, send) it is honored only when no other client is connected and
     /// nothing is streaming, or the daemon binary was replaced on disk; otherwise it is
@@ -792,6 +793,39 @@ pub fn run_daemon() -> Result<()> {
                     let _ = tel.flush(&http_tel, &ep, &id, fe).await;
                 }
                 tokio::time::sleep(Duration::from_secs(1800)).await;
+            }
+        });
+    }
+
+    // Periodic 10-minute Phase 2 E2EE cross-device sync (only when user is signed in)
+    {
+        let core_sync = Arc::clone(&core);
+        let shut_sync = Arc::clone(&shutdown);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(600));
+            if shut_sync.load(Ordering::SeqCst) {
+                break;
+            }
+            let mut cfg_opt = {
+                let mut g = core_sync.lock().unwrap_or_else(|e| e.into_inner());
+                g.refresh_configs_from_disk();
+                if g.persist_config && g.config.sync_enabled && !g.config.sync_access_token.is_empty()
+                {
+                    Some(g.config.clone())
+                } else {
+                    None
+                }
+            };
+            if let Some(ref mut cfg) = cfg_opt {
+                if let Ok(db) = HistoryDb::open_default() {
+                    if let Ok(rep) = crate::sync::sync_now_blocking(&db, cfg) {
+                        let mut g = core_sync.lock().unwrap_or_else(|e| e.into_inner());
+                        g.refresh_configs_from_disk();
+                        if rep.pulled > 0 {
+                            g.broadcast_global();
+                        }
+                    }
+                }
             }
         });
     }
@@ -1498,6 +1532,29 @@ fn handle_daemon_cmd(
                     let _ = tel.flush(&http_c, &ep, &id, fe).await;
                 });
             }
+        }
+        DaemonCmd::SyncNow => {
+            let core_c = Arc::clone(&core);
+            std::thread::spawn(move || {
+                let mut cfg = {
+                    let mut g = core_c.lock().unwrap_or_else(|e| e.into_inner());
+                    g.refresh_configs_from_disk();
+                    g.config.clone()
+                };
+                if let Ok(db) = HistoryDb::open_default() {
+                    let msg = match crate::sync::sync_now_blocking(&db, &mut cfg) {
+                        Ok(rep) => format!(
+                            "Cloud E2EE sync complete ({} pushed, {} pulled)",
+                            rep.pushed, rep.pulled
+                        ),
+                        Err(e) => format!("Cloud sync error: {e}"),
+                    };
+                    let mut g = core_c.lock().unwrap_or_else(|e| e.into_inner());
+                    g.refresh_configs_from_disk();
+                    g.status = msg;
+                    g.broadcast_global();
+                }
+            });
         }
         DaemonCmd::QuitDaemon { .. } => {}
     }

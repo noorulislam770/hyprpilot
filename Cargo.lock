@@ -1382,9 +1382,10 @@ dependencies = [
 
 [[package]]
 name = "hyprpilot"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "chrono",
  "crossterm",
  "dirs",
@@ -1396,6 +1397,7 @@ dependencies = [
  "ratatui",
  "raw-window-handle",
  "reqwest",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",
