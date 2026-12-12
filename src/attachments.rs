@@ -108,9 +108,15 @@ pub fn load_attachment(path: &Path) -> Result<Attachment> {
     }
 
     if ext.eq_ignore_ascii_case("pdf") {
-        let extracted = crate::preview::extract_pdf_text(path, Some(10))
+        let extracted = crate::preview::extract_pdf_text_range(path, 1, 10)
             .with_context(|| format!("failed to extract text from PDF '{filename}'"))?;
         let trimmed: String = extracted.chars().take(120_000).collect();
+        if trimmed.trim().is_empty() {
+            bail!(
+                "PDF '{}' contains no extractable text in pages 1-10 (it may be scanned or image-only)",
+                filename
+            );
+        }
         return Ok(Attachment {
             filename,
             kind: AttachmentKind::Text { content: trimmed },

@@ -109,6 +109,10 @@ pub struct GlobalState {
     pub linux_quick_mode: bool,
     #[serde(default)]
     pub agent_mode: bool,
+    #[serde(default = "default_true_flag")]
+    pub web_search_enabled: bool,
+    #[serde(default = "default_true_flag")]
+    pub smart_context: bool,
     #[serde(default)]
     pub pending_agent_prompt: Option<crate::agent::AgentPromptRequest>,
     pub providers: Vec<(String, String, String)>,
@@ -184,6 +188,10 @@ pub enum DaemonCmd {
     SetAgentMode {
         enabled: bool,
     },
+    ToggleWebSearch,
+    SetWebSearch {
+        enabled: bool,
+    },
     RespondAgentPrompt {
         request_id: u64,
         approved: bool,
@@ -243,6 +251,8 @@ impl DaemonCmd {
                 | DaemonCmd::SetLinuxQuick { .. }
                 | DaemonCmd::ToggleAgentMode
                 | DaemonCmd::SetAgentMode { .. }
+                | DaemonCmd::ToggleWebSearch
+                | DaemonCmd::SetWebSearch { .. }
                 | DaemonCmd::SetActivePortal { .. }
                 | DaemonCmd::SetPreviewSide { .. }
                 | DaemonCmd::SetPaneRatios { .. }
@@ -446,6 +456,8 @@ impl DaemonCore {
             model,
             linux_quick_mode: self.config.linux_quick_mode,
             agent_mode: self.config.agent_mode,
+            web_search_enabled: self.config.web_search_enabled,
+            smart_context: self.config.smart_context,
             pending_agent_prompt: self.pending_agent_prompts.first().map(|(req, _)| req.clone()),
             providers,
             models,
@@ -1152,6 +1164,28 @@ fn handle_daemon_cmd(
             };
             guard.broadcast_global();
         }
+        DaemonCmd::ToggleWebSearch => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            guard.config.web_search_enabled = !guard.config.web_search_enabled;
+            guard.save_app_config();
+            guard.status = if guard.config.web_search_enabled {
+                "Live Web Browsing: ON".to_string()
+            } else {
+                "Live Web Browsing: OFF".to_string()
+            };
+            guard.broadcast_global();
+        }
+        DaemonCmd::SetWebSearch { enabled } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            guard.config.web_search_enabled = enabled;
+            guard.save_app_config();
+            guard.status = if enabled {
+                "Live Web Browsing: ON".to_string()
+            } else {
+                "Live Web Browsing: OFF".to_string()
+            };
+            guard.broadcast_global();
+        }
         DaemonCmd::RespondAgentPrompt {
             request_id,
             approved,
@@ -1427,6 +1461,12 @@ fn start_prompt_in_daemon(
             },
         );
         guard.status = format!("Streaming from {} ({})...", provider.name, provider.model);
+        let sys = crate::context::build_system_prompt(
+            &guard.config,
+            crate::context::detect_environment(),
+            Some(&prompt),
+        );
+        guard.status = format!("Streaming with {} ({})...", provider.name, provider.model);
         guard.broadcast_global();
         guard.broadcast(DaemonEvent::StreamStarted {
             conversation_id: conv_id,
@@ -1437,7 +1477,6 @@ fn start_prompt_in_daemon(
             auto_follow_idle: true,
         });
 
-        let sys = guard.config.effective_system_prompt();
         (provider, sys, history_msgs, conv_id, abort_rx)
     };
 
@@ -1475,6 +1514,16 @@ fn regenerate_in_daemon(
         if history_msgs.is_empty() {
             return;
         }
+        let last_user_prompt = history_msgs
+            .iter()
+            .rev()
+            .find(|m| m.role == "user")
+            .map(|m| m.content.as_str());
+        let sys = crate::context::build_system_prompt(
+            &guard.config,
+            crate::context::detect_environment(),
+            last_user_prompt,
+        );
         let title = conv_summary.title;
 
         for c in &mut guard.clients {
@@ -1505,11 +1554,72 @@ fn regenerate_in_daemon(
             regenerate: true,
             auto_follow_idle: true,
         });
-        let sys = guard.config.effective_system_prompt();
         (provider, sys, history_msgs, conv_id, abort_rx)
     };
 
     spawn_stream_task(core, runtime, http, setup.0, setup.1, setup.2, setup.3, setup.4);
+}
+
+#[derive(Default)]
+struct ToolTagStreamFilter {
+    in_tag: bool,
+    buf: String,
+}
+
+impl ToolTagStreamFilter {
+    fn push(&mut self, chunk: &str) -> String {
+        self.buf.push_str(chunk);
+        let mut out = String::new();
+        loop {
+            if !self.in_tag {
+                if let Some(idx) = self.buf.find("<tool_call") {
+                    out.push_str(&self.buf[..idx]);
+                    self.buf.drain(..idx);
+                    self.in_tag = true;
+                    continue;
+                }
+                if let Some(lt) = self.buf.rfind('<') {
+                    let tail = &self.buf[lt..];
+                    if "<tool_call>".starts_with(tail) {
+                        out.push_str(&self.buf[..lt]);
+                        self.buf.drain(..lt);
+                        break;
+                    }
+                }
+                out.push_str(&self.buf);
+                self.buf.clear();
+                break;
+            } else if let Some(end) = self.buf.find("</tool_call>") {
+                self.buf.drain(..end + "</tool_call>".len());
+                self.in_tag = false;
+            } else {
+                // Keep only enough tail bytes to recognize a split `</tool_call>` closing tag.
+                let keep = "</tool_call>".len().saturating_sub(1);
+                if self.buf.len() > keep {
+                    let mut cut = self.buf.len() - keep;
+                    while cut < self.buf.len() && !self.buf.is_char_boundary(cut) {
+                        cut += 1;
+                    }
+                    self.buf.drain(..cut);
+                }
+                break;
+            }
+        }
+        out
+    }
+
+    fn finish(&mut self) -> String {
+        if self.in_tag {
+            self.buf.clear();
+            String::new()
+        } else {
+            std::mem::take(&mut self.buf)
+        }
+    }
+}
+
+fn default_true_flag() -> bool {
+    true
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1523,21 +1633,12 @@ fn spawn_stream_task(
     conv_id: i64,
     mut abort_rx: oneshot::Receiver<()>,
 ) {
-    let agent_mode = {
+    let (agent_mode, web_search_enabled) = {
         let guard = core.lock().unwrap_or_else(|e| e.into_inner());
-        guard.config.agent_mode
+        (guard.config.agent_mode, guard.config.web_search_enabled)
     };
-    let effective_system_prompt = if agent_mode {
-        let agent_prompt = crate::agent::agent_system_prompt();
-        match system_prompt {
-            Some(existing) if !existing.trim().is_empty() => {
-                Some(format!("{existing}\n\n{agent_prompt}"))
-            }
-            _ => Some(agent_prompt),
-        }
-    } else {
-        system_prompt
-    };
+    let tools_enabled = agent_mode || web_search_enabled;
+    let effective_system_prompt = system_prompt;
 
     let client = http.clone();
     let model_name = provider.model.clone();
@@ -1548,8 +1649,9 @@ fn spawn_stream_task(
         let mut err_msg: Option<String> = None;
         let mut last_stats: Option<ResponseStats> = None;
         let mut stopped_early = false;
+        let mut hit_step_limit = false;
         let mut working_history = history_msgs;
-        let max_steps = if agent_mode {
+        let max_steps = if tools_enabled {
             crate::agent::MAX_AGENT_STEPS
         } else {
             1
@@ -1569,7 +1671,7 @@ fn spawn_stream_task(
             }
         };
 
-        for _step in 0..max_steps {
+        for step_idx in 0..max_steps {
             let (tx, mut rx) = mpsc::unbounded_channel();
             let http_task = rt.spawn(stream_chat(
                 client.clone(),
@@ -1580,7 +1682,7 @@ fn spawn_stream_task(
             ));
 
             let mut turn_text = String::new();
-            let mut in_tool_tag = false;
+            let mut tag_filter = ToolTagStreamFilter::default();
             loop {
                 tokio::select! {
                     biased;
@@ -1592,33 +1694,12 @@ fn spawn_stream_task(
                         match ev {
                             Some(StreamEvent::Delta(chunk)) => {
                                 turn_text.push_str(&chunk);
-                                if !agent_mode {
+                                if !tools_enabled {
                                     emit_delta(&st, &chunk);
                                 } else {
-                                    // Suppress raw `<tool_call>...</tool_call>` JSON during live
-                                    // streaming so the user sees clean prose + formatted tool cards.
-                                    if !in_tool_tag {
-                                        if let Some(idx) = chunk.find("<tool_call") {
-                                            in_tool_tag = true;
-                                            if idx > 0 {
-                                                emit_delta(&st, &chunk[..idx]);
-                                            }
-                                            if let Some(end) = chunk[idx..].find("</tool_call>") {
-                                                in_tool_tag = false;
-                                                let after = &chunk[idx + end + "</tool_call>".len()..];
-                                                if !after.is_empty() {
-                                                    emit_delta(&st, after);
-                                                }
-                                            }
-                                        } else {
-                                            emit_delta(&st, &chunk);
-                                        }
-                                    } else if let Some(end) = chunk.find("</tool_call>") {
-                                        in_tool_tag = false;
-                                        let after = &chunk[end + "</tool_call>".len()..];
-                                        if !after.is_empty() {
-                                            emit_delta(&st, after);
-                                        }
+                                    let visible = tag_filter.push(&chunk);
+                                    if !visible.is_empty() {
+                                        emit_delta(&st, &visible);
                                     }
                                 }
                             }
@@ -1634,13 +1715,19 @@ fn spawn_stream_task(
                     }
                 }
             }
+            if tools_enabled && !stopped_early {
+                let tail = tag_filter.finish();
+                if !tail.is_empty() {
+                    emit_delta(&st, &tail);
+                }
+            }
 
             // Cancel the provider request itself (not just the relay): aborting the task drops the
             // in-flight `reqwest` response, closing the connection so no further tokens are billed.
             http_task.abort();
             drop(rx);
 
-            if !agent_mode || stopped_early || err_msg.is_some() {
+            if !tools_enabled || stopped_early || err_msg.is_some() {
                 break;
             }
 
@@ -1648,11 +1735,18 @@ fn spawn_stream_task(
             if calls.is_empty() {
                 break;
             }
+            if step_idx + 1 == max_steps {
+                hit_step_limit = true;
+            }
 
             let mut combined_tool_results = String::new();
             for call in &calls {
                 let summary = crate::agent::summarize_tool_call(call);
-                let risk = crate::agent::classify_tool_call(call);
+                let risk = crate::agent::classify_tool_call_with_policy(
+                    call,
+                    agent_mode,
+                    web_search_enabled,
+                );
 
                 let outcome_str = match risk {
                     crate::agent::CommandRisk::Blocked(reason) => {
@@ -1723,6 +1817,12 @@ fn spawn_stream_task(
                                 call.tool
                             )
                         } else {
+                            {
+                                let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                                guard.status =
+                                    format!("Running ({}/{}): {summary}", step_idx + 1, max_steps);
+                                guard.broadcast_global();
+                            }
                             let (status_tag, raw_out, xml_res) = run_agent_tool_with_ssh_prompt(
                                 &st,
                                 conv_id,
@@ -1744,6 +1844,12 @@ fn spawn_stream_task(
                         }
                     }
                     crate::agent::CommandRisk::AutoAllow => {
+                        {
+                            let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                            guard.status =
+                                format!("Running ({}/{}): {summary}", step_idx + 1, max_steps);
+                            guard.broadcast_global();
+                        }
                         let (status_tag, raw_out, xml_res) = run_agent_tool_with_ssh_prompt(
                             &st,
                             conv_id,
@@ -1787,6 +1893,13 @@ fn spawn_stream_task(
             working_history = crate::ai::coalesce_same_role_messages(&working_history);
         }
 
+        if hit_step_limit && !stopped_early && err_msg.is_none() {
+            emit_delta(
+                &st,
+                "\n\n> *(Reached maximum 8 tool steps — reply `continue` to keep going.)*\n",
+            );
+        }
+
         // Clear any leftover pending prompts belonging to this conversation on exit.
         {
             let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
@@ -1804,7 +1917,7 @@ fn spawn_stream_task(
             // Conversation was deleted while streaming; do not pollute status or emit zombie events
             return;
         };
-        let accumulated = if agent_mode {
+        let accumulated = if tools_enabled {
             crate::agent::strip_tool_calls(&stream.accumulated_reply)
         } else {
             stream.accumulated_reply
@@ -2378,5 +2491,18 @@ mod tests {
         let ev = rx_tui.try_recv().unwrap();
         assert!(matches!(ev, DaemonEvent::ConversationSync(v) if v.conversation_id == Some(c2)));
         assert!(rx_gui.try_recv().is_err());
+    }
+
+    #[test]
+    fn tool_tag_stream_filter_strips_split_chunks() {
+        let mut filter = ToolTagStreamFilter::default();
+        let full = "Checking <tool_call>{\"tool\":\"get_weather\",\"args\":{\"location\":\"Paris\"}}</tool_call> done!";
+        let mut visible = String::new();
+        for ch in full.as_bytes().chunks(2) {
+            let s = std::str::from_utf8(ch).unwrap();
+            visible.push_str(&filter.push(s));
+        }
+        visible.push_str(&filter.finish());
+        assert_eq!(visible, "Checking  done!");
     }
 }

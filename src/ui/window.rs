@@ -283,7 +283,7 @@ fn build_main_window_inner(
     update_lbl.set_xalign(0.0);
     update_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
 
-    let update_notes_btn = gtk4::Button::with_label("Release Notes");
+    let update_notes_btn = gtk4::Button::with_label("What's New");
     update_notes_btn.add_css_class("flat");
     update_notes_btn.add_css_class("hypr-secondary-btn");
     update_notes_btn.set_visible(false);
@@ -341,8 +341,10 @@ fn build_main_window_inner(
         let hdr_btn = header_update_btn.clone();
         let app_ref = app.clone();
         move || {
-            // If already installed, relaunch the new binary and quit this process.
+            // If already installed, remove IPC socket BEFORE relaunching so the new binary does
+            // not connect to the dying process and exit.
             if let Some(bin_path) = installed_bin.borrow().clone() {
+                let _ = std::fs::remove_file(crate::storage::config::socket_path());
                 let _ = std::process::Command::new(&bin_path)
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
@@ -441,6 +443,17 @@ fn build_main_window_inner(
     });
 
     {
+        let pending = pending_update.clone();
+        let win = window.clone();
+        let install_from_notes = start_update_install.clone();
+        update_notes_btn.connect_clicked(move |_| {
+            if let Some(info) = pending.borrow().as_ref() {
+                show_whats_new_dialog(&win, info, install_from_notes.clone());
+            }
+        });
+    }
+
+    {
         let install = start_update_install.clone();
         update_action_btn.connect_clicked(move |_| install());
     }
@@ -494,12 +507,16 @@ fn build_main_window_inner(
                     Ok(crate::updater::UpdateCheckResult::UpdateAvailable(info)) => {
                         let tag = info.tag_name.clone();
                         let cur = info.current_version.clone();
+                        let skipped_cnt = info.skipped_releases.len();
                         bar_ui.remove_css_class("hypr-update-banner-ready");
                         bar_ui.remove_css_class("hypr-update-banner-error");
                         icon_ui.set_icon_name(Some("hp-sparkle-symbolic"));
-                        lbl_ui.set_text(&format!(
-                            "HyprPilot {tag} is available (current: v{cur})"
-                        ));
+                        let summary_msg = if skipped_cnt > 1 {
+                            format!("HyprPilot {tag} available — v{cur} → {tag} ({skipped_cnt} releases)")
+                        } else {
+                            format!("HyprPilot {tag} is available (current: v{cur})")
+                        };
+                        lbl_ui.set_text(&summary_msg);
                         *pending_ui.borrow_mut() = Some(info);
                         act_ui.set_label("Update Now");
                         act_ui.set_sensitive(true);
@@ -510,11 +527,11 @@ fn build_main_window_inner(
                         sb_badge_ui.add_css_class("hypr-update-pill");
                         sb_badge_ui.set_text(&format!("→ {tag}"));
                         sb_btn_ui.set_tooltip_text(Some(&format!(
-                            "Update available: v{cur} → {tag} — click to download & install"
+                            "Update available: v{cur} → {tag} — click to see What's New & install"
                         )));
                         hdr_btn_ui.set_label(&format!("↑ {tag}"));
                         hdr_btn_ui.set_tooltip_text(Some(&format!(
-                            "HyprPilot {tag} is available (current: v{cur}) — click to download & install"
+                            "HyprPilot {tag} is available (current: v{cur}) — click to see What's New & install"
                         )));
                         hdr_btn_ui.set_visible(true);
                     }
@@ -626,9 +643,12 @@ fn build_main_window_inner(
         let installed = installed_binary_path.clone();
         let install = start_update_install.clone();
         let check = trigger_update_check.clone();
+        let win = window.clone();
         sidebar_update_btn.connect_clicked(move |_| {
-            if installed.borrow().is_some() || pending.borrow().is_some() {
+            if installed.borrow().is_some() {
                 install();
+            } else if let Some(info) = pending.borrow().as_ref() {
+                show_whats_new_dialog(&win, info, install.clone());
             } else {
                 check(true);
             }
@@ -639,9 +659,12 @@ fn build_main_window_inner(
         let installed = installed_binary_path.clone();
         let install = start_update_install.clone();
         let check = trigger_update_check.clone();
+        let win = window.clone();
         header_update_btn.connect_clicked(move |_| {
-            if installed.borrow().is_some() || pending.borrow().is_some() {
+            if installed.borrow().is_some() {
                 install();
+            } else if let Some(info) = pending.borrow().as_ref() {
+                show_whats_new_dialog(&win, info, install.clone());
             } else {
                 check(true);
             }
@@ -1061,6 +1084,10 @@ fn build_main_window_inner(
                         np.toggle_agent_mode();
                         return gtk4::glib::Propagation::Stop;
                     }
+                    gdk::Key::w | gdk::Key::W => {
+                        np.toggle_web_search();
+                        return gtk4::glib::Propagation::Stop;
+                    }
                     _ => {}
                 }
             }
@@ -1343,13 +1370,18 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) {
             ("Toggle sidebar", "Ctrl + B  /  Ctrl + \\"),
         ],
     );
+    let quick_shortcut_lbl = format!(
+        "Toggle {}",
+        crate::context::quick_mode_label(crate::context::detect_environment())
+    );
     add_group(
         "Model, Provider &amp; Modes",
         &[
             ("Switch AI provider", "Ctrl + P  /  F2  /  Alt + P"),
             ("Switch AI model", "Ctrl + M  /  F3  /  Alt + M"),
             ("Refresh available models", "Ctrl + R  /  F5"),
-            ("Toggle Linux Quick mode", "Ctrl + L"),
+            (&quick_shortcut_lbl, "Ctrl + L"),
+            ("Toggle Live Web Search", "Alt + W"),
             ("Toggle System Agent mode", "Alt + A"),
         ],
     );
@@ -1788,6 +1820,106 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow) {
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&header);
     tv.set_content(Some(&page));
+    dialog.set_content(Some(&tv));
+
+    let kc = gtk4::EventControllerKey::new();
+    let dlg = dialog.clone();
+    kc.connect_key_pressed(move |_, key, _, _| {
+        if key == gdk::Key::Escape {
+            dlg.close();
+            return gtk4::glib::Propagation::Stop;
+        }
+        gtk4::glib::Propagation::Proceed
+    });
+    dialog.add_controller(kc);
+    dialog.present();
+}
+
+fn show_whats_new_dialog(
+    parent: &adw::ApplicationWindow,
+    info: &crate::updater::UpdateInfo,
+    on_install: Rc<dyn Fn()>,
+) {
+    let dialog = adw::Window::builder()
+        .title("What's New in HyprPilot")
+        .transient_for(parent)
+        .modal(true)
+        .default_width(660)
+        .default_height(580)
+        .build();
+    dialog.set_application(parent.application().as_ref());
+    dialog.add_css_class("hypr-settings-window");
+
+    let header = adw::HeaderBar::new();
+    header.add_css_class("claude-header");
+    let count = info.skipped_releases.len();
+    let title_text = if count > 1 {
+        format!(
+            "What's New: v{} → {} ({count} releases)",
+            info.current_version, info.tag_name
+        )
+    } else {
+        format!("What's New in {}", info.tag_name)
+    };
+    let title_lbl = gtk4::Label::new(Some(&title_text));
+    title_lbl.add_css_class("claude-header-title");
+    header.set_title_widget(Some(&title_lbl));
+
+    let notes_md = if !info.cumulative_changelog.trim().is_empty() {
+        info.cumulative_changelog.as_str()
+    } else if !info.release_notes.trim().is_empty() {
+        info.release_notes.as_str()
+    } else {
+        "Release notes are available on GitHub Releases."
+    };
+
+    let md_box = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    md_box.set_margin_start(18);
+    md_box.set_margin_end(18);
+    md_box.set_margin_top(14);
+    md_box.set_margin_bottom(18);
+    crate::ui::markdown_gtk::render_markdown_widgets(&md_box, notes_md);
+
+    let scroll = gtk4::ScrolledWindow::new();
+    scroll.set_vexpand(true);
+    scroll.set_hexpand(true);
+    scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    scroll.set_child(Some(&md_box));
+
+    let footer = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    footer.set_margin_start(16);
+    footer.set_margin_end(16);
+    footer.set_margin_top(10);
+    footer.set_margin_bottom(12);
+
+    let gh_btn = gtk4::Button::with_label("Open on GitHub ↗");
+    gh_btn.add_css_class("hypr-secondary-btn");
+    let rel_url = info.release_url.clone();
+    gh_btn.connect_clicked(move |_| crate::ui::open_uri_external(&rel_url));
+
+    let spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+
+    let install_btn = gtk4::Button::with_label(&format!("Update to {}", info.tag_name));
+    install_btn.add_css_class("suggested-action");
+    let dlg_close = dialog.clone();
+    install_btn.connect_clicked(move |_| {
+        dlg_close.close();
+        on_install();
+    });
+
+    footer.append(&gh_btn);
+    footer.append(&spacer);
+    footer.append(&install_btn);
+
+    let body = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    body.append(&scroll);
+    body.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+    body.append(&footer);
+
+    let tv = adw::ToolbarView::new();
+    tv.add_top_bar(&header);
+    tv.set_content(Some(&body));
     dialog.set_content(Some(&tv));
 
     let kc = gtk4::EventControllerKey::new();

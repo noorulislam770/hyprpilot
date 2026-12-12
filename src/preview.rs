@@ -163,10 +163,24 @@ pub fn render_pdf_page_png(
 }
 
 pub fn extract_pdf_text(pdf_path: &Path, page: Option<u32>) -> Result<String> {
+    extract_pdf_text_inner(pdf_path, page.map(|p| (p, p)))
+}
+
+/// Extracts plain text from an inclusive 1-based page range `[first_page..=last_page]` of a PDF.
+pub fn extract_pdf_text_range(
+    pdf_path: &Path,
+    first_page: u32,
+    last_page: u32,
+) -> Result<String> {
+    extract_pdf_text_inner(pdf_path, Some((first_page.max(1), last_page.max(first_page.max(1)))))
+}
+
+fn extract_pdf_text_inner(pdf_path: &Path, range: Option<(u32, u32)>) -> Result<String> {
     let mut cmd = Command::new("pdftotext");
-    if let Some(p) = page {
-        let ps = p.to_string();
-        cmd.args(["-f", &ps, "-l", &ps]);
+    if let Some((first, last)) = range {
+        let fs = first.to_string();
+        let ls = last.to_string();
+        cmd.args(["-f", &fs, "-l", &ls]);
     }
     cmd.arg("-layout").arg(pdf_path).arg("-");
     let out = cmd
@@ -227,6 +241,20 @@ pub fn html_to_readable_markdown(html: &str) -> String {
             if after_lt_lower.starts_with("<style") {
                 if let Some(end_s) = after_lt_lower.find("</style>") {
                     pos += end_s + "</style>".len();
+                    continue;
+                }
+                break;
+            }
+            if after_lt_lower.starts_with("<noscript") {
+                if let Some(end_s) = after_lt_lower.find("</noscript>") {
+                    pos += end_s + "</noscript>".len();
+                    continue;
+                }
+                break;
+            }
+            if after_lt_lower.starts_with("<svg") {
+                if let Some(end_s) = after_lt_lower.find("</svg>") {
+                    pos += end_s + "</svg>".len();
                     continue;
                 }
                 break;

@@ -150,7 +150,6 @@ pub fn show_settings_dialog<F>(
         if let Ok(disk_cfg) = AppConfig::load() {
             cfg.active_portal_id = disk_cfg.active_portal_id;
             cfg.agent_mode = disk_cfg.agent_mode;
-            cfg.linux_quick_mode = disk_cfg.linux_quick_mode;
         }
         let _ = cfg.save();
         SETTINGS_OPEN.with(|open| open.set(false));
@@ -477,13 +476,41 @@ fn build_general_page(
         };
     });
 
+    let env = crate::context::detect_environment();
     let linux_row = adw::SwitchRow::new();
-    linux_row.set_title("Linux / Arch Quick Mode");
-    linux_row.set_subtitle("Prefer concise answers with copyable shell commands");
+    linux_row.set_title(crate::context::quick_mode_label(env));
+    linux_row.set_subtitle(&format!(
+        "Prefer concise answers with copyable {} commands",
+        env.shell
+    ));
     linux_row.set_active(config.borrow().linux_quick_mode);
     let cfg_l = config.clone();
     linux_row.connect_active_notify(move |r| {
-        cfg_l.borrow_mut().linux_quick_mode = r.is_active();
+        let mut c = cfg_l.borrow_mut();
+        c.linux_quick_mode = r.is_active();
+        let _ = c.save();
+    });
+
+    let web_row = adw::SwitchRow::new();
+    web_row.set_title("Live Web Search &amp; Weather");
+    web_row.set_subtitle("Allow read-only live weather, web search, and page fetches (Alt+W)");
+    web_row.set_active(config.borrow().web_search_enabled);
+    let cfg_w = config.clone();
+    web_row.connect_active_notify(move |r| {
+        let mut c = cfg_w.borrow_mut();
+        c.web_search_enabled = r.is_active();
+        let _ = c.save();
+    });
+
+    let smart_ctx_row = adw::SwitchRow::new();
+    smart_ctx_row.set_title("Smart OS &amp; Environment Context");
+    smart_ctx_row.set_subtitle("Include OS, shell, package manager, and local date in system prompts");
+    smart_ctx_row.set_active(config.borrow().smart_context);
+    let cfg_ctx = config.clone();
+    smart_ctx_row.connect_active_notify(move |r| {
+        let mut c = cfg_ctx.borrow_mut();
+        c.smart_context = r.is_active();
+        let _ = c.save();
     });
 
     let esc_row = adw::SwitchRow::new();
@@ -530,6 +557,8 @@ fn build_general_page(
     behavior_group.add(&view_row);
     behavior_group.add(&theme_row);
     behavior_group.add(&linux_row);
+    behavior_group.add(&web_row);
+    behavior_group.add(&smart_ctx_row);
     behavior_group.add(&esc_row);
     behavior_group.add(&sys_row);
 
@@ -639,6 +668,7 @@ fn build_general_page(
         let app_ref = app.clone();
         install_btn.connect_clicked(move |_| {
             if let Some(bin_path) = installed.borrow().clone() {
+                let _ = std::fs::remove_file(crate::storage::config::socket_path());
                 let _ = std::process::Command::new(&bin_path)
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())

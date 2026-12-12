@@ -21,6 +21,8 @@ use crate::platform::fs::{atomic_replace_file, binary_filename, set_private_dir_
 pub const GITHUB_REPO: &str = "noorulislam770/hyprpilot";
 pub const RELEASES_API_URL: &str =
     "https://api.github.com/repos/noorulislam770/hyprpilot/releases/latest";
+pub const RELEASES_LIST_API_URL: &str =
+    "https://api.github.com/repos/noorulislam770/hyprpilot/releases?per_page=30";
 pub const RELEASES_PAGE_URL: &str =
     "https://github.com/noorulislam770/hyprpilot/releases/latest";
 
@@ -33,12 +35,22 @@ pub const RELEASE_BINARIES: &[&str] = &[
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseNoteEntry {
+    pub tag_name: String,
+    pub version: String,
+    pub published_at: String,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateInfo {
     pub current_version: String,
     pub latest_version: String,
     pub tag_name: String,
     pub release_url: String,
     pub release_notes: String,
+    pub skipped_releases: Vec<ReleaseNoteEntry>,
+    pub cumulative_changelog: String,
     pub tarball_url: Option<String>,
     pub tarball_name: Option<String>,
     pub checksums_url: Option<String>,
@@ -68,6 +80,12 @@ struct GitHubRelease {
     html_url: String,
     #[serde(default)]
     body: String,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+    #[serde(default)]
+    published_at: String,
     #[serde(default)]
     assets: Vec<GitHubAsset>,
 }
@@ -133,6 +151,15 @@ pub fn parse_github_release_json(json: &str, arch: &str) -> Result<UpdateInfo> {
 pub fn parse_github_release_json_for(json: &str, os: &str, arch: &str) -> Result<UpdateInfo> {
     let release: GitHubRelease =
         serde_json::from_str(json).context("failed to parse GitHub release JSON")?;
+    build_update_info_from_release(&release, APP_VERSION, os, arch)
+}
+
+fn build_update_info_from_release(
+    release: &GitHubRelease,
+    current_version: &str,
+    os: &str,
+    arch: &str,
+) -> Result<UpdateInfo> {
     let tag_name = release.tag_name.trim().to_string();
     let latest_version = tag_name.trim_start_matches(['v', 'V']).to_string();
     if latest_version.is_empty() {
@@ -157,19 +184,137 @@ pub fn parse_github_release_json_for(json: &str, os: &str, arch: &str) -> Result
     let release_url = if release.html_url.trim().is_empty() {
         format!("https://github.com/{GITHUB_REPO}/releases/tag/{tag_name}")
     } else {
-        release.html_url
+        release.html_url.clone()
     };
 
+    let release_notes = release.body.trim().to_string();
     Ok(UpdateInfo {
-        current_version: APP_VERSION.to_string(),
+        current_version: current_version.to_string(),
         latest_version,
         tag_name,
         release_url,
-        release_notes: release.body.trim().to_string(),
+        cumulative_changelog: release_notes.clone(),
+        release_notes,
+        skipped_releases: Vec::new(),
         tarball_url: pkg_asset.map(|a| a.browser_download_url.clone()),
         tarball_name: pkg_asset.map(|a| a.name.clone()),
         checksums_url: checksum_asset.map(|a| a.browser_download_url.clone()),
     })
+}
+
+fn compare_semver_desc(a: &str, b: &str) -> std::cmp::Ordering {
+    let pa = parse_semver(a).unwrap_or((0, 0, 0, true));
+    let pb = parse_semver(b).unwrap_or((0, 0, 0, true));
+    match (pb.0, pb.1, pb.2).cmp(&(pa.0, pa.1, pa.2)) {
+        std::cmp::Ordering::Equal => pa.3.cmp(&pb.3),
+        ord => ord,
+    }
+}
+
+/// Parses a GitHub Releases list JSON array, finds the newest non-draft release strictly newer than
+/// `current_version`, and aggregates changelogs for all skipped versions in between.
+pub fn parse_github_releases_list_for(
+    json: &str,
+    current_version: &str,
+    os: &str,
+    arch: &str,
+) -> Result<Option<UpdateInfo>> {
+    let releases: Vec<GitHubRelease> =
+        serde_json::from_str(json).context("failed to parse GitHub releases list JSON")?;
+    let mut eligible: Vec<&GitHubRelease> = releases
+        .iter()
+        .filter(|r| !r.draft && !r.prerelease && parse_semver(&r.tag_name).is_some())
+        .collect();
+    eligible.sort_by(|a, b| compare_semver_desc(&a.tag_name, &b.tag_name));
+
+    let Some(latest_rel) = eligible.first().copied() else {
+        return Ok(None);
+    };
+    if !is_newer_version(current_version, &latest_rel.tag_name) {
+        return Ok(None);
+    }
+
+    let mut info = build_update_info_from_release(latest_rel, current_version, os, arch)?;
+    let mut skipped = Vec::new();
+    let mut sections = Vec::new();
+    for rel in eligible {
+        if !is_newer_version(current_version, &rel.tag_name) {
+            break;
+        }
+        let tag = rel.tag_name.trim().to_string();
+        let ver = tag.trim_start_matches(['v', 'V']).to_string();
+        let body = rel.body.trim().to_string();
+        let published = rel.published_at.trim().to_string();
+        let header = match published.get(..10).filter(|d| !d.is_empty()) {
+            Some(day) => format!("## {tag} ({day})"),
+            None => format!("## {tag}"),
+        };
+        if body.is_empty() {
+            sections.push(header);
+        } else {
+            sections.push(format!("{header}\n\n{body}"));
+        }
+        skipped.push(ReleaseNoteEntry {
+            tag_name: tag,
+            version: ver,
+            published_at: published,
+            body,
+        });
+    }
+    info.cumulative_changelog = if sections.is_empty() {
+        info.release_notes.clone()
+    } else {
+        sections.join("\n\n---\n\n")
+    };
+    info.skipped_releases = skipped;
+    Ok(Some(info))
+}
+
+/// Extracts all `## [X.Y.Z]` sections from a `CHANGELOG.md` document where `current < version <= latest`.
+pub fn extract_changelog_range(changelog_md: &str, current: &str, latest: &str) -> String {
+    let mut sections: Vec<String> = Vec::new();
+    let mut cur_heading: Option<String> = None;
+    let mut cur_include = false;
+    let mut cur_lines: Vec<&str> = Vec::new();
+
+    let flush = |heading: &mut Option<String>,
+                 include: &mut bool,
+                 buf: &mut Vec<&str>,
+                 out: &mut Vec<String>| {
+        if let Some(h) = heading.take() {
+            if *include {
+                let body = buf.join("\n").trim().to_string();
+                if body.is_empty() {
+                    out.push(h);
+                } else {
+                    out.push(format!("{h}\n\n{body}"));
+                }
+            }
+        }
+        *include = false;
+        buf.clear();
+    };
+
+    for line in changelog_md.lines() {
+        let trimmed = line.trim();
+        if let Some(after) = trimmed.strip_prefix("## [") {
+            flush(&mut cur_heading, &mut cur_include, &mut cur_lines, &mut sections);
+            if let Some(end_br) = after.find(']') {
+                let ver = &after[..end_br];
+                if parse_semver(ver).is_some()
+                    && is_newer_version(current, ver)
+                    && !is_newer_version(latest, ver)
+                {
+                    cur_heading = Some(trimmed.to_string());
+                    cur_include = true;
+                }
+            }
+        } else if cur_include && trimmed != "---" {
+            cur_lines.push(line);
+        }
+    }
+    flush(&mut cur_heading, &mut cur_include, &mut cur_lines, &mut sections);
+    sections.join("\n\n---\n\n")
 }
 
 /// Verifies `actual_sha256` against the matching entry for `filename` in a `sha256sum` manifest.
@@ -260,34 +405,95 @@ fn build_http_client(timeout_secs: u64) -> Result<reqwest::Client> {
         .context("failed to initialize HTTP client")
 }
 
-/// Asynchronously queries GitHub Releases for the latest HyprPilot version.
+/// Asynchronously queries GitHub Releases for the latest HyprPilot version and aggregates
+/// changelogs across all skipped versions between [`crate::APP_VERSION`] and latest.
 pub async fn check_for_update() -> Result<UpdateCheckResult> {
     let client = build_http_client(12)?;
-    let resp = client
-        .get(RELEASES_API_URL)
+    let list_resp = client
+        .get(RELEASES_LIST_API_URL)
         .header("Accept", "application/vnd.github+json")
         .send()
         .await
         .context("failed to reach GitHub Releases API")?;
 
-    if !resp.status().is_success() {
-        bail!("GitHub Releases API returned HTTP {}", resp.status());
+    if list_resp.status() == reqwest::StatusCode::FORBIDDEN {
+        bail!(
+            "GitHub Releases API rate limit exceeded (HTTP 403) — visit {RELEASES_PAGE_URL} to check manually"
+        );
     }
 
-    let body = resp
-        .text()
-        .await
-        .context("failed to read GitHub Releases response")?;
-    let info = parse_github_release_json_for(&body, current_os(), current_arch())?;
-
-    if is_newer_version(&info.current_version, &info.latest_version) {
-        Ok(UpdateCheckResult::UpdateAvailable(info))
+    let mut info_opt = if list_resp.status().is_success() {
+        let body = list_resp
+            .text()
+            .await
+            .context("failed to read GitHub Releases list")?;
+        parse_github_releases_list_for(&body, APP_VERSION, current_os(), current_arch())?
     } else {
-        Ok(UpdateCheckResult::UpToDate {
-            current_version: info.current_version,
-            latest_version: info.latest_version,
-        })
+        None
+    };
+
+    if info_opt.is_none() {
+        let resp = client
+            .get(RELEASES_API_URL)
+            .header("Accept", "application/vnd.github+json")
+            .send()
+            .await
+            .context("failed to reach GitHub Releases API")?;
+        if resp.status() == reqwest::StatusCode::FORBIDDEN {
+            bail!(
+                "GitHub Releases API rate limit exceeded (HTTP 403) — visit {RELEASES_PAGE_URL} to check manually"
+            );
+        }
+        if !resp.status().is_success() {
+            bail!("GitHub Releases API returned HTTP {}", resp.status());
+        }
+        let body = resp
+            .text()
+            .await
+            .context("failed to read GitHub Releases response")?;
+        let single = parse_github_release_json_for(&body, current_os(), current_arch())?;
+        if !is_newer_version(&single.current_version, &single.latest_version) {
+            return Ok(UpdateCheckResult::UpToDate {
+                current_version: single.current_version,
+                latest_version: single.latest_version,
+            });
+        }
+        info_opt = Some(single);
     }
+
+    let mut info = info_opt.expect("checked Some above");
+    // Enrich with raw CHANGELOG.md from the target release tag if multiple versions were skipped
+    // or GitHub release bodies were sparse.
+    let needs_changelog_enrichment = info.skipped_releases.iter().any(|r| r.body.trim().is_empty())
+        || info.cumulative_changelog.trim().is_empty()
+        || info.skipped_releases.len() <= 1;
+    if needs_changelog_enrichment {
+        let changelog_url = format!(
+            "https://raw.githubusercontent.com/{GITHUB_REPO}/{}/CHANGELOG.md",
+            info.tag_name
+        );
+        if let Ok(cl_resp) = client
+            .get(&changelog_url)
+            .timeout(Duration::from_secs(6))
+            .send()
+            .await
+        {
+            if cl_resp.status().is_success() {
+                if let Ok(cl_text) = cl_resp.text().await {
+                    let extracted = extract_changelog_range(
+                        &cl_text,
+                        &info.current_version,
+                        &info.latest_version,
+                    );
+                    if !extracted.trim().is_empty() {
+                        info.cumulative_changelog = extracted;
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(UpdateCheckResult::UpdateAvailable(info))
 }
 
 /// Blocking wrapper around [`check_for_update`] safe to invoke from a background OS thread or CLI.
@@ -752,5 +958,35 @@ mod tests {
         )
         .is_err());
         assert!(verify_checksum_manifest(manifest, "missing.tar.gz", "aaaa1111").is_err());
+    }
+
+    #[test]
+    fn aggregates_cumulative_changelog_across_skipped_versions() {
+        let list_json = r#"[
+          {"tag_name": "v0.21.0", "published_at": "2026-12-12T10:00:00Z", "body": "- Live Web Search", "assets": []},
+          {"tag_name": "v0.20.0", "published_at": "2026-12-12T02:00:00Z", "body": "- Visual Overhaul", "assets": []},
+          {"tag_name": "v0.19.0", "published_at": "2026-12-11T10:00:00Z", "body": "- Agent Mode", "assets": []},
+          {"tag_name": "v0.14.0", "published_at": "2026-12-01T10:00:00Z", "body": "- Attachments", "assets": []},
+          {"tag_name": "v0.22.0-beta.1", "prerelease": true, "body": "- Ignored prerelease", "assets": []}
+        ]"#;
+        let info = parse_github_releases_list_for(list_json, "0.14.0", "linux", "x86_64")
+            .unwrap()
+            .expect("update expected");
+        assert_eq!(info.tag_name, "v0.21.0");
+        assert_eq!(info.skipped_releases.len(), 3);
+        assert!(info.cumulative_changelog.contains("v0.21.0"));
+        assert!(info.cumulative_changelog.contains("v0.20.0"));
+        assert!(info.cumulative_changelog.contains("v0.19.0"));
+        assert!(!info.cumulative_changelog.contains("v0.14.0"));
+        assert!(!info.cumulative_changelog.contains("v0.22.0-beta.1"));
+    }
+
+    #[test]
+    fn extracts_changelog_md_range_between_versions() {
+        let cl = "# Changelog\n\n## [0.20.0] - 2026-12-12\n- Visual polish\n---\n## [0.19.0] - 2026-12-11\n- Agent Mode\n---\n## [0.14.0] - 2026-12-01\n- Attachments\n";
+        let out = extract_changelog_range(cl, "0.14.0", "0.20.0");
+        assert!(out.contains("0.20.0") && out.contains("Visual polish"));
+        assert!(out.contains("0.19.0") && out.contains("Agent Mode"));
+        assert!(!out.contains("0.14.0"));
     }
 }

@@ -79,15 +79,60 @@ pub enum ToolOutcome {
     NeedsSshPassword { host: String, prompt: String },
 }
 
-/// System prompt appended when **Agent Mode** is enabled.
+/// Returns `true` when `tool_name` is one of the built-in read-only live web tools.
+pub fn is_web_tool(tool_name: &str) -> bool {
+    matches!(tool_name, "get_weather" | "web_search" | "web_fetch")
+}
+
+/// System prompt instructions for live Web Browsing (`get_weather`, `web_search`, `web_fetch`).
+pub fn web_tools_system_prompt() -> String {
+    "You have live, read-only web tools to look up real-time information.\n\
+     When the user asks for current weather, forecasts, news, live prices, recent releases, \
+     or a public webpage (`https://...`), emit ONE `<tool_call>` block containing valid JSON, \
+     then STOP and wait for `<tool_result>`:\n\
+     <tool_call>\n\
+     {\"tool\": \"get_weather\", \"args\": {\"location\": \"Lahore\"}}\n\
+     </tool_call>\n\n\
+     Live web tools:\n\
+     1. `get_weather` — `{\"location\": \"city or empty for local IP weather\"}`\n\
+     2. `web_search` — `{\"query\": \"latest Hyprland release\", \"max_results\": 5}`\n\
+     3. `web_fetch` — `{\"url\": \"https://example.com/article\", \"max_chars\": 8000}`\n\n\
+     Rules:\n\
+     - Never say you lack internet access or guess real-time weather/facts when these tools are available.\n\
+     - Cite sources cleanly when summarizing fetched results, and state honestly if a web call fails."
+        .to_string()
+}
+
+/// System prompt appended when **Agent Mode** is enabled, tailored to the detected OS.
 pub fn agent_system_prompt() -> String {
-    let os = std::env::consts::OS;
+    agent_system_prompt_for(crate::context::detect_environment())
+}
+
+/// OS-specialized System Agent Mode prompt.
+pub fn agent_system_prompt_for(env: &crate::context::RuntimeEnvironment) -> String {
     let home = dirs::home_dir()
         .map(|p| p.display().to_string())
         .unwrap_or_else(|| "~".to_string());
+    let (shell_example, diff_example, shell_desc) = match env.os_family {
+        "windows" => (
+            "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 10 Name,Id",
+            "~/Downloads/app.conf",
+            "Windows PowerShell (`run_shell` executes PowerShell commands cleanly)",
+        ),
+        "macos" => (
+            "sw_vers && df -h ~",
+            "~/Downloads/app.conf",
+            "macOS shell (`zsh`/`bash`)",
+        ),
+        _ => (
+            "wg show; ip -br link show",
+            "~/Downloads/voipmonitor.conf",
+            "Linux shell (`bash`)",
+        ),
+    };
     format!(
-        "You are running inside HyprPilot **System Agent Mode** on `{os}` (home: `{home}`).\n\
-         You have real tools to inspect the local system, find large files, read/create files, \
+        "You are running inside HyprPilot **System Agent Mode** on `{}` ({}, desktop: `{}`, home: `{home}`).\n\
+         You have real tools to inspect the local system via {shell_desc}, find large files, read/create files, \
          run shell commands, and inspect or diff files over SSH.\n\n\
          When you need live system data or want to perform an action, output ONE tool call wrapped \
          in exact `<tool_call>` tags containing valid JSON, then STOP and wait for `<tool_result>`:\n\
@@ -95,24 +140,22 @@ pub fn agent_system_prompt() -> String {
          {{\"tool\": \"TOOL_NAME\", \"args\": {{ ... }}}}\n\
          </tool_call>\n\n\
          Available tools:\n\
-         1. `find_largest_files` — `{{\"path\": \"~\", \"limit\": 20}}` (fast native scan for largest files)\n\
+         1. `find_largest_files` — `{{\"path\": \"~\", \"limit\": 20}}` (fast native cross-platform scan for largest files)\n\
          2. `list_dir` — `{{\"path\": \"~/Downloads\", \"max_entries\": 100}}`\n\
-         3. `read_file` — `{{\"path\": \"~/Downloads/app.conf\", \"start_line\": 1, \"max_lines\": 250}}`\n\
+         3. `read_file` — `{{\"path\": \"{diff_example}\", \"start_line\": 1, \"max_lines\": 250}}`\n\
          4. `write_new_file` — `{{\"path\": \"~/notes.txt\", \"content\": \"...\"}}` (auto-runs for new files; asks approval to overwrite)\n\
-         5. `ssh_read_file` — `{{\"host\": \"mars or user@192.168.20.121\", \"remote_path\": \"~/sniffer.conf\"}}`\n\
-         6. `diff_files` — `{{\"local_path\": \"~/Downloads/voipmonitor.conf\", \"other_path\": \"~/sniffer.conf\", \"remote_host\": \"192.168.20.121\"}}` (omit `remote_host` for two local files)\n\
-         7. `ssh_run` — `{{\"host\": \"mars or user@ip\", \"command\": \"uname -a\"}}`\n\
-         8. `run_shell` — `{{\"command\": \"du -sh ~/* | sort -hr | head -20\", \"cwd\": \"~\"}}`\n\n\
+         5. `ssh_read_file` — `{{\"host\": \"user@host\", \"remote_path\": \"~/config.conf\"}}`\n\
+         6. `diff_files` — `{{\"local_path\": \"{diff_example}\", \"other_path\": \"~/other.conf\", \"remote_host\": \"user@host\"}}` (omit `remote_host` for two local files)\n\
+         7. `ssh_run` — `{{\"host\": \"user@host\", \"command\": \"uname -a\"}}`\n\
+         8. `run_shell` — `{{\"command\": \"{shell_example}\", \"cwd\": \"~\"}}`\n\n\
          Rules:\n\
-         - Always put arguments inside the `\"args\"` object. Example:\n\
-           <tool_call>\n\
-           {{\"tool\": \"run_shell\", \"args\": {{\"command\": \"wg show; ip -br link show\"}}}}\n\
-           </tool_call>\n\
+         - Always put arguments inside the `\"args\"` object.\n\
          - Never tell the user to run a command themselves when a tool can do it for you.\n\
          - Prefer dedicated tools (`find_largest_files`, `diff_files`, `ssh_read_file`, `read_file`) over raw `run_shell` when they fit.\n\
          - NEVER invent, guess, or fabricate command results! If a tool was blocked, rejected, or returned an error, tell the user honestly what failed instead of claiming a result.\n\
          - For diffs, present the result cleanly in a ```diff fenced code block plus a concise summary of key differences.\n\
-         - After receiving `<tool_result>`, either call another tool if needed or give the final answer."
+         - After receiving `<tool_result>`, either call another tool if needed or give the final answer.",
+        env.os_pretty, env.arch, env.desktop
     )
 }
 
@@ -210,7 +253,10 @@ pub fn format_tool_card_markdown(call: &ToolCall, status: &str, output: &str) ->
         "rejected" => ("✕", "Rejected"),
         _ => ("✕", "Failed"),
     };
-    let max_lines = if matches!(call.tool.as_str(), "diff_files" | "find_largest_files") {
+    let max_lines = if matches!(
+        call.tool.as_str(),
+        "diff_files" | "find_largest_files" | "get_weather" | "web_search" | "web_fetch"
+    ) {
         24
     } else {
         10
@@ -704,12 +750,58 @@ fn classify_single_segment(seg: &str) -> CommandRisk {
         "traceroute", "printenv", "echo", "printf", "journalctl", "dmesg", "md5sum",
         "sha256sum", "sha1sum", "b2sum", "cksum", "strings", "hexdump", "xxd", "od",
         "get-childitem", "get-content", "select-object", "sort-object", "measure-object",
+        "where-object", "format-table", "get-process", "get-service", "get-netipaddress",
+        "get-volume", "get-computerinfo", "ipconfig", "systeminfo", "tasklist",
+        "sw_vers", "sysctl", "diskutil",
     ];
     if READ_ONLY_BINS.contains(&prog.as_str()) {
         return CommandRisk::AutoAllow;
     }
 
     CommandRisk::NeedsApproval(format!("`{prog_raw}` may modify or delete system state"))
+}
+
+/// Evaluates [`ToolCall`] risk respecting explicit feature policies (`allow_system`, `allow_web`).
+pub fn classify_tool_call_with_policy(
+    call: &ToolCall,
+    allow_system: bool,
+    allow_web: bool,
+) -> CommandRisk {
+    if is_web_tool(&call.tool) {
+        if !allow_web {
+            return CommandRisk::Blocked(
+                "Live web browsing is disabled — enable Web Search (`Alt+W`) to allow live lookups"
+                    .into(),
+            );
+        }
+        return match call.tool.as_str() {
+            "get_weather" => CommandRisk::AutoAllow,
+            "web_search" => {
+                let q = arg_str(&call.args, &["query", "q", "search"]);
+                if q.trim().is_empty() {
+                    CommandRisk::Blocked("Missing `query` argument for web_search".into())
+                } else {
+                    CommandRisk::AutoAllow
+                }
+            }
+            "web_fetch" => {
+                let u = arg_str(&call.args, &["url", "uri", "href"]);
+                if let Err(e) = crate::web::validate_public_url(u) {
+                    CommandRisk::Blocked(format!("Blocked URL: {e}"))
+                } else {
+                    CommandRisk::AutoAllow
+                }
+            }
+            _ => CommandRisk::AutoAllow,
+        };
+    }
+    if !allow_system {
+        return CommandRisk::Blocked(
+            "System Agent Mode is disabled — toggle Agent Mode (`Alt+A`) to run local/SSH tools"
+                .into(),
+        );
+    }
+    classify_tool_call(call)
 }
 
 /// Evaluates the risk of a [`ToolCall`] before executing it.
@@ -804,6 +896,22 @@ pub fn summarize_tool_call(call: &ToolCall) -> String {
         "run_shell" => {
             let cmd = arg_str(&call.args, &["command", "cmd", "shell_command"]);
             cmd.to_string()
+        }
+        "get_weather" => {
+            let loc = arg_str(&call.args, &["location", "city", "place"]);
+            if loc.is_empty() {
+                "Weather (local)".to_string()
+            } else {
+                format!("Weather in {loc}")
+            }
+        }
+        "web_search" => {
+            let q = arg_str(&call.args, &["query", "q", "search"]);
+            format!("Search web: {q}")
+        }
+        "web_fetch" => {
+            let u = arg_str(&call.args, &["url", "uri", "href"]);
+            format!("Fetch {u}")
         }
         other => format!("Tool `{other}`"),
     }
@@ -1004,6 +1112,58 @@ pub async fn execute_tool_call(call: &ToolCall, ssh_password: Option<&str>) -> T
                 .and_then(|v| v.as_str())
                 .map(expand_local_path);
             run_local_shell(cmd, cwd.as_deref()).await
+        }
+        "get_weather" => {
+            let loc = arg_str(&call.args, &["location", "city", "place"]);
+            let client = reqwest::Client::new();
+            let arg = if loc.is_empty() { None } else { Some(loc) };
+            match crate::web::get_weather(&client, arg).await {
+                Ok(out) => ToolOutcome::Completed {
+                    ok: true,
+                    output: truncate_output(out),
+                },
+                Err(e) => ToolOutcome::Completed {
+                    ok: false,
+                    output: format!("Weather error: {e:#}"),
+                },
+            }
+        }
+        "web_search" => {
+            let q = arg_str(&call.args, &["query", "q", "search"]);
+            let max_results = call
+                .args
+                .get("max_results")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(5) as usize;
+            let client = reqwest::Client::new();
+            match crate::web::web_search(&client, q, max_results).await {
+                Ok(out) => ToolOutcome::Completed {
+                    ok: true,
+                    output: truncate_output(out),
+                },
+                Err(e) => ToolOutcome::Completed {
+                    ok: false,
+                    output: format!("Search error: {e:#}"),
+                },
+            }
+        }
+        "web_fetch" => {
+            let url = arg_str(&call.args, &["url", "uri", "href"]);
+            let max_chars = call
+                .args
+                .get("max_chars")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(8000) as usize;
+            match crate::web::web_fetch(url, max_chars).await {
+                Ok(out) => ToolOutcome::Completed {
+                    ok: true,
+                    output: truncate_output(out),
+                },
+                Err(e) => ToolOutcome::Completed {
+                    ok: false,
+                    output: format!("Fetch error: {e:#}"),
+                },
+            }
         }
         other => ToolOutcome::Completed {
             ok: false,
@@ -1561,5 +1721,39 @@ mod tests {
         let diff = compute_unified_diff("a.conf", "x=1\ny=2\n", "b.conf", "x=1\ny=3\n");
         assert!(diff.contains("-y=2"));
         assert!(diff.contains("+y=3"));
+    }
+
+    #[test]
+    fn web_tools_respect_policy_and_ssrf_boundaries() {
+        let weather = ToolCall {
+            tool: "get_weather".into(),
+            args: serde_json::json!({"location": "Tokyo"}),
+        };
+        assert_eq!(
+            classify_tool_call_with_policy(&weather, false, true),
+            CommandRisk::AutoAllow
+        );
+        assert!(matches!(
+            classify_tool_call_with_policy(&weather, true, false),
+            CommandRisk::Blocked(_)
+        ));
+
+        let ssrf_fetch = ToolCall {
+            tool: "web_fetch".into(),
+            args: serde_json::json!({"url": "http://127.0.0.1:9000/"}),
+        };
+        assert!(matches!(
+            classify_tool_call_with_policy(&ssrf_fetch, true, true),
+            CommandRisk::Blocked(_)
+        ));
+
+        let local_shell = ToolCall {
+            tool: "run_shell".into(),
+            args: serde_json::json!({"command": "ls"}),
+        };
+        assert!(matches!(
+            classify_tool_call_with_policy(&local_shell, false, true),
+            CommandRisk::Blocked(_)
+        ));
     }
 }

@@ -10,6 +10,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.21.0] - 2026-12-12
+
+Live Web Browsing Integrity, Cumulative Multi-Version Changelogs, Intelligent OS Context Engine, Cloud Architecture Blueprint & End-to-End UX Audit.
+
+### Added
+- **Live Web Browsing & Weather (`src/web.rs`, `src/agent.rs`, `src/daemon.rs`, `src/preview.rs`)**:
+  - Added zero-API-key live tools `get_weather` (`wttr.in/?format=j1` with Open-Meteo geocoding/forecast fallback), `web_search` (DuckDuckGo HTML search with `uddg=` unwrapping + Wikipedia OpenSearch fallback), and `web_fetch` (1 MiB capped fetch converted to readable Markdown with `<noscript>`/`<svg>` stripping).
+  - Enforced SSRF validation (`validate_public_url`, `validate_public_url_dns`, `is_public_ip`) blocking loopback, RFC1918 private networks, link-local/cloud-metadata (`169.254.169.254`), CGNAT, ULA, and multi-hop redirect targets to private IPs.
+  - Auto-allowed read-only web tools (`classify_tool_call_with_policy`) whenever `web_search_enabled` is on (default `true`), independent of System Agent Mode.
+  - Added stateful `ToolTagStreamFilter` holdback buffer in `src/daemon.rs` to stop split `<tool_call>` tags from leaking into live SSE deltas, live step progress broadcasts, and a max-step exhaustion notice (`MAX_AGENT_STEPS`).
+- **Intelligent OS & Environment Context Engine (`src/context.rs`, `src/storage/config.rs`, `src/ui/native_chat.rs`, `src/bin/hyprpilot-tui.rs`)**:
+  - Added `OnceLock`-cached `detect_environment()` capturing OS/distro, desktop environment, shell, package managers (`pacman`, `apt`, `brew`, `winget`, `choco`, etc.), dev tools, and local date/time/timezone.
+  - Built layered `build_system_prompt()` so Windows/macOS prompts never receive Arch Linux instructions, added OS-aware Quick Mode labels (`Windows Quick` / `macOS Quick` / `Linux Quick`), OS-tailored Welcome suggestions, and specialized `agent_system_prompt_for(env)` + PowerShell/macOS read-only commands (`READ_ONLY_BINS`).
+  - Added `web_search_enabled` (default `true`) and `smart_context` (default `true`) config settings with live GUI composer `Web` toggle (`web_btn` / `Alt+W`), TUI `:web` / `Alt+W` / clickable `[Web:ON/OFF]` badge, and immediate Settings toggles.
+- **Cumulative Multi-Version Update Changelogs (`src/updater.rs`, `src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`)**:
+  - Updated `src/updater.rs` to query GitHub Releases list (`/releases?per_page=30`), aggregate every intermediate non-draft/non-prerelease version skipped since `APP_VERSION` (e.g., `v0.14.0 → v0.21.0`), enrich from `CHANGELOG.md` ranges, and surface clear HTTP 403 rate-limit guidance.
+  - Added in-app scrollable Markdown `"What's New"` dialog in GUI (`show_whats_new_dialog`, banner `"What's New"` button, and clickable update pills) and scrollable `Modal::Update` (`j`/`k`/`PgUp`/`PgDn`/mouse wheel) in TUI.
+- **UX Audit & Cloud Server Blueprint (`.ai/UX_CHECKLIST.md`, `.ai/CLOUD_SERVER_ARCHITECTURE.md`, `.ai/README.md`)**:
+  - Conducted a full user-story UX audit across 6 end-to-end journeys, recorded prioritized acceptance items in `.ai/UX_CHECKLIST.md`, and documented a `$0/mo` Cloudflare Workers + D1 + R2 analytics/sync server design (plus self-host `axum`/Turso option) in `.ai/CLOUD_SERVER_ARCHITECTURE.md`.
+
+### Fixed
+- **Default Fallback Model IDs (`src/storage/config.rs`)**: Updated `DEFAULT_ANTHROPIC_MODEL` to `"claude-haiku-4-5"` and `DEFAULT_GEMINI_MODEL` to `"gemini-2.5-flash"` so first-run requests work before model discovery completes.
+- **PDF Attachment Multi-Page Extraction (`src/attachments.rs`, `src/preview.rs`)**: Replaced `extract_pdf_text(path, Some(10))` (which extracted only page 10) with `extract_pdf_text_range(path, 1, 10)` and an empty-text guard for image-only/scanned PDFs.
+- **Clean Base64 Prompt Stripping (`src/storage/db.rs`, `src/ui/native_chat.rs`, `src/bin/hyprpilot-tui.rs`)**: Used `extract_prompt_parts()` in `derive_title_from_prompt()`, user copy actions, and Edit/Branch loaders so inline `<!-- hyprpilot-img:... -->` payloads never leak into titles, clipboard copies, or branch editors.
+- **Composer Send Sensitivity & TUI Retry UX (`src/ui/native_chat.rs`, `src/bin/hyprpilot-tui.rs`)**: Centralized attachment-aware `update_send_sensitivity()` in GUI, allowed attachment-only Enter sends in TUI, and added TUI `Ctrl+Shift+R` / Normal `R` / `:retry` / `:regen` + error-card retry hints.
+- **Settings Persistence & Update Restart Race (`src/ui/settings.rs`, `src/ui/window.rs`)**: Prevented `connect_close_request` from reverting `linux_quick_mode` with stale values and removed `socket_path()` cleanly before spawning the updated binary on `"Restart Now"`.
+
+---
+
 ## [0.20.0] - 2026-12-12
 
 Cross-Surface Visual Overhaul (GTK4/Libadwaita GUI & Ratatui TUI) & Collapsible Claude Code Tool Cards.

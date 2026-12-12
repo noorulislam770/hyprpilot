@@ -1580,6 +1580,12 @@ menubutton.hypr-header-action > button:focus-visible,
   border-color: rgba(194, 89, 54, 0.45);
 }
 
+.hypr-web-chip:checked {
+  background-color: rgba(27, 93, 140, 0.14);
+  color: #1B5D8C;
+  border-color: rgba(27, 93, 140, 0.45);
+}
+
 .hypr-agent-banner {
   background-color: #fffbeb;
   border: 1px solid rgba(180, 83, 9, 0.35);

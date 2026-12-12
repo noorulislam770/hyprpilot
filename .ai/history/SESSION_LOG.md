@@ -4,6 +4,15 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.21.0` — Live Web Browsing, Cumulative Update Changelogs, Smart OS Context & UX Audit (2026-12-12, Antigravity)
+
+- **Live Web Browsing Integrity (`src/web.rs`, `src/agent.rs`, `src/daemon.rs`, `src/preview.rs`)**: Added zero-API-key `get_weather` (`wttr.in` + Open-Meteo fallback), `web_search` (DuckDuckGo HTML + Wikipedia fallback), and SSRF-safe `web_fetch` (blocking loopback/RFC1918/link-local/metadata/CGNAT + redirect checks + 1 MiB cap + `<noscript>`/`<svg>`-stripped Markdown). Auto-allowed read-only web tools via `classify_tool_call_with_policy`, replaced raw chunk matching with stateful `ToolTagStreamFilter` holdback buffering, and added live step progress + max-step exhaustion notices.
+- **Intelligent OS Context Engine (`src/context.rs`, `src/storage/config.rs`, `src/ui/native_chat.rs`, `src/bin/hyprpilot-tui.rs`)**: Added `OnceLock`-cached `detect_environment()` + `build_system_prompt()`, OS-aware Quick Mode labels (`Windows Quick` / `macOS Quick` / `Linux Quick`), OS-tailored welcome chips and `agent_system_prompt_for(env)` + PowerShell/macOS `READ_ONLY_BINS`, plus `web_search_enabled` / `smart_context` config flags and `Alt+W` / `:web` toggles.
+- **Cumulative Multi-Version Changelogs (`src/updater.rs`, `src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`)**: Queried `/releases?per_page=30` to aggregate every skipped release between `APP_VERSION` and latest (with `CHANGELOG.md` range fallback and HTTP 403 rate-limit guidance), rendered inside a scrollable GUI `"What's New"` dialog and scrollable TUI `Modal::Update`.
+- **UX Audit, P0 Fixes & Cloud Blueprint (`.ai/UX_CHECKLIST.md`, `.ai/CLOUD_SERVER_ARCHITECTURE.md`)**: Audited 6 end-to-end journeys (14 P0 / 18 P1 / 8 P2), fixed default Anthropic/Gemini fallback models, PDF page `1..=10` extraction (`extract_pdf_text_range`), base64 image stripping in titles/copy/edit-branch, TUI retry hints (`Ctrl+Shift+R` / `R` / `:retry`), attachment-aware send sensitivity, Settings `connect_close_request` toggle preservation, and `"Restart Now"` IPC socket cleanup.
+
+---
+
 ## `v0.20.0` — Cross-Surface Visual Overhaul & Collapsible Claude Tool Cards (2026-12-12, Antigravity)
 
 - **Design Audit**: Ran 3 parallel Design Director audits (GUI Visual Director, GUI Modals/Components Designer, TUI Visual Director) anchored by live `gui_before.png` screenshot inspection.

@@ -8,7 +8,7 @@ pub const DEFAULT_TOGGLE_HOTKEY: &str = "ALT + SPACE";
 pub const DEFAULT_TUI_TOGGLE_HOTKEY: &str = "ALT + SHIFT + SPACE";
 
 pub const LINUX_QUICK_SYSTEM_PROMPT: &str = "\
-You are HyprPilot, a concise AI assistant running on Arch Linux (Hyprland). \
+You are HyprPilot, a concise AI assistant running on Linux. \
 Prefer direct, accurate answers with copyable shell commands when relevant. \
 Keep explanations brief unless the user asks for details.";
 
@@ -130,6 +130,8 @@ pub struct AppConfig {
     pub active_portal_id: String,
     pub linux_quick_mode: bool,
     pub agent_mode: bool,
+    pub web_search_enabled: bool,
+    pub smart_context: bool,
     pub hide_on_escape: bool,
     pub theme_mode: String,
     pub tui_preview_side: String,
@@ -150,6 +152,8 @@ impl Default for AppConfig {
             active_portal_id: "chatgpt".to_string(),
             linux_quick_mode: true,
             agent_mode: false,
+            web_search_enabled: true,
+            smart_context: true,
             hide_on_escape: false,
             theme_mode: "system".to_string(),
             tui_preview_side: "right".to_string(),
@@ -164,8 +168,8 @@ impl Default for AppConfig {
 
 /// Fallback model IDs, used for the seeded providers and for a provider whose `model` is blank.
 /// "Fetch models" in Settings replaces them with the provider's live list.
-pub const DEFAULT_ANTHROPIC_MODEL: &str = "claude-opus-5-5";
-pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.8-flash";
+pub const DEFAULT_ANTHROPIC_MODEL: &str = "claude-haiku-4-5";
+pub const DEFAULT_GEMINI_MODEL: &str = "gemini-2.5-flash";
 pub const DEFAULT_OPENAI_MODEL: &str = "gpt-4o-mini";
 
 pub fn default_providers() -> Vec<ProviderProfile> {
@@ -513,14 +517,7 @@ impl AppConfig {
     }
 
     pub fn effective_system_prompt(&self) -> Option<String> {
-        let custom = self.custom_system_prompt.trim();
-        if !custom.is_empty() {
-            return Some(custom.to_string());
-        }
-        if self.linux_quick_mode {
-            return Some(LINUX_QUICK_SYSTEM_PROMPT.to_string());
-        }
-        None
+        crate::context::build_system_prompt(self, crate::context::detect_environment(), None)
     }
 }
 

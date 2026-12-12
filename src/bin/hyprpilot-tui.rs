@@ -286,6 +286,7 @@ struct SessionSnapshot {
     model: String,
     linux_quick_mode: bool,
     agent_mode: bool,
+    web_search_enabled: bool,
     preview_side: String,
     pane_ratios: [u16; 3],
     keybinds: TuiKeybinds,
@@ -429,6 +430,7 @@ enum MouseAction {
     OpenModel,
     OpenApiKeys,
     ToggleLinux,
+    ToggleWeb,
     ToggleAgent,
     TogglePreview,
     SwapSide,
@@ -643,6 +645,7 @@ enum Modal {
     },
     Update {
         state: UpdateModalState,
+        scroll: u16,
     },
     ApiKeys {
         list_state: ListState,
@@ -841,6 +844,7 @@ impl TuiClient {
             model: "-".into(),
             linux_quick_mode: true,
             agent_mode: false,
+            web_search_enabled: true,
             preview_side: "right".into(),
             pane_ratios: [20, 60, 20],
             keybinds: TuiKeybinds::default(),
@@ -961,6 +965,7 @@ impl TuiClient {
         if manual {
             self.modal = Modal::Update {
                 state: UpdateModalState::Checking,
+                scroll: 0,
             };
         }
         let (tx, rx) = std::sync::mpsc::channel();
@@ -977,6 +982,7 @@ impl TuiClient {
                 version: info.latest_version.clone(),
                 progress: format!("Downloading {}...", info.tag_name),
             },
+            scroll: 0,
         };
         let (tx, rx) = std::sync::mpsc::channel();
         self.update_rx = Some(rx);
@@ -1014,13 +1020,14 @@ impl TuiClient {
                     hyprpilot::updater::UpdateCheckResult::UpdateAvailable(info),
                 )) => {
                     self.local_notice = Some(format!(
-                        "Update {} available — run :update to install",
+                        "Update {} available — run :update to inspect What's New & install",
                         info.tag_name
                     ));
                     self.available_update = Some(info.clone());
                     if matches!(self.modal, Modal::Update { .. }) {
                         self.modal = Modal::Update {
                             state: UpdateModalState::Available(info),
+                            scroll: 0,
                         };
                     }
                 }
@@ -1036,6 +1043,7 @@ impl TuiClient {
                                 current: current_version,
                                 latest: latest_version,
                             },
+                            scroll: 0,
                         };
                     } else if self.update_check_manual {
                         self.local_notice = Some(format!(
@@ -1047,6 +1055,7 @@ impl TuiClient {
                     if matches!(self.modal, Modal::Update { .. }) {
                         self.modal = Modal::Update {
                             state: UpdateModalState::Error(err),
+                            scroll: 0,
                         };
                     } else if self.update_check_manual {
                         self.local_notice = Some(format!("Update check failed: {err}"));
@@ -1055,6 +1064,7 @@ impl TuiClient {
                 TuiUpdateEvent::InstallProgress(progress) => {
                     if let Modal::Update {
                         state: UpdateModalState::Installing { progress: p, .. },
+                        ..
                     } = &mut self.modal
                     {
                         *p = progress;
@@ -1076,11 +1086,13 @@ impl TuiClient {
                             install_dir: outcome.install_dir.display().to_string(),
                             bin_path,
                         },
+                        scroll: 0,
                     };
                 }
                 TuiUpdateEvent::InstallFinished(Err(err)) => {
                     self.modal = Modal::Update {
                         state: UpdateModalState::Error(err),
+                        scroll: 0,
                     };
                 }
             }
@@ -1175,6 +1187,7 @@ impl TuiClient {
                     self.snap.model = gs.model;
                     self.snap.linux_quick_mode = gs.linux_quick_mode;
                     self.snap.agent_mode = gs.agent_mode;
+                    self.snap.web_search_enabled = gs.web_search_enabled;
                     self.refresh_configured_providers();
                     if let Some(req) = gs.pending_agent_prompt {
                         let already_open = matches!(
@@ -1517,6 +1530,7 @@ impl TuiClient {
             MouseAction::OpenModel => self.open_model_modal(),
             MouseAction::OpenApiKeys => self.open_api_keys_modal(),
             MouseAction::ToggleLinux => self.send_cmd(DaemonCmd::ToggleLinuxQuick),
+            MouseAction::ToggleWeb => self.send_cmd(DaemonCmd::ToggleWebSearch),
             MouseAction::ToggleAgent => self.send_cmd(DaemonCmd::ToggleAgentMode),
             MouseAction::TogglePreview => self.toggle_artifact_preview(),
             MouseAction::SwapSide => {
@@ -1557,7 +1571,10 @@ impl TuiClient {
                     self.restart_after_update = Some(bin_path);
                     self.should_quit = true;
                 } else if let Some(info) = self.available_update.clone() {
-                    self.start_update_install(info);
+                    self.modal = Modal::Update {
+                        state: UpdateModalState::Available(info),
+                        scroll: 0,
+                    };
                 } else {
                     self.start_update_check(true);
                 }
@@ -2232,6 +2249,7 @@ impl TuiClient {
                 KeyCode::Char('g') => self.open_history_modal(),
                 KeyCode::Char('o') => self.open_markdown_picker(),
                 KeyCode::Char('e') => self.toggle_artifact_preview(),
+                KeyCode::Char('R') => self.regenerate_last(),
                 KeyCode::Char('r') => self.send_cmd(DaemonCmd::FetchModels),
                 KeyCode::Char('n') => {
                     self.scroll_offset = 0;
@@ -2275,6 +2293,9 @@ impl TuiClient {
             match code {
                 KeyCode::Char('a') => {
                     self.send_cmd(DaemonCmd::ToggleAgentMode);
+                }
+                KeyCode::Char('w') => {
+                    self.send_cmd(DaemonCmd::ToggleWebSearch);
                 }
                 KeyCode::Char('1') => {
                     self.vim_mode = VimMode::Normal;
@@ -2390,10 +2411,15 @@ impl TuiClient {
             }
             KeyCode::Enter => {
                 let prompt = self.input.trim().to_string();
-                if !prompt.is_empty() && !self.snap.streaming && !self.pending_send {
+                if (!prompt.is_empty() || !self.pending_attachments.is_empty())
+                    && !self.snap.streaming
+                    && !self.pending_send
+                {
                     self.pending_send = true;
                     self.conn.pending_since = Some(std::time::Instant::now());
-                    if self.prompt_history.last().map(String::as_str) != Some(prompt.as_str()) {
+                    if !prompt.is_empty()
+                        && self.prompt_history.last().map(String::as_str) != Some(prompt.as_str())
+                    {
                         self.prompt_history.push(prompt.clone());
                         if self.prompt_history.len() > 50 {
                             self.prompt_history.remove(0);
@@ -2402,21 +2428,21 @@ impl TuiClient {
                     self.clear_input();
                     self.auto_scroll = true;
                     let cid = self.snap.active_conversation_id;
+                    let full_prompt = if self.pending_attachments.is_empty() {
+                        prompt
+                    } else {
+                        let atts = std::mem::take(&mut self.pending_attachments);
+                        hyprpilot::attachments::compose_prompt_with_attachments(&prompt, &atts)
+                    };
                     match self.branch_target.take() {
                         Some((bcid, keep)) if Some(bcid) == cid => {
                             self.send_cmd(DaemonCmd::BranchFrom {
                                 conversation_id: bcid,
                                 keep_messages: keep,
-                                prompt,
+                                prompt: full_prompt,
                             });
                         }
                         _ => {
-                            let full_prompt = if self.pending_attachments.is_empty() {
-                                prompt
-                            } else {
-                                let atts = std::mem::take(&mut self.pending_attachments);
-                                hyprpilot::attachments::compose_prompt_with_attachments(&prompt, &atts)
-                            };
                             self.send_cmd(DaemonCmd::SendPrompt {
                                 conversation_id: cid,
                                 prompt: full_prompt,
@@ -2553,6 +2579,7 @@ impl TuiClient {
                 self.focus = FocusPane::Chat;
                 self.vim_mode = VimMode::Insert;
             }
+            KeyCode::Char('R') => self.regenerate_last(),
             KeyCode::Char('?') | KeyCode::F(1) => self.trigger_mouse_action(MouseAction::OpenHelp),
             KeyCode::F(6) | KeyCode::Tab => {
                 self.focus = match self.focus {
@@ -2844,7 +2871,14 @@ impl TuiClient {
                 let prompts: Vec<(usize, String)> = user_idx
                     .iter()
                     .enumerate()
-                    .map(|(i, &mi)| (i + 1, self.snap.messages[mi].content.clone()))
+                    .map(|(i, &mi)| {
+                        (
+                            i + 1,
+                            hyprpilot::attachments::format_prompt_for_display(
+                                &self.snap.messages[mi].content,
+                            ),
+                        )
+                    })
                     .collect();
                 let mut list_state = ListState::default();
                 list_state.select(Some(prompts.len() - 1));
@@ -2865,7 +2899,19 @@ impl TuiClient {
             ));
             return;
         };
-        let text = self.snap.messages[msg_i].content.clone();
+        let parsed = hyprpilot::attachments::extract_prompt_parts(&self.snap.messages[msg_i].content);
+        let text = parsed.text;
+        self.pending_attachments = parsed
+            .images
+            .into_iter()
+            .map(|img| hyprpilot::attachments::Attachment {
+                filename: img.filename,
+                kind: hyprpilot::attachments::AttachmentKind::Image {
+                    mime_type: img.mime_type,
+                    base64: img.base64,
+                },
+            })
+            .collect();
         // Only user/assistant rows are stored; local error rows must not shift the count.
         let keep = self.snap.messages[..msg_i]
             .iter()
@@ -2878,6 +2924,28 @@ impl TuiClient {
         self.focus = FocusPane::Chat;
         self.local_notice =
             Some(format!("Editing prompt {n} — Enter sends it as a new branch (Esc to keep editing)"));
+    }
+
+    fn regenerate_last(&mut self) {
+        if self.snap.streaming || self.pending_send {
+            self.local_notice = Some("Already streaming — press Ctrl+X to stop first".into());
+            return;
+        }
+        let Some(cid) = self.snap.active_conversation_id else {
+            self.local_notice = Some("Open a conversation first to retry/regenerate".into());
+            return;
+        };
+        if !self.snap.messages.iter().any(|m| m.role == "user") {
+            self.local_notice = Some("No prompt in this chat to retry".into());
+            return;
+        }
+        self.auto_scroll = true;
+        self.pending_send = true;
+        self.conn.pending_since = Some(std::time::Instant::now());
+        self.send_cmd(DaemonCmd::RegenerateLast {
+            conversation_id: cid,
+        });
+        self.local_notice = Some("Retrying last prompt...".into());
     }
 
     fn execute_vim_command(&mut self, raw: &str) {
@@ -2993,6 +3061,12 @@ impl TuiClient {
             }
             "agent" => {
                 self.send_cmd(DaemonCmd::ToggleAgentMode);
+            }
+            "web" => {
+                self.send_cmd(DaemonCmd::ToggleWebSearch);
+            }
+            "retry" | "regen" | "regenerate" => {
+                self.regenerate_last();
             }
             "keys" | "apikey" | "apikeys" | "key" => {
                 self.open_api_keys_modal();
@@ -3117,6 +3191,7 @@ impl TuiClient {
                 if let Some(info) = self.available_update.clone() {
                     self.modal = Modal::Update {
                         state: UpdateModalState::Available(info),
+                        scroll: 0,
                     };
                 } else {
                     self.start_update_check(true);
@@ -3696,25 +3771,47 @@ impl TuiClient {
             return;
         }
 
-        if matches!(self.modal, Modal::Update { .. }) {
-            let action = match (&self.modal, code) {
-                (_, KeyCode::Esc | KeyCode::Char('q')) => Some(0u8),
-                (Modal::Update { state: UpdateModalState::Available(info) }, KeyCode::Enter | KeyCode::Char('y')) => {
-                    let info = info.clone();
-                    self.start_update_install(info);
-                    return;
+        if let Modal::Update { state, scroll } = &mut self.modal {
+            match code {
+                KeyCode::Esc | KeyCode::Char('q') => {
+                    self.modal = Modal::None;
                 }
-                (Modal::Update { state: UpdateModalState::Installed { bin_path, .. } }, KeyCode::Char('r') | KeyCode::Enter) => {
-                    self.restart_after_update = Some(bin_path.clone());
-                    self.should_quit = true;
-                    return;
+                KeyCode::Enter | KeyCode::Char('y') => {
+                    if let UpdateModalState::Available(info) = state {
+                        let info = info.clone();
+                        self.start_update_install(info);
+                    } else if let UpdateModalState::Installed { bin_path, .. } = state {
+                        self.restart_after_update = Some(bin_path.clone());
+                        self.should_quit = true;
+                    }
                 }
-                (_, KeyCode::Char('c')) => Some(1u8),
-                _ => None,
-            };
-            match action {
-                Some(0) => self.modal = Modal::None,
-                Some(1) => self.start_update_check(true),
+                KeyCode::Char('r') => {
+                    if let UpdateModalState::Installed { bin_path, .. } = state {
+                        self.restart_after_update = Some(bin_path.clone());
+                        self.should_quit = true;
+                    }
+                }
+                KeyCode::Char('c') => {
+                    self.start_update_check(true);
+                }
+                KeyCode::Down | KeyCode::Char('j') => {
+                    *scroll = scroll.saturating_add(1).min(self.modal_max_scroll);
+                }
+                KeyCode::Up | KeyCode::Char('k') => {
+                    *scroll = scroll.saturating_sub(1);
+                }
+                KeyCode::PageDown => {
+                    *scroll = scroll.saturating_add(8).min(self.modal_max_scroll);
+                }
+                KeyCode::PageUp => {
+                    *scroll = scroll.saturating_sub(8);
+                }
+                KeyCode::Home | KeyCode::Char('g') => {
+                    *scroll = 0;
+                }
+                KeyCode::End | KeyCode::Char('G') => {
+                    *scroll = self.modal_max_scroll;
+                }
                 _ => {}
             }
             return;
@@ -5231,19 +5328,35 @@ impl TuiClient {
                 .add_modifier(Modifier::BOLD),
         );
 
-        let brand_text = if chunks[0].width < 92 {
+        let compact_hdr = chunks[0].width < 96;
+        let brand_text = if compact_hdr {
             " ✦ "
         } else {
             " ✦ HyprPilot "
         };
-        let linux_text = if self.snap.linux_quick_mode {
-            " Linux:ON "
+        let quick_short = hyprpilot::context::quick_mode_short_label(
+            hyprpilot::context::detect_environment(),
+        );
+        let linux_text = if compact_hdr {
+            if self.snap.linux_quick_mode {
+                format!(
+                    " {}:ON ",
+                    if quick_short == "Linux" { "Lnx" } else { quick_short }
+                )
+            } else {
+                format!(
+                    " {}:OFF ",
+                    if quick_short == "Linux" { "Lnx" } else { quick_short }
+                )
+            }
+        } else if self.snap.linux_quick_mode {
+            format!(" {quick_short}:ON ")
         } else {
-            " Linux:OFF "
+            format!(" {quick_short}:OFF ")
         };
         let linux_badge = if self.snap.linux_quick_mode {
             Span::styled(
-                linux_text,
+                linux_text.clone(),
                 Style::default()
                     .bg(theme::BG_COPY_PILL)
                     .fg(theme::ACCENT_OK)
@@ -5251,14 +5364,42 @@ impl TuiClient {
             )
         } else {
             Span::styled(
-                linux_text,
+                linux_text.clone(),
                 Style::default()
                     .bg(theme::BG_CHIP_LABEL)
                     .fg(theme::TEXT_MUTED),
             )
         };
 
-        let agent_text = if self.snap.agent_mode {
+        let web_text = if self.snap.web_search_enabled {
+            " Web:ON "
+        } else {
+            " Web:OFF "
+        };
+        let web_badge = if self.snap.web_search_enabled {
+            Span::styled(
+                web_text,
+                Style::default()
+                    .bg(theme::BG_BADGE_INFO)
+                    .fg(theme::ACCENT_PRIMARY)
+                    .add_modifier(Modifier::BOLD),
+            )
+        } else {
+            Span::styled(
+                web_text,
+                Style::default()
+                    .bg(theme::BG_CHIP_LABEL)
+                    .fg(theme::TEXT_MUTED),
+            )
+        };
+
+        let agent_text = if compact_hdr {
+            if self.snap.agent_mode {
+                " Agt:ON "
+            } else {
+                " Agt:OFF "
+            }
+        } else if self.snap.agent_mode {
             " Agent:ON "
         } else {
             " Agent:OFF "
@@ -5293,7 +5434,7 @@ impl TuiClient {
         };
 
         let inner_hdr_w = chunks[0].width as usize;
-        let prov_budget = if chunks[0].width < 85 { 14 } else { 20 };
+        let prov_budget = if compact_hdr { 10 } else { 20 };
         let prov_name = truncate_ellipsis(&self.snap.provider_name, prov_budget);
         let prov_text = format!(" {prov_name} ");
 
@@ -5304,6 +5445,8 @@ impl TuiClient {
             + prov_text.width()
             + 1
             + linux_text.width()
+            + 1
+            + web_text.width()
             + 1
             + agent_text.width()
             + if bg_text.is_empty() {
@@ -5366,6 +5509,7 @@ impl TuiClient {
         push_hdr_hitbox(prov_text.width(), Some(MouseAction::OpenProvider));
         push_hdr_hitbox(model_text.width(), Some(MouseAction::OpenModel));
         push_hdr_hitbox(linux_text.width(), Some(MouseAction::ToggleLinux));
+        push_hdr_hitbox(web_text.width(), Some(MouseAction::ToggleWeb));
         push_hdr_hitbox(agent_text.width(), Some(MouseAction::ToggleAgent));
         if !bg_text.is_empty() {
             push_hdr_hitbox(bg_text.width(), Some(MouseAction::OpenHistory));
@@ -5418,6 +5562,8 @@ impl TuiClient {
             ),
             Span::raw(" "),
             linux_badge,
+            Span::raw(" "),
+            web_badge,
             Span::raw(" "),
             agent_badge,
         ];
@@ -6907,13 +7053,27 @@ impl TuiClient {
                     ],
                 );
             }
-            Modal::Update { state } => {
-                let area = centered_rect(72, 55, frame.area());
+            Modal::Update { state, scroll } => {
+                let area = centered_rect(82, 78, frame.area());
                 self.last_modal_rect = Some(area);
+                let title_str = match state {
+                    UpdateModalState::Available(info) if info.skipped_releases.len() > 1 => {
+                        format!(
+                            " What's New: v{} → {} ({} releases) ",
+                            info.current_version,
+                            info.tag_name,
+                            info.skipped_releases.len()
+                        )
+                    }
+                    UpdateModalState::Available(info) => {
+                        format!(" What's New in {} ", info.tag_name)
+                    }
+                    _ => " HyprPilot Updater ".to_string(),
+                };
                 let inner = render_modal_shell(
                     frame,
                     area,
-                    " HyprPilot Updater ",
+                    &title_str,
                     theme::BORDER_ACTIVE,
                     theme::ACCENT_BRAND,
                 );
@@ -6929,6 +7089,7 @@ impl TuiClient {
                     ])
                     .split(inner);
 
+                let body_w = parts[0].width.saturating_sub(2).max(24) as usize;
                 let (body_lines, footer_hints): (Vec<Line<'static>>, &[(&str, &str)]) = match state
                 {
                     UpdateModalState::Checking => (
@@ -6939,7 +7100,7 @@ impl TuiClient {
                                 Style::default().fg(theme::TEXT_SECONDARY),
                             )),
                             Line::from(Span::styled(
-                                "  Checking GitHub Releases for updates...",
+                                "  Checking GitHub Releases & changelog history...",
                                 Style::default()
                                     .fg(theme::ACCENT_PRIMARY)
                                     .add_modifier(Modifier::BOLD),
@@ -6981,23 +7142,27 @@ impl TuiClient {
                             )),
                             Line::from(""),
                         ];
-                        if !info.release_notes.is_empty() {
-                            ls.push(Line::from(Span::styled(
-                                "  Release Notes:",
-                                Style::default()
-                                    .fg(theme::TEXT_PRIMARY)
-                                    .add_modifier(Modifier::BOLD),
-                            )));
-                            for note_line in info.release_notes.lines().take(10) {
-                                ls.push(Line::from(Span::styled(
-                                    format!("  {note_line}"),
-                                    Style::default().fg(theme::TEXT_SECONDARY),
-                                )));
-                            }
+                        let notes_md = if !info.cumulative_changelog.trim().is_empty() {
+                            info.cumulative_changelog.as_str()
+                        } else {
+                            info.release_notes.as_str()
+                        };
+                        if !notes_md.trim().is_empty() {
+                            let rendered = hyprpilot::markdown::render_markdown_lines(
+                                notes_md,
+                                Some(Span::raw("  ")),
+                                body_w,
+                            );
+                            ls.extend(rendered);
                         }
                         (
-                            ls,
-                            &[("Enter / y", "Download & Install"), ("c", "Re-check"), ("Esc", "Cancel")],
+                            prewrap_lines(ls, body_w),
+                            &[
+                                ("Enter/y", "Install"),
+                                ("j/k", "Scroll"),
+                                ("c", "Re-check"),
+                                ("Esc", "Cancel"),
+                            ],
                         )
                     }
                     UpdateModalState::Installing { version, progress } => (
@@ -7060,9 +7225,21 @@ impl TuiClient {
                     ),
                 };
 
+                let total_rows = body_lines.len();
+                self.modal_max_scroll =
+                    u16::try_from(total_rows).unwrap_or(u16::MAX).saturating_sub(parts[0].height);
+                *scroll = (*scroll).min(self.modal_max_scroll);
                 frame.render_widget(
-                    Paragraph::new(body_lines).wrap(Wrap { trim: false }),
+                    Paragraph::new(body_lines).scroll((*scroll, 0)),
                     parts[0],
+                );
+                render_inner_scrollbar(
+                    frame,
+                    parts[0],
+                    total_rows,
+                    parts[0].height as usize,
+                    *scroll as usize,
+                    theme::SCROLL_THUMB,
                 );
                 render_modal_footer(frame, parts[1], parts[2], footer_hints);
             }
@@ -7911,6 +8088,18 @@ fn render_styled_message(
                 Style::default().fg(theme::ACCENT_ERR),
             )));
         }
+        out.push(Line::from(vec![
+            Span::styled(
+                " ┃ ",
+                Style::default()
+                    .fg(theme::ACCENT_BRAND)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                "Press R (or :retry) to retry this request",
+                Style::default().fg(theme::TEXT_MUTED),
+            ),
+        ]));
         out.push(Line::from(""));
         return;
     }
@@ -8570,6 +8759,7 @@ mod tests {
             model: "test-model".into(),
             linux_quick_mode: true,
             agent_mode: false,
+            web_search_enabled: true,
             preview_side: "right".into(),
             pane_ratios: [20, 60, 20],
             keybinds: TuiKeybinds::default(),
@@ -9005,6 +9195,26 @@ mod tests {
                 anchor: Some(0),
                 scroll: 0,
             },
+            Modal::Update {
+                state: UpdateModalState::Available(hyprpilot::updater::UpdateInfo {
+                    current_version: "0.14.0".into(),
+                    latest_version: "0.21.0".into(),
+                    tag_name: "v0.21.0".into(),
+                    release_url: "https://github.com/noorulislam770/hyprpilot/releases/tag/v0.21.0".into(),
+                    release_notes: "- Live Web Browsing".into(),
+                    skipped_releases: vec![hyprpilot::updater::ReleaseNoteEntry {
+                        tag_name: "v0.21.0".into(),
+                        version: "0.21.0".into(),
+                        published_at: "2026-12-12T03:00:00Z".into(),
+                        body: "- Live Web Browsing".into(),
+                    }],
+                    cumulative_changelog: "## v0.21.0\n- Live Web Browsing\n\n## v0.20.0\n- Visual Overhaul".into(),
+                    tarball_url: None,
+                    tarball_name: None,
+                    checksums_url: None,
+                }),
+                scroll: 0,
+            },
         ];
         for m in modals {
             client.modal = m;
@@ -9027,6 +9237,8 @@ mod tests {
             model: "test-model".into(),
             linux_quick_mode: false,
             agent_mode: false,
+            web_search_enabled: false,
+            smart_context: false,
             pending_agent_prompt: None,
             providers: Vec::new(),
             models: Vec::new(),

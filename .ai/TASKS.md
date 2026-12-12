@@ -1,11 +1,13 @@
 # Active Tasks & Roadmap
 
-## Current Status (`v0.20.0` released)
+## Current Status (`v0.21.0` released)
 - [x] **Cycle 1–3 Fixes** committed (`5cc8e28`) across backend daemon, TUI, Markdown, and GTK4 GUI
 - [x] **Maintainer Docs** verified (`./scripts/docs.sh check`)
 - [x] **Live QA** verified (`--self-test`, live PTY `hyprpilot-tui`, multi-client `hyprpilotd` probe)
 - [x] **`.ai/` Workspace**, `CHANGELOG.md`, versioning + `--version` flags, and GitHub Release pipeline
-- [x] **Releases** `v0.2.0` – `v0.19.2`, plus **`v0.20.0`** (GUI & TUI Design Overhaul: bundled symbolic icons, collapsible Claude-style tool cards & unified diffs, compact composer, Preview/Portal/Settings polish, TUI surface hierarchy + separated sidebar cards + elevated modals + clean base64 attachment rendering)
+- [x] **Releases** `v0.2.0` – `v0.20.0`, plus **`v0.21.0`** (Live web browsing integrity `get_weather`/`web_search`/`web_fetch` with SSRF guard + `ToolTagStreamFilter`, cumulative multi-version `"What's New"` updater in GUI & TUI, intelligent OS context engine `src/context.rs`, `.ai/CLOUD_SERVER_ARCHITECTURE.md`, and `.ai/UX_CHECKLIST.md` audit + P0 fixes)
+
+See [`.ai/UX_CHECKLIST.md`](UX_CHECKLIST.md) for the active prioritized cross-platform UX backlog and [`.ai/CLOUD_SERVER_ARCHITECTURE.md`](CLOUD_SERVER_ARCHITECTURE.md) for the free-tier telemetry/sync backend blueprint.
 - [x] **2026-11-29 Known Issues Backlog — all items closed** (60/60 tests, zero compiler warnings; see `CHANGELOG.md` → `[0.5.0]`)
 
 ## Known Issues Backlog (from the 2026-11-29 full-code review) — completed

@@ -92,13 +92,6 @@ fn thread_column_width(available: i32) -> i32 {
     ((available as f64 * 0.84).round() as i32).clamp(MIN, MAX)
 }
 
-const QUICK_SUGGESTIONS: &[(&str, &str)] = &[
-    ("Find a directory", "How to find a directory inside Linux by name?"),
-    ("Explain a command", "Explain `tar -xzvf archive.tar.gz -C /target` simply"),
-    ("Debug systemd", "How do I check logs for a failed systemd service with journalctl?"),
-    ("Hyprland tip", "How do I list all active Hyprland windows and workspaces from CLI?"),
-];
-
 #[derive(Clone)]
 pub struct NativeChatPane {
     pub root: gtk4::Box,
@@ -151,6 +144,7 @@ struct ChatState {
     model_dropdown: gtk4::DropDown,
     model_ids: Vec<String>,
     linux_btn: gtk4::ToggleButton,
+    web_btn: gtk4::ToggleButton,
     agent_btn: gtk4::ToggleButton,
     agent_prompt_banner: gtk4::Box,
     agent_prompt_icon: gtk4::Image,
@@ -321,7 +315,7 @@ impl NativeChatPane {
         chips_flow.add_css_class("hypr-suggestions");
 
         let mut chip_buttons: Vec<(gtk4::Button, &'static str)> = Vec::new();
-        for (title, prompt) in QUICK_SUGGESTIONS {
+        for (title, prompt) in crate::context::welcome_suggestions(crate::context::detect_environment()) {
             let btn = gtk4::Button::with_label(title);
             btn.add_css_class("suggestion-chip");
             btn.set_tooltip_text(Some(prompt));
@@ -678,13 +672,23 @@ impl NativeChatPane {
         attach_btn.set_valign(gtk4::Align::Center);
         attach_btn.set_tooltip_text(Some("Attach file or image (PNG/JPG/WebP, PDF, code/text)"));
 
-        let linux_btn = gtk4::ToggleButton::with_label("Linux Quick");
+        let runtime_env = crate::context::detect_environment();
+        let linux_btn = gtk4::ToggleButton::with_label(crate::context::quick_mode_label(runtime_env));
         linux_btn.add_css_class("hypr-mode-chip");
         linux_btn.set_valign(gtk4::Align::Center);
         linux_btn.set_tooltip_text(Some(
-            "Concise Arch / Linux answers with copyable commands (Ctrl+L)",
+            "Concise answers tailored to your OS and shell (Ctrl+L)",
         ));
         linux_btn.set_active(config.borrow().linux_quick_mode);
+
+        let web_btn = gtk4::ToggleButton::with_label("Web");
+        web_btn.add_css_class("hypr-mode-chip");
+        web_btn.add_css_class("hypr-web-chip");
+        web_btn.set_valign(gtk4::Align::Center);
+        web_btn.set_tooltip_text(Some(
+            "Live Web Search & Weather (Alt+W): fetch real-time forecasts, news, and public pages automatically",
+        ));
+        web_btn.set_active(config.borrow().web_search_enabled);
 
         let agent_btn = gtk4::ToggleButton::with_label("Agent");
         agent_btn.add_css_class("hypr-mode-chip");
@@ -715,6 +719,7 @@ impl NativeChatPane {
 
         controls.append(&attach_btn);
         controls.append(&linux_btn);
+        controls.append(&web_btn);
         controls.append(&agent_btn);
         controls.append(&controls_spacer);
         controls.append(&provider_dropdown);
@@ -910,6 +915,7 @@ impl NativeChatPane {
             model_dropdown: model_dropdown.clone(),
             model_ids: Vec::new(),
             linux_btn: linux_btn.clone(),
+            web_btn: web_btn.clone(),
             agent_btn: agent_btn.clone(),
             agent_prompt_banner,
             agent_prompt_icon,
@@ -966,6 +972,21 @@ impl NativeChatPane {
             edit_cancel.connect_clicked(move |_| {
                 pane_cancel.set_branch_target(None);
                 pane_cancel.state.borrow().composer.buffer().set_text("");
+            });
+        }
+        {
+            let pane_web = pane.clone();
+            web_btn.connect_toggled(move |b| {
+                if pane_web.state.borrow().syncing {
+                    return;
+                }
+                let active = b.is_active();
+                if pane_web.state.borrow().daemon.is_some() {
+                    pane_web.config.borrow_mut().web_search_enabled = active;
+                    pane_web.send_daemon(DaemonCmd::SetWebSearch { enabled: active });
+                } else {
+                    pane_web.update_config_offline(|c| c.web_search_enabled = active);
+                }
             });
         }
         {
@@ -1298,7 +1319,8 @@ impl NativeChatPane {
                 let st = pane_buf.state.borrow();
                 let connected = st.daemon.is_some();
                 let idle = !st.current_streaming && !st.pending_send;
-                sb.set_sensitive(!raw.trim().is_empty() && connected && idle);
+                let has_content = !raw.trim().is_empty() || !st.pending_attachments.is_empty();
+                sb.set_sensitive(has_content && connected && idle);
             });
         }
         {
@@ -1481,6 +1503,11 @@ impl NativeChatPane {
         btn.set_active(!btn.is_active());
     }
 
+    pub fn toggle_web_search(&self) {
+        let btn = self.state.borrow().web_btn.clone();
+        btn.set_active(!btn.is_active());
+    }
+
     pub fn is_streaming(&self) -> bool {
         self.state.borrow().current_streaming
     }
@@ -1625,7 +1652,7 @@ impl NativeChatPane {
 
     pub fn sync_providers_from_config(&self) {
         self.refresh_onboarding_cta();
-        let (labels, ids, active_idx, linux_quick, agent_mode) = {
+        let (labels, ids, active_idx, linux_quick, web_search, agent_mode) = {
             let cfg = self.config.borrow();
             let labels: Vec<String> = cfg.providers.iter().map(|p| p.name.clone()).collect();
             let ids: Vec<String> = cfg.providers.iter().map(|p| p.id.clone()).collect();
@@ -1633,18 +1660,26 @@ impl NativeChatPane {
                 .iter()
                 .position(|id| id == &cfg.active_provider_id)
                 .unwrap_or(0);
-            (labels, ids, active_idx, cfg.linux_quick_mode, cfg.agent_mode)
+            (
+                labels,
+                ids,
+                active_idx,
+                cfg.linux_quick_mode,
+                cfg.web_search_enabled,
+                cfg.agent_mode,
+            )
         };
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         let prov_list = gtk4::StringList::new(&refs);
 
-        let (dropdown, linux_btn, agent_btn) = {
+        let (dropdown, linux_btn, web_btn, agent_btn) = {
             let mut st = self.state.borrow_mut();
             st.syncing = true;
             st.provider_ids = ids;
             (
                 st.provider_dropdown.clone(),
                 st.linux_btn.clone(),
+                st.web_btn.clone(),
                 st.agent_btn.clone(),
             )
         };
@@ -1652,6 +1687,7 @@ impl NativeChatPane {
         dropdown.set_model(Some(&prov_list));
         dropdown.set_selected(active_idx as u32);
         linux_btn.set_active(linux_quick);
+        web_btn.set_active(web_search);
         agent_btn.set_active(agent_mode);
 
         self.state.borrow_mut().syncing = false;
@@ -1717,7 +1753,16 @@ impl NativeChatPane {
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         let prov_list = gtk4::StringList::new(&refs);
 
-        let (dropdown, linux_btn, agent_btn, w_badge, hint_keys, status_lbl, current_streaming) = {
+        let (
+            dropdown,
+            linux_btn,
+            web_btn,
+            agent_btn,
+            w_badge,
+            hint_keys,
+            status_lbl,
+            current_streaming,
+        ) = {
             let mut st = self.state.borrow_mut();
             st.syncing = true;
             st.provider_ids = ids;
@@ -1764,6 +1809,7 @@ impl NativeChatPane {
             (
                 st.provider_dropdown.clone(),
                 st.linux_btn.clone(),
+                st.web_btn.clone(),
                 st.agent_btn.clone(),
                 st.w_badge.clone(),
                 st.hint_keys.clone(),
@@ -1776,6 +1822,7 @@ impl NativeChatPane {
             dropdown.set_selected(active_idx as u32);
         }
         linux_btn.set_active(gs.linux_quick_mode);
+        web_btn.set_active(gs.web_search_enabled);
         agent_btn.set_active(gs.agent_mode);
         self.refresh_onboarding_cta();
         let active_missing_key = {
@@ -2381,6 +2428,12 @@ impl NativeChatPane {
             chip.append(&rm);
             chips_box.insert(&chip, -1);
         }
+        let st = self.state.borrow();
+        let buf = st.composer.buffer();
+        let raw = buf.text(&buf.start_iter(), &buf.end_iter(), false);
+        let has_content = !raw.trim().is_empty() || !st.pending_attachments.is_empty();
+        st.send_btn
+            .set_sensitive(has_content && st.daemon.is_some() && !st.current_streaming && !st.pending_send);
     }
 
     fn send_current_prompt(&self) {
@@ -2872,15 +2925,31 @@ impl NativeChatPane {
             let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
             actions.add_css_class("hypr-msg-actions");
             actions.set_halign(gtk4::Align::End);
-            actions.append(&copy_button(content, "Copy message", false));
+            actions.append(&copy_button(&display_text, "Copy message", false));
             let edit = icon_action_button("hp-edit-symbolic", "Edit and resend as a branch");
             {
                 let pane = self.clone();
-                let text = content.to_string();
+                let raw_content = content.to_string();
                 edit.connect_clicked(move |_| {
+                    let parsed = crate::attachments::extract_prompt_parts(&raw_content);
                     let cid = pane.state.borrow().active_conversation_id;
                     pane.set_branch_target(cid.zip(msg_index));
-                    pane.load_into_composer(&text);
+                    {
+                        let mut st = pane.state.borrow_mut();
+                        st.pending_attachments = parsed
+                            .images
+                            .into_iter()
+                            .map(|img| crate::attachments::Attachment {
+                                filename: img.filename,
+                                kind: crate::attachments::AttachmentKind::Image {
+                                    mime_type: img.mime_type,
+                                    base64: img.base64,
+                                },
+                            })
+                            .collect();
+                    }
+                    pane.refresh_attachment_chips();
+                    pane.load_into_composer(&parsed.text);
                 });
             }
             actions.append(&edit);

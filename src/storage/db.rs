@@ -357,11 +357,23 @@ fn map_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConversationSummary>
 }
 
 pub fn derive_title_from_prompt(prompt: &str) -> String {
-    let cleaned = prompt
+    let parts = crate::attachments::extract_prompt_parts(prompt);
+    let source = parts.text.trim();
+    if source.is_empty() {
+        if let Some(first_img) = parts.images.first() {
+            let label = format!("Image: {}", first_img.filename);
+            return if label.chars().count() <= 48 {
+                label
+            } else {
+                format!("{}…", label.chars().take(47).collect::<String>())
+            };
+        }
+    }
+    let cleaned = source
         .lines()
         .map(str::trim)
         .find(|l| !l.is_empty() && !l.starts_with("```"))
-        .unwrap_or(prompt);
+        .unwrap_or(source);
     let stripped = cleaned
         .trim_start_matches(|c: char| matches!(c, '#' | '>' | '-' | '*' | '`'))
         .trim();

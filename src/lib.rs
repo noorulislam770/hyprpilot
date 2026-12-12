@@ -19,6 +19,7 @@ pub mod ai;
 pub mod attachments;
 pub mod bug_report;
 pub mod cli_help;
+pub mod context;
 pub mod daemon;
 pub mod export;
 pub mod hyprland;
@@ -31,6 +32,7 @@ pub mod storage;
 #[cfg(feature = "gui")]
 pub mod ui;
 pub mod updater;
+pub mod web;
 
 pub const APP_ID: &str = "dev.noor.HyprPilot";
 pub const TUI_APP_ID: &str = "dev.noor.HyprPilotTui";

@@ -10,6 +10,8 @@ Any AI model or developer resuming work on this repository should read this fold
 3. **[CONVENTIONS.md](CONVENTIONS.md)** — Coding rules, test & doc gates (`./scripts/docs.sh check`), SemVer policy, and release checklist.
 4. **[history/SESSION_LOG.md](history/SESSION_LOG.md)** — Chronological record of releases, multi-agent audit cycles, root causes fixed, and verification baselines.
 5. **[TASKS.md](TASKS.md)** — Active operational status, verified test baselines, and future roadmap items.
+6. **[UX_CHECKLIST.md](UX_CHECKLIST.md)** — End-to-end user-story UX audit and acceptance checklist across GUI, TUI, Agent, Updater, and cross-platform flows.
+7. **[CLOUD_SERVER_ARCHITECTURE.md](CLOUD_SERVER_ARCHITECTURE.md)** — Free-tier (`Cloudflare Workers + D1`) blueprint for opt-in privacy-first analytics and optional E2EE cross-device sync.
 
 ## Reusable Role Prompts (`prompts/`)
 
