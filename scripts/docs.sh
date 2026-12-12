@@ -51,6 +51,7 @@ PY
 build_docs() {
     local extra_flags="${1:-}"
     python3 "$ROOT_DIR/scripts/gen_code_index.py"
+    python3 "$ROOT_DIR/scripts/gen_design_docs.py"
 
     export RUSTDOCFLAGS="--html-in-header $HEAD_HTML $extra_flags"
     # Local builds stay offline (see .ai/ARCHITECTURE.md invariant 3); CI containers start
@@ -63,11 +64,15 @@ build_docs() {
 
     mkdir -p \
         "$DOC_DIR/hyprpilot/assets" \
+        "$DOC_DIR/hyprpilot/design" \
         "$DOC_DIR/hyprpilot/manual/assets" \
+        "$DOC_DIR/hyprpilot/manual/design" \
         "$DOC_DIR/hyprpilot/manual/code_ref/assets"
     cp -f "$ROOT_DIR/docs/assets/"*.svg "$DOC_DIR/hyprpilot/assets/"
     cp -f "$ROOT_DIR/docs/assets/"*.svg "$DOC_DIR/hyprpilot/manual/assets/"
     cp -f "$ROOT_DIR/docs/assets/"*.svg "$DOC_DIR/hyprpilot/manual/code_ref/assets/"
+    cp -f "$ROOT_DIR/docs/design/"*.docx "$DOC_DIR/hyprpilot/design/"
+    cp -f "$ROOT_DIR/docs/design/"*.docx "$DOC_DIR/hyprpilot/manual/design/"
 
     # Ensure source HTML pages exist for binary/test/build files not emitted by lib rustdoc
     render_extra_source_html "src/main.rs" "hyprpilot_bin/main.rs.html" "hyprpilot (GUI bin)"
@@ -93,12 +98,19 @@ build_docs() {
     <p>Redirecting to the Rustdoc Maintainer Manual...</p>
     <ul>
       <li><a href="hyprpilot/manual/index.html">Maintainer Manual (Architecture, Protocol, Runbooks)</a></li>
+      <li><a href="hyprpilot/manual/cloud_and_design_docs/index.html">Cloud Server, Trust Boundaries &amp; Word Design Suite</a></li>
+      <li><a href="hyprpilot/manual/release_history_extended/index.html">Extended Release Atlas &amp; Visual Changelog (v0.1.0–v0.26.0)</a></li>
       <li><a href="hyprpilot/manual/code_index/index.html">Complete Codebase Index &amp; Call-Graph Reference</a></li>
       <li><a href="hyprpilot/index.html">Crate API &amp; Module Reference (<code>hyprpilot</code>)</a></li>
       <li><a href="hyprpilotd/index.html">Daemon Binary (<code>hyprpilotd</code>)</a></li>
       <li><a href="hyprpilot_tui/index.html">TUI Binary (<code>hyprpilot-tui</code>)</a></li>
       <li><a href="hyprpilot_toggle/index.html">Toggle Launcher (<code>hyprpilot-toggle</code>)</a></li>
     </ul>
+    <p><strong>Word Architecture Documents (.docx):</strong>
+      <a href="hyprpilot/design/HyprPilot_Design_Document.docx">Master Design Doc (SDD)</a> ·
+      <a href="hyprpilot/design/HyprPilot_HLD.docx">High-Level Design (HLD)</a> ·
+      <a href="hyprpilot/design/HyprPilot_LLD.docx">Low-Level Design (LLD)</a>
+    </p>
   </div>
 </body>
 </html>

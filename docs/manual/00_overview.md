@@ -1,8 +1,12 @@
 # System Overview & Maintainer Quickstart
 
-HyprPilot (`dev.noor.HyprPilot`, crate `hyprpilot` v0.1.0, Rust Edition 2024) is a dual-frontend AI assistant and multi-format document/artifact preview engine tailored for **Arch Linux** and **Hyprland**.
+HyprPilot (`dev.noor.HyprPilot`, crate `hyprpilot` v0.26.0, Rust Edition 2024) is a dual-frontend, cross-platform AI assistant, system-interactive agent, web-grounded chat client, and multi-format document/artifact preview engine supporting **Linux (Hyprland/Wayland & X11)**, **Windows 10/11**, and **macOS**.
 
-> **Design Principle:** One shared background session daemon ([`hyprpilotd`](crate::daemon)) owns all conversation state, SQLite persistence, configuration writes, and concurrent AI SSE streams. Both the GTK4/Libadwaita GUI (`hyprpilot`) and the Ratatui terminal UI (`hyprpilot-tui`) are thin visual clients subscribed to that single source of truth.
+> **Design Principle:** One shared background session daemon ([`hyprpilotd`](crate::daemon)) owns all conversation state, SQLite persistence, configuration writes, agent/web execution, opt-in telemetry batching, and concurrent AI SSE streams. Both the GTK4/Libadwaita GUI (`hyprpilot`) and the Ratatui terminal UI (`hyprpilot-tui`) are thin visual clients subscribed to that single source of truth.
+
+See also:
+- [`cloud_and_design_docs`](crate::manual::cloud_and_design_docs) — Cloud Telemetry Server (`server/`), ADRs, and downloadable Word Design/HLD/LLD suite
+- [`release_history_extended`](crate::manual::release_history_extended) — Extended Release Atlas (`v0.1.0`–`v0.26.0`) with shared visual timeline & metrics charts
 
 ## Crate Binaries & Responsibilities
 
@@ -20,7 +24,8 @@ HyprPilot (`dev.noor.HyprPilot`, crate `hyprpilot` v0.1.0, Rust Edition 2024) is
 - **Persistence**: `rusqlite` (bundled SQLite 3 with `WAL` + `busy_timeout = 5000`) in [`crate::storage::db`], `toml` configs in [`crate::storage::config`]
 - **GUI Frontend**: `gtk4` (`v4_14`), `libadwaita` (`v1_6`), optional `webkit6` (`v2_46`, enabled by default via Cargo feature `web-portal`), `pulldown-cmark`
 - **TUI Frontend**: `ratatui` (`0.30`), `crossterm` (`0.29`), Kitty graphics (`icat` + `kitty @` remote control)
-- **System Tools**: `hyprctl` (Hyprland IPC), `poppler` (`pdfinfo`, `pdftoppm`, `pdftotext`), `wl-copy` (`wl-clipboard`)
+- **Agent, Web & Cloud Telemetry**: 3-tier `CommandRisk` local/SSH agent ([`crate::agent`]), live web search/weather/fetch ([`crate::web`]), smart OS context ([`crate::context`]), and opt-in batching to `hyprpilot-telemetry-server` (`server/`)
+- **Platform Integration**: `hyprctl` (Hyprland IPC), Windows Named Pipes + WebView2, macOS WKWebView, `poppler` (`pdfinfo`, `pdftoppm`, `pdftotext`), and cross-platform clipboard backends
 
 ## Quickstart Commands for Maintainers
 

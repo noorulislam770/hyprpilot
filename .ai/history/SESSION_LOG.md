@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.26.0` — Word Design/HLD/LLD Suite, Shared SVGs & Extended Release Atlas (2026-12-12, Antigravity)
+
+- **Single-Source Generator (`docs/design/architecture_spec.json`, `scripts/gen_design_docs.py`)**: Built zero-external-Python-dependency generator (stdlib OOXML + `/usr/bin/rsvg-convert` 2x rasterizer) producing `HyprPilot_Design_Document.docx`, `HyprPilot_HLD.docx`, and `HyprPilot_LLD.docx` (verified cleanly via LibreOffice PDF export).
+- **Shared Diagrams & Static Docs (`docs/assets/*.svg`, `docs/manual/09_*`, `10_*`, `src/manual.rs`, `scripts/docs.sh`)**: Generated 7 shared architecture/release SVGs (`system-landscape`, `hld-component-map`, `lld-daemon-ipc-flow`, `cloud-telemetry-sync`, `security-trust-boundaries`, `release-evolution-timeline`, `release-metrics-chart`), added Cloud/Design Docs chapter and full per-release Extended Release Atlas (`v0.1.0`–`v0.26.0`), and bundled `.docx` + manual links into `scripts/docs.sh`.
+
+---
+
 ## `v0.25.0` — UX Checklist P1/P2 Closure & Cross-Platform Parity (2026-12-12, Antigravity)
 
 - **Agent & Streaming Polish (`src/agent.rs`, `src/daemon.rs`, `src/ui/native_chat.rs`, `src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`)**: Added `conversation_title` on `AgentPromptRequest` with `"From chat"` / `"Jump to chat"` in GUI, `Esc` approval reject in GUI, up to 3 SSH password retries, and `finish_reason: "stopped"` on canceled partial replies.

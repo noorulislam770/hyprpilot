@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" width="1120" height="620" font-family="Inter, Segoe UI, Liberation Sans, Arial, sans-serif">
+<defs>
+  <linearGradient id="hdrGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+    <stop offset="0%" stop-color="#0F172A"/>
+    <stop offset="60%" stop-color="#1E1B4B"/>
+    <stop offset="100%" stop-color="#0F172A"/>
+  </linearGradient>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+  </marker>
+  <marker id="arrowBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+  </marker>
+  <marker id="arrowTeal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+  </marker>
+  <marker id="arrowRose" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#E11D48"/>
+  </marker>
+</defs>
+<rect width="1120" height="620" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+<rect x="0" y="0" width="1120" height="68" rx="12" fill="url(#hdrGrad)"/>
+<rect x="0" y="54" width="1120" height="14" fill="url(#hdrGrad)"/>
+<text x="26" y="31" font-size="19" font-weight="700" fill="#F8FAFC">HyprPilot v0.26.0 — High-Level Modular Component Architecture</text>
+<text x="26" y="53" font-size="12" fill="#CBD5E1">Clean separation across Presentation, IPC Daemon Hub, Engines (AI / Agent / Web / Preview), OS Abstraction, and Standalone Cloud Server</text>
+<rect x="24" y="88" width="1072" height="92" rx="8" fill="#EEF2FF" stroke="#6366F1" stroke-width="1.5"/>
+<text x="36" y="106" font-size="11" font-weight="700" fill="#0F172A">L1  PRESENTATION &amp; CLI LAYER</text>
+<rect x="36" y="113" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="45" y="132" font-size="11" font-weight="700" fill="#0F172A">src/ui/window.rs + native_chat.rs</text>
+<text x="45" y="150" font-size="10" fill="#475569">GTK4 shell, sidebar search, Ctrl+F, attachments</text>
+<rect x="300" y="113" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="309" y="132" font-size="11" font-weight="700" fill="#0F172A">src/ui/preview.rs + settings.rs</text>
+<text x="309" y="150" font-size="10" fill="#475569">Zoomable preview, provider badges, updater UI</text>
+<rect x="564" y="113" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="573" y="132" font-size="11" font-weight="700" fill="#0F172A">src/bin/hyprpilot-tui.rs</text>
+<text x="573" y="150" font-size="10" fill="#475569">Ratatui 3-pane UI, modals &amp; Kitty graphics</text>
+<rect x="828" y="113" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="837" y="132" font-size="11" font-weight="700" fill="#0F172A">src/bin/hyprpilot-toggle.rs</text>
+<text x="837" y="150" font-size="10" fill="#475569">Hotkey raise/hide &amp; geometry restore</text>
+<rect x="24" y="194" width="1072" height="92" rx="8" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
+<text x="36" y="212" font-size="11" font-weight="700" fill="#0F172A">L2  DAEMON ORCHESTRATION HUB (src/daemon.rs)</text>
+<rect x="36" y="219" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="45" y="238" font-size="11" font-weight="700" fill="#0F172A">IPC Acceptor &amp; ClientSlots</text>
+<text x="45" y="256" font-size="10" fill="#475569">UDS/Named Pipe NDJSON + per-client viewport</text>
+<rect x="300" y="219" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="309" y="238" font-size="11" font-weight="700" fill="#0F172A">BUILD_ID Handshake</text>
+<text x="309" y="256" font-size="10" fill="#475569">Compile SHA lockstep + idle auto-replace</text>
+<rect x="564" y="219" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="573" y="238" font-size="11" font-weight="700" fill="#0F172A">Stream Worker Pool</text>
+<text x="573" y="256" font-size="10" fill="#475569">Multi-chat Tokio SSE tasks + Abort/Regenerate</text>
+<rect x="828" y="219" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="837" y="238" font-size="11" font-weight="700" fill="#0F172A">Watchdog &amp; Loop Breaker</text>
+<text x="837" y="256" font-size="10" fill="#475569">20s heartbeat, 120/180s stall guard, TagFilter</text>
+<rect x="24" y="300" width="1072" height="92" rx="8" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.5"/>
+<text x="36" y="318" font-size="11" font-weight="700" fill="#0F172A">L3  INTELLIGENCE, AGENT &amp; CONTENT ENGINES</text>
+<rect x="36" y="325" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="45" y="344" font-size="11" font-weight="700" fill="#0F172A">src/ai/* + src/context.rs</text>
+<text x="45" y="362" font-size="10" fill="#475569">OpenAI/Anthropic/Gemini SSE + Smart OS prompt</text>
+<rect x="300" y="325" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="309" y="344" font-size="11" font-weight="700" fill="#0F172A">src/agent.rs (3-Tier Risk)</text>
+<text x="309" y="362" font-size="10" fill="#475569">analyze_dir, diff_files, read/write, SSH askpass</text>
+<rect x="564" y="325" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="573" y="344" font-size="11" font-weight="700" fill="#0F172A">src/web.rs + src/preview.rs</text>
+<text x="573" y="362" font-size="10" fill="#475569">Open-Meteo, DuckDuckGo, web_fetch, PDF/HTML</text>
+<rect x="828" y="325" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="837" y="344" font-size="11" font-weight="700" fill="#0F172A">src/export.rs + updater.rs</text>
+<text x="837" y="362" font-size="10" fill="#475569">pulldown_cmark HTML/JSON, GitHub release update</text>
+<rect x="24" y="406" width="1072" height="92" rx="8" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
+<text x="36" y="424" font-size="11" font-weight="700" fill="#0F172A">L4  PERSISTENCE, OS PLATFORM &amp; PRIVACY LAYER</text>
+<rect x="36" y="431" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="45" y="450" font-size="11" font-weight="700" fill="#0F172A">src/storage/db.rs</text>
+<text x="45" y="468" font-size="10" fill="#475569">SQLite WAL history.db + paged full-text search</text>
+<rect x="300" y="431" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="309" y="450" font-size="11" font-weight="700" fill="#0F172A">src/storage/config.rs</text>
+<text x="309" y="468" font-size="10" fill="#475569">config.toml + tui.toml atomic persistence</text>
+<rect x="564" y="431" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="573" y="450" font-size="11" font-weight="700" fill="#0F172A">src/platform/* &amp; hyprland/</text>
+<text x="573" y="468" font-size="10" fill="#475569">Windows Named Pipe, UDS, WV2/WKWebView, hyprctl</text>
+<rect x="828" y="431" width="252" height="58" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="837" y="450" font-size="11" font-weight="700" fill="#0F172A">src/telemetry.rs</text>
+<text x="837" y="468" font-size="10" fill="#475569">Opt-in ring buffer (max 100) + UUIDv4 install_id</text>
+<rect x="24" y="512" width="1072" height="84" rx="8" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.5"/>
+<text x="36" y="530" font-size="11" font-weight="700" fill="#0F172A">L5  HYPRPILOT CLOUD WORKSPACE (server/src/*)</text>
+<rect x="36" y="537" width="252" height="50" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="45" y="556" font-size="11" font-weight="700" fill="#0F172A">lib.rs + rate_limit.rs</text>
+<text x="45" y="574" font-size="10" fill="#475569">Axum 0.8 router, per-IP token bucket, CORS</text>
+<rect x="300" y="537" width="252" height="50" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="309" y="556" font-size="11" font-weight="700" fill="#0F172A">schema.rs (v1 Allowlist)</text>
+<text x="309" y="574" font-size="10" fill="#475569">Rejects PII, limits 25 events/batch, UTC day</text>
+<rect x="564" y="537" width="252" height="50" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="573" y="556" font-size="11" font-weight="700" fill="#0F172A">db.rs (SQLite Rollups)</text>
+<text x="573" y="574" font-size="10" fill="#475569">installations &amp; daily_rollups (&lt;50 MB/year)</text>
+<rect x="828" y="537" width="252" height="50" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<text x="837" y="556" font-size="11" font-weight="700" fill="#0F172A">dashboard.rs (/admin)</text>
+<text x="837" y="574" font-size="10" fill="#475569">Bearer-protected dark-mode analytics web UI</text>
+<text x="24" y="610" font-size="11" fill="#475569">Shared Asset: docs/assets/hld-component-map.svg | Desktop crate has zero runtime dependency on server/; communication is strictly async HTTPS JSON.</text>
+</svg>

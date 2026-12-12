@@ -1,0 +1,273 @@
+{
+  "meta": {
+    "product": "HyprPilot",
+    "subtitle": "Dual-Frontend Cross-Platform AI Assistant, Live File Preview Engine & Cloud Telemetry Ecosystem",
+    "author": "Noorul Islam & HyprPilot Engineering",
+    "repository": "https://github.com/noorulislam770/hyprpilot",
+    "license": "MIT",
+    "app_id": "dev.noor.HyprPilot",
+    "tui_app_id": "dev.noor.HyprPilotTui",
+    "edition": "2024",
+    "msrv": "1.92"
+  },
+  "nfrs": [
+    {
+      "id": "NFR-01",
+      "category": "Cold-Start & Toggle Latency",
+      "target": "< 80 ms toggle visibility on Hyprland / < 150 ms GUI window surface",
+      "mechanism": "Background hyprpilotd daemon + single-instance GApplication window caching + platform hotkey toggle (hyprpilot-toggle)"
+    },
+    {
+      "id": "NFR-02",
+      "category": "Daemon / Client Wire Coherence",
+      "target": "Zero silent protocol drift across upgrades",
+      "mechanism": "Compile-time HYPRPILOT_BUILD_ID SHA handshake in Hello; idle or upgraded daemon yields cleanly for self-heal replacement"
+    },
+    {
+      "id": "NFR-03",
+      "category": "Concurrency & Responsiveness",
+      "target": "Non-blocking multi-chat streaming & concurrent previews",
+      "mechanism": "Per-conversation Tokio async tasks inside hyprpilotd; GTK4/Ratatui UI loops never block on HTTP, SQLite, or shell execution"
+    },
+    {
+      "id": "NFR-04",
+      "category": "Storage Integrity & Bounds",
+      "target": "Crash-safe persistence; bounded preview & tool RAM usage",
+      "mechanism": "SQLite WAL + busy_timeout=5000 + FK cascade; 2 MiB preview text cap; 24 KiB agent tool output cap; 250k/15s analyze_dir budget"
+    },
+    {
+      "id": "NFR-05",
+      "category": "Agent Execution Safety",
+      "target": "Zero silent destructive side effects on host or SSH targets",
+      "mechanism": "3-tier CommandRisk classifier (Blocked / AutoAllow / NeedsApproval), interactive GUI/TUI banners, and zero-secret persistence"
+    },
+    {
+      "id": "NFR-06",
+      "category": "Privacy & Cloud Telemetry",
+      "target": "Strict opt-in (default off); zero PII/prompts/paths/keys transmitted",
+      "mechanism": "UUIDv4 install_id, allowlisted event/dimension schema_version=1, in-memory IP rate limiter, UTC-day rolled-up server counters"
+    }
+  ],
+  "adrs": [
+    {
+      "id": "ADR-001",
+      "title": "Shared Multi-Chat Session Daemon (hyprpilotd)",
+      "status": "Accepted",
+      "context": "Running GTK4 GUI, Ratatui TUI, and instant toggle hotkeys independently would fork SQLite writes, lose streaming state when closing a window, and duplicate provider connections.",
+      "decision": "Centralize SQLite WAL persistence, configuration state, AI SSE streaming tasks, web tools, agent orchestration, and opt-in telemetry inside hyprpilotd over local IPC.",
+      "consequences": "GUI and TUI act as thin reactive viewports receiving live push events; streams continue running cleanly when a frontend detaches or switches chats."
+    },
+    {
+      "id": "ADR-002",
+      "title": "Compile-Time BUILD_ID Lockstep & Self-Healing Upgrade Protocol",
+      "status": "Accepted",
+      "context": "Long-lived background daemons persist across upgrades (`cargo install`, package managers, in-app self-updater) and can speak incompatible wire enums.",
+      "decision": "Embed HYPRPILOT_BUILD_ID via build.rs; compare in DaemonEvent::Hello. If replaceable (no other clients or binary replaced on disk), the client requests graceful QuitDaemon and respawns the updated daemon.",
+      "consequences": "Zero manual daemon restarts needed after updates while protecting active multi-window sessions from accidental termination."
+    },
+    {
+      "id": "ADR-003",
+      "title": "SQLite WAL Mode with Additive Schema Migrations",
+      "status": "Accepted",
+      "context": "Desktop apps need offline reliability, instant indexed history search, and smooth schema upgrades across releases without external DB services.",
+      "decision": "Store conversations and messages in a single WAL-mode SQLite database using idempotent PRAGMA table_info additive ALTER TABLE migrations.",
+      "consequences": "Zero-downtime upgrades from v0.1.0 onward, fast indexed FTS/LIKE search pagination, and safe multi-statement crash recovery."
+    },
+    {
+      "id": "ADR-004",
+      "title": "Three-Tier Agent Risk Engine with Interactive Approval Gate",
+      "status": "Accepted",
+      "context": "Autonomous system and SSH execution unlocks rich local diagnostics (disk scans, service checks, remote config diffs) but carries high blast radius if unrestricted.",
+      "decision": "Classify every tool call and shell command via CommandRisk into Blocked, AutoAllow (read-only/new files), or NeedsApproval, gating mutating commands on explicit user approval with 30s timeouts and loop detection.",
+      "consequences": "Safe read-only investigation runs seamlessly at machine speed while mutating actions and SSH authentication remain strictly human-gated."
+    },
+    {
+      "id": "ADR-005",
+      "title": "Minimal Custom Rust Axum Telemetry Server (Phase 1)",
+      "status": "Accepted",
+      "context": "Tracking cross-platform reliability (OS adoption, updater conversion, coarse API error categories) requires minimal ops overhead and strict privacy.",
+      "decision": "Deploy a standalone workspace crate (`server/` -> hyprpilot-telemetry-server) on Rust axum 0.8 + embedded rusqlite WAL + in-memory token bucket rate limiter + built-in /admin HTML dashboard.",
+      "consequences": "$0/month free-tier deployability, <50 MB/year rollup footprint, strict allowlisted schema_version=1 payloads, and zero raw IP or prompt logging."
+    },
+    {
+      "id": "ADR-006",
+      "title": "Zero-Knowledge End-to-End Encrypted Cloud Sync (Phase 2 Blueprint)",
+      "status": "Proposed",
+      "context": "Users running HyprPilot across Linux desktops, Windows laptops, and macOS machines want optional conversation/settings synchronization without trusting cloud operators with prompts.",
+      "decision": "Combine OAuth 2.0 PKCE Device Authorization Flow with client-side Argon2id key derivation and per-record AES-256-GCM encryption + Lamport conflict resolution.",
+      "consequences": "Zero-knowledge server ciphertext storage (`sync_records`), headless-friendly TUI login flow, and conflict-safe branch preservation on concurrent edits."
+    }
+  ],
+  "platforms": [
+    {
+      "target": "Linux (Hyprland / Wayland)",
+      "gui": "GTK4 + Libadwaita + WebKitGTK 6.0",
+      "ipc": "Unix Domain Socket ($XDG_RUNTIME_DIR/hyprpilot.sock)",
+      "hotkey": "hyprctl dispatch + Alt+Space / Super+Space conf sync",
+      "preview": "Poppler PDF -> PNG/Pixbuf, Kitty graphics / sixel / ANSI, WebKitGTK HTML",
+      "packaging": "AUR PKGBUILD, tarball, install-linux.sh"
+    },
+    {
+      "target": "Linux (GNOME / KDE / X11)",
+      "gui": "GTK4 + Libadwaita + WebKitGTK 6.0",
+      "ipc": "Unix Domain Socket ($XDG_RUNTIME_DIR/hyprpilot.sock)",
+      "hotkey": "Desktop shortcut / hyprpilot-toggle",
+      "preview": "Poppler PDF, ANSI/Unicode terminal preview, WebKitGTK HTML",
+      "packaging": "tarball + install-linux.sh"
+    },
+    {
+      "target": "Windows 10 / 11 (x86_64)",
+      "gui": "GTK4 + Libadwaita (MSYS2/UCRT64) + WebView2 COM",
+      "ipc": "Windows Named Pipe (\\\\.\\pipe\\hyprpilot-<user>)",
+      "hotkey": "AutoHotkey / shortcut tray + install-windows.ps1",
+      "preview": "Bundled pdftoppm/Image textures, ANSI/UTF-8 TUI, WebView2 portals",
+      "packaging": "WinGet YAML manifests + zip + install-windows.bat / .ps1"
+    },
+    {
+      "target": "macOS (Apple Silicon / Intel)",
+      "gui": "GTK4 + Libadwaita + native WKWebView portal host",
+      "ipc": "Unix Domain Socket ($TMPDIR/hyprpilot.sock)",
+      "hotkey": "Cmd shortcuts (META_MASK) + hyprpilot-toggle",
+      "preview": "CoreGraphics/Poppler PDF, Kitty/iTerm2/ANSI preview, WKWebView",
+      "packaging": "Homebrew Formula (hyprpilot.rb) + tarball + install-macos.sh"
+    }
+  ],
+  "hld_components": [
+    {
+      "layer": "Client Frontends",
+      "module": "src/ui/* (`hyprpilot`)",
+      "responsibility": "GTK4 + Libadwaita single-instance app shell, dual-mode Chat/Web Portals view, NativeChatPane, PreviewPane (with image zoom & 2 MiB guardrails), SettingsModal, Update banner, Bug Report dialog, Ctrl+F find bar, drag-and-drop/clipboard image attach."
+    },
+    {
+      "layer": "Client Frontends",
+      "module": "src/bin/hyprpilot-tui.rs (`hyprpilot-tui`)",
+      "responsibility": "Ratatui three-pane workspace (Chats / Chat / Live Preview), Vim-like & ergonomic navigation, searchable `:history`, `:config`, `:telemetry`, `:update`, `:bug` modals, Kitty/ANSI graphics rendering."
+    },
+    {
+      "layer": "Client Frontends",
+      "module": "src/bin/hyprpilot-toggle.rs (`hyprpilot-toggle`)",
+      "responsibility": "Low-latency hotkey launcher that spawns, focuses, hides, or restores window geometry via Hyprland IPC or OS window manager hooks."
+    },
+    {
+      "layer": "Session & Orchestration Hub",
+      "module": "src/daemon.rs (`hyprpilotd`)",
+      "responsibility": "Owns SQLite HistoryDb, AppConfig/TuiConfig, multi-client event fan-out, concurrent Tokio streaming slots, SSE ToolTagStreamFilter, 20s heartbeat & 120s/180s stall watchdog, loop breaker, and non-blocking telemetry flush."
+    },
+    {
+      "layer": "AI, Agent & Web Engines",
+      "module": "src/ai/*, src/agent.rs, src/web.rs, src/context.rs",
+      "responsibility": "OpenAI-compatible / Anthropic / Gemini SSE adapters, actionable HTTP error classifier, Smart OS/Env context injector, 3-tier CommandRisk shell/SSH/filesystem/diff/analyze_dir agent loop, and DuckDuckGo + Open-Meteo + web_fetch tools."
+    },
+    {
+      "layer": "Preview, Export & Ops",
+      "module": "src/preview.rs, src/markdown.rs, src/export.rs, src/updater.rs, src/bug_report.rs",
+      "responsibility": "Format auto-detection, bounded text/PDF/HTML/SVG rendering, CommonMark/GFM HTML & JSON export/import, GitHub Releases self-updater with changelog preview, and diagnostic bug reporter."
+    },
+    {
+      "layer": "Platform & Storage Layer",
+      "module": "src/storage/*, src/platform/*, src/hyprland/*, src/telemetry.rs",
+      "responsibility": "SQLite WAL persistence (`history.db`), XDG/OS config & secret key handling, cross-platform UDS/Named Pipe IPC (`LocalListener`/`LocalStream`), and bounded opt-in telemetry ring buffer."
+    },
+    {
+      "layer": "Cloud Backend (Standalone Workspace)",
+      "module": "server/src/* (`hyprpilot-telemetry-server`)",
+      "responsibility": "Axum 0.8 HTTP API (`/v1/health`, `/v1/telemetry/events`, `/v1/admin/summary`, `/admin`), allowlist validator (`schema_version=1`), per-IP token-bucket rate limiter, SQLite daily rollup engine, and future Phase 2 E2EE sync."
+    }
+  ],
+  "ipc_groups": [
+    {
+      "group": "Lifecycle & Sync",
+      "commands": "Handshake { build_id, client_kind }, GetState, SelectConversation, ReloadConfig, QuitDaemon { force }",
+      "events": "Hello { build_id, replaceable }, GlobalSnapshot(GlobalState), ConversationSync(ConversationView), Shutdown"
+    },
+    {
+      "group": "Messaging & Branching",
+      "commands": "SendPrompt, RegenerateLast, StopStream, BranchFrom { keep_messages, prompt }",
+      "events": "StreamStarted, StreamDelta, StreamFinished { model, final_text, stats, error }"
+    },
+    {
+      "group": "History & Search",
+      "commands": "SearchConversations { query, limit, offset }, RenameConversation, SetConversationPinned, DeleteConversation",
+      "events": "SearchResults { query, results, has_more, offset }, GlobalSnapshot"
+    },
+    {
+      "group": "Providers, Modes & Agent",
+      "commands": "SelectProvider, SelectModel, FetchModels, ToggleLinuxQuick, ToggleAgentMode, ToggleWebSearch, RespondAgentPrompt { request_id, approved, secret }",
+      "events": "GlobalSnapshot (carrying pending_agent_prompt, providers, models, active_streams)"
+    },
+    {
+      "group": "TUI Layout & Telemetry",
+      "commands": "SetPreviewSide, SetPaneRatios, UpdateKeybind, ResetKeybinds, SaveLayout, LoadLayout, DeleteLayout, ToggleAutoPreview, ToggleZenMode, RecordTelemetry, FlushTelemetry",
+      "events": "GlobalSnapshot (synced TuiConfig + layout state)"
+    }
+  ],
+  "lld_schemas": {
+    "desktop_sqlite": "PRAGMA foreign_keys = ON;\nPRAGMA journal_mode = WAL;\nPRAGMA busy_timeout = 5000;\n\nCREATE TABLE IF NOT EXISTS conversations (\n    id                     INTEGER PRIMARY KEY AUTOINCREMENT,\n    title                  TEXT NOT NULL,\n    provider_id            TEXT NOT NULL,\n    model                  TEXT NOT NULL,\n    created_at             TEXT NOT NULL,\n    updated_at             TEXT NOT NULL,\n    pinned                 INTEGER NOT NULL DEFAULT 0,\n    parent_conversation_id INTEGER\n);\n\nCREATE TABLE IF NOT EXISTS messages (\n    id              INTEGER PRIMARY KEY AUTOINCREMENT,\n    conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,\n    role            TEXT NOT NULL,\n    content         TEXT NOT NULL,\n    model           TEXT,\n    stats_json      TEXT,\n    created_at      TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, id);",
+    "cloud_sqlite": "PRAGMA journal_mode = WAL;\nPRAGMA synchronous = NORMAL;\nPRAGMA busy_timeout = 5000;\n\nCREATE TABLE IF NOT EXISTS installations (\n    install_id     TEXT PRIMARY KEY,\n    first_seen_day TEXT NOT NULL,\n    last_seen_day  TEXT NOT NULL,\n    os             TEXT NOT NULL,\n    arch           TEXT NOT NULL,\n    app_version    TEXT NOT NULL,\n    frontend       TEXT NOT NULL\n);\n\nCREATE TABLE IF NOT EXISTS daily_rollups (\n    day         TEXT NOT NULL,\n    os          TEXT NOT NULL,\n    app_version TEXT NOT NULL,\n    event       TEXT NOT NULL,\n    dim_key     TEXT NOT NULL DEFAULT '',\n    count       INTEGER NOT NULL DEFAULT 0,\n    PRIMARY KEY (day, os, app_version, event, dim_key)\n);\nCREATE INDEX IF NOT EXISTS idx_installs_last_seen ON installations(last_seen_day);\nCREATE INDEX IF NOT EXISTS idx_rollups_day ON daily_rollups(day);",
+    "phase2_e2ee_sync": "-- Planned Phase 2 Zero-Knowledge Cross-Device Sync Tables\nCREATE TABLE users (\n    user_id        TEXT PRIMARY KEY,\n    oauth_provider TEXT NOT NULL,\n    oauth_subject  TEXT NOT NULL,\n    kdf_salt_b64   TEXT NOT NULL,\n    created_at_ms  INTEGER NOT NULL,\n    UNIQUE (oauth_provider, oauth_subject)\n);\n\nCREATE TABLE sync_records (\n    user_id        TEXT NOT NULL,\n    record_kind    TEXT NOT NULL,  -- 'conversation' | 'settings'\n    record_id      TEXT NOT NULL,  -- UUIDv7 stable across devices\n    lamport_ts     INTEGER NOT NULL,\n    ciphertext_b64 TEXT NOT NULL,  -- AES-256-GCM encrypted payload\n    nonce_b64      TEXT NOT NULL,  -- Random 96-bit nonce + AAD\n    deleted        INTEGER NOT NULL DEFAULT 0,\n    updated_at_ms  INTEGER NOT NULL,\n    PRIMARY KEY (user_id, record_kind, record_id)\n);\nCREATE INDEX idx_sync_cursor ON sync_records(user_id, lamport_ts);"
+  },
+  "agent_and_streaming": {
+    "builtin_tools": [
+      { "tool": "analyze_dir", "risk": "AutoAllow", "limits": "250k entries / 15s cap", "purpose": "Fast extension counts, byte totals, largest files, created/modified date ranges" },
+      { "tool": "list_dir / find_largest_files / read_file", "risk": "AutoAllow", "limits": "512-line / byte cap", "purpose": "Read-only local filesystem exploration with ISO timestamps" },
+      { "tool": "diff_files", "risk": "AutoAllow", "limits": "24 KiB diff cap", "purpose": "Unified diff between local files or local vs remote SSH file paths" },
+      { "tool": "write_new_file", "risk": "AutoAllow / NeedsApproval", "limits": "Never overwrites without consent", "purpose": "Creates brand-new local files; routes existing files through approval gate" },
+      { "tool": "run_shell / ssh_exec / ssh_read_file", "risk": "3-Tier Policy", "limits": "30s timeout; 3 SSH auth tries", "purpose": "Executes local shell pipelines or SSH commands via askpass/TTY mask" },
+      { "tool": "get_weather / web_search / web_fetch", "risk": "AutoAllow (when Web Search on)", "limits": "HTTP 10s timeout; cleaned HTML", "purpose": "Live Open-Meteo forecasts, DuckDuckGo search snippets, and public webpage extraction" }
+    ],
+    "stream_reliability": [
+      "ToolTagStreamFilter holds partial `<tool_call>` and fenced ```` ```tool_call ```` prefixes so users never see raw tool XML or JSON tokens mid-stream.",
+      "Heartbeat emits every 20s during long tool or upstream model pauses; stall watchdogs trigger cleanly at 120s (idle) / 180s (hard limit) with recoverable guidance.",
+      "Duplicate `(tool, canonical_args)` loop detector aborts redundant model retries after 2 identical calls and instructs final synthesis.",
+      "If a post-tool final response yields empty text, daemon emits an explicit status note alongside `finish_reason: \"stopped\"` on manual abort."
+    ]
+  },
+  "cloud_endpoints": [
+    { "method": "GET", "path": "/v1/health", "auth": "Public", "phase": "Phase 1 (Live)", "purpose": "Liveness probe returning service name and supported schema_version (1)" },
+    { "method": "POST", "path": "/v1/telemetry/events", "auth": "Rate-limited (IP in-mem)", "phase": "Phase 1 (Live)", "purpose": "Ingest up to 25 allowlisted anonymous events into installations + daily_rollups" },
+    { "method": "GET", "path": "/v1/admin/summary?days=N", "auth": "Bearer HYPRPILOT_ADMIN_TOKEN", "phase": "Phase 1 (Live)", "purpose": "JSON aggregate counters by OS, version, frontend, events, updates, errors" },
+    { "method": "GET", "path": "/admin", "auth": "Token UI in browser", "phase": "Phase 1 (Live)", "purpose": "Single-file dark-mode HTML analytics dashboard reading /v1/admin/summary" },
+    { "method": "POST", "path": "/v1/auth/device/start", "auth": "Public PKCE", "phase": "Phase 2 (Planned)", "purpose": "Issue device_code & user_code for browser OAuth login (GUI + headless TUI)" },
+    { "method": "POST", "path": "/v1/auth/device/token", "auth": "Device code poll", "phase": "Phase 2 (Planned)", "purpose": "Issue short-lived JWT access token + rotating 30d refresh token" },
+    { "method": "GET / POST", "path": "/v1/sync/pull & /push", "auth": "Bearer JWT", "phase": "Phase 2 (Planned)", "purpose": "Delta exchange of client-encrypted AES-256-GCM records with Lamport cursor" }
+  ],
+  "releases_meta": {
+    "0.26.0": { "era": "Cloud & Architecture", "focus": "Reproducible Word Design/HLD/LLD Suite, Shared SVG Diagrams & Extended Release Atlas", "components": "docs/design/, scripts/gen_design_docs.py, docs/assets/*.svg, docs/manual/09-10, packaging/*" },
+    "0.25.0": { "era": "Polish & Parity", "focus": "UX Checklist P1/P2 Completion, Agent Cross-Chat Context, Preview Zoom & macOS Shortcut Parity", "components": "src/agent.rs, src/preview.rs, src/export.rs, src/ui/*, scripts/install-*" },
+    "0.24.0": { "era": "Polish & Parity", "focus": "Issue #6 Native analyze_dir & Watchdogs, Search Pagination, Ctrl+F & Clipboard Image Paste", "components": "src/agent.rs, src/daemon.rs, src/storage/db.rs, src/ai/mod.rs, src/ui/native_chat.rs" },
+    "0.23.0": { "era": "Cloud & Architecture", "focus": "Custom Rust Axum Cloud Telemetry Server (Phase 1) & Opt-In Client Batching", "components": "server/, src/telemetry.rs, src/daemon.rs, src/ui/settings.rs, src/bin/hyprpilot-tui.rs" },
+    "0.22.0": { "era": "Smart Context & Web", "focus": "Live Web Browsing Tools, Changelog-Aware Updates & Smart OS Environment Injection", "components": "src/web.rs, src/context.rs, src/agent.rs, src/updater.rs, .ai/UX_CHECKLIST.md" },
+    "0.21.0": { "era": "Visual Redesign", "focus": "Pixel-Level GUI/TUI Visual Audit & Typography, Spacing, Hover & Card Hierarchy Polish", "components": "assets/style*.css, src/ui/*, src/bin/hyprpilot-tui.rs, src/markdown.rs" },
+    "0.20.0": { "era": "Agent & System", "focus": "Structured Agent Execution Cards, Blocked Empty-Shell Diagnostics & Accurate Status", "components": "src/agent.rs, src/daemon.rs, src/ui/native_chat.rs, src/bin/hyprpilot-tui.rs" },
+    "0.19.2": { "era": "Agent & System", "focus": "Provider Config Visibility Across GUI/TUI & Full System Documentation Sync", "components": "src/bin/hyprpilot-tui.rs, docs/manual/*, README.md" },
+    "0.19.1": { "era": "Agent & System", "focus": "TUI Interactive `:config` Wizard Fix & System-Interactive Local/SSH Agent Mode", "components": "src/agent.rs, src/daemon.rs, src/ui/native_chat.rs, src/bin/hyprpilot-tui.rs" },
+    "0.19.0": { "era": "UI Modernization", "focus": "Unified Modern GUI Shell Inspired by Claude/ChatGPT/Gemini, Portals & Issue Fixes", "components": "src/ui/window.rs, src/ui/native_chat.rs, assets/style*.css" },
+    "0.18.0": { "era": "Docs & Onboarding", "focus": "Bundled HTML/TXT Installation Guides, API Key Onboarding & Settings Help", "components": "docs/GETTING_STARTED.*, src/ui/settings.rs, src/bin/hyprpilot-tui.rs, .github/workflows/*" },
+    "0.17.0": { "era": "Distribution & QA", "focus": "Windows PowerShell Installer Rewrite & Cross-Platform Hotkey Fixes", "components": "scripts/install-windows.*, .github/workflows/release.yml" },
+    "0.16.0": { "era": "Distribution & QA", "focus": "In-App Bug Reporter to GitHub Issues + Automated Issue Triage Pipeline", "components": "src/bug_report.rs, src/ui/*, src/bin/hyprpilot-tui.rs" },
+    "0.15.0": { "era": "Distribution & QA", "focus": "Animated Cross-Platform Installers (Linux/Windows/macOS) & Default Global Hotkeys", "components": "scripts/install-linux.sh, scripts/install-macos.sh, scripts/install-windows.*, packaging/*" },
+    "0.14.0": { "era": "Cross-Platform", "focus": "Full Windows GTK4 + WebView2 GUI & Cross-Platform Tray/Hotkey Enablement", "components": "src/platform/*, src/ui/web_portal.rs, .github/workflows/release.yml" },
+    "0.13.0": { "era": "Cross-Platform", "focus": "Cross-Platform OS Abstraction (`src/platform/`), CI Matrix Optimization & macOS/Windows Targets", "components": "src/platform/*, src/storage/config.rs, .github/workflows/release.yml" },
+    "0.12.2": { "era": "Updates & CLI", "focus": "Rich `--help` CLI Docs, Visible GUI/TUI Update Indicators & One-Click Self-Updater", "components": "src/cli_help.rs, src/updater.rs, src/ui/window.rs, src/bin/hyprpilot-tui.rs" },
+    "0.12.1": { "era": "UX & Architecture", "focus": "Conversation Export/Import, Branching Edits, Pinned Chats & Code Index Automation", "components": "src/export.rs, src/storage/db.rs, src/daemon.rs, scripts/gen_code_index.py" },
+    "0.12.0": { "era": "UX & Architecture", "focus": "TUI Theme Tokens, Layout Presets, Multimodal Image Attachments & Streaming Code Copy", "components": "src/attachments.rs, src/markdown.rs, src/bin/hyprpilot-tui.rs, assets/style*.css" },
+    "0.11.1": { "era": "Visual Redesign", "focus": "Cohesive TUI Modals, Sidebar Breathing Room, Hover Tooltips & Welcome Recents", "components": "src/bin/hyprpilot-tui.rs, src/ui/window.rs, src/ui/native_chat.rs" },
+    "0.11.0": { "era": "Visual Redesign", "focus": "GUI Keyboard Shortcuts (`Ctrl+G`, `Ctrl+P`, etc.) & Dual-Theme Design Alignment", "components": "src/ui/window.rs, src/ui/settings.rs, assets/style*.css" },
+    "0.10.1": { "era": "Visual Redesign", "focus": "GTK4 Welcome Screen Recents, Sidebar Auto-Open & TUI `Ctrl+M` Keybind Fix", "components": "src/ui/window.rs, src/ui/native_chat.rs, src/bin/hyprpilot-tui.rs" },
+    "0.10.0": { "era": "Engineering Process", "focus": "`.ai/` Engineering Knowledge Base, Detailed Changelog & Automated Release Workflows", "components": ".ai/*, CHANGELOG.md, .github/workflows/*" },
+    "0.9.0": { "era": "UI Modernization", "focus": "Full GTK4 GUI Redesign (Headerbar, Message Cards, Modals & TUI Parity)", "components": "src/ui/window.rs, src/ui/native_chat.rs, src/ui/preview.rs, assets/style*.css" },
+    "0.8.0": { "era": "UI Modernization", "focus": "Ratatui TUI Overhaul, Modal Polish & Spaced Chat History Sidebar", "components": "src/bin/hyprpilot-tui.rs" },
+    "0.7.0": { "era": "Stability & Docs", "focus": "Maintainer Manual Call Graphs, TUI Panic Fix & Visual Surface Hardening", "components": "src/manual.rs, docs/manual/08_code_index.md, src/bin/hyprpilot-tui.rs" },
+    "0.6.1": { "era": "Reliability", "focus": "Daemon `BUILD_ID` Handshake & Safe Multi-Client Replaceability", "components": "src/daemon.rs, build.rs" },
+    "0.6.0": { "era": "Stability & Docs", "focus": "Interactive Preview Engine Hardening & Rustdoc Reference Portal", "components": "src/preview.rs, src/manual.rs, docs/*" },
+    "0.5.2": { "era": "Reliability", "focus": "Concurrent Multi-Chat Streaming & Per-Message Model/Latency Stats", "components": "src/daemon.rs, src/ai/mod.rs, src/storage/db.rs" },
+    "0.5.1": { "era": "Reliability", "focus": "Daemon Lifecycle Guards & Graceful Client Reconnect", "components": "src/daemon.rs" },
+    "0.5.0": { "era": "Foundation", "focus": "Shared `hyprpilotd` Session Daemon, Multi-Provider AI & Live Preview Pane", "components": "src/daemon.rs, src/ai/*, src/preview.rs" },
+    "0.4.1": { "era": "Foundation", "focus": "Hyprland Geometry Clamping & Toggle Window State Restoration", "components": "src/hyprland/*, src/bin/hyprpilot-toggle.rs" },
+    "0.4.0": { "era": "Foundation", "focus": "Ratatui TUI Companion (`hyprpilot-tui`) & Live Terminal File Previews", "components": "src/bin/hyprpilot-tui.rs, src/markdown.rs" },
+    "0.3.0": { "era": "Foundation", "focus": "SQLite Chat History, Multi-Provider Registry & Custom System Prompts", "components": "src/storage/*, src/ai/*" },
+    "0.2.1": { "era": "Foundation", "focus": "WebKitGTK Web Portal Mode & Hyprland Config Sync Fixes", "components": "src/ui/web_portal.rs, src/hyprland/*" },
+    "0.2.0": { "era": "Foundation", "focus": "Native AI Chat Pane, Streaming Markdown & Instant Hotkey Toggle", "components": "src/ui/native_chat.rs, src/bin/hyprpilot-toggle.rs" },
+    "0.1.0": { "era": "Foundation", "focus": "Initial Hyprland GTK4/Libadwaita Shell, Web Portals & Keybind Sync", "components": "src/ui/window.rs, src/main.rs, Cargo.toml" }
+  }
+}

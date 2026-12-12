@@ -87,13 +87,13 @@ HyprPilot ships as **four binaries** that must sit together in the same director
 
 - **Ubuntu / Debian (`.deb`)**:
   ```bash
-  VERSION=v0.19.0
+  VERSION=v0.26.0
   curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot_${VERSION#v}_amd64.deb"
   sudo apt install "./hyprpilot_${VERSION#v}_amd64.deb"
   ```
 - **Arch Linux (`x86_64`)**:
   ```bash
-  VERSION=v0.19.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
+  VERSION=v0.26.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
   curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot-${VERSION}-linux-x86_64.tar.gz"
   curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/SHA256SUMS.txt"
   sha256sum -c --ignore-missing SHA256SUMS.txt
@@ -266,14 +266,22 @@ See [`CHANGELOG.md`](CHANGELOG.md) and [`.ai/CONVENTIONS.md`](.ai/CONVENTIONS.md
 
 ---
 
-## Maintainer Manual & Rustdoc Site
+## Architecture Docs, Design Suite & Static Site
 
-Comprehensive architecture diagrams, IPC wire protocol docs, storage schemas, and runbooks live in `docs/manual/` and compile into the Rustdoc portal:
+Comprehensive architecture diagrams, IPC wire protocol docs, storage schemas, the Cloud Telemetry server (`server/`), and the complete per-release Extended Release Atlas (`v0.1.0`–`v0.26.0`) live in `docs/manual/` and compile into the static Rustdoc portal.
+
+Industry-standard Word (`.docx`) engineering deliverables live in `docs/design/`:
+- **Master Software Design Document**: `docs/design/HyprPilot_Design_Document.docx`
+- **High-Level Design (HLD)**: `docs/design/HyprPilot_HLD.docx`
+- **Low-Level Design (LLD)**: `docs/design/HyprPilot_LLD.docx`
 
 ```bash
-# Verify docs & intra-doc links (run after every code change)
+# Regenerate all 7 shared SVGs (docs/assets/), 3 Word (.docx) files, and chapters 09-10
+python3 scripts/gen_design_docs.py
+
+# Verify docs & intra-doc links (runs both code-index and design-docs generators)
 ./scripts/docs.sh check
 
-# Build and serve the local Rustdoc + Maintainer Manual site
+# Build and serve the local Rustdoc + Maintainer Manual + Design Docs site
 ./scripts/docs.sh serve 8080
 ```

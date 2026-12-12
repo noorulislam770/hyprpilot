@@ -14,11 +14,13 @@
 //! 6. [`ai_and_preview`] — AI SSE adapters, usage telemetry, Poppler PDF, and preview pipelines
 //! 7. [`storage_and_hyprland`] — SQLite WAL schema, XDG config security, and Hyprland/Kitty integration
 //! 8. [`operations_and_contributing`] — Testing, deployment runbooks, troubleshooting, and doc-sync policy
+//! 9. [`cloud_and_design_docs`] — Cloud Telemetry Server (`server/`), E2EE Sync Blueprint & downloadable Word SDD/HLD/LLD
+//! 10. [`release_history_extended`] — Complete Extended Release Atlas & Change Breakdown (`v0.1.0`–`v0.26.0`)
 //!
 //! ## Complete Codebase & Call-Graph Reference
 //!
-//! 9. [`code_index`] — Auto-generated master inventory, cross-subsystem call matrix & hub functions
-//! 10. [`code_ref`] — Per-file structs, enums, methods, doc help, `Calls`, `Called by`, and `[src]` line links
+//! 11. [`code_index`] — Auto-generated master inventory, cross-subsystem call matrix & hub functions
+//! 12. [`code_ref`] — Per-file structs, enums, methods, doc help, `Calls`, `Called by`, and `[src]` line links
 
 #[doc = include_str!("../docs/manual/00_overview.md")]
 pub mod overview {}
@@ -43,6 +45,12 @@ pub mod storage_and_hyprland {}
 
 #[doc = include_str!("../docs/manual/07_operations_and_contributing.md")]
 pub mod operations_and_contributing {}
+
+#[doc = include_str!("../docs/manual/09_cloud_and_design_docs.md")]
+pub mod cloud_and_design_docs {}
+
+#[doc = include_str!("../docs/manual/10_release_history_extended.md")]
+pub mod release_history_extended {}
 
 #[doc = include_str!("../docs/manual/08_code_index.md")]
 pub mod code_index {}

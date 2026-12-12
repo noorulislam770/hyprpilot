@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" font-family="Inter, Segoe UI, Liberation Sans, Arial, sans-serif">
+<defs>
+  <linearGradient id="hdrGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+    <stop offset="0%" stop-color="#0F172A"/>
+    <stop offset="60%" stop-color="#1E1B4B"/>
+    <stop offset="100%" stop-color="#0F172A"/>
+  </linearGradient>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+  </marker>
+  <marker id="arrowBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+  </marker>
+  <marker id="arrowTeal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+  </marker>
+  <marker id="arrowRose" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#E11D48"/>
+  </marker>
+</defs>
+<rect width="1120" height="560" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+<rect x="0" y="0" width="1120" height="68" rx="12" fill="url(#hdrGrad)"/>
+<rect x="0" y="54" width="1120" height="14" fill="url(#hdrGrad)"/>
+<text x="26" y="31" font-size="19" font-weight="700" fill="#F8FAFC">HyprPilot Security Architecture &amp; Trust Boundaries</text>
+<text x="26" y="53" font-size="12" fill="#CBD5E1">Defense-in-depth across local IPC ownership, 3-tier Agent execution guardrails, outbound sanitization, and telemetry isolation</text>
+<rect x="28" y="90" width="326" height="422" rx="10" fill="#EEF2FF" stroke="#4F46E5" stroke-width="2"/>
+<text x="42" y="114" font-size="12" font-weight="700" fill="#4F46E5">TB-1: USER &amp; FRONTEND ZONE</text>
+<rect x="42" y="132" width="298" height="82" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+<text x="52" y="156" font-size="11.5" font-weight="700" fill="#0F172A">Single-User Ownership</text>
+<text x="52" y="176" font-size="10.2" fill="#475569">IPC socket / Named Pipe scoped to current OS user</text>
+<rect x="42" y="226" width="298" height="82" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+<text x="52" y="250" font-size="11.5" font-weight="700" fill="#0F172A">Secret Masking</text>
+<text x="52" y="270" font-size="10.2" fill="#475569">API keys &amp; SSH passwords masked in UI; SSH askpas</text>
+<text x="52" y="287" font-size="10.2" fill="#475569">s in RAM only</text>
+<rect x="42" y="320" width="298" height="82" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+<text x="52" y="344" font-size="11.5" font-weight="700" fill="#0F172A">HTML / Export Safety</text>
+<text x="52" y="364" font-size="10.2" fill="#475569">pulldown_cmark + raw HTML &amp; unsafe URL stripping</text>
+<rect x="42" y="414" width="298" height="82" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+<text x="52" y="438" font-size="11.5" font-weight="700" fill="#0F172A">Preview Bounds</text>
+<text x="52" y="458" font-size="10.2" fill="#475569">2 MiB text cap; no untrusted auto-eval in TUI/Pre</text>
+<text x="52" y="475" font-size="10.2" fill="#475569">view</text>
+<rect x="386" y="90" width="348" height="422" rx="10" fill="#FFF1F2" stroke="#E11D48" stroke-width="2"/>
+<text x="400" y="114" font-size="12" font-weight="700" fill="#E11D48">TB-2: DAEMON &amp; AGENT SANDBOX GATE</text>
+<rect x="400" y="132" width="320" height="82" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+<text x="410" y="156" font-size="11.5" font-weight="700" fill="#0F172A">Tier 1: Hard-Blocked</text>
+<text x="410" y="176" font-size="10.2" fill="#475569">rm -rf /, mkfs, dd of=/dev/*, fork bombs, shutdow</text>
+<text x="410" y="193" font-size="10.2" fill="#475569">n — NEVER run</text>
+<rect x="400" y="226" width="320" height="82" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+<text x="410" y="250" font-size="11.5" font-weight="700" fill="#0F172A">Tier 2: Auto-Allow</text>
+<text x="410" y="270" font-size="10.2" fill="#475569">Read-only analyze_dir, read_file, diff_files, web</text>
+<text x="410" y="287" font-size="10.2" fill="#475569">_search, new file</text>
+<rect x="400" y="320" width="320" height="82" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+<text x="410" y="344" font-size="11.5" font-weight="700" fill="#0F172A">Tier 3: Interactive Approval</text>
+<text x="410" y="364" font-size="10.2" fill="#475569">Mutating/delete/sudo/remote cmds require GUI/TUI </text>
+<text x="410" y="381" font-size="10.2" fill="#475569">user Approve</text>
+<rect x="400" y="414" width="320" height="82" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+<text x="410" y="438" font-size="11.5" font-weight="700" fill="#0F172A">Timeout &amp; Loop Watchdogs</text>
+<text x="410" y="458" font-size="10.2" fill="#475569">30s command timeout, 24 KiB cap, 2-repeat loop br</text>
+<text x="410" y="475" font-size="10.2" fill="#475569">eaker</text>
+<rect x="766" y="90" width="326" height="422" rx="10" fill="#ECFDF5" stroke="#059669" stroke-width="2"/>
+<text x="780" y="114" font-size="12" font-weight="700" fill="#059669">TB-3: EXTERNAL &amp; CLOUD BOUNDARY</text>
+<rect x="780" y="132" width="298" height="82" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+<text x="790" y="156" font-size="11.5" font-weight="700" fill="#0F172A">LLM Providers (HTTPS)</text>
+<text x="790" y="176" font-size="10.2" fill="#475569">Only selected chat messages + explicit Smart OS h</text>
+<text x="790" y="193" font-size="10.2" fill="#475569">eader sent</text>
+<rect x="780" y="226" width="298" height="82" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+<text x="790" y="250" font-size="11.5" font-weight="700" fill="#0F172A">Telemetry Allowlist</text>
+<text x="790" y="270" font-size="10.2" fill="#475569">Events/dims strictly checked in client &amp; server s</text>
+<text x="790" y="287" font-size="10.2" fill="#475569">chema.rs</text>
+<rect x="780" y="320" width="298" height="82" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+<text x="790" y="344" font-size="11.5" font-weight="700" fill="#0F172A">Rate Limit &amp; Token</text>
+<text x="790" y="364" font-size="10.2" fill="#475569">In-memory IP rate limit; Bearer HYPRPILOT_ADMIN_T</text>
+<text x="790" y="381" font-size="10.2" fill="#475569">OKEN for /admin</text>
+<rect x="780" y="414" width="298" height="82" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+<text x="790" y="438" font-size="11.5" font-weight="700" fill="#0F172A">Phase 2 Zero-Knowledge</text>
+<text x="790" y="458" font-size="10.2" fill="#475569">Argon2id + AES-256-GCM before upload; server neve</text>
+<text x="790" y="475" font-size="10.2" fill="#475569">r sees plaintext</text>
+<line x1="370" y1="90" x2="370" y2="512" stroke="#E11D48" stroke-width="2.5" stroke-dasharray="7,5"/>
+<rect x="330" y="280" width="80" height="24" rx="12" fill="#E11D48"/>
+<text x="370" y="296" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">BUILD_ID</text>
+<line x1="750" y1="90" x2="750" y2="512" stroke="#059669" stroke-width="2.5" stroke-dasharray="7,5"/>
+<rect x="708" y="280" width="84" height="24" rx="12" fill="#059669"/>
+<text x="750" y="296" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">TLS / PII GATE</text>
+<text x="24" y="540" font-size="11" fill="#475569">Shared Asset: docs/assets/security-trust-boundaries.svg | Every mutating shell call requires affirmative human approval across TB-1/TB-2.</text>
+</svg>

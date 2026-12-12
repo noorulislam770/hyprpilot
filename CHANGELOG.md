@@ -10,6 +10,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.26.0] - 2026-12-12
+
+Reproducible Architecture Documentation Pipeline, Industry-Standard Word Design/HLD/LLD Suite, Shared SVG Architecture & Release Diagrams, and Complete Extended Release Atlas (`v0.1.0`..`v0.26.0`).
+
+### Added
+- **Single-Source-of-Truth Architecture Spec & Generator (`docs/design/architecture_spec.json`, `scripts/gen_design_docs.py`)**:
+  - Added `docs/design/architecture_spec.json` capturing document metadata, NFR targets, ADRs (`ADR-001`..`ADR-006`), cross-platform HLD components, exact `DaemonCmd`/`DaemonEvent` IPC wire schemas, Desktop & Cloud SQLite DDL, 3-tier Agent execution contracts, Cloud Telemetry Phase 1 + Phase 2 Zero-Knowledge Sync specs, and per-release Feature Focus / Components Touched mappings for every version (`v0.1.0`..`v0.26.0`).
+  - Added zero-external-dependency Python generator `scripts/gen_design_docs.py` (Python 3 stdlib + `/usr/bin/rsvg-convert`) to regenerate all 7 shared SVG diagrams, 3 OOXML Word (`.docx`) documents, and extended static manual chapters in one deterministic run.
+- **7 Shared Architecture & Release SVG Diagrams (`docs/assets/*.svg`)**:
+  - Generated `system-landscape.svg`, `hld-component-map.svg`, `lld-daemon-ipc-flow.svg`, `cloud-telemetry-sync.svg`, `security-trust-boundaries.svg`, `release-evolution-timeline.svg`, and data-driven `release-metrics-chart.svg` (parsed live from `CHANGELOG.md`).
+- **Industry-Standard Word Design Suite (`docs/design/*.docx`)**:
+  - Generated `HyprPilot_Design_Document.docx` (Master Software Design Document), `HyprPilot_HLD.docx` (High-Level Design Document), and `HyprPilot_LLD.docx` (Low-Level Design Document) with styled cover pages, headers/footers, ADRs, component tables, code blocks, and high-DPI 2x PNG diagrams rasterized cleanly from the shared SVGs.
+- **Static Docs Portal Expansion (`docs/manual/09_cloud_and_design_docs.md`, `docs/manual/10_release_history_extended.md`, `src/manual.rs`, `scripts/docs.sh`)**:
+  - Added `09_cloud_and_design_docs.md` covering the Cloud Server Phase 1/2 architecture, trust boundaries, shared SVGs, and downloadable `.docx` links (`../design/*.docx`).
+  - Added `10_release_history_extended.md` providing a complete per-release breakdown for every version from `v0.1.0` through `v0.26.0` (date, feature focus, components touched, and categorized `Added`/`Changed`/`Fixed`/`Removed` items) alongside evolution & metrics charts.
+
+### Changed
+- **Docs Portal Build & Metadata (`docs/manual/00_overview.md`, `scripts/docs.sh`, `README.md`, `.ai/README.md`)**:
+  - Updated `scripts/docs.sh` to invoke `scripts/gen_design_docs.py`, bundle `docs/design/*.docx` into the generated static docs tree, and expose direct links in `target/doc/index.html`.
+  - Updated `docs/manual/00_overview.md` and `README.md` to reflect `v0.26.0`, cross-platform Linux/Windows/macOS support, Agent Mode, Web Browsing, Cloud Telemetry server, and the Design/HLD/LLD suite.
+
+---
+
 ## [0.25.0] - 2026-12-12
 
 Complete UX Checklist P1/P2 Polish & Cross-Platform Parity (Agent Cross-Chat Context, SSH Retry, Preview Guardrails/Zoom, Settings Badges/Validation, Safe Markdown HTML Export, `stopped` Reply Tag, Updater Recovery, macOS `⌘` Shortcuts & Installer Parity).
