@@ -1,11 +1,11 @@
 # Active Tasks & Roadmap
 
-## Current Status (`v0.26.0` released)
+## Current Status (`v0.27.0` released)
 - [x] **Cycle 1–3 Fixes** committed (`5cc8e28`) across backend daemon, TUI, Markdown, and GTK4 GUI
 - [x] **Maintainer Docs** verified (`./scripts/docs.sh check`)
 - [x] **Live QA** verified (`--self-test`, live PTY `hyprpilot-tui`, multi-client `hyprpilotd` probe)
 - [x] **`.ai/` Workspace**, `CHANGELOG.md`, versioning + `--version` flags, and GitHub Release pipeline
-- [x] **Releases** `v0.2.0` – `v0.26.0` (Latest **`v0.26.0`**: Reproducible Word Design/HLD/LLD Suite via `scripts/gen_design_docs.py` + `docs/design/architecture_spec.json`, 7 shared SVG diagrams, Extended Release Atlas `v0.1.0`–`v0.26.0`, and refreshed static docs portal)
+- [x] **Releases** `v0.2.0` – `v0.27.0` (Latest **`v0.27.0`**: Live Fly.io telemetry server `https://hyprpilot-telemetry.fly.dev`, login-protected `/admin` analytics console, `.github/workflows/deploy-server.yml` CI/CD, model share & `bug_reported` events, and default-on opt-out client telemetry)
 
 See [`.ai/UX_CHECKLIST.md`](UX_CHECKLIST.md) for the active prioritized cross-platform UX backlog and [`.ai/CLOUD_SERVER_ARCHITECTURE.md`](CLOUD_SERVER_ARCHITECTURE.md) for the free-tier telemetry/sync backend blueprint.
 - [x] **2026-11-29 Known Issues Backlog — all items closed** (60/60 tests, zero compiler warnings; see `CHANGELOG.md` → `[0.5.0]`)

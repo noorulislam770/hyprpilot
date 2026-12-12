@@ -163,9 +163,9 @@ impl Default for AppConfig {
             tui_pane_ratios: [20, 60, 20],
             tui_keybinds: TuiKeybinds::default(),
             custom_system_prompt: String::new(),
-            telemetry_enabled: false,
+            telemetry_enabled: true,
             telemetry_install_id: String::new(),
-            telemetry_endpoint: String::new(),
+            telemetry_endpoint: crate::telemetry::DEFAULT_TELEMETRY_ENDPOINT.to_string(),
             providers: default_providers(),
             portals: default_portals(),
         }
@@ -467,6 +467,18 @@ impl AppConfig {
             .with_context(|| format!("failed to read {}", path.display()))?;
         let mut cfg: AppConfig = toml::from_str(&raw)
             .with_context(|| format!("failed to parse {}", path.display()))?;
+        let mut dirty = false;
+        if cfg.telemetry_enabled && !crate::telemetry::is_valid_uuid_v4(&cfg.telemetry_install_id) {
+            cfg.ensure_telemetry_install_id();
+            dirty = true;
+        }
+        if cfg.telemetry_endpoint.trim().is_empty() {
+            cfg.telemetry_endpoint = crate::telemetry::DEFAULT_TELEMETRY_ENDPOINT.to_string();
+            dirty = true;
+        }
+        if dirty && !cfg!(test) {
+            let _ = cfg.save();
+        }
         if cfg.providers.is_empty() {
             cfg.providers = default_providers();
         }

@@ -10,6 +10,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.27.0] - 2026-12-12
+
+Live Fly.io Cloud Telemetry Deployment, Login-Protected Meta/Google-Style Analytics Console (`/admin`), GitHub Auto-Deploy CI/CD, and Default-On Opt-Out Desktop Telemetry.
+
+### Added
+- **Protected Executive Analytics Web Frontend (`server/src/dashboard.rs`, `server/src/lib.rs`, `server/src/db.rs`, `server/src/config.rs`)**:
+  - Replaced basic admin page with a multi-tab dark analytics console (`Overview & Vitals`, `Models & AI`, `Bugs & Issues`, `Releases & Errors`, `Event Explorer`) protected by cookie-based login (`POST /v1/admin/login`, `POST /v1/admin/logout`, `GET /v1/admin/me`; default `noor` / `pilot1234`, overridable via `HYPRPILOT_ADMIN_USER` / `HYPRPILOT_ADMIN_PASS`).
+  - Added DAU / WAU / MAU & stickiness % KPIs, interactive multi-series daily vitals SVG trend charts, AI model usage share (%) donut & provider leaderboards, `bug_reported` telemetry breakdowns + live GitHub Issues sync, OS/arch/version filters (`?days=N&os=...`), and JSON/CSV export.
+- **Fly.io Deployment & Server CI/CD (`server/fly.toml`, `server/Dockerfile`, `server/entrypoint.sh`, `server/.dockerignore`, `.github/workflows/deploy-server.yml`)**:
+  - Provisioned `hyprpilot-telemetry` on Fly.io (`https://hyprpilot-telemetry.fly.dev`) backed by a persistent `1 GB` `/data` SQLite WAL volume and automatic privilege-dropping entrypoint.
+  - Added `.github/workflows/deploy-server.yml` to automatically run `server/` unit tests and redeploy to Fly.io whenever `server/**` changes on `main`.
+- **Rich Model & Bug Telemetry Events (`src/telemetry.rs`, `src/daemon.rs`, `src/bug_report.rs`)**:
+  - Added `model`, `channel`, and `outcome` allowed dimensions plus `bug_reported` event ingestion, automatic GUI/TUI frontend tagging in `hyprpilotd`, and detached one-shot `bug_reported` dispatch from `src/bug_report.rs`.
+
+### Changed
+- **Default-On Opt-Out Telemetry (`src/telemetry.rs`, `src/storage/config.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**:
+  - Set `DEFAULT_TELEMETRY_ENDPOINT` to `https://hyprpilot-telemetry.fly.dev` and enabled `telemetry_enabled: true` by default with auto-generated UUIDv4 `install_id`, startup (20s) and periodic (30m) flushes, and immediate opt-out controls in both GUI Settings and TUI (`:telemetry off` / `:telemetry flush`).
+
+---
+
 ## [0.26.0] - 2026-12-12
 
 Reproducible Architecture Documentation Pipeline, Industry-Standard Word Design/HLD/LLD Suite, Shared SVG Architecture & Release Diagrams, and Complete Extended Release Atlas (`v0.1.0`..`v0.26.0`).

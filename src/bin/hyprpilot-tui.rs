@@ -3266,6 +3266,10 @@ impl TuiClient {
                             }
                         }
                     }
+                    "flush" => {
+                        self.send_cmd(DaemonCmd::FlushTelemetry);
+                        self.local_notice = Some("Flushing queued telemetry batch in background...".into());
+                    }
                     _ => {
                         match hyprpilot::storage::config::AppConfig::load() {
                             Ok(cfg) => {
@@ -3273,7 +3277,7 @@ impl TuiClient {
                                 let ep = hyprpilot::telemetry::resolve_endpoint(&cfg.telemetry_endpoint)
                                     .unwrap_or_else(|| "(none configured)".into());
                                 self.local_notice = Some(format!(
-                                    "Telemetry: {state} | Endpoint: {ep}  (:telemetry on|off|reset|url <U>)"
+                                    "Telemetry: {state} | Endpoint: {ep}  (:telemetry on|off|flush|reset|url <U>)"
                                 ));
                             }
                             Err(e) => self.local_notice = Some(format!("Failed to read config: {e}")),

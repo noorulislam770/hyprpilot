@@ -232,6 +232,7 @@
     { "method": "GET / POST", "path": "/v1/sync/pull & /push", "auth": "Bearer JWT", "phase": "Phase 2 (Planned)", "purpose": "Delta exchange of client-encrypted AES-256-GCM records with Lamport cursor" }
   ],
   "releases_meta": {
+    "0.27.0": { "era": "Cloud & Architecture", "focus": "Live Fly.io Telemetry, Protected Analytics Web Console (`/admin`), Auto-Deploy & Opt-Out Client Telemetry", "components": "server/, .github/workflows/deploy-server.yml, src/telemetry.rs, src/storage/config.rs, src/daemon.rs, src/bug_report.rs" },
     "0.26.0": { "era": "Cloud & Architecture", "focus": "Reproducible Word Design/HLD/LLD Suite, Shared SVG Diagrams & Extended Release Atlas", "components": "docs/design/, scripts/gen_design_docs.py, docs/assets/*.svg, docs/manual/09-10, packaging/*" },
     "0.25.0": { "era": "Polish & Parity", "focus": "UX Checklist P1/P2 Completion, Agent Cross-Chat Context, Preview Zoom & macOS Shortcut Parity", "components": "src/agent.rs, src/preview.rs, src/export.rs, src/ui/*, scripts/install-*" },
     "0.24.0": { "era": "Polish & Parity", "focus": "Issue #6 Native analyze_dir & Watchdogs, Search Pagination, Ctrl+F & Clipboard Image Paste", "components": "src/agent.rs, src/daemon.rs, src/storage/db.rs, src/ai/mod.rs, src/ui/native_chat.rs" },

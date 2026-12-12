@@ -1,6 +1,6 @@
-# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.26.0)
+# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.27.0)
 
-This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **37 tagged releases** (**165 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
+This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **38 tagged releases** (**169 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
 
 ## Release Evolution Roadmap
 
@@ -14,6 +14,7 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 
 | Version | Date | Era | Primary Feature Focus | Components Touched | +Add / ~Chg / !Fix |
 | --- | --- | --- | --- | --- | --- |
+| [`v0.27.0`](#v0270) | 2026-12-12 | Cloud & Architecture | Live Fly.io Telemetry, Protected Analytics Web Console (`/admin`), Auto-Deploy & Opt-Out Client Telemetry | `server/, .github/workflows/deploy-server.yml, src/telemetry.rs, src/storage/config.rs, src/daemon.rs, src/bug_report.rs` | +3 / ~1 / !0 |
 | [`v0.26.0`](#v0260) | 2026-12-12 | Cloud & Architecture | Reproducible Word Design/HLD/LLD Suite, Shared SVG Diagrams & Extended Release Atlas | `docs/design/, scripts/gen_design_docs.py, docs/assets/*.svg, docs/manual/09-10, packaging/*` | +4 / ~1 / !0 |
 | [`v0.25.0`](#v0250) | 2026-12-12 | Polish & Parity | UX Checklist P1/P2 Completion, Agent Cross-Chat Context, Preview Zoom & macOS Shortcut Parity | `src/agent.rs, src/preview.rs, src/export.rs, src/ui/*, scripts/install-*` | +4 / ~0 / !0 |
 | [`v0.24.0`](#v0240) | 2026-12-12 | Polish & Parity | Issue #6 Native analyze_dir & Watchdogs, Search Pagination, Ctrl+F & Clipboard Image Paste | `src/agent.rs, src/daemon.rs, src/storage/db.rs, src/ai/mod.rs, src/ui/native_chat.rs` | +5 / ~0 / !1 |
@@ -55,6 +56,25 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 ---
 
 ## Per-Release Detailed Breakdown
+
+<a id="v0270"></a>
+
+### `v0.27.0` (2026-12-12) — Cloud & Architecture
+
+- **Feature Focus**: Live Fly.io Telemetry, Protected Analytics Web Console (`/admin`), Auto-Deploy & Opt-Out Client Telemetry
+- **Summary**: Live Fly.io Cloud Telemetry Deployment, Login-Protected Meta/Google-Style Analytics Console (`/admin`), GitHub Auto-Deploy CI/CD, and Default-On Opt-Out Desktop Telemetry.
+- **Components Touched**: `server/, .github/workflows/deploy-server.yml, src/telemetry.rs, src/storage/config.rs, src/daemon.rs, src/bug_report.rs`
+- **Change Counts**: 3 Added, 1 Changed, 0 Fixed/Security
+
+**Added**
+
+- **Protected Executive Analytics Web Frontend (`server/src/dashboard.rs`, `server/src/lib.rs`, `server/src/db.rs`, `server/src/config.rs`)**: — Replaced basic admin page with a multi-tab dark analytics console (`Overview & Vitals`, `Models & AI`, `Bugs & Issues`, `Releases & Errors`, `Event Explorer`) protected by cookie-based login (`POST /v1/admin/login`, `POST /v1/admin/logout`, `GET /v1/admin/me`; default `noor` / `pilot1234`, overridable via `HYPRPILOT_ADMIN_USER` / `HYPRPILOT_ADMIN_PASS`). — Added DAU / WAU / MAU & stickiness % KPIs, interactive multi-series daily vitals SVG trend charts, AI model usage share (%) donut & provider leaderboards, `bug_reported` telemetry breakdowns + live GitHub Issues sync, OS/arch/version filters (`?days=N&os=...`), and JSON/CSV export.
+- **Fly.io Deployment & Server CI/CD (`server/fly.toml`, `server/Dockerfile`, `server/entrypoint.sh`, `server/.dockerignore`, `.github/workflows/deploy-server.yml`)**: — Provisioned `hyprpilot-telemetry` on Fly.io (`https://hyprpilot-telemetry.fly.dev`) backed by a persistent `1 GB` `/data` SQLite WAL volume and automatic privilege-dropping entrypoint. — Added `.github/workflows/deploy-server.yml` to automatically run `server/` unit tests and redeploy to Fly.io whenever `server/**` changes on `main`.
+- **Rich Model & Bug Telemetry Events (`src/telemetry.rs`, `src/daemon.rs`, `src/bug_report.rs`)**: — Added `model`, `channel`, and `outcome` allowed dimensions plus `bug_reported` event ingestion, automatic GUI/TUI frontend tagging in `hyprpilotd`, and detached one-shot `bug_reported` dispatch from `src/bug_report.rs`.
+
+**Changed**
+
+- **Default-On Opt-Out Telemetry (`src/telemetry.rs`, `src/storage/config.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**: — Set `DEFAULT_TELEMETRY_ENDPOINT` to `https://hyprpilot-telemetry.fly.dev` and enabled `telemetry_enabled: true` by default with auto-generated UUIDv4 `install_id`, startup (20s) and periodic (30m) flushes, and immediate opt-out controls in both GUI Settings and TUI (`:telemetry off` / `:telemetry flush`).
 
 <a id="v0260"></a>
 

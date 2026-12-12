@@ -776,16 +776,16 @@ fn build_general_page(
     let tel_row = adw::SwitchRow::new();
     tel_row.set_title("Anonymous Usage Analytics");
     tel_row.set_subtitle(
-        "Opt-in only. Sends anonymous OS, version, and feature counts to improve HyprPilot.",
+        "Enabled by default (turn off anytime). Sends anonymous OS, model share, and bug/error counts — never prompts or keys.",
     );
     tel_row.set_active(config.borrow().telemetry_enabled);
 
     let tel_exp = adw::ExpanderRow::new();
     tel_exp.set_title("Telemetry Server Settings");
-    tel_exp.set_subtitle("Optional self-hosted telemetry endpoint and anonymous install ID");
+    tel_exp.set_subtitle("Default: https://hyprpilot-telemetry.fly.dev (override or reset ID anytime)");
 
     let tel_url_row = adw::EntryRow::new();
-    tel_url_row.set_title("Telemetry Server URL (e.g. http://127.0.0.1:8080)");
+    tel_url_row.set_title("Telemetry Server URL (blank resets to official Fly.io server)");
     tel_url_row.set_text(&config.borrow().telemetry_endpoint);
     let cfg_tel_u = config.clone();
     tel_url_row.connect_changed(move |r| {
@@ -794,7 +794,7 @@ fn build_general_page(
 
     let id_preview = |id: &str| -> String {
         if id.trim().is_empty() {
-            "Not generated yet (stays unset until opted in)".to_string()
+            "Generated automatically on next daemon start".to_string()
         } else {
             format!("Anonymous UUIDv4: {}", id.trim())
         }

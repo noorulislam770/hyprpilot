@@ -15,12 +15,16 @@ const ALLOWED_EVENTS: &[&str] = &[
     "api_error_category",
     "feature_used",
     "app_error",
+    "bug_reported",
 ];
 const ALLOWED_DIM_KEYS: &[&str] = &[
     "provider_kind",
+    "model",
     "tool",
     "status",
     "category",
+    "channel",
+    "outcome",
     "feature",
     "from",
     "to",
@@ -162,19 +166,53 @@ fn sanitize_prop_value(val: &serde_json::Value) -> Option<String> {
     Some(raw)
 }
 
+fn sanitize_model_name(val: &serde_json::Value) -> Option<String> {
+    let raw = match val {
+        serde_json::Value::String(s) => s.trim().to_string(),
+        _ => return None,
+    };
+    if raw.is_empty() || raw.len() > 64 {
+        return None;
+    }
+    let lower = raw.to_ascii_lowercase();
+    if raw.starts_with('/')
+        || raw.contains("..")
+        || raw.contains('\\')
+        || raw.contains('@')
+        || raw.contains(' ')
+        || raw.matches('/').count() > 1
+        || lower.contains("http:")
+        || lower.contains("https:")
+    {
+        return None;
+    }
+    if !raw
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ':' | '/'))
+    {
+        return None;
+    }
+    Some(raw)
+}
+
 fn build_dim_key(props: &BTreeMap<String, serde_json::Value>) -> String {
     let mut parts = Vec::new();
     for key in ALLOWED_DIM_KEYS {
-        if let Some(val) = props.get(*key).and_then(sanitize_prop_value) {
+        let parsed = if *key == "model" {
+            props.get(*key).and_then(sanitize_model_name)
+        } else {
+            props.get(*key).and_then(sanitize_prop_value)
+        };
+        if let Some(val) = parsed {
             parts.push(format!("{key}={val}"));
-            if parts.len() >= 4 {
+            if parts.len() >= 5 {
                 break;
             }
         }
     }
     let joined = parts.join(",");
-    if joined.len() > 160 {
-        joined[..160].to_string()
+    if joined.len() > 220 {
+        joined[..220].to_string()
     } else {
         joined
     }
@@ -264,9 +302,19 @@ mod tests {
         let mut props = BTreeMap::new();
         props.insert("tool".into(), serde_json::json!("get_weather"));
         props.insert("status".into(), serde_json::json!("ok"));
+        props.insert("model".into(), serde_json::json!("anthropic/claude-sonnet-4-5"));
         props.insert("category".into(), serde_json::json!("/home/user/secret.txt"));
         props.insert("provider_kind".into(), serde_json::json!("user@example.com"));
         let dim = build_dim_key(&props);
-        assert_eq!(dim, "tool=get_weather,status=ok");
+        assert_eq!(dim, "model=anthropic/claude-sonnet-4-5,tool=get_weather,status=ok");
+    }
+
+    #[test]
+    fn rejects_path_traversal_in_model_prop() {
+        let mut props = BTreeMap::new();
+        props.insert("model".into(), serde_json::json!("/etc/passwd"));
+        assert_eq!(build_dim_key(&props), "");
+        props.insert("model".into(), serde_json::json!("a/b/c"));
+        assert_eq!(build_dim_key(&props), "");
     }
 }

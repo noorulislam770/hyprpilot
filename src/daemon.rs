@@ -356,6 +356,7 @@ struct DaemonCore {
     )>,
     /// Read/write the real config files (false in unit tests).
     persist_config: bool,
+    last_client_kind: Option<ClientKind>,
     telemetry: Arc<crate::telemetry::TelemetryClient>,
 }
 
@@ -386,6 +387,16 @@ impl DaemonCore {
     }
 
     fn new(config: AppConfig, tui_config: TuiConfig, db: Option<HistoryDb>) -> Self {
+        let persist_config = !cfg!(test);
+        let mut config = config;
+        if config.telemetry_enabled
+            && !crate::telemetry::is_valid_uuid_v4(&config.telemetry_install_id)
+        {
+            config.ensure_telemetry_install_id();
+            if persist_config {
+                let _ = config.save();
+            }
+        }
         let status = if db.is_none() {
             "Warning: failed to open history database — chats will not persist".to_string()
         } else {
@@ -402,7 +413,8 @@ impl DaemonCore {
             next_agent_prompt_id: 1,
             pending_agent_prompts: Vec::new(),
             // Unit tests drive a DaemonCore directly and must never touch the user's files.
-            persist_config: !cfg!(test),
+            persist_config,
+            last_client_kind: None,
             telemetry: Arc::new(crate::telemetry::TelemetryClient::new()),
         }
     }
@@ -415,7 +427,7 @@ impl DaemonCore {
 
     fn telemetry_flush_target(
         &self,
-    ) -> Option<(Arc<crate::telemetry::TelemetryClient>, String, String)> {
+    ) -> Option<(Arc<crate::telemetry::TelemetryClient>, String, String, &'static str)> {
         if !self.config.telemetry_enabled {
             return None;
         }
@@ -423,10 +435,16 @@ impl DaemonCore {
         if !crate::telemetry::is_valid_uuid_v4(&self.config.telemetry_install_id) {
             return None;
         }
+        let frontend = match self.last_client_kind {
+            Some(ClientKind::Gui) => "gui",
+            Some(ClientKind::Tui) => "tui",
+            None => "daemon",
+        };
         Some((
             Arc::clone(&self.telemetry),
             endpoint,
             self.config.telemetry_install_id.clone(),
+            frontend,
         ))
     }
 
@@ -747,6 +765,7 @@ pub fn run_daemon() -> Result<()> {
             let mut props = BTreeMap::new();
             if let Some(p) = guard.config.active_provider() {
                 props.insert("provider_kind".into(), format!("{:?}", p.kind));
+                props.insert("model".into(), p.model.clone());
             }
             props.insert("web_search".into(), guard.config.web_search_enabled.to_string());
             props.insert("agent_mode".into(), guard.config.agent_mode.to_string());
@@ -754,14 +773,14 @@ pub fn run_daemon() -> Result<()> {
         }
     }
 
-    // Periodic 6-hour best-effort flush for opt-in telemetry
+    // Best-effort initial flush (20s after boot) and periodic 30-minute flush for opt-out telemetry
     {
         let core_tel = Arc::clone(&core);
         let http_tel = http.clone();
         let shut_tel = Arc::clone(&shutdown);
         runtime.spawn(async move {
+            tokio::time::sleep(Duration::from_secs(20)).await;
             loop {
-                tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
                 if shut_tel.load(Ordering::SeqCst) {
                     break;
                 }
@@ -769,9 +788,10 @@ pub fn run_daemon() -> Result<()> {
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .telemetry_flush_target();
-                if let Some((tel, ep, id)) = target {
-                    let _ = tel.flush(&http_tel, &ep, &id, "daemon").await;
+                if let Some((tel, ep, id, fe)) = target {
+                    let _ = tel.flush(&http_tel, &ep, &id, fe).await;
                 }
+                tokio::time::sleep(Duration::from_secs(1800)).await;
             }
         });
     }
@@ -913,10 +933,10 @@ pub fn run_daemon() -> Result<()> {
         }
         guard.telemetry_flush_target()
     };
-    if let Some((tel, ep, id)) = flush_target {
+    if let Some((tel, ep, id, fe)) = flush_target {
         let _ = runtime.block_on(tokio::time::timeout(
             Duration::from_secs(2),
-            tel.flush(&http, &ep, &id, "daemon"),
+            tel.flush(&http, &ep, &id, fe),
         ));
     }
     Ok(())
@@ -1010,8 +1030,9 @@ fn handle_daemon_cmd(
             .refresh_configs_from_disk();
     }
     match cmd {
-        DaemonCmd::Handshake { .. } => {
+        DaemonCmd::Handshake { client_kind, .. } => {
             let mut guard = core.lock().unwrap();
+            guard.last_client_kind = Some(client_kind);
             let gs = guard.global_state();
             let viewed = guard
                 .clients
@@ -1471,10 +1492,10 @@ fn handle_daemon_cmd(
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .telemetry_flush_target();
-            if let Some((tel, ep, id)) = target {
+            if let Some((tel, ep, id, fe)) = target {
                 let http_c = http.clone();
                 runtime.spawn(async move {
-                    let _ = tel.flush(&http_c, &ep, &id, "daemon").await;
+                    let _ = tel.flush(&http_c, &ep, &id, fe).await;
                 });
             }
         }
@@ -1511,6 +1532,7 @@ fn start_prompt_in_daemon(
         if guard.config.telemetry_enabled {
             let mut props = BTreeMap::new();
             props.insert("provider_kind".into(), format!("{:?}", provider.kind));
+            props.insert("model".into(), provider.model.clone());
             props.insert("web_search".into(), guard.config.web_search_enabled.to_string());
             props.insert("agent_mode".into(), guard.config.agent_mode.to_string());
             guard.record_telemetry("chat_sent", props);

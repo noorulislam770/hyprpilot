@@ -348,6 +348,10 @@ pub fn submit_bug_report_with_token_blocking(
                 .context("failed to parse GitHub issue response")
         })?;
         let _ = record_reported_bug(created.number, clean_title, &created.html_url);
+        let mut tprops = std::collections::BTreeMap::new();
+        tprops.insert("channel".into(), "github_api".into());
+        tprops.insert("status".into(), "created".into());
+        crate::telemetry::send_one_shot_event("bug_reported", tprops, &diagnostics.frontend);
         return Ok(BugSubmitOutcome::CreatedOnGitHub {
             issue_number: created.number,
             html_url: created.html_url,
@@ -374,6 +378,10 @@ pub fn submit_bug_report_with_token_blocking(
             let url = String::from_utf8_lossy(&out.stdout).trim().to_string();
             if let Some(num) = parse_issue_number_from_url(&url) {
                 let _ = record_reported_bug(num, clean_title, &url);
+                let mut tprops = std::collections::BTreeMap::new();
+                tprops.insert("channel".into(), "gh_cli".into());
+                tprops.insert("status".into(), "created".into());
+                crate::telemetry::send_one_shot_event("bug_reported", tprops, &diagnostics.frontend);
                 return Ok(BugSubmitOutcome::CreatedOnGitHub {
                     issue_number: num,
                     html_url: url,
@@ -385,6 +393,10 @@ pub fn submit_bug_report_with_token_blocking(
     // 3. Fallback: open pre-filled GitHub New Issue page in default browser.
     let prefilled_url = build_prefilled_issue_url(clean_title, &body);
     let _ = crate::platform::desktop::open_url_or_path(&prefilled_url);
+    let mut tprops = std::collections::BTreeMap::new();
+    tprops.insert("channel".into(), "browser_prefill".into());
+    tprops.insert("status".into(), "opened".into());
+    crate::telemetry::send_one_shot_event("bug_reported", tprops, &diagnostics.frontend);
     Ok(BugSubmitOutcome::OpenedPrefilledBrowser { prefilled_url })
 }
 

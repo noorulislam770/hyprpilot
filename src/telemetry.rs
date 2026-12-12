@@ -1,8 +1,8 @@
-//! Privacy-first, strictly opt-in anonymous client telemetry (`telemetry_enabled = false` by default).
+//! Privacy-first, anonymous client telemetry (enabled by default, opt-out anytime in Settings or `:telemetry off`).
 //!
 //! Never collects prompts, replies, file paths, hostnames, usernames, API keys, or custom URLs.
-//! Only coarse categorical metrics (OS family, arch, app version, frontend, feature/tool names,
-//! and coarse error codes) are queued and flushed asynchronously to a configured telemetry server.
+//! Only coarse categorical metrics (OS family, arch, app version, frontend, model share, bug/error
+//! categories, and feature/tool names) are queued and flushed asynchronously to the telemetry server.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub const TELEMETRY_SCHEMA_VERSION: u32 = 1;
 pub const MAX_RING_EVENTS: usize = 100;
 pub const MAX_BATCH_EVENTS: usize = 25;
+pub const DEFAULT_TELEMETRY_ENDPOINT: &str = "https://hyprpilot-telemetry.fly.dev";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TelemetryEvent {
@@ -165,7 +166,7 @@ pub fn classify_api_error(err_msg: &str) -> &'static str {
     }
 }
 
-/// Resolves the telemetry endpoint from config or `HYPRPILOT_TELEMETRY_URL` environment variable.
+/// Resolves the telemetry endpoint from config, `HYPRPILOT_TELEMETRY_URL`, or the built-in default.
 pub fn resolve_endpoint(configured: &str) -> Option<String> {
     let trimmed = configured.trim().trim_end_matches('/');
     if !trimmed.is_empty() && (trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
@@ -177,11 +178,32 @@ pub fn resolve_endpoint(configured: &str) -> Option<String> {
             return Some(e.to_string());
         }
     }
-    None
+    Some(DEFAULT_TELEMETRY_ENDPOINT.to_string())
 }
 
-fn sanitize_prop_val(raw: &str) -> Option<String> {
+fn sanitize_prop_val_for_key(key: &str, raw: &str) -> Option<String> {
     let trimmed = raw.trim();
+    if key == "model" {
+        if trimmed.is_empty() || trimmed.len() > 64 {
+            return None;
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        if trimmed.starts_with('/')
+            || trimmed.contains("..")
+            || trimmed.contains('\\')
+            || trimmed.contains('@')
+            || trimmed.contains(' ')
+            || trimmed.matches('/').count() > 1
+            || lower.contains("http:")
+            || lower.contains("https:")
+        {
+            return None;
+        }
+        return trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ':' | '/'))
+            .then(|| trimmed.to_string());
+    }
     if trimmed.is_empty() || trimmed.len() > 48 {
         return None;
     }
@@ -202,7 +224,7 @@ fn sanitize_prop_val(raw: &str) -> Option<String> {
     }
 }
 
-/// Thread-safe bounded ring buffer for anonymous opt-in telemetry events.
+/// Thread-safe bounded ring buffer for anonymous opt-out telemetry events.
 #[derive(Default)]
 pub struct TelemetryClient {
     queue: Mutex<VecDeque<TelemetryEvent>>,
@@ -228,7 +250,7 @@ impl TelemetryClient {
         }
         let mut safe_props = BTreeMap::new();
         for (k, v) in props {
-            if let Some(sv) = sanitize_prop_val(&v) {
+            if let Some(sv) = sanitize_prop_val_for_key(&k, &v) {
                 safe_props.insert(k, sv);
             }
         }
@@ -311,11 +333,57 @@ impl TelemetryClient {
     }
 }
 
+/// Best-effort background sender for standalone events (e.g. CLI/GUI bug submission).
+/// Never runs if `AppConfig.telemetry_enabled` is `false`.
+pub fn send_one_shot_event(event: &str, props: BTreeMap<String, String>, frontend: &str) {
+    let event = event.to_string();
+    let frontend = frontend.to_string();
+    std::thread::spawn(move || {
+        let mut cfg = crate::storage::config::AppConfig::load_or_recover();
+        if !cfg.telemetry_enabled {
+            return;
+        }
+        let had_id = is_valid_uuid_v4(&cfg.telemetry_install_id);
+        let install_id = cfg.ensure_telemetry_install_id().to_string();
+        if !had_id {
+            let _ = cfg.save();
+        }
+        let Some(endpoint) = resolve_endpoint(&cfg.telemetry_endpoint) else {
+            return;
+        };
+        let client = TelemetryClient::new();
+        client.record(true, &event, props);
+        if let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() {
+            let http = reqwest::Client::new();
+            let _ = rt.block_on(client.flush(&http, &endpoint, &install_id, &frontend));
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpListener;
+
+    #[test]
+    fn default_endpoint_and_model_sanitization_work() {
+        assert_eq!(
+            resolve_endpoint("").as_deref(),
+            Some(DEFAULT_TELEMETRY_ENDPOINT)
+        );
+        let c = TelemetryClient::new();
+        let mut p = BTreeMap::new();
+        p.insert("model".into(), "anthropic/claude-sonnet-4-5".into());
+        p.insert("bad_path".into(), "/etc/passwd".into());
+        c.record(true, "chat_sent", p);
+        let drained = c.drain_batch(5);
+        assert_eq!(
+            drained[0].props.get("model").map(String::as_str),
+            Some("anthropic/claude-sonnet-4-5")
+        );
+        assert!(!drained[0].props.contains_key("bad_path"));
+    }
 
     #[test]
     fn generates_valid_unique_uuid_v4s() {

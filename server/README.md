@@ -24,7 +24,9 @@ Self-hostable, standalone Rust (`axum` + bundled SQLite WAL) Phase 1 server for 
 | --- | --- | --- |
 | `HYPRPILOT_SERVER_BIND` | `0.0.0.0:8080` | Listening socket address |
 | `HYPRPILOT_DB_PATH` | `./data/telemetry.db` | SQLite WAL file path |
-| `HYPRPILOT_ADMIN_TOKEN` | *(unset -> `/v1/admin/summary` returns `503`)* | Secret bearer token for admin dashboard/API |
+| `HYPRPILOT_ADMIN_USER` | `noor` | Username for `/admin` web login (`POST /v1/admin/login`) |
+| `HYPRPILOT_ADMIN_PASS` | `pilot1234` | Password for `/admin` web login |
+| `HYPRPILOT_ADMIN_TOKEN` | *(optional)* | Optional bearer token for API access to `/v1/admin/summary` |
 | `HYPRPILOT_RATE_LIMIT_PER_MIN` | `60` | Per-IP ingest requests per minute |
 
 ---
@@ -56,10 +58,11 @@ docker run -d --name hyprpilot-telemetry -p 8080:8080 \
    ```bash
    cd server
    flyctl apps create hyprpilot-telemetry --org personal
-   flyctl secrets set HYPRPILOT_ADMIN_TOKEN="$(openssl rand -hex 24)" --stage
+   flyctl secrets set HYPRPILOT_ADMIN_TOKEN="$(openssl rand -hex 24)" HYPRPILOT_ADMIN_USER=noor HYPRPILOT_ADMIN_PASS=pilot1234 --stage
    flyctl deploy --ha=false --remote-only
    ```
 2. Check status & health at `https://<app>.fly.dev/v1/health` and sign in at `https://<app>.fly.dev/admin`.
+3. **GitHub Auto-Deploy**: `.github/workflows/deploy-server.yml` automatically tests `server/` and deploys to Fly.io whenever `server/**` changes on `main` (requires `FLY_API_TOKEN` repository secret).
 
 ### Render / Railway
 1. Point service build context to `server/` (uses `server/Dockerfile`).

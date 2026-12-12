@@ -4,6 +4,14 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.27.0` — Live Fly.io Telemetry, Protected Analytics Console & Default-On Opt-Out Client (2026-12-12, Antigravity)
+
+- **Fly.io Production Server & CI/CD (`server/`, `.github/workflows/deploy-server.yml`)**: Deployed `hyprpilot-telemetry` (`https://hyprpilot-telemetry.fly.dev`) with persistent 1 GB `/data` SQLite WAL volume, `HYPRPILOT_ADMIN_USER=noor` / `HYPRPILOT_ADMIN_PASS=pilot1234` login session cookie auth, and GitHub Actions auto-deploy via `FLY_API_TOKEN`.
+- **Analytics Web Console (`server/src/dashboard.rs`, `server/src/db.rs`, `server/src/schema.rs`, `server/src/lib.rs`)**: Built multi-tab executive dashboard (`/admin`) displaying DAU/WAU/MAU stickiness %, daily vitals trend SVG charts, AI model usage share (%) donut, OS/version/tool metrics, `bug_reported` telemetry + live GitHub Issues sync, and JSON/CSV export.
+- **Default-On Opt-Out Client (`src/telemetry.rs`, `src/storage/config.rs`, `src/daemon.rs`, `src/bug_report.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**: Wired `DEFAULT_TELEMETRY_ENDPOINT = "https://hyprpilot-telemetry.fly.dev"`, `telemetry_enabled = true` default (opt-out anytime in GUI Settings or TUI `:telemetry off`), `model` & `bug_reported` events, real GUI/TUI frontend tagging, and 20s initial / 30m periodic flushes.
+
+---
+
 ## `v0.26.0` — Word Design/HLD/LLD Suite, Shared SVGs & Extended Release Atlas (2026-12-12, Antigravity)
 
 - **Single-Source Generator (`docs/design/architecture_spec.json`, `scripts/gen_design_docs.py`)**: Built zero-external-Python-dependency generator (stdlib OOXML + `/usr/bin/rsvg-convert` 2x rasterizer) producing `HyprPilot_Design_Document.docx`, `HyprPilot_HLD.docx`, and `HyprPilot_LLD.docx` (verified cleanly via LibreOffice PDF export).
