@@ -23,8 +23,8 @@ Legend: `[x]` implemented & verified · `[ ]` planned backlog
 - [x] **[P0] TUI Retry / Regenerate Shortcut & Command**: Bind `Ctrl+Shift+R`, Normal-mode `R`, and `:retry` / `:regen` in `src/bin/hyprpilot-tui.rs` to send `DaemonCmd::RegenerateLast` and show a clear retry hint on TUI error cards.
 - [x] **[P1] Send Sensitivity Sync + Drag-and-Drop / Clipboard Image Paste**: Centralize `update_send_sensitivity()` in `NativeChatPane` to track both composer text and `pending_attachments`, allow attachment-only sends in TUI, and add `gtk4::DropTarget` + `Ctrl+V` texture paste on GUI composer. *(Completed in v0.24.0.)*
 - [x] **[P1] Friendly Error Classification & Recovery Actions**: Map HTTP 401/403, 404, 429 (`Retry-After`), and offline/DNS errors in `src/ai/mod.rs` to concise human guidance and contextual recovery buttons (`Open Settings`, `Switch Model`, `Retry`). *(Completed in v0.24.0.)*
-- [ ] **[P2] Stopped Partial Indicator & Non-Clobbered Export/Import Toast**: Surface a subtle `stopped` status tag on canceled replies and keep import/export toast banners visible after selecting the imported conversation.
-- [ ] **[P2] Export UX & Rendered HTML Export**: Derive default filename from active conversation title, add `.md`/`.html`/`.json` `FileFilter`s, render Markdown via `pulldown-cmark` in `export::render_html`, and preserve per-message `model` metadata on JSON import.
+- [x] **[P2] Stopped Partial Indicator & Non-Clobbered Export/Import Toast**: Surface a subtle `stopped` status tag on canceled replies and keep import/export toast banners visible after selecting the imported conversation. *(Completed in v0.25.0.)*
+- [x] **[P2] Export UX & Rendered HTML Export**: Derive default filename from active conversation title, add `.md`/`.html`/`.json` `FileFilter`s, render Markdown via `pulldown-cmark` in `export::render_html`, and preserve per-message `model` metadata on JSON import. *(Completed in v0.25.0.)*
 
 ---
 
@@ -34,7 +34,7 @@ Legend: `[x]` implemented & verified · `[ ]` planned backlog
 - [x] **[P0] OS-Specialized Agent Prompt & PowerShell Read-Only Allowlist**: Customize `agent_system_prompt_for(env)` per OS (PowerShell examples on Windows, BSD/macOS on macOS, Linux on Linux) and add safe read-only Windows/macOS diagnostics (`ipconfig`, `systeminfo`, `tasklist`, `get-process`, `get-service`, `get-netipaddress`, `sw_vers`, `sysctl`, etc.) to `READ_ONLY_BINS`.
 - [x] **[P1] Split `<tool_call>` Tag Holdback During Streaming**: Replace per-chunk `<tool_call>` substring matching in `src/daemon.rs` with a stateful `ToolTagStreamFilter` holdback buffer so split tags never leak raw JSON into live SSE deltas.
 - [x] **[P1] Live Step Progress & Max-Steps Notice**: Broadcast live `"Running (step N/8): <summary>"` daemon status updates while executing tools and append a clear notice if `MAX_AGENT_STEPS` is reached on a tool turn.
-- [ ] **[P1] Cross-Chat Approval Context, SSH Password Retry & Esc Reject**: Display the requesting conversation title and `"Jump to chat"` button on approval banners opened in another chat, allow SSH password retries on auth failure, fix SSH hint text, and bind `Esc` to reject in the GUI banner.
+- [x] **[P1] Cross-Chat Approval Context, SSH Password Retry & Esc Reject**: Display the requesting conversation title and `"Jump to chat"` button on approval banners opened in another chat, allow SSH password retries on auth failure, fix SSH hint text, and bind `Esc` to reject in the GUI banner. *(Completed in v0.25.0.)*
 
 ---
 
@@ -44,7 +44,7 @@ Legend: `[x]` implemented & verified · `[ ]` planned backlog
 - [x] **[P1] In-App Scrollable "What's New" Viewer (GUI + TUI)**: Render cumulative multi-version release notes inside a scrollable GUI `"What's New"` dialog (`src/ui/window.rs`) and add scrolling (`j`/`k`/`PgUp`/`PgDn`/mouse wheel) to TUI `Modal::Update`.
 - [x] **[P0] Fix "Restart Now" IPC Socket Race & Streaming Warning**: Remove `socket_path()` cleanly before spawning the updated binary in both `window.rs` and `settings.rs` so the new instance never tells the dying process to `"SHOW"` and exit; stop running `hyprpilotd` for clean multi-binary upgrades and confirm before restarting if `active_streams` is non-empty.
 - [x] **[P0] Windows Admin Install & Runtime Bundle Updates**: Detect non-writable protected installs (`Program Files`, `/usr/bin`, `/usr/local/bin`, `/opt/`) clearly instead of silently falling back to `~/.local/bin`, sync duplicate writable `PATH` binaries, and sync updated Windows runtime assets (`*.dll`, `share/`, `lib/`, `etc/`) on upgrade.
-- [ ] **[P1] GitHub Rate-Limit Fallback & TUI Background Download Re-Open**: Handle HTTP 403 rate limits cleanly (fallback to releases redirect / clear error + `"Open Releases"`), show `"Retry"` on GUI check failures, and keep TUI `:update` reattaching to active downloads. *(Partial in v0.21.0: HTTP 403 rate-limit messaging implemented; GUI Retry CTA & TUI background download re-attach remain backlog.)*
+- [x] **[P1] GitHub Rate-Limit Fallback & TUI Background Download Re-Open**: Handle HTTP 403 rate limits cleanly (fallback to releases redirect / clear error + `"Open Releases"`), show `"Retry"` on GUI check failures, and keep TUI `:update` reattaching to active downloads. *(Completed in v0.25.0.)*
 
 ---
 
@@ -52,16 +52,16 @@ Legend: `[x]` implemented & verified · `[ ]` planned backlog
 
 - [x] **[P0] Intelligent OS Context Engine (`src/context.rs`)**: Auto-detect OS/distro, desktop environment, shell, and package managers (`winget`/`choco`/`brew`/`pacman`/`apt`) to tailor Quick Mode system prompts, toggle labels (`Windows Quick` / `macOS Quick` / `Linux Quick`), welcome suggestion chips, and dynamic prompt hints per platform — never injecting Arch Linux instructions on Windows or macOS.
 - [x] **[P0] Hide Win32 `WinWebViewHost` Under GTK Popovers & Dialogs**: Call `set_visible(false/true)` on active Windows WebView2 surfaces whenever GTK popovers, Settings, Shortcuts, Onboarding, or Bug Report dialogs open; sync URL changes and `"Copied URL ✓"` state on Windows portals.
-- [ ] **[P1] macOS `Cmd` (`⌘`) Shortcuts & Live Portal Refresh**: Support `META_MASK` + `⌘` keycaps on macOS and implement `rebuild_tabs()` on the macOS Web Portals view.
-- [ ] **[P1] Dynamic Config/Socket Paths & Unified Hotkey Docs**: Replace hardcoded `~/.config/hyprpilot` / `~/.local/share/...` / mismatched `SUPER + SPACE` references in `src/cli_help.rs`, `src/ui/settings.rs`, and `scripts/install-linux.sh` with runtime path helpers and consistent defaults.
-- [ ] **[P2] Installer Parity**: Add `-Uninstall`, running-process cleanup, and Start Menu icons to `scripts/install-windows.ps1`, plus SHA-256 verification and clear missing-Homebrew guidance in `scripts/install-macos.sh`.
+- [x] **[P1] macOS `Cmd` (`⌘`) Shortcuts & Live Portal Refresh**: Support `META_MASK` + `⌘` keycaps on macOS and implement `rebuild_tabs()` on the macOS Web Portals view. *(Completed in v0.25.0.)*
+- [x] **[P1] Dynamic Config/Socket Paths & Unified Hotkey Docs**: Replace hardcoded `~/.config/hyprpilot` / `~/.local/share/...` / mismatched `SUPER + SPACE` references in `src/cli_help.rs`, `src/ui/settings.rs`, and `scripts/install-linux.sh` with runtime path helpers and consistent defaults. *(Completed in v0.25.0.)*
+- [x] **[P2] Installer Parity**: Add `-Uninstall`, running-process cleanup, and Start Menu icons to `scripts/install-windows.ps1`, plus SHA-256 verification and clear missing-Homebrew guidance in `scripts/install-macos.sh`. *(Completed in v0.25.0.)*
 
 ---
 
 ## 6. Sidebar, History Search, Preview, Web Portals, Settings & Bug Reporting
 
 - [x] **[P1] Uncapped History Pagination, TUI Message-Body Search & GUI In-Thread `Ctrl+F`**: Add daemon-backed `SearchConversations` supporting full message content across GUI & TUI, load older chats beyond 100, and add `Ctrl+F` find-in-thread in GUI `NativeChatPane`. *(Completed in v0.24.0.)*
-- [ ] **[P1] Preview Guardrails & Tab Restoration**: Cap `CodeOrText` reads in Preview (e.g., 2 MB with `"Open Externally"` button), support image zoom, unify `expand_user_path` for Windows `~`, and restore the previous `Chat`/`Web Portals` tab when closing Preview.
-- [ ] **[P1] Settings Polish**: Show configured check/active badges on provider pills, replace single-line `custom_system_prompt` entry with a multi-line `GtkTextView`, and validate/auto-prefix URLs with error banners in `build_portals_page`.
-- [ ] **[P2] Web Portals Clear Cookies & Editable URL Bar**: Add `"Clear Portal Cookies & Cache"` in Settings and direct URL entry in `WebPortalPane`.
+- [x] **[P1] Preview Guardrails & Tab Restoration**: Cap `CodeOrText` reads in Preview (e.g., 2 MB with `"Open Externally"` button), support image zoom, unify `expand_user_path` for Windows `~`, and restore the previous `Chat`/`Web Portals` tab when closing Preview. *(Completed in v0.25.0.)*
+- [x] **[P1] Settings Polish**: Show configured check/active badges on provider pills, replace single-line `custom_system_prompt` entry with a multi-line `GtkTextView`, and validate/auto-prefix URLs with error banners in `build_portals_page`. *(Completed in v0.25.0.)*
+- [x] **[P2] Web Portals Clear Cookies & Editable URL Bar**: Add `"Clear Portal Cookies & Cache"` in Settings and direct URL entry in `WebPortalPane`. *(Completed in v0.25.0.)*
 - [x] **[P0] Non-Blocking TUI Bug Reporting & Real GUI Diagnostics**: Move `:bug` and `:bugs track` HTTP calls onto background threads in `hyprpilot-tui.rs`, pass real status text into `DiagnosticsSnapshot::capture`, refresh `"Your Reported Bugs"` after submission, include `"View Issue ↗"`, and aggregate multi-bug resolution banners.

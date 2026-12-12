@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 #  HyprPilot — Animated Windows Installer (PowerShell)
 #  Installs self-contained HyprPilot (hyprpilot.exe GUI + TUI + Daemon + DLLs)
 #  into %ProgramFiles%\HyprPilot (Admin) or %LOCALAPPDATA%\Programs\HyprPilot,
@@ -6,7 +6,8 @@
 #  script for Win+Space (GUI) and Alt+Space (TUI).
 # ==============================================================================
 param(
-    [string]$SourceDir = $PSScriptRoot
+    [string]$SourceDir = $PSScriptRoot,
+    [switch]$Uninstall
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,6 +20,39 @@ $installDir = if ($isAdmin) {
     Join-Path $env:ProgramFiles 'HyprPilot'
 } else {
     Join-Path $env:LOCALAPPDATA 'Programs\HyprPilot'
+}
+$startMenu = if ($isAdmin) {
+    Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\HyprPilot'
+} else {
+    Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\HyprPilot'
+}
+$scope = if ($isAdmin) { 'Machine' } else { 'User' }
+
+function Stop-HyprPilotProcesses {
+    foreach ($proc in @('hyprpilot', 'hyprpilotd', 'hyprpilot-tui', 'hyprpilot-toggle')) {
+        Get-Process -Name $proc -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    }
+    Start-Sleep -Milliseconds 300
+}
+
+if ($Uninstall) {
+    Write-Host ''
+    Write-Host '  * HyprPilot Uninstaller (Windows)' -ForegroundColor DarkYellow
+    Stop-HyprPilotProcesses
+    $cur = [Environment]::GetEnvironmentVariable('Path', $scope)
+    if ($cur) {
+        $filtered = ($cur -split ';') | Where-Object { $_ -ne '' -and $_ -ne $installDir }
+        [Environment]::SetEnvironmentVariable('Path', ($filtered -join ';'), $scope)
+    }
+    if (Test-Path $startMenu) {
+        Remove-Item -Path $startMenu -Recurse -Force
+    }
+    if (Test-Path $installDir) {
+        Remove-Item -Path $installDir -Recurse -Force
+    }
+    Write-Host ("  [OK] Removed HyprPilot from $installDir and Start Menu.") -ForegroundColor Green
+    Write-Host ''
+    exit 0
 }
 
 Write-Host ''
@@ -39,7 +73,8 @@ function Invoke-InstallStep {
     Write-Host ("`r  [$bar] {0,3}%  {1} [OK]" -f $Percent, $Label) -ForegroundColor Green
 }
 
-Invoke-InstallStep -Percent 25 -Label 'Preparing install directory' -Action {
+Invoke-InstallStep -Percent 25 -Label 'Stopping running processes & preparing directory' -Action {
+    Stop-HyprPilotProcesses
     New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 }
 
@@ -50,7 +85,6 @@ Invoke-InstallStep -Percent 55 -Label 'Copying binaries & GTK4 runtime' -Action 
 }
 
 Invoke-InstallStep -Percent 75 -Label 'Adding HyprPilot to PATH' -Action {
-    $scope = if ($isAdmin) { 'Machine' } else { 'User' }
     $cur = [Environment]::GetEnvironmentVariable('Path', $scope)
     if (-not $cur) { $cur = '' }
     $parts = $cur -split ';' | Where-Object { $_ -ne '' }
@@ -61,11 +95,6 @@ Invoke-InstallStep -Percent 75 -Label 'Adding HyprPilot to PATH' -Action {
 }
 
 Invoke-InstallStep -Percent 100 -Label 'Creating shortcuts & hotkey helper' -Action {
-    $startMenu = if ($isAdmin) {
-        Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\HyprPilot'
-    } else {
-        Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\HyprPilot'
-    }
     New-Item -ItemType Directory -Force -Path $startMenu | Out-Null
 
     $ws = New-Object -ComObject WScript.Shell

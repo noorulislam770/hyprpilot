@@ -13,6 +13,24 @@ use crate::preview::{
 };
 use crate::storage::config::state_dir;
 
+const MAX_PREVIEW_TEXT_BYTES: usize = 2 * 1024 * 1024;
+
+fn read_preview_text_bounded(path: &Path) -> std::io::Result<(String, bool, u64)> {
+    use std::io::Read;
+    let file = fs::File::open(path)?;
+    let total = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let mut buf = Vec::with_capacity(MAX_PREVIEW_TEXT_BYTES.min(total as usize).saturating_add(1));
+    file.take((MAX_PREVIEW_TEXT_BYTES + 1) as u64)
+        .read_to_end(&mut buf)?;
+    let truncated = buf.len() > MAX_PREVIEW_TEXT_BYTES;
+    if truncated {
+        buf.truncate(MAX_PREVIEW_TEXT_BYTES);
+    }
+    let text = String::from_utf8(buf)
+        .unwrap_or_else(|e| String::from_utf8_lossy(&e.into_bytes()).into_owned());
+    Ok((text, truncated, total))
+}
+
 #[derive(Clone)]
 pub struct PreviewPane {
     pub root: gtk4::Box,
@@ -22,6 +40,7 @@ pub struct PreviewPane {
 struct PreviewState {
     open_btn: gtk4::Button,
     path_entry: gtk4::Entry,
+    open_ext_btn: gtk4::Button,
     mode_badge: gtk4::Label,
     stack: gtk4::Stack,
     pdf_bar: gtk4::Box,
@@ -29,10 +48,14 @@ struct PreviewState {
     pdf_page_lbl: gtk4::Label,
     pdf_next_btn: gtk4::Button,
     pdf_text_btn: gtk4::ToggleButton,
+    img_bar: gtk4::Box,
+    img_zoom_lbl: gtk4::Label,
+    img_zoom_pct: Option<i32>,
     picture: gtk4::Picture,
     md_box: gtk4::Box,
     text_view: gtk4::TextView,
     status_lbl: gtk4::Label,
+    current_file: Option<PathBuf>,
     #[cfg(any(feature = "web-portal", target_os = "windows"))]
     web_container: gtk4::Box,
     #[cfg(feature = "web-portal")]
@@ -88,6 +111,12 @@ impl PreviewPane {
         go_btn.add_css_class("hypr-header-action");
         go_btn.set_tooltip_text(Some("Load path"));
 
+        let open_ext_btn = gtk4::Button::from_icon_name("hp-external-link-symbolic");
+        open_ext_btn.add_css_class("flat");
+        open_ext_btn.add_css_class("hypr-header-action");
+        open_ext_btn.set_tooltip_text(Some("Open Externally"));
+        open_ext_btn.set_visible(false);
+
         let close_btn = gtk4::Button::from_icon_name("hp-close-symbolic");
         close_btn.add_css_class("flat");
         close_btn.add_css_class("hypr-header-action");
@@ -98,6 +127,7 @@ impl PreviewPane {
         top_bar.append(&path_entry);
         top_bar.append(&mode_badge);
         top_bar.append(&go_btn);
+        top_bar.append(&open_ext_btn);
         top_bar.append(&close_btn);
 
         // PDF Controls Bar (hidden unless viewing PDF)
@@ -137,6 +167,32 @@ impl PreviewPane {
         pdf_bar.append(&pdf_zoom_out);
         pdf_bar.append(&pdf_zoom_in);
         pdf_bar.append(&pdf_text_btn);
+
+        // Image Zoom Controls Bar (hidden unless viewing Image)
+        let img_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        img_bar.add_css_class("hypr-preview-subbar");
+        img_bar.set_visible(false);
+        let img_zoom_out = gtk4::Button::with_label("−");
+        img_zoom_out.add_css_class("flat");
+        img_zoom_out.add_css_class("hypr-action-pill");
+        img_zoom_out.set_tooltip_text(Some("Zoom out image"));
+        let img_zoom_lbl = gtk4::Label::new(Some("Fit"));
+        img_zoom_lbl.add_css_class("model-badge");
+        let img_zoom_in = gtk4::Button::with_label("+");
+        img_zoom_in.add_css_class("flat");
+        img_zoom_in.add_css_class("hypr-action-pill");
+        img_zoom_in.set_tooltip_text(Some("Zoom in image"));
+        let img_zoom_100 = gtk4::Button::with_label("100%");
+        img_zoom_100.add_css_class("flat");
+        img_zoom_100.add_css_class("hypr-action-pill");
+        let img_zoom_fit = gtk4::Button::with_label("Fit");
+        img_zoom_fit.add_css_class("flat");
+        img_zoom_fit.add_css_class("hypr-action-pill");
+        img_bar.append(&img_zoom_out);
+        img_bar.append(&img_zoom_lbl);
+        img_bar.append(&img_zoom_in);
+        img_bar.append(&img_zoom_100);
+        img_bar.append(&img_zoom_fit);
 
         // Content Stack
         let stack = gtk4::Stack::new();
@@ -276,12 +332,14 @@ impl PreviewPane {
 
         root.append(&top_bar);
         root.append(&pdf_bar);
+        root.append(&img_bar);
         root.append(&stack);
         root.append(&status_lbl);
 
         let state = Rc::new(RefCell::new(PreviewState {
             open_btn: open_btn.clone(),
             path_entry: path_entry.clone(),
+            open_ext_btn: open_ext_btn.clone(),
             mode_badge,
             stack,
             pdf_bar,
@@ -289,10 +347,14 @@ impl PreviewPane {
             pdf_page_lbl,
             pdf_next_btn: pdf_next_btn.clone(),
             pdf_text_btn: pdf_text_btn.clone(),
+            img_bar,
+            img_zoom_lbl,
+            img_zoom_pct: None,
             picture,
             md_box,
             text_view: text_view.clone(),
             status_lbl,
+            current_file: None,
             #[cfg(any(feature = "web-portal", target_os = "windows"))]
             web_container,
             #[cfg(feature = "web-portal")]
@@ -309,6 +371,25 @@ impl PreviewPane {
         }));
 
         let pane = Self { root, state };
+        {
+            let pane_ext = pane.clone();
+            open_ext_btn.connect_clicked(move |_| {
+                if let Some(p) = pane_ext.state.borrow().current_file.clone() {
+                    let uri = gtk4::gio::File::for_path(&p).uri().to_string();
+                    crate::ui::open_uri_external(&uri);
+                }
+            });
+        }
+        {
+            let p1 = pane.clone();
+            img_zoom_out.connect_clicked(move |_| p1.adjust_image_zoom(-25));
+            let p2 = pane.clone();
+            img_zoom_in.connect_clicked(move |_| p2.adjust_image_zoom(25));
+            let p3 = pane.clone();
+            img_zoom_100.connect_clicked(move |_| p3.set_image_zoom(Some(100)));
+            let p4 = pane.clone();
+            img_zoom_fit.connect_clicked(move |_| p4.set_image_zoom(None));
+        }
         pane.wire_signals(
             parent_window,
             open_btn,
@@ -441,8 +522,10 @@ impl PreviewPane {
     pub fn open_file(&self, path: &Path) {
         let cur_gen = self.next_gen();
         {
-            let st = self.state.borrow();
+            let mut st = self.state.borrow_mut();
             st.path_entry.set_text(&path.display().to_string());
+            st.current_file = Some(path.to_path_buf());
+            st.open_ext_btn.set_visible(path.exists());
             st.status_lbl.set_visible(false);
         }
 
@@ -450,6 +533,7 @@ impl PreviewPane {
             let mut st = self.state.borrow_mut();
             set_mode_badge(&st.mode_badge, "Error", "hypr-preview-badge-error");
             st.pdf_bar.set_visible(false);
+            st.img_bar.set_visible(false);
             st.current_pdf = None;
             st.stack.set_visible_child_name("empty");
             drop(st);
@@ -470,6 +554,7 @@ impl PreviewPane {
             let mut st = self.state.borrow_mut();
             set_mode_badge(&st.mode_badge, badge_label, "hypr-preview-badge-ok");
             st.pdf_bar.set_visible(kind == PreviewKind::Pdf);
+            st.img_bar.set_visible(kind == PreviewKind::Image);
             if kind != PreviewKind::Pdf {
                 st.current_pdf = None;
             }
@@ -491,16 +576,19 @@ impl PreviewPane {
                 self.load_web_uri(&uri);
             }
             PreviewKind::Image => {
-                let st = self.state.borrow();
-                st.picture.set_filename(Some(path));
-                st.stack.set_visible_child_name("picture");
+                {
+                    let st = self.state.borrow();
+                    st.picture.set_filename(Some(path));
+                    st.stack.set_visible_child_name("picture");
+                }
+                self.set_image_zoom(None);
             }
             PreviewKind::Svg | PreviewKind::Markdown | PreviewKind::CodeOrText => {
                 let path_owned = path.to_path_buf();
                 let pane = self.clone();
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 std::thread::spawn(move || {
-                    let _ = tx.send(fs::read_to_string(&path_owned));
+                    let _ = tx.send(read_preview_text_bounded(&path_owned));
                 });
                 self.show_info(&format!("Loading {}...", path.display()));
                 gtk4::glib::MainContext::default().spawn_local(async move {
@@ -510,9 +598,27 @@ impl PreviewPane {
                     }
                     pane.state.borrow().status_lbl.set_visible(false);
                     match (kind, res) {
-                        (PreviewKind::Svg, Ok(svg)) => pane.load_web_html(&wrap_svg_as_html(&svg)),
-                        (PreviewKind::Markdown, Ok(md)) => pane.render_markdown(&md),
-                        (PreviewKind::CodeOrText, Ok(txt)) => pane.render_plain_text(&txt),
+                        (PreviewKind::Svg, Ok((svg, _, _))) => {
+                            pane.load_web_html(&wrap_svg_as_html(&svg))
+                        }
+                        (PreviewKind::Markdown, Ok((md, truncated, total))) => {
+                            pane.render_markdown(&md);
+                            if truncated {
+                                pane.show_info(&format!(
+                                    "Showing first 2 MiB of {:.1} MiB — use Open Externally for full file.",
+                                    total as f64 / (1024.0 * 1024.0)
+                                ));
+                            }
+                        }
+                        (PreviewKind::CodeOrText, Ok((txt, truncated, total))) => {
+                            pane.render_plain_text(&txt);
+                            if truncated {
+                                pane.show_info(&format!(
+                                    "Showing first 2 MiB of {:.1} MiB — use Open Externally for full file.",
+                                    total as f64 / (1024.0 * 1024.0)
+                                ));
+                            }
+                        }
                         (_, Err(e)) => {
                             pane.state.borrow().stack.set_visible_child_name("empty");
                             pane.show_error(&format!("Cannot preview file: {e}"));
@@ -575,6 +681,9 @@ impl PreviewPane {
             st.path_entry.set_text(title);
             set_mode_badge(&st.mode_badge, badge_label, "hypr-preview-badge-ok");
             st.pdf_bar.set_visible(false);
+            st.img_bar.set_visible(false);
+            st.open_ext_btn.set_visible(false);
+            st.current_file = None;
             st.current_pdf = None;
             st.status_lbl.set_visible(false);
         }
@@ -604,6 +713,38 @@ impl PreviewPane {
             st.pdf_dpi = (st.pdf_dpi as i32 + delta).clamp(90, 300) as u32;
         }
         self.refresh_current_pdf();
+    }
+
+    fn adjust_image_zoom(&self, delta: i32) {
+        let cur = self.state.borrow().img_zoom_pct.unwrap_or(100);
+        let next = (cur + delta).clamp(25, 400);
+        self.set_image_zoom(Some(next));
+    }
+
+    fn set_image_zoom(&self, zoom: Option<i32>) {
+        let mut st = self.state.borrow_mut();
+        st.img_zoom_pct = zoom;
+        match zoom {
+            None => {
+                st.img_zoom_lbl.set_text("Fit");
+                st.picture.set_content_fit(gtk4::ContentFit::Contain);
+                st.picture.set_can_shrink(true);
+                st.picture.set_size_request(-1, -1);
+            }
+            Some(pct) => {
+                st.img_zoom_lbl.set_text(&format!("{pct}%"));
+                let (iw, ih) = st
+                    .picture
+                    .paintable()
+                    .map(|p| (p.intrinsic_width(), p.intrinsic_height()))
+                    .filter(|&(w, h)| w > 0 && h > 0)
+                    .unwrap_or((800, 600));
+                st.picture.set_content_fit(gtk4::ContentFit::Fill);
+                st.picture.set_can_shrink(false);
+                st.picture
+                    .set_size_request((iw * pct / 100).max(40), (ih * pct / 100).max(40));
+            }
+        }
     }
 
     fn refresh_current_pdf(&self) {

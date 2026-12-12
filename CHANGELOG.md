@@ -10,6 +10,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.25.0] - 2026-12-12
+
+Complete UX Checklist P1/P2 Polish & Cross-Platform Parity (Agent Cross-Chat Context, SSH Retry, Preview Guardrails/Zoom, Settings Badges/Validation, Safe Markdown HTML Export, `stopped` Reply Tag, Updater Recovery, macOS `⌘` Shortcuts & Installer Parity).
+
+### Added
+- **Agent Cross-Chat Approval Context & Multi-Attempt SSH Password Retry (`src/agent.rs`, `src/daemon.rs`, `src/ui/native_chat.rs`, `src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`)**:
+  - Added `conversation_title` to `AgentPromptRequest` so prompts triggered from a background chat display `From chat: <title>` (and a `"Jump to chat"` button in GUI).
+  - Bound `Esc` in GUI to cleanly reject visible agent approval banners before window hiding.
+  - Enabled up to 3 interactive SSH password attempts on authentication failure instead of aborting after the first typo.
+- **Preview Guardrails, Image Zoom & Tab Restore (`src/preview.rs`, `src/ui/preview.rs`, `src/ui/window.rs`)**:
+  - Added `2 MiB` bounded text reading (`read_preview_text_bounded`) + top-bar `"Open Externally"` launcher + image zoom toolbar (`−`, `100%`, `+`, `Fit`).
+  - Unified `expand_user_path` (`~/` + `~\`) and restored the prior `Chat` / `Web Portals` tab upon closing Preview.
+- **Settings & Web Portal Enhancements (`src/ui/settings.rs`, `src/ui/web_portal.rs`)**:
+  - Added active (`●`) and configured (`✓`) badges on Settings provider pills, a scrollable multi-line `GtkTextView` for Custom System Prompt, portal URL validation + auto-`https://` normalization, and `"Clear Portal Cookies & Cache"`.
+  - Replaced static portal URL labels with an editable URL navigation bar on Linux WebKitGTK & Windows WebView2 and implemented live `rebuild_tabs()` on macOS.
+- **Export, Stopped Status, Updater Recovery & Cross-Platform Parity (`src/export.rs`, `src/daemon.rs`, `src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`, `src/cli_help.rs`, `scripts/install-*.sh|ps1`)**:
+  - Upgraded `export::render_html()` to render full CommonMark/GFM via `pulldown_cmark` (sanitizing raw HTML and unsafe link schemes), added `suggested_export_filename()`, `.md`/`.html`/`.json` `FileFilter`s, preserved per-message `model` on JSON import, and kept import/export toast status visible for 4s.
+  - Recorded `finish_reason: "stopped"` on canceled partial replies, added `"Retry"` on GUI update check failures, and preserved active background update download progress when closing & reopening TUI `:update`.
+  - Added macOS `⌘` (`META_MASK`) shortcut dispatch & keycaps, dynamic runtime config/socket/DB paths in `src/cli_help.rs`, `-Uninstall` + running process cleanup + Start Menu shortcuts in `scripts/install-windows.ps1`, and SHA-256 verification + Homebrew guidance in `scripts/install-macos.sh`.
+
+---
+
 ## [0.24.0] - 2026-12-12
 
 Issue #6 Fix (`analyze_dir`, Agent Watchdog, Duplicate-Call Loop Breaker & Live Streaming Status) + Full-Text History Pagination, In-Thread `Ctrl+F`, Actionable Error Recovery, and Drag-and-Drop / Clipboard Image Paste.

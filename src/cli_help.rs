@@ -1,9 +1,14 @@
 //! Rich, user-friendly CLI `--help` documentation for all four HyprPilot binaries.
 
 use crate::APP_VERSION;
+use crate::storage::config::{config_path, daemon_socket_path, data_dir, state_dir, tui_config_path};
 
 /// Returns the formatted `--help` text for `hyprpilot` (GTK4/Libadwaita GUI).
 pub fn gui_help() -> String {
+    let cfg_path = config_path().display().to_string();
+    let db_path = data_dir().join("history.db").display().to_string();
+    let web_path = data_dir().join("webdata").display().to_string();
+    let win_state = state_dir().join("window.json").display().to_string();
     format!(
         "\
 HyprPilot v{APP_VERSION} — Native GTK4/Libadwaita AI Assistant & Preview Engine
@@ -43,10 +48,10 @@ EXAMPLES:
   hyprpilot --update               Update all four HyprPilot binaries in place
 
 CONFIGURATION & DATA FILES:
-  ~/.config/hyprpilot/config.toml        Providers, API keys, hotkeys, theme
-  ~/.local/share/hyprpilot/history.db    Shared SQLite chat history (WAL)
-  ~/.local/share/hyprpilot/webdata/      Persistent WebKitGTK portal sessions
-  ~/.local/state/hyprpilot/window.json   Saved floating geometry & fullscreen state
+  {cfg_path}    Providers, API keys, hotkeys, theme
+  {db_path}     Shared SQLite chat history (WAL)
+  {web_path}    Persistent WebKitGTK / WebView2 portal sessions
+  {win_state}   Saved floating geometry & fullscreen state
 
 ENVIRONMENT:
   HYPRPILOT_INSTALL_DIR   Override target directory used by `--update`
@@ -60,6 +65,9 @@ RELATED BINARIES:
 
 /// Returns the formatted `--help` text for `hyprpilot-tui` (Ratatui TUI & CLI).
 pub fn tui_help() -> String {
+    let cfg_path = config_path().display().to_string();
+    let tui_path = tui_config_path().display().to_string();
+    let db_path = data_dir().join("history.db").display().to_string();
     format!(
         "\
 HyprPilot TUI v{APP_VERSION} — Terminal AI Assistant, One-Shot Streamer & Previewer
@@ -115,9 +123,9 @@ EXAMPLES:
   hyprpilot-tui --update                  Update all four HyprPilot binaries
 
 CONFIGURATION & DATA FILES:
-  ~/.config/hyprpilot/config.toml         Providers, models, API keys, hotkeys
-  ~/.config/hyprpilot/tui.toml            TUI keybindings, layout presets, tips
-  ~/.local/share/hyprpilot/history.db     Shared SQLite chat history (WAL)
+  {cfg_path}    Providers, models, API keys, hotkeys
+  {tui_path}    TUI keybindings, layout presets, tips
+  {db_path}     Shared SQLite chat history (WAL)
 
 RELATED BINARIES:
   hyprpilot               Native GTK4/Libadwaita desktop GUI
@@ -128,9 +136,11 @@ RELATED BINARIES:
 
 /// Returns the formatted `--help` text for `hyprpilot-toggle` (Hyprland hotkey launcher).
 pub fn toggle_help() -> String {
+    let cfg_path = config_path().display().to_string();
+    let win_state = state_dir().join("window.json").display().to_string();
     format!(
         "\
-HyprPilot Toggle v{APP_VERSION} — Instant Hyprland Hotkey Launcher
+HyprPilot Toggle v{APP_VERSION} — Instant Hotkey Launcher
 
 WHAT IT DOES:
   Lightweight binary designed to be bound directly to Hyprland keybinds.
@@ -144,9 +154,10 @@ USAGE:
   hyprpilot-toggle [OPTION]
 
 OPTIONS:
-  (no arguments)          Toggle the HyprPilot GTK4 GUI window (default: Alt+Space)
+  (no arguments)          Toggle the HyprPilot GTK4 GUI window
+                          (Linux: Super+Space / Windows: Win+Space / macOS: Cmd+Shift+Space)
   --tui                   Toggle the floating HyprPilot TUI terminal window
-                          (default: Alt+Shift+Space; uses kitty/foot/alacritty/wezterm)
+                          (default: Alt+Space; uses kitty/foot/alacritty/wezterm/wt)
   -V, --version           Print version
   -h, --help              Show this help message and exit
 
@@ -155,8 +166,8 @@ HYPRLAND INTEGRATION:
   and `~/.config/hypr/hyprpilot.lua` with your configured hotkeys and window rules.
 
 STATE & CONFIG FILES:
-  ~/.config/hyprpilot/config.toml        Hotkey and terminal preferences
-  ~/.local/state/hyprpilot/window.json   Saved floating geometry & fullscreen state
+  {cfg_path}    Hotkey and terminal preferences
+  {win_state}   Saved floating geometry & fullscreen state
 
 RELATED BINARIES:
   hyprpilot               Native GTK4/Libadwaita desktop GUI
@@ -167,6 +178,10 @@ RELATED BINARIES:
 
 /// Returns the formatted `--help` text for `hyprpilotd` (shared session daemon).
 pub fn daemon_help() -> String {
+    let sock_path = daemon_socket_path().display().to_string();
+    let cfg_path = config_path().display().to_string();
+    let tui_path = tui_config_path().display().to_string();
+    let db_path = data_dir().join("history.db").display().to_string();
     format!(
         "\
 HyprPilot Daemon (hyprpilotd) v{APP_VERSION} — Shared Multi-Chat Session Hub
@@ -192,10 +207,10 @@ CONTROL & LIFECYCLE:
   hyprpilot-tui --quit    Gracefully stop the running `hyprpilotd` daemon
 
 RUNTIME & STORAGE FILES:
-  $XDG_RUNTIME_DIR/hyprpilot/daemon.sock  NDJSON Unix domain socket
-  ~/.config/hyprpilot/config.toml         Provider & application configuration
-  ~/.config/hyprpilot/tui.toml            TUI preferences & layout presets
-  ~/.local/share/hyprpilot/history.db     SQLite WAL conversation database
+  {sock_path}   IPC socket (daemon.sock on Unix, named pipe on Windows)
+  {cfg_path}    Provider & application configuration
+  {tui_path}    TUI preferences & layout presets
+  {db_path}     SQLite WAL conversation database
 
 RELATED BINARIES:
   hyprpilot               Native GTK4/Libadwaita desktop GUI

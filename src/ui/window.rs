@@ -557,11 +557,6 @@ fn build_main_window_inner(
         });
     }
 
-    {
-        let install = start_update_install.clone();
-        update_action_btn.connect_clicked(move |_| install());
-    }
-
     let trigger_update_check: Rc<dyn Fn(bool)> = Rc::new({
         let rev = update_revealer.clone();
         let bar = update_bar.clone();
@@ -665,7 +660,9 @@ fn build_main_window_inner(
                             bar_ui.add_css_class("hypr-update-banner-error");
                             icon_ui.set_icon_name(Some("hp-warning-symbolic"));
                             lbl_ui.set_text(&format!("Update check failed: {e}"));
-                            act_ui.set_visible(false);
+                            act_ui.set_label("Retry");
+                            act_ui.set_sensitive(true);
+                            act_ui.set_visible(true);
                             notes_ui.set_visible(false);
                             rev_ui.set_reveal_child(true);
                         }
@@ -674,6 +671,20 @@ fn build_main_window_inner(
             });
         }
     });
+
+    {
+        let install = start_update_install.clone();
+        let check = trigger_update_check.clone();
+        let pending_act = pending_update.clone();
+        let installed_act = installed_binary_path.clone();
+        update_action_btn.connect_clicked(move |_| {
+            if installed_act.borrow().is_some() || pending_act.borrow().is_some() {
+                install();
+            } else {
+                check(true);
+            }
+        });
+    }
 
     {
         let check = trigger_update_check.clone();
@@ -687,9 +698,27 @@ fn build_main_window_inner(
                 np.show_status_banner("Open a saved conversation first to export it.");
                 return;
             };
+            let default_name =
+                crate::export::suggested_export_filename(&np.active_conversation_title(), "md");
+            let filters = gtk4::gio::ListStore::new::<gtk4::FileFilter>();
+            let md_filter = gtk4::FileFilter::new();
+            md_filter.set_name(Some("Markdown (*.md)"));
+            md_filter.add_pattern("*.md");
+            let html_filter = gtk4::FileFilter::new();
+            html_filter.set_name(Some("HTML Document (*.html)"));
+            html_filter.add_pattern("*.html");
+            let json_filter = gtk4::FileFilter::new();
+            json_filter.set_name(Some("HyprPilot JSON (*.json)"));
+            json_filter.add_pattern("*.json");
+            filters.append(&md_filter);
+            filters.append(&html_filter);
+            filters.append(&json_filter);
+
             let dlg = gtk4::FileDialog::builder()
                 .title("Export Conversation (.md, .html, or .json)")
-                .initial_name("hyprpilot-chat.md")
+                .initial_name(&default_name)
+                .filters(&filters)
+                .default_filter(&md_filter)
                 .modal(true)
                 .build();
             let np_cb = np.clone();
@@ -714,8 +743,16 @@ fn build_main_window_inner(
         let np = native_pane.clone();
         let win = window.clone();
         import_chat_btn.connect_clicked(move |_| {
+            let filters = gtk4::gio::ListStore::new::<gtk4::FileFilter>();
+            let json_filter = gtk4::FileFilter::new();
+            json_filter.set_name(Some("HyprPilot JSON (*.json)"));
+            json_filter.add_pattern("*.json");
+            filters.append(&json_filter);
+
             let dlg = gtk4::FileDialog::builder()
                 .title("Import Conversation (JSON)")
+                .filters(&filters)
+                .default_filter(&json_filter)
                 .modal(true)
                 .build();
             let np_cb = np.clone();
@@ -804,14 +841,28 @@ fn build_main_window_inner(
         window.add_breakpoint(bp);
     }
 
+    let prev_tab_before_preview = Rc::new(RefCell::new(String::from("native")));
     let set_preview_open: Rc<dyn Fn(bool)> = Rc::new({
         let pp = preview_pane.clone();
         let vs = view_stack.clone();
         let rev = preview_revealer.clone();
         let ptb = preview_toggle_btn.clone();
+        let prev_tab = prev_tab_before_preview;
         move |open: bool| {
             if open {
+                if !rev.reveals_child() {
+                    let cur = vs
+                        .visible_child_name()
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| "native".to_string());
+                    *prev_tab.borrow_mut() = cur;
+                }
                 vs.set_visible_child_name("native");
+            } else {
+                let target = prev_tab.borrow().clone();
+                if target == "portal" || target == "native" {
+                    vs.set_visible_child_name(&target);
+                }
             }
             pp.root.set_visible(open);
             rev.set_reveal_child(open);
@@ -1146,7 +1197,8 @@ fn build_main_window_inner(
         let spo_key = set_preview_open.clone();
         let og_key = overlay_guard;
         key_ctrl.connect_key_pressed(move |_, key, _, mods| {
-            let has_ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
+            let has_ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK)
+                || (cfg!(target_os = "macos") && mods.contains(gdk::ModifierType::META_MASK));
             let has_shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
             let has_alt = mods.contains(gdk::ModifierType::ALT_MASK);
 
@@ -1181,6 +1233,10 @@ fn build_main_window_inner(
                     return gtk4::glib::Propagation::Stop;
                 }
                 gdk::Key::Escape => {
+                    if np.has_pending_agent_prompt() {
+                        np.reject_pending_agent_prompt();
+                        return gtk4::glib::Propagation::Stop;
+                    }
                     if np.is_find_bar_visible() {
                         np.close_find_bar();
                         return gtk4::glib::Propagation::Stop;
@@ -1482,7 +1538,12 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) -> adw::Window {
             row.set_title(action);
             let pill_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
             pill_box.set_valign(gtk4::Align::Center);
-            for (idx, part) in keys.split("  /  ").enumerate() {
+            let os_keys = if cfg!(target_os = "macos") {
+                keys.replace("Ctrl", "⌘")
+            } else {
+                keys.to_string()
+            };
+            for (idx, part) in os_keys.split("  /  ").enumerate() {
                 if idx > 0 {
                     let sep = gtk4::Label::new(Some("/"));
                     sep.add_css_class("dim-label");

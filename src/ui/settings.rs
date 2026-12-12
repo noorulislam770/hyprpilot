@@ -517,12 +517,38 @@ fn build_general_page(
         cfg_e.borrow_mut().hide_on_escape = r.is_active();
     });
 
-    let sys_row = adw::EntryRow::new();
-    sys_row.set_title("Custom System Prompt (optional override)");
-    sys_row.set_text(&config.borrow().custom_system_prompt);
+    let sys_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    sys_box.set_margin_start(12);
+    sys_box.set_margin_end(12);
+    sys_box.set_margin_top(10);
+    sys_box.set_margin_bottom(10);
+    let sys_hdr = gtk4::Label::new(Some("Custom System Prompt (optional override)"));
+    sys_hdr.set_xalign(0.0);
+    sys_hdr.add_css_class("heading");
+    let sys_tv = gtk4::TextView::new();
+    sys_tv.set_wrap_mode(gtk4::WrapMode::WordChar);
+    sys_tv.set_top_margin(6);
+    sys_tv.set_bottom_margin(6);
+    sys_tv.set_left_margin(8);
+    sys_tv.set_right_margin(8);
+    sys_tv.add_css_class("composer-textview");
+    sys_tv.buffer().set_text(&config.borrow().custom_system_prompt);
+    let sys_scroll = gtk4::ScrolledWindow::new();
+    sys_scroll.set_min_content_height(78);
+    sys_scroll.set_max_content_height(160);
+    sys_scroll.set_propagate_natural_height(true);
+    sys_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    sys_scroll.add_css_class("card");
+    sys_scroll.set_child(Some(&sys_tv));
+    sys_box.append(&sys_hdr);
+    sys_box.append(&sys_scroll);
+    let sys_row = adw::PreferencesRow::new();
+    sys_row.set_activatable(false);
+    sys_row.set_child(Some(&sys_box));
     let cfg_s = config.clone();
-    sys_row.connect_changed(move |r| {
-        cfg_s.borrow_mut().custom_system_prompt = r.text().to_string();
+    sys_tv.buffer().connect_changed(move |buf| {
+        let text = buf.text(&buf.start_iter(), &buf.end_iter(), false);
+        cfg_s.borrow_mut().custom_system_prompt = text.to_string();
     });
 
     let theme_row = adw::ComboRow::new();
@@ -647,6 +673,7 @@ fn build_general_page(
                         st_ui.remove_css_class("hypr-success-banner");
                         st_ui.add_css_class("hypr-error-banner");
                         st_ui.set_text(&format!("Update check failed: {e}"));
+                        cb_ui.set_label("Retry");
                     }
                 }
             });
@@ -958,19 +985,42 @@ fn build_providers_page(
 
     let syncing = Rc::new(Cell::new(false));
     let pill_btns: Rc<RefCell<Vec<gtk4::ToggleButton>>> = Rc::new(RefCell::new(Vec::new()));
-    let rebuild_pills: Rc<dyn Fn(&[String], usize)> = {
+    let rebuild_pills: Rc<dyn Fn(usize)> = {
         let pills_flow = pills_flow.clone();
         let pill_btns = pill_btns.clone();
         let selector_pill = selector.clone();
         let syncing_pill = syncing.clone();
-        Rc::new(move |names: &[String], selected_idx: usize| {
+        let cfg_pill = config.clone();
+        Rc::new(move |selected_idx: usize| {
             while let Some(child) = pills_flow.first_child() {
                 pills_flow.remove(&child);
             }
-            let mut btns = Vec::with_capacity(names.len());
-            for (idx, name) in names.iter().enumerate() {
-                let pill = gtk4::ToggleButton::with_label(name);
+            let (entries, active_id) = {
+                let c = cfg_pill.borrow();
+                let list: Vec<(String, String, bool)> = c
+                    .providers
+                    .iter()
+                    .map(|p| (p.id.clone(), p.name.clone(), p.is_configured()))
+                    .collect();
+                (list, c.active_provider_id.clone())
+            };
+            let mut btns = Vec::with_capacity(entries.len());
+            for (idx, (pid, name, configured)) in entries.into_iter().enumerate() {
+                let is_active = pid == active_id;
+                let label = match (is_active, configured) {
+                    (true, true) => format!("● {name} ✓"),
+                    (true, false) => format!("● {name}"),
+                    (false, true) => format!("{name} ✓"),
+                    (false, false) => name.clone(),
+                };
+                let pill = gtk4::ToggleButton::with_label(&label);
                 pill.add_css_class("hypr-provider-pill");
+                pill.set_tooltip_text(Some(match (is_active, configured) {
+                    (true, true) => "Active provider (configured)",
+                    (true, false) => "Active provider (needs key/config)",
+                    (false, true) => "Configured provider",
+                    (false, false) => "Not yet configured",
+                }));
                 pill.set_active(idx == selected_idx);
                 let sel_c = selector_pill.clone();
                 let sync_c = syncing_pill.clone();
@@ -1053,7 +1103,7 @@ fn build_providers_page(
         .position(|p| p.id == config.borrow().active_provider_id)
         .unwrap_or(0);
     selector.set_selected(active_idx as u32);
-    rebuild_pills(&provider_names, active_idx);
+    rebuild_pills(active_idx);
     populate(active_idx);
 
     {
@@ -1363,7 +1413,7 @@ fn build_providers_page(
                 sel_c.set_model(Some(&gtk4::StringList::new(&refs)));
                 sel_c.set_selected(new_idx as u32);
                 sync_c.set(false);
-                rebuild_c(&names, new_idx);
+                rebuild_c(new_idx);
                 pop_c(new_idx);
                 lbl_c.remove_css_class("hypr-error-banner");
                 lbl_c.add_css_class("hypr-success-banner");
@@ -1385,6 +1435,7 @@ fn build_providers_page(
     let lbl_ref = saved_lbl.clone();
     let tf_on_save = trigger_fetch;
     let on_saved_btn = on_saved.clone();
+    let rebuild_save = rebuild_pills.clone();
     save_btn.connect_clicked(move |_| {
         let idx = sel_ref.selected() as usize;
         let saved_info = {
@@ -1408,6 +1459,7 @@ fn build_providers_page(
             info.map(|(id, name, sf)| (id, name, sf, cfg.clone()))
         };
         if let Some((_, name, should_fetch, snap_cfg)) = saved_info {
+            rebuild_save(idx);
             lbl_ref.remove_css_class("hypr-error-banner");
             lbl_ref.add_css_class("hypr-success-banner");
             lbl_ref.set_text(&format!("Saved & activated {name}"));
@@ -1514,7 +1566,7 @@ fn build_providers_page(
         sel_add.set_model(Some(&gtk4::StringList::new(&refs)));
         sel_add.set_selected(new_idx as u32);
         sync_add.set(false);
-        rebuild_add(&names, new_idx);
+        rebuild_add(new_idx);
         pop_add(new_idx);
         cn.set_text("");
         cu.set_text("");
@@ -1564,9 +1616,11 @@ fn build_portals_page(
 
     let list_group = adw::PreferencesGroup::new();
     list_group.set_title("Configured AI Web Portals");
-    list_group.set_description(Some(
-        "Sign in once inside each Web Portal tab; cookies stay saved in ~/.local/share/hyprpilot/webdata.",
-    ));
+    let webdata_path = crate::storage::config::data_dir().join("webdata");
+    list_group.set_description(Some(&format!(
+        "Sign in once inside each Web Portal tab; cookies stay saved in {}.",
+        webdata_path.display()
+    )));
 
     let add_portal_row = |portal: &PortalEntry,
                           grp: &adw::PreferencesGroup,
@@ -1625,17 +1679,36 @@ fn build_portals_page(
     add_row.set_title("Add to Web Portals bar");
     add_row.add_suffix(&add_btn);
 
+    let portal_status_lbl = gtk4::Label::new(None);
+    portal_status_lbl.set_halign(gtk4::Align::Start);
+    portal_status_lbl.set_margin_top(6);
+    portal_status_lbl.set_wrap(true);
+    portal_status_lbl.set_visible(false);
+
     let cfg_add = config.clone();
     let pn = p_name.clone();
     let pu = p_url.clone();
     let grp_add = list_group.clone();
+    let st_add = portal_status_lbl.clone();
     let on_saved_portal = on_saved;
     add_btn.connect_clicked(move |_| {
         let name = pn.text().trim().to_string();
-        let url = pu.text().trim().to_string();
-        if name.is_empty() || url.is_empty() {
+        let raw_url = pu.text().trim().to_string();
+        if name.is_empty() || raw_url.is_empty() {
+            st_add.remove_css_class("hypr-success-banner");
+            st_add.add_css_class("hypr-error-banner");
+            st_add.set_text("Enter both a Portal Name and a URL.");
+            st_add.set_visible(true);
             return;
         }
+        let normalized_url = normalize_portal_url(&raw_url);
+        let Some(url) = normalized_url else {
+            st_add.remove_css_class("hypr-success-banner");
+            st_add.add_css_class("hypr-error-banner");
+            st_add.set_text("Invalid portal URL — use an http:// or https:// web address.");
+            st_add.set_visible(true);
+            return;
+        };
         let base_id = {
             let raw: String = name
                 .to_lowercase()
@@ -1669,15 +1742,70 @@ fn build_portals_page(
         on_saved_portal(&snap_cfg);
         pn.set_text("");
         pu.set_text("");
+        st_add.remove_css_class("hypr-error-banner");
+        st_add.add_css_class("hypr-success-banner");
+        st_add.set_text(&format!("Added portal '{name}' ({url})."));
+        st_add.set_visible(true);
     });
 
     add_group.add(&p_name);
     add_group.add(&p_url);
     add_group.add(&add_row);
+    add_group.add(&portal_status_lbl);
+
+    let data_group = adw::PreferencesGroup::new();
+    data_group.set_title("Session Storage &amp; Cookies");
+    let clear_row = adw::ActionRow::new();
+    clear_row.set_use_markup(false);
+    clear_row.set_title("Clear Portal Cookies & Cache");
+    clear_row.set_subtitle("Sign out of embedded portals and remove cached site data");
+    let clear_btn = gtk4::Button::with_label("Clear Data");
+    clear_btn.add_css_class("destructive-action");
+    clear_btn.set_valign(gtk4::Align::Center);
+    clear_row.add_suffix(&clear_btn);
+    let st_clr = portal_status_lbl.clone();
+    let wd = webdata_path.clone();
+    clear_btn.connect_clicked(move |_| {
+        let _ = std::fs::remove_dir_all(&wd);
+        let _ = std::fs::create_dir_all(&wd);
+        st_clr.remove_css_class("hypr-error-banner");
+        st_clr.add_css_class("hypr-success-banner");
+        st_clr.set_text("Cleared portal cookies and cache. Re-open Web Portals to start fresh sessions.");
+        st_clr.set_visible(true);
+    });
+    data_group.add(&clear_row);
 
     page.add(&list_group);
     page.add(&add_group);
+    page.add(&data_group);
     page
+}
+
+fn normalize_portal_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_whitespace()) {
+        return None;
+    }
+    let with_scheme = if trimmed.contains("://") {
+        let lower = trimmed.to_ascii_lowercase();
+        if !lower.starts_with("https://") && !lower.starts_with("http://") {
+            return None;
+        }
+        trimmed.to_string()
+    } else if trimmed.contains(':') && trimmed.split_once(':').is_some_and(|(s, _)| s.eq_ignore_ascii_case("javascript") || s.eq_ignore_ascii_case("data") || s.eq_ignore_ascii_case("file")) {
+        return None;
+    } else {
+        format!("https://{trimmed}")
+    };
+    let rest = with_scheme
+        .split_once("://")
+        .map(|(_, r)| r)
+        .unwrap_or("");
+    let host = rest.split('/').next().unwrap_or("");
+    if host.is_empty() || (!host.contains('.') && !host.starts_with("localhost")) {
+        return None;
+    }
+    Some(with_scheme)
 }
 
 fn auth_to_idx(mode: &AuthMode) -> u32 {

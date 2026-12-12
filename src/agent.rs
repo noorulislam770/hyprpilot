@@ -45,6 +45,8 @@ pub enum AgentPromptKind {
 pub struct AgentPromptRequest {
     pub request_id: u64,
     pub conversation_id: i64,
+    #[serde(default)]
+    pub conversation_title: String,
     pub kind: AgentPromptKind,
     pub title: String,
     pub detail: String,
@@ -1847,18 +1849,24 @@ async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -
             let lower_err = stderr.to_lowercase();
             // Exit code 255 is SSH's own transport/auth failure code — avoids false positives
             // when SSH auth succeeded and a remote command printed "Permission denied" (exit 1).
-            let needs_password = password.is_none()
-                && out.status.code() == Some(255)
+            let needs_password = out.status.code() == Some(255)
                 && (lower_err.contains("permission denied")
                     || lower_err.contains("password")
                     || lower_err.contains("authentication failed")
                     || lower_err.contains("publickey"));
             if needs_password {
+                let prompt = if password.is_some() {
+                    format!(
+                        "Authentication failed for `{host}` — re-enter SSH password (never saved)"
+                    )
+                } else {
+                    format!(
+                        "Enter SSH password for `{host}` (used once in memory, never saved)"
+                    )
+                };
                 return ToolOutcome::NeedsSshPassword {
                     host: host.to_string(),
-                    prompt: format!(
-                        "Enter SSH password for `{host}` (used once in memory, never saved)"
-                    ),
+                    prompt,
                 };
             }
             let msg = if stderr.trim().is_empty() {

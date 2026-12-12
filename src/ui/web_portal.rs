@@ -13,8 +13,32 @@ pub struct WebPortalPane {
     inner: Rc<RefCell<PortalState>>,
     #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
     win_inner: Rc<RefCell<WinPortalState>>,
+    #[cfg(not(any(feature = "web-portal", target_os = "windows")))]
+    fallback_list: gtk4::ListBox,
     #[cfg(any(feature = "web-portal", target_os = "windows"))]
     on_portal_change: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
+}
+
+#[cfg(any(feature = "web-portal", target_os = "windows"))]
+fn normalize_nav_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_whitespace()) {
+        return None;
+    }
+    if trimmed.contains("://") {
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.starts_with("https://") || lower.starts_with("http://") {
+            return Some(trimmed.to_string());
+        }
+        return None;
+    }
+    if trimmed
+        .split_once(':')
+        .is_some_and(|(s, _)| s.eq_ignore_ascii_case("javascript") || s.eq_ignore_ascii_case("data"))
+    {
+        return None;
+    }
+    Some(format!("https://{trimmed}"))
 }
 
 #[cfg(all(target_os = "windows", not(feature = "web-portal")))]
@@ -26,7 +50,7 @@ struct WinPortalState {
     buttons: HashMap<String, gtk4::ToggleButton>,
     tab_bar: gtk4::Box,
     active_id: String,
-    url_label: gtk4::Label,
+    url_entry: gtk4::Entry,
     syncing: bool,
     overlay_suppressed: bool,
     copied_flash: bool,
@@ -41,7 +65,7 @@ struct PortalState {
     buttons: HashMap<String, gtk4::ToggleButton>,
     tab_bar: gtk4::Box,
     active_id: String,
-    url_label: gtk4::Label,
+    url_entry: gtk4::Entry,
     load_spinner: gtk4::Spinner,
     back_btn: gtk4::Button,
     fwd_btn: gtk4::Button,
@@ -101,25 +125,25 @@ impl WebPortalPane {
             load_spinner.set_size_request(14, 14);
             load_spinner.set_visible(false);
 
-            let url_label = gtk4::Label::new(None);
-            url_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            url_label.set_max_width_chars(30);
+            let url_entry = gtk4::Entry::new();
+            url_entry.add_css_class("claude-sidebar-search");
+            url_entry.set_width_chars(24);
+            url_entry.set_max_width_chars(38);
+            url_entry.set_placeholder_text(Some("https://..."));
+            url_entry.set_tooltip_text(Some("Enter URL to navigate (press Enter)"));
 
-            let url_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-            url_box.append(&load_spinner);
-            url_box.append(&url_label);
-
-            let url_btn = gtk4::Button::new();
-            url_btn.add_css_class("flat");
-            url_btn.add_css_class("hypr-url-pill");
-            url_btn.set_tooltip_text(Some("Click to copy current URL"));
-            url_btn.set_child(Some(&url_box));
+            let copy_url_btn = gtk4::Button::from_icon_name("hp-copy-symbolic");
+            copy_url_btn.add_css_class("flat");
+            copy_url_btn.add_css_class("hypr-header-action");
+            copy_url_btn.set_tooltip_text(Some("Copy current URL"));
 
             top_bar.append(&back_btn);
             top_bar.append(&fwd_btn);
             top_bar.append(&reload_btn);
             top_bar.append(&scroller);
-            top_bar.append(&url_btn);
+            top_bar.append(&load_spinner);
+            top_bar.append(&url_entry);
+            top_bar.append(&copy_url_btn);
             top_bar.append(&open_ext_btn);
 
             let stack = gtk4::Stack::new();
@@ -138,7 +162,7 @@ impl WebPortalPane {
                 buttons: HashMap::new(),
                 tab_bar,
                 active_id,
-                url_label: url_label.clone(),
+                url_entry: url_entry.clone(),
                 load_spinner,
                 back_btn: back_btn.clone(),
                 fwd_btn: fwd_btn.clone(),
@@ -149,9 +173,21 @@ impl WebPortalPane {
                 Rc::new(RefCell::new(None));
 
             {
+                let st_nav = inner.clone();
+                url_entry.connect_activate(move |entry| {
+                    use webkit6::prelude::*;
+                    let Some(target_url) = normalize_nav_url(&entry.text()) else {
+                        return;
+                    };
+                    entry.set_text(&target_url);
+                    if let Some(view) = st_nav.borrow().current_view() {
+                        view.load_uri(&target_url);
+                    }
+                });
+            }
+            {
                 let st_url = inner.clone();
-                let lbl_copy = url_label.clone();
-                url_btn.connect_clicked(move |_| {
+                copy_url_btn.connect_clicked(move |btn| {
                     use webkit6::prelude::*;
                     let uri_opt = st_url
                         .borrow()
@@ -159,13 +195,12 @@ impl WebPortalPane {
                         .and_then(|v| v.uri().map(|u| u.to_string()));
                     if let Some(uri) = uri_opt {
                         super::copy_to_clipboard(&uri);
-                        lbl_copy.set_text("Copied URL ✓");
-                        let lbl_reset = lbl_copy.clone();
-                        let uri_back = uri.clone();
+                        btn.set_tooltip_text(Some("Copied URL ✓"));
+                        let btn_reset = btn.clone();
                         gtk4::glib::timeout_add_local_once(
                             std::time::Duration::from_millis(1200),
                             move || {
-                                lbl_reset.set_text(&uri_back);
+                                btn_reset.set_tooltip_text(Some("Copy current URL"));
                             },
                         );
                     }
@@ -257,21 +292,24 @@ impl WebPortalPane {
             open_ext_btn.add_css_class("flat");
             open_ext_btn.add_css_class("hypr-header-action");
 
-            let url_label = gtk4::Label::new(None);
-            url_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            url_label.set_max_width_chars(30);
+            let url_entry = gtk4::Entry::new();
+            url_entry.add_css_class("claude-sidebar-search");
+            url_entry.set_width_chars(24);
+            url_entry.set_max_width_chars(38);
+            url_entry.set_placeholder_text(Some("https://..."));
+            url_entry.set_tooltip_text(Some("Enter URL to navigate (press Enter)"));
 
-            let url_btn = gtk4::Button::new();
-            url_btn.add_css_class("flat");
-            url_btn.add_css_class("hypr-url-pill");
-            url_btn.set_tooltip_text(Some("Click to copy current URL"));
-            url_btn.set_child(Some(&url_label));
+            let copy_url_btn = gtk4::Button::from_icon_name("hp-copy-symbolic");
+            copy_url_btn.add_css_class("flat");
+            copy_url_btn.add_css_class("hypr-header-action");
+            copy_url_btn.set_tooltip_text(Some("Copy current URL"));
 
             top_bar.append(&back_btn);
             top_bar.append(&fwd_btn);
             top_bar.append(&reload_btn);
             top_bar.append(&scroller);
-            top_bar.append(&url_btn);
+            top_bar.append(&url_entry);
+            top_bar.append(&copy_url_btn);
             top_bar.append(&open_ext_btn);
 
             let stack = gtk4::Stack::new();
@@ -298,7 +336,7 @@ impl WebPortalPane {
                 buttons: HashMap::new(),
                 tab_bar,
                 active_id,
-                url_label,
+                url_entry: url_entry.clone(),
                 syncing: false,
                 overlay_suppressed: false,
                 copied_flash: false,
@@ -313,13 +351,27 @@ impl WebPortalPane {
             pane.rebuild_tabs();
 
             {
+                let st_nav = win_inner.clone();
+                url_entry.connect_activate(move |entry| {
+                    let Some(target_url) = normalize_nav_url(&entry.text()) else {
+                        return;
+                    };
+                    entry.set_text(&target_url);
+                    let st = st_nav.borrow();
+                    if let Some(host) = st.views.get(&st.active_id) {
+                        host.load_url(&target_url);
+                    }
+                });
+            }
+
+            {
                 let st_ref = win_inner.clone();
                 let root_weak = root.downgrade();
                 gtk4::glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
                     if root_weak.upgrade().is_none() {
                         return gtk4::glib::ControlFlow::Break;
                     }
-                    let (copied, active_url, shown_url, lbl) = {
+                    let (copied, active_url, shown_url, entry, editing) = {
                         let st = st_ref.borrow();
                         let cur = st
                             .views
@@ -330,12 +382,13 @@ impl WebPortalPane {
                         (
                             st.copied_flash,
                             cur,
-                            st.url_label.text().to_string(),
-                            st.url_label.clone(),
+                            st.url_entry.text().to_string(),
+                            st.url_entry.clone(),
+                            st.url_entry.has_focus(),
                         )
                     };
-                    if !copied && !active_url.is_empty() && active_url != shown_url {
-                        lbl.set_text(&active_url);
+                    if !copied && !editing && !active_url.is_empty() && active_url != shown_url {
+                        entry.set_text(&active_url);
                         let mut st = st_ref.borrow_mut();
                         let aid = st.active_id.clone();
                         if let Some(host_url_entry) = st.urls.get_mut(&aid) {
@@ -348,7 +401,7 @@ impl WebPortalPane {
 
             {
                 let st_ref = win_inner.clone();
-                url_btn.connect_clicked(move |btn| {
+                copy_url_btn.connect_clicked(move |btn| {
                     let current = {
                         let mut st = st_ref.borrow_mut();
                         let url = st
@@ -363,26 +416,16 @@ impl WebPortalPane {
                     };
                     if let Some(url) = current {
                         crate::ui::copy_to_clipboard(&url);
-                        st_ref.borrow().url_label.set_text("Copied URL ✓");
+                        btn.set_tooltip_text(Some("Copied URL ✓"));
                         btn.add_css_class("hypr-copied");
                         let st_reset = st_ref.clone();
                         let btn_w = btn.downgrade();
                         gtk4::glib::timeout_add_local_once(
                             std::time::Duration::from_millis(1500),
                             move || {
-                                let (lbl, restore_url) = {
-                                    let mut st = st_reset.borrow_mut();
-                                    st.copied_flash = false;
-                                    let u = st
-                                        .views
-                                        .get(&st.active_id)
-                                        .and_then(|h| h.current_url())
-                                        .or_else(|| st.urls.get(&st.active_id).cloned())
-                                        .unwrap_or_default();
-                                    (st.url_label.clone(), u)
-                                };
-                                lbl.set_text(&restore_url);
+                                st_reset.borrow_mut().copied_flash = false;
                                 if let Some(b) = btn_w.upgrade() {
+                                    b.set_tooltip_text(Some("Copy current URL"));
                                     b.remove_css_class("hypr-copied");
                                 }
                             },
@@ -464,29 +507,19 @@ impl WebPortalPane {
             list.add_css_class("boxed-list");
             list.set_selection_mode(gtk4::SelectionMode::None);
 
-            for portal in config.borrow().portals.iter() {
-                let row = libadwaita::ActionRow::new();
-                row.set_use_markup(false);
-                row.set_title(&portal.name);
-                row.set_subtitle(&portal.url);
-                let open_btn = gtk4::Button::from_icon_name("hp-external-link-symbolic");
-                open_btn.add_css_class("flat");
-                open_btn.set_valign(gtk4::Align::Center);
-                open_btn.set_tooltip_text(Some(&format!("Open {} in browser", portal.name)));
-                let url = portal.url.clone();
-                open_btn.connect_clicked(move |_| crate::ui::open_uri_external(&url));
-                row.add_suffix(&open_btn);
-                row.set_activatable_widget(Some(&open_btn));
-                list.append(&row);
-            }
-
             col.append(&title);
             col.append(&desc);
             col.append(&list);
             clamp.set_child(Some(&col));
             scroller.set_child(Some(&clamp));
             root.append(&scroller);
-            Self { root, config }
+            let pane = Self {
+                root,
+                config,
+                fallback_list: list,
+            };
+            pane.rebuild_tabs();
+            pane
         }
     }
 
@@ -644,7 +677,25 @@ impl WebPortalPane {
         }
         #[cfg(not(any(feature = "web-portal", target_os = "windows")))]
         {
-            let _ = &self.config;
+            use libadwaita::prelude::*;
+            while let Some(child) = self.fallback_list.first_child() {
+                self.fallback_list.remove(&child);
+            }
+            for portal in self.config.borrow().portals.iter() {
+                let row = libadwaita::ActionRow::new();
+                row.set_use_markup(false);
+                row.set_title(&portal.name);
+                row.set_subtitle(&portal.url);
+                let open_btn = gtk4::Button::from_icon_name("hp-external-link-symbolic");
+                open_btn.add_css_class("flat");
+                open_btn.set_valign(gtk4::Align::Center);
+                open_btn.set_tooltip_text(Some(&format!("Open {} in browser", portal.name)));
+                let url = portal.url.clone();
+                open_btn.connect_clicked(move |_| crate::ui::open_uri_external(&url));
+                row.add_suffix(&open_btn);
+                row.set_activatable_widget(Some(&open_btn));
+                self.fallback_list.append(&row);
+            }
         }
     }
 
@@ -663,13 +714,13 @@ impl WebPortalPane {
         };
 
         if need_create {
-            let (session, url, stack, url_lbl, spinner) = {
+            let (session, url, stack, url_entry, spinner) = {
                 let st = inner.borrow();
                 (
                     st.session.clone(),
                     st.urls.get(id).cloned().unwrap_or_default(),
                     st.stack.clone(),
-                    st.url_label.clone(),
+                    st.url_entry.clone(),
                     st.load_spinner.clone(),
                 )
             };
@@ -685,14 +736,16 @@ impl WebPortalPane {
             webview.set_vexpand(true);
             webview.set_hexpand(true);
 
-            let lbl_clone = url_lbl.clone();
+            let entry_clone = url_entry.clone();
             let id_uri = id.to_string();
             let st_uri = inner.clone();
             webview.connect_uri_notify(move |wv| {
                 let st = st_uri.borrow();
                 if st.active_id == id_uri {
                     if let Some(uri) = wv.uri() {
-                        lbl_clone.set_text(uri.as_str());
+                        if !entry_clone.has_focus() {
+                            entry_clone.set_text(uri.as_str());
+                        }
                     }
                     st.back_btn.set_sensitive(wv.can_go_back());
                     st.fwd_btn.set_sensitive(wv.can_go_forward());
@@ -729,10 +782,12 @@ impl WebPortalPane {
             st.active_id = id.to_string();
             st.stack.set_visible_child_name(id);
             if let Some(view) = st.views.get(id) {
-                if let Some(uri) = view.uri() {
-                    st.url_label.set_text(uri.as_str());
-                } else if let Some(u) = st.urls.get(id) {
-                    st.url_label.set_text(u);
+                if !st.url_entry.has_focus() {
+                    if let Some(uri) = view.uri() {
+                        st.url_entry.set_text(uri.as_str());
+                    } else if let Some(u) = st.urls.get(id) {
+                        st.url_entry.set_text(u);
+                    }
                 }
                 let loading = view.is_loading();
                 st.load_spinner.set_visible(loading);
@@ -806,7 +861,7 @@ impl WebPortalPane {
                 .and_then(|h| h.current_url())
                 .or_else(|| st.urls.get(id).cloned())
                 .unwrap_or_default();
-            st.url_label.set_text(&display_url);
+            st.url_entry.set_text(&display_url);
             st.buttons
                 .iter()
                 .map(|(bid, btn)| (btn.clone(), bid == id))

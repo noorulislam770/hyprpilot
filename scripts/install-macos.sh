@@ -112,12 +112,26 @@ trap '[[ -n "$TMP_DL" ]] && rm -rf "$TMP_DL"' EXIT
 if [[ ! -f "${SRC_DIR}/hyprpilot" ]]; then
     TMP_DL="$(mktemp -d)"
     ARCH="$(uname -m)"; [[ "$ARCH" == "arm64" ]] && ARCH="aarch64"
-    TAR_URL="https://github.com/${REPO}/releases/latest/download/hyprpilot-macos-${ARCH}.tar.gz"
+    TAR_NAME="hyprpilot-macos-${ARCH}.tar.gz"
+    TAR_URL="https://github.com/${REPO}/releases/latest/download/${TAR_NAME}"
+    SUM_URL="https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt"
     dl_mac() {
-        curl -fsSL "$TAR_URL" -o "${TMP_DL}/hyprpilot.tar.gz"
-        tar -xzf "${TMP_DL}/hyprpilot.tar.gz" -C "$TMP_DL"
+        curl -fsSL "$TAR_URL" -o "${TMP_DL}/${TAR_NAME}"
+        if curl -fsSL "$SUM_URL" -o "${TMP_DL}/SHA256SUMS.txt" 2>/dev/null; then
+            local expected
+            expected="$(grep "  ${TAR_NAME}$" "${TMP_DL}/SHA256SUMS.txt" | awk '{print $1}' | head -n1)"
+            if [[ -n "$expected" ]]; then
+                local actual
+                actual="$(shasum -a 256 "${TMP_DL}/${TAR_NAME}" | awk '{print $1}')"
+                if [[ "$actual" != "$expected" ]]; then
+                    echo "SHA-256 checksum mismatch for ${TAR_NAME}!" >&2
+                    return 1
+                fi
+            fi
+        fi
+        tar -xzf "${TMP_DL}/${TAR_NAME}" -C "$TMP_DL"
     }
-    run_step 25 "Downloading latest macOS release (${ARCH})" dl_mac
+    run_step 25 "Downloading & verifying latest macOS release (${ARCH})" dl_mac
     SRC_DIR="$(find "$TMP_DL" -maxdepth 2 -name hyprpilot -type f -exec dirname {} \; | head -n1)"
 else
     draw_progress 25 "Using local release bundle"
@@ -133,6 +147,9 @@ check_brew_deps() {
 }
 if command -v brew >/dev/null 2>&1; then
     run_step 50 "Verifying Homebrew GTK4 & Libadwaita" check_brew_deps
+else
+    printf "  %s! Homebrew not found:%s install it from https://brew.sh then run:\n" "$C_WARN" "$C_RESET"
+    printf "    brew install gtk4 libadwaita poppler\n"
 fi
 
 # Install binaries

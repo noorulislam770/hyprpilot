@@ -2058,11 +2058,13 @@ fn spawn_stream_task(
                             let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                             let id = guard.next_agent_prompt_id;
                             guard.next_agent_prompt_id += 1;
+                            let conv_title = resolve_conv_title(&guard, conv_id);
                             let (ptx, prx) = oneshot::channel();
                             guard.pending_agent_prompts.push((
                                 crate::agent::AgentPromptRequest {
                                     request_id: id,
                                     conversation_id: conv_id,
+                                    conversation_title: conv_title,
                                     kind: crate::agent::AgentPromptKind::Approval,
                                     title: format!("Approve {}", call.tool),
                                     detail: reason.clone(),
@@ -2265,6 +2267,10 @@ fn spawn_stream_task(
             }
         } else if stopped_early {
             guard.status = "Stopped".to_string();
+            if !accumulated.trim().is_empty() {
+                let stats_ref = last_stats.get_or_insert_with(ResponseStats::default);
+                stats_ref.finish_reason = Some("stopped".to_string());
+            }
             // Partial tokens are kept as the reply; an empty stop stores nothing, so no
             // placeholder text is ever persisted or sent back to the model.
             accumulated
@@ -2319,8 +2325,21 @@ fn spawn_stream_task(
     });
 }
 
+fn resolve_conv_title(core: &DaemonCore, conv_id: i64) -> String {
+    core.active_streams
+        .get(&conv_id)
+        .map(|s| s.title.clone())
+        .or_else(|| {
+            core.db
+                .as_ref()
+                .and_then(|d| d.get_conversation(conv_id).ok().flatten())
+                .map(|c| c.title)
+        })
+        .unwrap_or_else(|| format!("Chat #{conv_id}"))
+}
+
 /// Runs a single agent tool call, transparently pausing for an interactive SSH password prompt
-/// if a remote host rejects passwordless (`BatchMode=yes`) authentication.
+/// (up to 3 attempts) if a remote host rejects passwordless (`BatchMode=yes`) authentication.
 async fn run_agent_tool_with_ssh_prompt(
     st: &Arc<Mutex<DaemonCore>>,
     conv_id: i64,
@@ -2329,7 +2348,7 @@ async fn run_agent_tool_with_ssh_prompt(
     abort_rx: &mut oneshot::Receiver<()>,
     stopped_early: &mut bool,
 ) -> (&'static str, String, String) {
-    let first = tokio::select! {
+    let mut outcome = tokio::select! {
         biased;
         _ = &mut *abort_rx => {
             *stopped_early = true;
@@ -2338,7 +2357,96 @@ async fn run_agent_tool_with_ssh_prompt(
         out = crate::agent::execute_tool_call(call, None) => out,
     };
 
-    match first {
+    const MAX_SSH_ATTEMPTS: usize = 3;
+    for attempt in 1..=MAX_SSH_ATTEMPTS {
+        match outcome {
+            crate::agent::ToolOutcome::Completed { ok, output } => {
+                let tag = if ok { "ok" } else { "error" };
+                let xml = format!(
+                    "<tool_result tool=\"{}\" status=\"{tag}\">\n{output}\n</tool_result>\n",
+                    call.tool,
+                );
+                return (tag, output, xml);
+            }
+            crate::agent::ToolOutcome::NeedsSshPassword { host, prompt } => {
+                let detail = if attempt > 1 {
+                    format!(
+                        "Authentication failed for `{host}` — check password and try again (attempt {attempt}/{MAX_SSH_ATTEMPTS})"
+                    )
+                } else {
+                    prompt
+                };
+                let (req_id, resp_rx) = {
+                    let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                    let id = guard.next_agent_prompt_id;
+                    guard.next_agent_prompt_id += 1;
+                    let conv_title = resolve_conv_title(&guard, conv_id);
+                    let (ptx, prx) = oneshot::channel();
+                    guard.pending_agent_prompts.push((
+                        crate::agent::AgentPromptRequest {
+                            request_id: id,
+                            conversation_id: conv_id,
+                            conversation_title: conv_title,
+                            kind: crate::agent::AgentPromptKind::SshPassword,
+                            title: format!("SSH Password for {host}"),
+                            detail,
+                            command: summary.to_string(),
+                        },
+                        ptx,
+                    ));
+                    guard.status = format!("SSH password required for {host}");
+                    guard.broadcast_global();
+                    (id, prx)
+                };
+
+                let secret_opt = tokio::select! {
+                    biased;
+                    _ = &mut *abort_rx => {
+                        *stopped_early = true;
+                        None
+                    }
+                    res = resp_rx => {
+                        res.ok().and_then(|(ok, sec)| if ok { sec } else { None })
+                    }
+                };
+
+                {
+                    let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                    let before = guard.pending_agent_prompts.len();
+                    guard
+                        .pending_agent_prompts
+                        .retain(|(req, _)| req.request_id != req_id);
+                    if guard.pending_agent_prompts.len() != before {
+                        guard.broadcast_global();
+                    }
+                }
+
+                if *stopped_early {
+                    return ("cancelled", String::new(), String::new());
+                }
+
+                let Some(secret) = secret_opt.filter(|s| !s.is_empty()) else {
+                    let msg = format!("User cancelled SSH password prompt for `{host}`.");
+                    let xml = format!(
+                        "<tool_result tool=\"{}\" status=\"cancelled\">\n{msg}\n</tool_result>\n",
+                        call.tool
+                    );
+                    return ("rejected", msg, xml);
+                };
+
+                outcome = tokio::select! {
+                    biased;
+                    _ = &mut *abort_rx => {
+                        *stopped_early = true;
+                        return ("cancelled", String::new(), String::new());
+                    }
+                    out = crate::agent::execute_tool_call(call, Some(&secret)) => out,
+                };
+            }
+        }
+    }
+
+    match outcome {
         crate::agent::ToolOutcome::Completed { ok, output } => {
             let tag = if ok { "ok" } else { "error" };
             let xml = format!(
@@ -2347,89 +2455,15 @@ async fn run_agent_tool_with_ssh_prompt(
             );
             (tag, output, xml)
         }
-        crate::agent::ToolOutcome::NeedsSshPassword { host, prompt } => {
-            let (req_id, resp_rx) = {
-                let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
-                let id = guard.next_agent_prompt_id;
-                guard.next_agent_prompt_id += 1;
-                let (ptx, prx) = oneshot::channel();
-                guard.pending_agent_prompts.push((
-                    crate::agent::AgentPromptRequest {
-                        request_id: id,
-                        conversation_id: conv_id,
-                        kind: crate::agent::AgentPromptKind::SshPassword,
-                        title: format!("SSH Password for {host}"),
-                        detail: prompt,
-                        command: summary.to_string(),
-                    },
-                    ptx,
-                ));
-                guard.status = format!("SSH password required for {host}");
-                guard.broadcast_global();
-                (id, prx)
-            };
-
-            let secret_opt = tokio::select! {
-                biased;
-                _ = &mut *abort_rx => {
-                    *stopped_early = true;
-                    None
-                }
-                res = resp_rx => {
-                    res.ok().and_then(|(ok, sec)| if ok { sec } else { None })
-                }
-            };
-
-            {
-                let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
-                let before = guard.pending_agent_prompts.len();
-                guard
-                    .pending_agent_prompts
-                    .retain(|(req, _)| req.request_id != req_id);
-                if guard.pending_agent_prompts.len() != before {
-                    guard.broadcast_global();
-                }
-            }
-
-            if *stopped_early {
-                return ("cancelled", String::new(), String::new());
-            }
-
-            let Some(secret) = secret_opt.filter(|s| !s.is_empty()) else {
-                let msg = format!("User cancelled SSH password prompt for `{host}`.");
-                let xml = format!(
-                    "<tool_result tool=\"{}\" status=\"cancelled\">\n{msg}\n</tool_result>\n",
-                    call.tool
-                );
-                return ("rejected", msg, xml);
-            };
-
-            let second = tokio::select! {
-                biased;
-                _ = &mut *abort_rx => {
-                    *stopped_early = true;
-                    return ("cancelled", String::new(), String::new());
-                }
-                out = crate::agent::execute_tool_call(call, Some(&secret)) => out,
-            };
-            match second {
-                crate::agent::ToolOutcome::Completed { ok, output } => {
-                    let tag = if ok { "ok" } else { "error" };
-                    let xml = format!(
-                        "<tool_result tool=\"{}\" status=\"{tag}\">\n{output}\n</tool_result>\n",
-                        call.tool,
-                    );
-                    (tag, output, xml)
-                }
-                crate::agent::ToolOutcome::NeedsSshPassword { host, .. } => {
-                    let msg = format!("SSH authentication failed for `{host}`.");
-                    let xml = format!(
-                        "<tool_result tool=\"{}\" status=\"error\">\n{msg}\n</tool_result>\n",
-                        call.tool
-                    );
-                    ("error", msg, xml)
-                }
-            }
+        crate::agent::ToolOutcome::NeedsSshPassword { host, .. } => {
+            let msg = format!(
+                "SSH authentication failed for `{host}` after {MAX_SSH_ATTEMPTS} password attempts."
+            );
+            let xml = format!(
+                "<tool_result tool=\"{}\" status=\"error\">\n{msg}\n</tool_result>\n",
+                call.tool
+            );
+            ("error", msg, xml)
         }
     }
 }

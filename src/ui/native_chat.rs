@@ -157,14 +157,18 @@ struct ChatState {
     agent_prompt_icon: gtk4::Image,
     agent_prompt_title: gtk4::Label,
     agent_prompt_badge: gtk4::Label,
+    agent_from_row: gtk4::Box,
+    agent_from_lbl: gtk4::Label,
     agent_prompt_cmd: gtk4::Label,
     agent_prompt_detail: gtk4::Label,
     agent_password_entry: gtk4::PasswordEntry,
     agent_approve_btn: gtk4::Button,
     pending_agent_request_id: Option<u64>,
+    pending_agent_conv_id: Option<i64>,
     last_responded_agent_request_id: Option<u64>,
     hint_keys: gtk4::Label,
     status_lbl: gtk4::Label,
+    toast_until: Option<std::time::Instant>,
     /// Set by Edit on an earlier user message: (conversation, messages kept before it).
     /// The next Send then branches the chat instead of appending to it.
     branch_target: Option<(i64, usize)>,
@@ -787,6 +791,20 @@ impl NativeChatPane {
         agent_hdr.append(&agent_prompt_title);
         agent_hdr.append(&agent_prompt_badge);
 
+        let agent_from_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        agent_from_row.set_visible(false);
+        let agent_from_lbl = gtk4::Label::new(None);
+        agent_from_lbl.add_css_class("hypr-agent-from-badge");
+        agent_from_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        agent_from_lbl.set_xalign(0.0);
+        agent_from_lbl.set_hexpand(true);
+        let agent_jump_btn = gtk4::Button::with_label("Jump to chat");
+        agent_jump_btn.add_css_class("flat");
+        agent_jump_btn.add_css_class("hypr-action-pill");
+        agent_jump_btn.set_tooltip_text(Some("Switch to the chat that requested this action"));
+        agent_from_row.append(&agent_from_lbl);
+        agent_from_row.append(&agent_jump_btn);
+
         let agent_prompt_cmd = gtk4::Label::new(None);
         agent_prompt_cmd.add_css_class("hypr-agent-banner-cmd");
         agent_prompt_cmd.set_xalign(0.0);
@@ -822,6 +840,7 @@ impl NativeChatPane {
         agent_btn_row.append(&agent_approve_btn);
 
         agent_prompt_banner.append(&agent_hdr);
+        agent_prompt_banner.append(&agent_from_row);
         agent_prompt_banner.append(&agent_prompt_cmd);
         agent_prompt_banner.append(&agent_prompt_detail);
         agent_prompt_banner.append(&agent_password_entry);
@@ -974,14 +993,18 @@ impl NativeChatPane {
             agent_prompt_icon,
             agent_prompt_title,
             agent_prompt_badge,
+            agent_from_row,
+            agent_from_lbl,
             agent_prompt_cmd,
             agent_prompt_detail,
             agent_password_entry: agent_password_entry.clone(),
             agent_approve_btn: agent_approve_btn.clone(),
             pending_agent_request_id: None,
+            pending_agent_conv_id: None,
             last_responded_agent_request_id: None,
             hint_keys,
             status_lbl,
+            toast_until: None,
             branch_target: None,
             edit_banner,
             prompt_history: Vec::new(),
@@ -1092,22 +1115,15 @@ impl NativeChatPane {
         {
             let pane_no = pane.clone();
             agent_reject_btn.connect_clicked(move |_| {
-                let req_id = {
-                    let mut st = pane_no.state.borrow_mut();
-                    let id = st.pending_agent_request_id.take();
-                    if let Some(id_val) = id {
-                        st.last_responded_agent_request_id = Some(id_val);
-                    }
-                    st.agent_password_entry.set_text("");
-                    st.agent_prompt_banner.set_visible(false);
-                    id
-                };
-                if let Some(request_id) = req_id {
-                    pane_no.send_daemon(DaemonCmd::RespondAgentPrompt {
-                        request_id,
-                        approved: false,
-                        secret: None,
-                    });
+                pane_no.reject_pending_agent_prompt();
+            });
+        }
+        {
+            let pane_jump = pane.clone();
+            agent_jump_btn.connect_clicked(move |_| {
+                let cid_opt = pane_jump.state.borrow().pending_agent_conv_id;
+                if let Some(cid) = cid_opt {
+                    pane_jump.select_conversation_by_id(cid);
                 }
             });
         }
@@ -1923,6 +1939,50 @@ impl NativeChatPane {
         self.state.borrow().active_conversation_id
     }
 
+    pub fn active_conversation_title(&self) -> String {
+        let st = self.state.borrow();
+        let Some(cid) = st.active_conversation_id else {
+            return "hyprpilot-chat".to_string();
+        };
+        st.row_titles
+            .get(&cid)
+            .cloned()
+            .or_else(|| {
+                st.history
+                    .iter()
+                    .find(|c| c.id == cid)
+                    .map(|c| c.title.clone())
+            })
+            .unwrap_or_else(|| "hyprpilot-chat".to_string())
+    }
+
+    pub fn has_pending_agent_prompt(&self) -> bool {
+        let st = self.state.borrow();
+        st.agent_prompt_banner.is_visible() && st.pending_agent_request_id.is_some()
+    }
+
+    pub fn reject_pending_agent_prompt(&self) {
+        let req_id = {
+            let mut st = self.state.borrow_mut();
+            let id = st.pending_agent_request_id.take();
+            st.pending_agent_conv_id = None;
+            if let Some(id_val) = id {
+                st.last_responded_agent_request_id = Some(id_val);
+            }
+            st.agent_password_entry.set_text("");
+            st.agent_prompt_banner.set_visible(false);
+            st.agent_from_row.set_visible(false);
+            id
+        };
+        if let Some(request_id) = req_id {
+            self.send_daemon(DaemonCmd::RespondAgentPrompt {
+                request_id,
+                approved: false,
+                secret: None,
+            });
+        }
+    }
+
     pub fn select_conversation_by_id(&self, cid: i64) {
         self.send_daemon_cmd(DaemonCmd::GetState);
         self.send_daemon_cmd(DaemonCmd::SelectConversation {
@@ -1931,7 +1991,8 @@ impl NativeChatPane {
     }
 
     pub fn show_status_banner(&self, text: &str) {
-        let st = self.state.borrow();
+        let mut st = self.state.borrow_mut();
+        st.toast_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(4));
         st.status_lbl.set_text(text);
         st.status_lbl.set_visible(true);
     }
@@ -2074,6 +2135,15 @@ impl NativeChatPane {
                 if st.last_responded_agent_request_id != Some(req.request_id) {
                     let changed = st.pending_agent_request_id != Some(req.request_id);
                     st.pending_agent_request_id = Some(req.request_id);
+                    st.pending_agent_conv_id = Some(req.conversation_id);
+                    let other_chat = st.active_conversation_id != Some(req.conversation_id);
+                    if other_chat && !req.conversation_title.trim().is_empty() {
+                        st.agent_from_lbl
+                            .set_text(&format!("From chat: {}", req.conversation_title));
+                        st.agent_from_row.set_visible(true);
+                    } else {
+                        st.agent_from_row.set_visible(false);
+                    }
                     let is_ssh = req.kind == crate::agent::AgentPromptKind::SshPassword;
                     st.agent_prompt_icon.set_icon_name(Some(if is_ssh {
                         "hp-lock-symbolic"
@@ -2106,6 +2176,8 @@ impl NativeChatPane {
                 }
             } else {
                 st.pending_agent_request_id = None;
+                st.pending_agent_conv_id = None;
+                st.agent_from_row.set_visible(false);
                 st.agent_prompt_banner.set_visible(false);
             }
             (
@@ -2144,7 +2216,12 @@ impl NativeChatPane {
             w_badge.set_visible(false);
             hint_keys.set_visible(true);
         }
-        if !current_streaming {
+        let toast_active = self
+            .state
+            .borrow()
+            .toast_until
+            .is_some_and(|t| t > std::time::Instant::now());
+        if !current_streaming && !toast_active {
             // A failed reply is already shown as an error card in the thread; repeating it in
             // the status line above the composer is noise.
             let shown_in_thread = gs.status.starts_with("Request failed")
@@ -2937,9 +3014,14 @@ impl NativeChatPane {
             }
         } else if cv.conversation_id.is_some() {
             let st = self.state.borrow();
+            let toast_active = st
+                .toast_until
+                .is_some_and(|t| t > std::time::Instant::now());
             st.stop_btn.set_visible(false);
             st.send_btn.set_visible(true);
-            st.status_lbl.set_visible(false);
+            if !toast_active {
+                st.status_lbl.set_visible(false);
+            }
         }
         self.refresh_history();
         if self.is_find_bar_visible() {

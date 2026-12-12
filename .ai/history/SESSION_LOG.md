@@ -4,6 +4,14 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.25.0` — UX Checklist P1/P2 Closure & Cross-Platform Parity (2026-12-12, Antigravity)
+
+- **Agent & Streaming Polish (`src/agent.rs`, `src/daemon.rs`, `src/ui/native_chat.rs`, `src/ui/window.rs`, `src/bin/hyprpilot-tui.rs`)**: Added `conversation_title` on `AgentPromptRequest` with `"From chat"` / `"Jump to chat"` in GUI, `Esc` approval reject in GUI, up to 3 SSH password retries, and `finish_reason: "stopped"` on canceled partial replies.
+- **Preview, Settings, Portals & Export (`src/preview.rs`, `src/ui/preview.rs`, `src/ui/settings.rs`, `src/ui/web_portal.rs`, `src/export.rs`, `src/ui/window.rs`)**: Added `2 MiB` bounded reads + `"Open Externally"` + image zoom + prior-tab restoration on Preview close; Settings configured/active badges + multi-line System Prompt + portal URL validation/clear cookies + Retry on check errors; editable portal URL bar + macOS `rebuild_tabs()`; safe `pulldown-cmark` HTML export + suggested filename + `FileFilter`s + per-message `model` JSON import + preserved export/import toast.
+- **Cross-Platform Parity (`src/ui/window.rs`, `src/cli_help.rs`, `src/bin/hyprpilot-tui.rs`, `scripts/install-{windows.ps1,macos.sh}`)**: Added macOS `⌘` shortcuts, TUI `:update` background download re-attach, dynamic runtime paths in `cli_help.rs`, Windows `-Uninstall` + process cleanup + Start Menu icons, and macOS SHA-256 verification + Homebrew guidance.
+
+---
+
 ## `v0.24.0` — Issue #6 Fix (`analyze_dir`, Stall Watchdog, Live Status) & Daily-Driver UX (2026-12-12, Antigravity)
 
 - **GitHub Issue #6 Fixed (`src/agent.rs`, `src/daemon.rs`, `src/ui/native_chat.rs`)**: Added auto-allowed native recursive directory inventory tool `analyze_dir` (file type breakdown, sizes, created/modified date ranges, largest files, 250k/15s budget), timestamps on `list_dir_sync`, timeout guards on blocking FS scans, `ToolTagStreamFilter` fenced ```` ```tool_call ```` handling, 20s SSE heartbeat + 120s/180s stall watchdog, duplicate tool call loop breaker, and live GUI streaming status updates (`Running` / `Analyzing` / `Waiting`).

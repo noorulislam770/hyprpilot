@@ -826,6 +826,7 @@ struct TuiClient {
     preview_split_pct: u16,
     live_pane_ratios: Option<[u16; 3]>,
     available_update: Option<hyprpilot::updater::UpdateInfo>,
+    active_update_install: Option<(String, String)>,
     update_rx: Option<std::sync::mpsc::Receiver<TuiUpdateEvent>>,
     update_check_manual: bool,
     installed_update_bin: Option<std::path::PathBuf>,
@@ -948,6 +949,7 @@ impl TuiClient {
             preview_split_pct: 46,
             live_pane_ratios: None,
             available_update: None,
+            active_update_install: None,
             update_rx: None,
             update_check_manual: false,
             installed_update_bin: None,
@@ -985,10 +987,12 @@ impl TuiClient {
     }
 
     fn start_update_install(&mut self, info: hyprpilot::updater::UpdateInfo) {
+        let initial_progress = format!("Downloading {}...", info.tag_name);
+        self.active_update_install = Some((info.latest_version.clone(), initial_progress.clone()));
         self.modal = Modal::Update {
             state: UpdateModalState::Installing {
                 version: info.latest_version.clone(),
-                progress: format!("Downloading {}...", info.tag_name),
+                progress: initial_progress,
             },
             scroll: 0,
         };
@@ -1070,6 +1074,9 @@ impl TuiClient {
                     }
                 }
                 TuiUpdateEvent::InstallProgress(progress) => {
+                    if let Some((_, ref mut p)) = self.active_update_install {
+                        *p = progress.clone();
+                    }
                     if let Modal::Update {
                         state: UpdateModalState::Installing { progress: p, .. },
                         ..
@@ -1082,6 +1089,7 @@ impl TuiClient {
                     let bin_path = outcome
                         .install_dir
                         .join(hyprpilot::platform::fs::binary_filename("hyprpilot-tui"));
+                    self.active_update_install = None;
                     self.available_update = None;
                     self.installed_update_bin = Some(bin_path.clone());
                     self.local_notice = Some(format!(
@@ -1098,6 +1106,7 @@ impl TuiClient {
                     };
                 }
                 TuiUpdateEvent::InstallFinished(Err(err)) => {
+                    self.active_update_install = None;
                     self.modal = Modal::Update {
                         state: UpdateModalState::Error(err),
                         scroll: 0,
@@ -3099,7 +3108,16 @@ impl TuiClient {
                     .trim();
                 if let Some(cid) = self.snap.active_conversation_id {
                     let path = if target.is_empty() {
-                        expand_user_path(&format!("~/hyprpilot-chat-{cid}.md"))
+                        let chat_title = self
+                            .snap
+                            .history
+                            .iter()
+                            .find(|c| c.id == cid)
+                            .map(|c| c.title.as_str())
+                            .unwrap_or("hyprpilot-chat");
+                        let suggested =
+                            hyprpilot::export::suggested_export_filename(chat_title, "md");
+                        expand_user_path(&format!("~/{suggested}"))
                     } else {
                         expand_user_path(target)
                     };
@@ -3403,7 +3421,24 @@ impl TuiClient {
                 }
             }
             "update" | "check-update" | "upgrade" => {
-                if let Some(info) = self.available_update.clone() {
+                if let Some((version, progress)) = self.active_update_install.clone() {
+                    self.modal = Modal::Update {
+                        state: UpdateModalState::Installing { version, progress },
+                        scroll: 0,
+                    };
+                } else if let Some(bin_path) = self.installed_update_bin.clone() {
+                    self.modal = Modal::Update {
+                        state: UpdateModalState::Installed {
+                            version: hyprpilot::APP_VERSION.to_string(),
+                            install_dir: bin_path
+                                .parent()
+                                .map(|p| p.display().to_string())
+                                .unwrap_or_default(),
+                            bin_path,
+                        },
+                        scroll: 0,
+                    };
+                } else if let Some(info) = self.available_update.clone() {
                     self.modal = Modal::Update {
                         state: UpdateModalState::Available(info),
                         scroll: 0,
@@ -7679,7 +7714,7 @@ impl TuiClient {
                     ])
                     .split(inner);
 
-                let body = Paragraph::new(vec![
+                let mut body_lines = vec![
                     Line::from(vec![
                         Span::styled("  Command: ", Style::default().fg(theme::TEXT_MUTED)),
                         Span::styled(
@@ -7689,12 +7724,24 @@ impl TuiClient {
                                 .add_modifier(Modifier::BOLD),
                         ),
                     ]),
-                    Line::from(""),
-                    Line::from(Span::styled(
-                        format!("  {}", req.detail),
-                        Style::default().fg(theme::TEXT_SECONDARY),
-                    )),
-                ])
+                ];
+                if self.snap.active_conversation_id != Some(req.conversation_id)
+                    && !req.conversation_title.trim().is_empty()
+                {
+                    body_lines.push(Line::from(vec![
+                        Span::styled("  From chat: ", Style::default().fg(theme::TEXT_MUTED)),
+                        Span::styled(
+                            req.conversation_title.clone(),
+                            Style::default().fg(theme::ACCENT_OK),
+                        ),
+                    ]));
+                }
+                body_lines.push(Line::from(""));
+                body_lines.push(Line::from(Span::styled(
+                    format!("  {}", req.detail),
+                    Style::default().fg(theme::TEXT_SECONDARY),
+                )));
+                let body = Paragraph::new(body_lines)
                 .wrap(Wrap { trim: false });
                 frame.render_widget(body, parts[0]);
 
@@ -9150,6 +9197,7 @@ mod tests {
             preview_split_pct: 46,
             live_pane_ratios: None,
             available_update: None,
+            active_update_install: None,
             update_rx: None,
             update_check_manual: false,
             installed_update_bin: None,

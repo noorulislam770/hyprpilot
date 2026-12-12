@@ -37,6 +37,65 @@ fn html_escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// Sanitizes a conversation title into a safe default filename (e.g. `arch-tips.md`).
+pub fn suggested_export_filename(title: &str, ext: &str) -> String {
+    let clean_ext = ext.trim().trim_start_matches('.');
+    let ext = if clean_ext.is_empty() { "md" } else { clean_ext };
+    let slug: String = title
+        .trim()
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let collapsed: Vec<&str> = slug.split('-').filter(|s| !s.is_empty()).collect();
+    let stem = if collapsed.is_empty() {
+        "hyprpilot-chat".to_string()
+    } else {
+        collapsed.join("-").chars().take(60).collect()
+    };
+    format!("{stem}.{ext}")
+}
+
+fn render_markdown_to_safe_html(md: &str) -> String {
+    use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+    let mut opts = Options::empty();
+    opts.insert(Options::ENABLE_TABLES);
+    opts.insert(Options::ENABLE_STRIKETHROUGH);
+    opts.insert(Options::ENABLE_TASKLISTS);
+    let parser = Parser::new_ext(md, opts).map(|ev| match ev {
+        Event::Html(raw) => Event::Text(raw),
+        Event::InlineHtml(raw) => Event::Text(raw),
+        Event::Start(Tag::Link {
+            link_type,
+            dest_url,
+            title,
+            id,
+        }) => {
+            let lower = dest_url.trim().to_ascii_lowercase();
+            let safe_url = if lower.starts_with("http://")
+                || lower.starts_with("https://")
+                || lower.starts_with("mailto:")
+                || lower.starts_with('#')
+            {
+                dest_url
+            } else {
+                "#".into()
+            };
+            Event::Start(Tag::Link {
+                link_type,
+                dest_url: safe_url,
+                title,
+                id,
+            })
+        }
+        other => other,
+    });
+    let mut out = String::new();
+    let _ = TagEnd::Paragraph;
+    pulldown_cmark::html::push_html(&mut out, parser);
+    out
+}
+
 /// Formats a conversation as clean GitHub-flavored Markdown.
 pub fn render_markdown(title: &str, messages: &[ChatMessage]) -> String {
     let mut out = format!("# {}\n\n", title.trim());
@@ -82,9 +141,13 @@ pub fn render_html(title: &str, messages: &[ChatMessage]) -> String {
         } else {
             m.content.clone()
         };
+        let rendered = if is_user {
+            format!("<pre class=\"msg\">{}</pre>", html_escape(display.trim()))
+        } else {
+            format!("<div class=\"md\">{}</div>", render_markdown_to_safe_html(display.trim()))
+        };
         body.push_str(&format!(
-            "<article class=\"{cls}\"><div class=\"role\">{role_lbl}</div><pre class=\"msg\">{}</pre></article>\n",
-            html_escape(display.trim())
+            "<article class=\"{cls}\"><div class=\"role\">{role_lbl}</div>{rendered}</article>\n",
         ));
     }
     format!(
@@ -98,6 +161,13 @@ pub fn render_html(title: &str, messages: &[ChatMessage]) -> String {
          .role{{font-size:12px;font-weight:700;color:#69BEE1;text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px}}\
          .turn.user .role{{color:#D97757}}\
          pre.msg{{margin:0;white-space:pre-wrap;word-wrap:break-word;font-family:inherit;font-size:14.5px}}\
+         .md p{{margin:8px 0}} .md h1,.md h2,.md h3{{margin:14px 0 6px;border:none;padding:0;font-size:18px}}\
+         .md pre{{background:#090C12;border:1px solid #263044;border-radius:8px;padding:10px 12px;overflow-x:auto}}\
+         .md code{{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;background:#1D2536;padding:1px 5px;border-radius:4px}}\
+         .md pre code{{background:transparent;padding:0}}\
+         .md blockquote{{margin:8px 0;padding:4px 12px;border-left:3px solid #69BEE1;color:#B8C4D9}}\
+         .md table{{border-collapse:collapse;width:100%;margin:10px 0}} .md th,.md td{{border:1px solid #263044;padding:6px 10px;text-align:left}}\
+         .md a{{color:#69BEE1}}\
          </style></head><body><div class=\"wrap\"><h1>{}</h1>{}</div></body></html>",
         html_escape(title),
         html_escape(title),
@@ -191,7 +261,12 @@ pub fn import_conversation_from_json(db: &HistoryDb, path: &Path) -> Result<(i64
             "assistant" | "model" => "assistant",
             _ => continue,
         };
-        db.add_message(cid, role, &m.content)?;
+        let msg_model = if m.model.trim().is_empty() {
+            None
+        } else {
+            Some(m.model.trim())
+        };
+        db.add_message_with_meta(cid, role, &m.content, msg_model, None)?;
         count += 1;
     }
     Ok((cid, clean_title, count))
@@ -208,7 +283,14 @@ mod tests {
         let db = HistoryDb::open(&dir.join("hist.db")).unwrap();
         let cid = db.create_conversation("Arch Tips", "openai", "gpt-4o").unwrap();
         db.add_message(cid, "user", "How do I check disk usage?").unwrap();
-        db.add_message(cid, "assistant", "Run `df -h`.").unwrap();
+        db.add_message_with_meta(
+            cid,
+            "assistant",
+            "## Check Disk\n\n- Run `df -h`\n<script>alert(1)</script>",
+            Some("gpt-4o-mini"),
+            None,
+        )
+        .unwrap();
 
         let md_path = dir.join("chat.md");
         let html_path = dir.join("chat.html");
@@ -219,14 +301,21 @@ mod tests {
         assert_eq!(export_conversation_to_path(&db, cid, &json_path).unwrap(), 2);
 
         assert!(fs::read_to_string(&md_path).unwrap().contains("# Arch Tips"));
-        assert!(fs::read_to_string(&html_path).unwrap().contains("<article class=\"turn user\">"));
+        let html = fs::read_to_string(&html_path).unwrap();
+        assert!(html.contains("<article class=\"turn user\">"));
+        assert!(html.contains("<h2>Check Disk</h2>"));
+        assert!(html.contains("<code>df -h</code>"));
+        assert!(!html.contains("<script>alert(1)</script>"));
+        assert_eq!(suggested_export_filename("Arch Tips & Setup!", "html"), "arch-tips-setup.html");
 
         let (new_cid, imported_title, count) =
             import_conversation_from_json(&db, &json_path).unwrap();
         assert_ne!(new_cid, cid);
         assert_eq!(imported_title, "Arch Tips");
         assert_eq!(count, 2);
-        assert_eq!(db.get_messages(new_cid).unwrap().len(), 2);
+        let imported_msgs = db.get_messages(new_cid).unwrap();
+        assert_eq!(imported_msgs.len(), 2);
+        assert_eq!(imported_msgs[1].model.as_deref(), Some("gpt-4o-mini"));
 
         let _ = fs::remove_dir_all(&dir);
     }
