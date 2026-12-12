@@ -6,16 +6,17 @@ Architectural blueprint for a lightweight, zero-cost-tier backend service provid
 
 ---
 
-## 1. Free-Tier Deployment Stack ($0/month)
+## 1. Implementation Status & Deployment Stack ($0/month)
 
-| Component | Recommended Free Stack | Free Tier Quotas | Alternative Self-Host Stack |
+- **Phase 1 Implemented (`v0.23.0`)**: Custom standalone Rust **`axum` + bundled SQLite WAL** telemetry server under [`server/`](../server/README.md) (`hyprpilot-telemetry-server`) with built-in `/admin` analytics dashboard + opt-in client batching (`src/telemetry.rs`, `src/daemon.rs`, GUI Settings `Privacy & Telemetry`, TUI `:telemetry`).
+- **Phase 2 Planned (Future)**: Optional user accounts + end-to-end encrypted (`Argon2id` + `AES-256-GCM`) cross-device sync.
+
+| Component | Active Self-Host Stack (`server/`) | Free Cloud PaaS / Edge Options | Notes |
 | --- | --- | --- | --- |
-| **Compute / API** | **Cloudflare Workers** (Rust `worker-rs` or TypeScript Hono) | 100,000 requests/day, global edge TLS | Rust `axum` container on Fly.io / Render |
-| **Database** | **Cloudflare D1** (serverless SQLite) | 5M rows read/day, 100k rows written/day, 5 GB storage | **Turso** (libSQL, 500 DBs, 9 GB, 1B reads/mo) |
-| **Encrypted Sync Blobs** | **Cloudflare R2** | 10 GB/month, zero egress fees | Local volume / S3-compatible bucket |
-| **Rate Limiting & Abuse Guard** | Cloudflare WAF + Worker KV token bucket | 100k KV reads/day | In-memory tower governor + reverse proxy |
-
-**Why Cloudflare Workers + D1:** Zero cold-start ops, built-in HTTPS/DDoS protection, SQLite dialect already matches HyprPilot's `HistoryDb`, and stays strictly inside the free tier for thousands of active desktop installs.
+| **Compute / API** | **Rust `axum 0.8` + `tower-http`** (`server/`) | Fly.io / Render / Railway free container, or Cloudflare Workers | Single static/Docker binary with `/admin` dashboard |
+| **Database** | **Embedded SQLite WAL** (`rusqlite`, `HYPRPILOT_DB_PATH`) | Persistent 1 GB volume or **Turso** / Cloudflare D1 | Zero cold-start ops, < 50 MB/year via `daily_rollups` |
+| **Encrypted Sync Blobs (Phase 2)** | Local volume / S3 bucket | **Cloudflare R2** (10 GB/mo free, zero egress) | Deferred to Phase 2 |
+| **Rate Limiting & Abuse Guard** | In-memory per-IP fixed-window limiter (`rate_limit.rs`) | Reverse proxy / Cloudflare WAF | IPs hashed in memory only; never persisted to disk |
 
 ---
 

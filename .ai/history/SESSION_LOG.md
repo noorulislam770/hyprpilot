@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.23.0` — Rust Axum Telemetry Server & Opt-In Anonymous Client Telemetry (2026-12-12, Antigravity)
+
+- **Standalone Server (`server/`)**: Built self-contained `hyprpilot-telemetry-server` (`axum 0.8` + `rusqlite` WAL + `tower-http`, isolated `[workspace]`) with `/v1/health`, rate-limited `/v1/telemetry/events` (`64 KiB` cap, strict schema/UUIDv4/PII validation, UTC-day `installations` & `daily_rollups`), bearer-protected `/v1/admin/summary`, and embedded dark `/admin` dashboard (`server/Dockerfile`, `server/README.md`).
+- **Opt-In Client Telemetry (`src/telemetry.rs`, `src/storage/config.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**: Added zero-dependency UUIDv4 generator, bounded 100-event ring buffer, `telemetry_enabled: false` strict opt-in default, `DaemonCmd::RecordTelemetry`/`FlushTelemetry`, 6h + 2s shutdown flushes, GUI `Privacy & Telemetry` Settings controls, and TUI `:telemetry` command.
+
+---
+
 ## `v0.22.0` — Issue #5 Fixes & Cross-Platform P0 UX Hardening (2026-12-12, Antigravity)
 
 - **GitHub Issue #5 Triaged & Fixed**:

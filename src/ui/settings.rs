@@ -739,6 +739,75 @@ fn build_general_page(
     updates_group.add(&version_row);
     updates_group.add(&update_status);
 
+    // Privacy & Telemetry Group (strict opt-in)
+    let privacy_group = adw::PreferencesGroup::new();
+    privacy_group.set_title("Privacy &amp; Telemetry");
+    privacy_group.set_description(Some(
+        "Disabled by default. Never collects prompts, responses, file paths, hostnames, or API keys.",
+    ));
+
+    let tel_row = adw::SwitchRow::new();
+    tel_row.set_title("Anonymous Usage Analytics");
+    tel_row.set_subtitle(
+        "Opt-in only. Sends anonymous OS, version, and feature counts to improve HyprPilot.",
+    );
+    tel_row.set_active(config.borrow().telemetry_enabled);
+
+    let tel_exp = adw::ExpanderRow::new();
+    tel_exp.set_title("Telemetry Server Settings");
+    tel_exp.set_subtitle("Optional self-hosted telemetry endpoint and anonymous install ID");
+
+    let tel_url_row = adw::EntryRow::new();
+    tel_url_row.set_title("Telemetry Server URL (e.g. http://127.0.0.1:8080)");
+    tel_url_row.set_text(&config.borrow().telemetry_endpoint);
+    let cfg_tel_u = config.clone();
+    tel_url_row.connect_changed(move |r| {
+        cfg_tel_u.borrow_mut().telemetry_endpoint = r.text().trim().to_string();
+    });
+
+    let id_preview = |id: &str| -> String {
+        if id.trim().is_empty() {
+            "Not generated yet (stays unset until opted in)".to_string()
+        } else {
+            format!("Anonymous UUIDv4: {}", id.trim())
+        }
+    };
+    let tel_id_row = adw::ActionRow::new();
+    tel_id_row.set_use_markup(false);
+    tel_id_row.set_title("Random Installation ID");
+    tel_id_row.set_subtitle(&id_preview(&config.borrow().telemetry_install_id));
+
+    let reset_id_btn = gtk4::Button::with_label("Reset ID");
+    reset_id_btn.add_css_class("flat");
+    reset_id_btn.set_valign(gtk4::Align::Center);
+    reset_id_btn.set_tooltip_text(Some("Generate a fresh random UUIDv4 installation ID"));
+    let cfg_tel_r = config.clone();
+    let id_row_r = tel_id_row.clone();
+    reset_id_btn.connect_clicked(move |_| {
+        let mut c = cfg_tel_r.borrow_mut();
+        c.telemetry_install_id = crate::telemetry::generate_uuid_v4();
+        let _ = c.save();
+        id_row_r.set_subtitle(&format!("Anonymous UUIDv4: {}", c.telemetry_install_id));
+    });
+    tel_id_row.add_suffix(&reset_id_btn);
+
+    let cfg_tel = config.clone();
+    let id_row_t = tel_id_row.clone();
+    tel_row.connect_active_notify(move |r| {
+        let mut c = cfg_tel.borrow_mut();
+        c.telemetry_enabled = r.is_active();
+        if r.is_active() {
+            c.ensure_telemetry_install_id();
+            id_row_t.set_subtitle(&format!("Anonymous UUIDv4: {}", c.telemetry_install_id));
+        }
+        let _ = c.save();
+    });
+
+    tel_exp.add_row(&tel_url_row);
+    tel_exp.add_row(&tel_id_row);
+    privacy_group.add(&tel_row);
+    privacy_group.add(&tel_exp);
+
     if on_hyprland {
         page.add(&hypr_group);
     } else {
@@ -757,6 +826,7 @@ fn build_general_page(
     }
     page.add(&behavior_group);
     page.add(&updates_group);
+    page.add(&privacy_group);
     (page, recorded_cb)
 }
 

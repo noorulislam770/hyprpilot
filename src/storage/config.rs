@@ -138,6 +138,9 @@ pub struct AppConfig {
     pub tui_pane_ratios: [u16; 3],
     pub tui_keybinds: TuiKeybinds,
     pub custom_system_prompt: String,
+    pub telemetry_enabled: bool,
+    pub telemetry_install_id: String,
+    pub telemetry_endpoint: String,
     pub providers: Vec<ProviderProfile>,
     pub portals: Vec<PortalEntry>,
 }
@@ -160,6 +163,9 @@ impl Default for AppConfig {
             tui_pane_ratios: [20, 60, 20],
             tui_keybinds: TuiKeybinds::default(),
             custom_system_prompt: String::new(),
+            telemetry_enabled: false,
+            telemetry_install_id: String::new(),
+            telemetry_endpoint: String::new(),
             providers: default_providers(),
             portals: default_portals(),
         }
@@ -518,6 +524,14 @@ impl AppConfig {
 
     pub fn effective_system_prompt(&self) -> Option<String> {
         crate::context::build_system_prompt(self, crate::context::detect_environment(), None)
+    }
+
+    /// Ensures `telemetry_install_id` holds a valid random UUIDv4 and returns it.
+    pub fn ensure_telemetry_install_id(&mut self) -> &str {
+        if !crate::telemetry::is_valid_uuid_v4(&self.telemetry_install_id) {
+            self.telemetry_install_id = crate::telemetry::generate_uuid_v4();
+        }
+        &self.telemetry_install_id
     }
 }
 

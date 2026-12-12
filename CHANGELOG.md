@@ -10,6 +10,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.23.0] - 2026-12-12
+
+Custom Standalone Rust `axum` Telemetry Server (`server/`) & Privacy-First Opt-In Client Telemetry.
+
+### Added
+- **Standalone Rust `axum` + SQLite Telemetry Server (`server/`)**:
+  - Added decoupled `hyprpilot-telemetry-server` crate (`server/Cargo.toml` with `[workspace]`, `server/Dockerfile`, `server/README.md`) ready for Docker, Fly.io, Render, Railway, or systemd deployment.
+  - Implemented `POST /v1/telemetry/events` (`64 KiB` body cap, in-memory per-IP rate limiting, strict schema v1 + RFC 4122 UUIDv4 + allowlisted events + path/email/URL PII stripping into UTC-day SQLite WAL `installations` and `daily_rollups`), `GET /v1/health`, bearer-protected `GET /v1/admin/summary`, and embedded dark-mode `/admin` analytics dashboard (`server/src/{config,schema,db,rate_limit,dashboard,lib,main}.rs`).
+- **Opt-In Anonymous Client Telemetry (`src/telemetry.rs`, `src/storage/config.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**:
+  - Added `telemetry_enabled` (default **`false`**), `telemetry_install_id`, and `telemetry_endpoint` (plus `HYPRPILOT_TELEMETRY_URL` fallback) with zero new root Cargo dependencies.
+  - Added pure-Rust `generate_uuid_v4()`, bounded 100-event ring buffer `TelemetryClient`, 25-event batch non-blocking `flush()`, and coarse `classify_api_error()`.
+  - Recorded `session_start`, `chat_sent`, `tool_executed`, and `api_error_category` in `hyprpilotd` only when opted in, with a 6-hour periodic background flush and 2-second bounded shutdown flush.
+  - Added `"Privacy & Telemetry"` Settings group (`Anonymous Usage Analytics` switch, URL setting, `"Reset ID"` button) in GUI and `:telemetry [on|off|status|reset|url <endpoint>]` in TUI.
+  - Updated `.ai/CLOUD_SERVER_ARCHITECTURE.md` to reflect Phase 1 implementation (`server/`) while keeping Phase 2 (optional accounts + E2EE sync) documented for future work.
+
+---
+
 ## [0.22.0] - 2026-12-12
 
 Issue #5 Fixes & Cross-Platform P0 UX Hardening (Updater Daemon Restart + PATH Sync, Viewport Wrapping + Gemini `<tool_call>` Tolerance, Quick Button Removal, Windows WebView2 Z-Order, Non-Blocking Bug Reporting, Settings Key Flush & TUI Bracketed Paste).

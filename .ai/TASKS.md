@@ -1,11 +1,11 @@
 # Active Tasks & Roadmap
 
-## Current Status (`v0.22.0` released)
+## Current Status (`v0.23.0` released)
 - [x] **Cycle 1–3 Fixes** committed (`5cc8e28`) across backend daemon, TUI, Markdown, and GTK4 GUI
 - [x] **Maintainer Docs** verified (`./scripts/docs.sh check`)
 - [x] **Live QA** verified (`--self-test`, live PTY `hyprpilot-tui`, multi-client `hyprpilotd` probe)
 - [x] **`.ai/` Workspace**, `CHANGELOG.md`, versioning + `--version` flags, and GitHub Release pipeline
-- [x] **Releases** `v0.2.0` – `v0.21.0`, plus **`v0.22.0`** (Issue #5 fixes: multi-binary updater sync + `stop_running_daemon_for_upgrade`, `WordChar` viewport wrapping + Gemini `<tool_call>` tolerance, Quick Linux button removed in favor of automatic Smart OS Context, Windows WebView2 `OverlayGuard` + URL sync, Settings key auto-flush + `initial_tab`, non-blocking TUI `:bug`/`:bugs track`, bracketed paste, and `t: Test` in `:keys`)
+- [x] **Releases** `v0.2.0` – `v0.22.0`, plus **`v0.23.0`** (Standalone Rust `axum` + SQLite telemetry server `server/` with `/admin` dashboard + strictly opt-in anonymous client telemetry in `src/telemetry.rs`, `hyprpilotd`, GUI Settings, and TUI `:telemetry`)
 
 See [`.ai/UX_CHECKLIST.md`](UX_CHECKLIST.md) for the active prioritized cross-platform UX backlog and [`.ai/CLOUD_SERVER_ARCHITECTURE.md`](CLOUD_SERVER_ARCHITECTURE.md) for the free-tier telemetry/sync backend blueprint.
 - [x] **2026-11-29 Known Issues Backlog — all items closed** (60/60 tests, zero compiler warnings; see `CHANGELOG.md` → `[0.5.0]`)

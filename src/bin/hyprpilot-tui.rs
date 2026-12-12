@@ -3141,6 +3141,89 @@ impl TuiClient {
             "web" => {
                 self.send_cmd(DaemonCmd::ToggleWebSearch);
             }
+            "telemetry" => {
+                match arg.to_ascii_lowercase().as_str() {
+                    "on" | "enable" => {
+                        match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
+                            cfg.telemetry_enabled = true;
+                            cfg.ensure_telemetry_install_id();
+                            let id = cfg.telemetry_install_id.clone();
+                            cfg.save()?;
+                            Ok(id)
+                        }) {
+                            Ok(id) => {
+                                self.send_cmd(DaemonCmd::ReloadConfig);
+                                self.local_notice = Some(format!(
+                                    "Anonymous telemetry ON (ID: {}...) — no prompts/paths/keys sent.",
+                                    &id[..8.min(id.len())]
+                                ));
+                            }
+                            Err(e) => self.local_notice = Some(format!("Telemetry update failed: {e}")),
+                        }
+                    }
+                    "off" | "disable" => {
+                        match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
+                            cfg.telemetry_enabled = false;
+                            cfg.save()?;
+                            Ok(())
+                        }) {
+                            Ok(()) => {
+                                self.send_cmd(DaemonCmd::ReloadConfig);
+                                self.local_notice = Some("Anonymous telemetry disabled.".into());
+                            }
+                            Err(e) => self.local_notice = Some(format!("Telemetry update failed: {e}")),
+                        }
+                    }
+                    "reset" => {
+                        match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
+                            cfg.telemetry_install_id = hyprpilot::telemetry::generate_uuid_v4();
+                            let id = cfg.telemetry_install_id.clone();
+                            cfg.save()?;
+                            Ok(id)
+                        }) {
+                            Ok(id) => {
+                                self.send_cmd(DaemonCmd::ReloadConfig);
+                                self.local_notice = Some(format!(
+                                    "Generated fresh anonymous UUIDv4: {}",
+                                    &id[..13.min(id.len())]
+                                ));
+                            }
+                            Err(e) => self.local_notice = Some(format!("Telemetry reset failed: {e}")),
+                        }
+                    }
+                    "url" => {
+                        let url_val = parts.next().unwrap_or("").trim().to_string();
+                        if url_val.is_empty() {
+                            self.local_notice = Some("Usage: :telemetry url <https://your-server>".into());
+                        } else {
+                            match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
+                                cfg.telemetry_endpoint = url_val.clone();
+                                cfg.save()?;
+                                Ok(())
+                            }) {
+                                Ok(()) => {
+                                    self.send_cmd(DaemonCmd::ReloadConfig);
+                                    self.local_notice = Some(format!("Telemetry server set to {url_val}"));
+                                }
+                                Err(e) => self.local_notice = Some(format!("Telemetry URL save failed: {e}")),
+                            }
+                        }
+                    }
+                    _ => {
+                        match hyprpilot::storage::config::AppConfig::load() {
+                            Ok(cfg) => {
+                                let state = if cfg.telemetry_enabled { "ON" } else { "OFF" };
+                                let ep = hyprpilot::telemetry::resolve_endpoint(&cfg.telemetry_endpoint)
+                                    .unwrap_or_else(|| "(none configured)".into());
+                                self.local_notice = Some(format!(
+                                    "Telemetry: {state} | Endpoint: {ep}  (:telemetry on|off|reset|url <U>)"
+                                ));
+                            }
+                            Err(e) => self.local_notice = Some(format!("Failed to read config: {e}")),
+                        }
+                    }
+                }
+            }
             "quick" | "linux" => {
                 self.local_notice =
                     Some("Quick Mode is now automatic via Smart OS Context.".into());
@@ -6437,6 +6520,9 @@ impl TuiClient {
                               - `:edit [N]`              Edit your Nth prompt (default: last) and resend it as a new branch\n\
                               - `:panes`                 Force-toggle 3-pane mode\n\
                               - `:agent`                 Toggle System Agent Mode (local/SSH tools + diffs)\n\
+                              - `:web`                   Toggle Live Web Search & Weather (`Alt+W`)\n\
+                              - `:retry` / `:regen`      Regenerate last reply (`R` in Normal mode)\n\
+                              - `:telemetry [args]`      Opt-in anonymous analytics (`on|off|status|reset|url`)\n\
                               - `:keys` / `:apikey`      Open interactive API Key Manager (shows `config.toml` path)\n\
                               - `:guide`                 Open Onboarding & API Key Setup Guide\n\
                               - `:model` / `:provider`   Open Model or Provider selector\n\

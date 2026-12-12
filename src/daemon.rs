@@ -6,7 +6,7 @@
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -230,6 +230,12 @@ pub enum DaemonCmd {
     ToggleStartMode,
     ToggleShowTips,
     ReloadConfig,
+    RecordTelemetry {
+        event: String,
+        #[serde(default)]
+        props: BTreeMap<String, String>,
+    },
+    FlushTelemetry,
     /// Ask the daemon to exit. Without `force` (what build-mismatch clients, including
     /// pre-`v0.5.1` ones, send) it is honored only when no other client is connected and
     /// nothing is streaming, or the daemon binary was replaced on disk; otherwise it is
@@ -337,6 +343,7 @@ struct DaemonCore {
     )>,
     /// Read/write the real config files (false in unit tests).
     persist_config: bool,
+    telemetry: Arc<crate::telemetry::TelemetryClient>,
 }
 
 impl DaemonCore {
@@ -383,7 +390,31 @@ impl DaemonCore {
             pending_agent_prompts: Vec::new(),
             // Unit tests drive a DaemonCore directly and must never touch the user's files.
             persist_config: !cfg!(test),
+            telemetry: Arc::new(crate::telemetry::TelemetryClient::new()),
         }
+    }
+
+    fn record_telemetry(&self, event: &str, props: BTreeMap<String, String>) {
+        if self.config.telemetry_enabled {
+            self.telemetry.record(true, event, props);
+        }
+    }
+
+    fn telemetry_flush_target(
+        &self,
+    ) -> Option<(Arc<crate::telemetry::TelemetryClient>, String, String)> {
+        if !self.config.telemetry_enabled {
+            return None;
+        }
+        let endpoint = crate::telemetry::resolve_endpoint(&self.config.telemetry_endpoint)?;
+        if !crate::telemetry::is_valid_uuid_v4(&self.config.telemetry_install_id) {
+            return None;
+        }
+        Some((
+            Arc::clone(&self.telemetry),
+            endpoint,
+            self.config.telemetry_install_id.clone(),
+        ))
     }
 
     fn global_state(&self) -> GlobalState {
@@ -697,6 +728,41 @@ pub fn run_daemon() -> Result<()> {
     let shutdown = Arc::new(AtomicBool::new(false));
     maybe_trigger_daemon_fetch(&core, &runtime, &http);
 
+    {
+        let guard = core.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.config.telemetry_enabled {
+            let mut props = BTreeMap::new();
+            if let Some(p) = guard.config.active_provider() {
+                props.insert("provider_kind".into(), format!("{:?}", p.kind));
+            }
+            props.insert("web_search".into(), guard.config.web_search_enabled.to_string());
+            props.insert("agent_mode".into(), guard.config.agent_mode.to_string());
+            guard.record_telemetry("session_start", props);
+        }
+    }
+
+    // Periodic 6-hour best-effort flush for opt-in telemetry
+    {
+        let core_tel = Arc::clone(&core);
+        let http_tel = http.clone();
+        let shut_tel = Arc::clone(&shutdown);
+        runtime.spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+                if shut_tel.load(Ordering::SeqCst) {
+                    break;
+                }
+                let target = core_tel
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .telemetry_flush_target();
+                if let Some((tel, ep, id)) = target {
+                    let _ = tel.flush(&http_tel, &ep, &id, "daemon").await;
+                }
+            }
+        });
+    }
+
     // Handle SIGTERM / SIGINT cleanly so socket & WAL checkpoint on logout/kill
     #[cfg(unix)]
     {
@@ -827,9 +893,18 @@ pub fn run_daemon() -> Result<()> {
         });
     }
 
-    let guard = core.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(ref db) = guard.db {
-        db.checkpoint_wal();
+    let flush_target = {
+        let guard = core.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(ref db) = guard.db {
+            db.checkpoint_wal();
+        }
+        guard.telemetry_flush_target()
+    };
+    if let Some((tel, ep, id)) = flush_target {
+        let _ = runtime.block_on(tokio::time::timeout(
+            Duration::from_secs(2),
+            tel.flush(&http, &ep, &id, "daemon"),
+        ));
     }
     Ok(())
 }
@@ -1351,6 +1426,22 @@ fn handle_daemon_cmd(
             guard.refresh_configs_from_disk();
             guard.broadcast_global();
         }
+        DaemonCmd::RecordTelemetry { event, props } => {
+            let guard = core.lock().unwrap();
+            guard.record_telemetry(&event, props);
+        }
+        DaemonCmd::FlushTelemetry => {
+            let target = core
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .telemetry_flush_target();
+            if let Some((tel, ep, id)) = target {
+                let http_c = http.clone();
+                runtime.spawn(async move {
+                    let _ = tel.flush(&http_c, &ep, &id, "daemon").await;
+                });
+            }
+        }
         DaemonCmd::QuitDaemon { .. } => {}
     }
 }
@@ -1381,6 +1472,13 @@ fn start_prompt_in_daemon(
             guard.broadcast_global();
             return;
         };
+        if guard.config.telemetry_enabled {
+            let mut props = BTreeMap::new();
+            props.insert("provider_kind".into(), format!("{:?}", provider.kind));
+            props.insert("web_search".into(), guard.config.web_search_enabled.to_string());
+            props.insert("agent_mode".into(), guard.config.agent_mode.to_string());
+            guard.record_telemetry("chat_sent", props);
+        }
 
         let mut conv_title = derive_title_from_prompt(&prompt);
         let conv_id = if let Some(cid) = requested_conv_id {
@@ -1850,6 +1948,12 @@ fn spawn_stream_task(
                             )
                             .await;
                             if !stopped_early {
+                                let mut tprops = BTreeMap::new();
+                                tprops.insert("tool".into(), call.tool.clone());
+                                tprops.insert("status".into(), status_tag.to_string());
+                                st.lock()
+                                    .unwrap_or_else(|e| e.into_inner())
+                                    .record_telemetry("tool_executed", tprops);
                                 let card = crate::agent::format_tool_card_markdown(
                                     call,
                                     status_tag,
@@ -1877,6 +1981,12 @@ fn spawn_stream_task(
                         )
                         .await;
                         if !stopped_early {
+                            let mut tprops = BTreeMap::new();
+                            tprops.insert("tool".into(), call.tool.clone());
+                            tprops.insert("status".into(), status_tag.to_string());
+                            st.lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .record_telemetry("tool_executed", tprops);
                             let card = crate::agent::format_tool_card_markdown(
                                 call,
                                 status_tag,
@@ -1941,6 +2051,13 @@ fn spawn_stream_task(
         };
 
         let final_text = if let Some(ref err) = err_msg {
+            let mut eprops = BTreeMap::new();
+            eprops.insert("provider_kind".into(), format!("{:?}", provider.kind));
+            eprops.insert(
+                "category".into(),
+                crate::telemetry::classify_api_error(err).to_string(),
+            );
+            guard.record_telemetry("api_error_category", eprops);
             guard.status = format!("Request failed: {err}");
             if accumulated.is_empty() {
                 format!("[Error: {err}]")
