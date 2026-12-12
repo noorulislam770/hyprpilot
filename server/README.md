@@ -51,7 +51,17 @@ docker run -d --name hyprpilot-telemetry -p 8080:8080 \
   hyprpilot-telemetry
 ```
 
-### Fly.io / Render / Railway
+### Fly.io (Included `server/fly.toml`)
+1. Deploy directly from `server/` (uses `server/fly.toml`, `server/Dockerfile`, `server/entrypoint.sh`, and a `1 GB` persistent `/data` volume):
+   ```bash
+   cd server
+   flyctl apps create hyprpilot-telemetry --org personal
+   flyctl secrets set HYPRPILOT_ADMIN_TOKEN="$(openssl rand -hex 24)" --stage
+   flyctl deploy --ha=false --remote-only
+   ```
+2. Check status & health at `https://<app>.fly.dev/v1/health` and sign in at `https://<app>.fly.dev/admin`.
+
+### Render / Railway
 1. Point service build context to `server/` (uses `server/Dockerfile`).
 2. Attach a persistent `1 GB` volume mounted at `/data`.
 3. Set `HYPRPILOT_ADMIN_TOKEN` as a secret environment variable.
