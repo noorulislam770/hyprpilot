@@ -1178,15 +1178,22 @@ class DocxBuilder:
         )
 
         with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr("[Content_Types].xml", content_types)
-            zf.writestr("_rels/.rels", root_rels)
-            zf.writestr("word/_rels/document.xml.rels", doc_rels)
-            zf.writestr("word/styles.xml", styles_xml)
-            zf.writestr("word/header1.xml", header_xml)
-            zf.writestr("word/footer1.xml", footer_xml)
-            zf.writestr("word/document.xml", document_xml)
+            def write_entry(name: str, data: str | bytes) -> None:
+                info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.create_system = 3
+                info.external_attr = 0o100644 << 16
+                zf.writestr(info, data)
+
+            write_entry("[Content_Types].xml", content_types)
+            write_entry("_rels/.rels", root_rels)
+            write_entry("word/_rels/document.xml.rels", doc_rels)
+            write_entry("word/styles.xml", styles_xml)
+            write_entry("word/header1.xml", header_xml)
+            write_entry("word/footer1.xml", footer_xml)
+            write_entry("word/document.xml", document_xml)
             for img_name, img_bytes, _, _ in self.images:
-                zf.writestr(f"word/media/{img_name}", img_bytes)
+                write_entry(f"word/media/{img_name}", img_bytes)
 
 
 # ---------------------------------------------------------------------------
