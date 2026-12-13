@@ -4,6 +4,12 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.29.0` — Public Product Landing Page (2026-12-14)
+
+- **Server public site (`server/src/landing.rs`, `server/src/lib.rs`)**: Replaced the root redirect to `/admin` with a responsive product SPA covering HyprPilot features, supported platforms, installation and setup, dynamically fetched latest GitHub release, privacy and optional encrypted sync, and contribution links. The existing analytics dashboard and its authenticated operations remain at `/admin`. Bumped the server crate to `0.3.0`.
+
+---
+
 ## `v0.28.1` — Server Version on Dashboard & Faster Client Telemetry (2026-12-13, Antigravity)
 
 - `/v1/health` returns `server_version` + `uptime_secs`; `/admin` shows the exact server version. `hyprpilotd` flushes telemetry every 2 min and after every reply (`TELEMETRY_FLUSH_INTERVAL_SECS`). Pulled the bot's `chore(packaging)` checksum commit (`3a0ab01`) before releasing.

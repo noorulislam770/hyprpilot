@@ -223,6 +223,7 @@
     ]
   },
   "cloud_endpoints": [
+    { "method": "GET", "path": "/", "auth": "Public", "phase": "Product Site", "purpose": "Responsive HyprPilot landing page with platform setup, release, privacy, and contribution information" },
     { "method": "GET", "path": "/v1/health", "auth": "Public", "phase": "Phase 1 (Live)", "purpose": "Liveness probe returning service name and supported schema_version (1)" },
     { "method": "POST", "path": "/v1/telemetry/events", "auth": "Rate-limited (IP in-mem)", "phase": "Phase 1 (Live)", "purpose": "Ingest up to 25 allowlisted anonymous events into installations + daily_rollups" },
     { "method": "GET", "path": "/v1/admin/summary?days=N", "auth": "Bearer HYPRPILOT_ADMIN_TOKEN", "phase": "Phase 1 (Live)", "purpose": "JSON aggregate counters by OS, version, frontend, events, updates, errors" },
@@ -231,6 +232,7 @@
     { "method": "GET / POST", "path": "/v1/sync/pull & /push", "auth": "Bearer Sync Token", "phase": "Phase 2 (Live)", "purpose": "Delta exchange of client-encrypted AES-256-GCM records with Lamport cursor" }
   ],
   "releases_meta": {
+    "0.29.0": { "era": "Cloud & Architecture", "focus": "Public HyprPilot Product Site, Dynamic Latest Release, Setup & Contribution Guide", "components": "server/src/landing.rs, server/src/lib.rs, server/Cargo.toml, docs/design/architecture_spec.json" },
     "0.28.1": { "era": "Cloud & Architecture", "focus": "Analytics server version on /admin & health, 2-minute + per-reply client telemetry flushes", "components": "server/src/{lib,schema,dashboard}.rs, src/daemon.rs" },
     "0.28.0": { "era": "Cloud & Architecture", "focus": "Issue #7 Tool Card & Chat Layout Polish, Cloud Phase 2 E2EE Sync (Server + Client) & Checksum Automation", "components": "src/sync.rs, src/ui/markdown_gtk.rs, src/ui/native_chat.rs, assets/style*.css, server/src/*, scripts/gen-packaging.sh" },
     "0.27.0": { "era": "Cloud & Architecture", "focus": "Live Fly.io Telemetry, Protected Analytics Web Console (`/admin`), Auto-Deploy & Opt-Out Client Telemetry", "components": "server/, .github/workflows/deploy-server.yml, src/telemetry.rs, src/storage/config.rs, src/daemon.rs, src/bug_report.rs" },

@@ -10,6 +10,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.29.0] - 2026-12-14
+
+Public HyprPilot product site and server 0.3.0.
+
+### Added
+- **Public product landing page (`server/src/landing.rs`, `server/src/lib.rs`)**: Replaced the root redirect to `/admin` with a responsive HyprPilot overview, platform setup, live latest-release lookup, contribution links, privacy/sync explanation, and lightweight motion effects. The admin dashboard remains available at `/admin`.
+
+---
+
 ## [0.28.1] - 2026-12-13
 
 Faster client analytics and a visible analytics-server version.

@@ -10,10 +10,11 @@ Architectural blueprint for a lightweight, zero-cost-tier backend service provid
 
 - **Phase 1 Implemented (`v0.23.0`–`v0.27.0`)**: Custom standalone Rust **`axum` + bundled SQLite WAL** telemetry server under [`server/`](../server/README.md) (`hyprpilot-telemetry-server`) deployed at `https://hyprpilot-telemetry.fly.dev` with login-protected `/admin` analytics console + default-on opt-out client batching (`src/telemetry.rs`, `src/daemon.rs`, GUI Settings, TUI `:telemetry`).
 - **Phase 2 Implemented (`v0.28.0`)**: User accounts + zero-knowledge end-to-end encrypted (`PBKDF2-HMAC-SHA256` 210k rounds + `AES-256-GCM` via `ring`) cross-device sync across Linux, Windows, and macOS (`src/sync.rs`, `/v1/auth/*`, `/v1/sync/*`, GUI Settings, TUI `:sync`).
+- **Public Product Site (`v0.29.0`)**: The server root (`GET /`) serves a responsive product landing page with feature, setup, release, privacy, and contribution information; the analytics console remains at `/admin`.
 
 | Component | Active Self-Host Stack (`server/`) | Free Cloud PaaS / Edge Options | Notes |
 | --- | --- | --- | --- |
-| **Compute / API** | **Rust `axum 0.8` + `tower-http`** (`server/`) | Fly.io / Render / Railway free container, or Cloudflare Workers | Single static/Docker binary with `/admin` dashboard |
+| **Compute / API** | **Rust `axum 0.8` + `tower-http`** (`server/`) | Fly.io / Render / Railway free container, or Cloudflare Workers | Single static/Docker binary with product site (`/`) and `/admin` dashboard |
 | **Database** | **Embedded SQLite WAL** (`rusqlite`, `HYPRPILOT_DB_PATH`) | Persistent 1 GB volume or **Turso** / Cloudflare D1 | Zero cold-start ops, < 50 MB/year via `daily_rollups` |
 | **Encrypted Sync Blobs (Phase 2)** | Local volume / S3 bucket | **Cloudflare R2** (10 GB/mo free, zero egress) | Deferred to Phase 2 |
 | **Rate Limiting & Abuse Guard** | In-memory per-IP fixed-window limiter (`rate_limit.rs`) | Reverse proxy / Cloudflare WAF | IPs hashed in memory only; never persisted to disk |

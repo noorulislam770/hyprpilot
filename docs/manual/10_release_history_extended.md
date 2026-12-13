@@ -1,6 +1,6 @@
-# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.28.1)
+# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.29.0)
 
-This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **40 tagged releases** (**175 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
+This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **41 tagged releases** (**176 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
 
 ## Release Evolution Roadmap
 
@@ -14,6 +14,7 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 
 | Version | Date | Era | Primary Feature Focus | Components Touched | +Add / ~Chg / !Fix |
 | --- | --- | --- | --- | --- | --- |
+| [`v0.29.0`](#v0290) | 2026-12-14 | Cloud & Architecture | Public HyprPilot Product Site, Dynamic Latest Release, Setup & Contribution Guide | `server/src/landing.rs, server/src/lib.rs, server/Cargo.toml, docs/design/architecture_spec.json` | +1 / ~0 / !0 |
 | [`v0.28.1`](#v0281) | 2026-12-13 | Cloud & Architecture | Analytics server version on /admin & health, 2-minute + per-reply client telemetry flushes | `server/src/{lib,schema,dashboard}.rs, src/daemon.rs` | +1 / ~1 / !0 |
 | [`v0.28.0`](#v0280) | 2026-12-13 | Cloud & Architecture | Issue #7 Tool Card & Chat Layout Polish, Cloud Phase 2 E2EE Sync (Server + Client) & Checksum Automation | `src/sync.rs, src/ui/markdown_gtk.rs, src/ui/native_chat.rs, assets/style*.css, server/src/*, scripts/gen-packaging.sh` | +3 / ~0 / !1 |
 | [`v0.27.0`](#v0270) | 2026-12-12 | Cloud & Architecture | Live Fly.io Telemetry, Protected Analytics Web Console (`/admin`), Auto-Deploy & Opt-Out Client Telemetry | `server/, .github/workflows/deploy-server.yml, src/telemetry.rs, src/storage/config.rs, src/daemon.rs, src/bug_report.rs` | +3 / ~1 / !0 |
@@ -58,6 +59,19 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 ---
 
 ## Per-Release Detailed Breakdown
+
+<a id="v0290"></a>
+
+### `v0.29.0` (2026-12-14) — Cloud & Architecture
+
+- **Feature Focus**: Public HyprPilot Product Site, Dynamic Latest Release, Setup & Contribution Guide
+- **Summary**: Public HyprPilot product site and server 0.3.0.
+- **Components Touched**: `server/src/landing.rs, server/src/lib.rs, server/Cargo.toml, docs/design/architecture_spec.json`
+- **Change Counts**: 1 Added, 0 Changed, 0 Fixed/Security
+
+**Added**
+
+- **Public product landing page (`server/src/landing.rs`, `server/src/lib.rs`)**: Replaced the root redirect to `/admin` with a responsive HyprPilot overview, platform setup, live latest-release lookup, contribution links, privacy/sync explanation, and lightweight motion effects. The admin dashboard remains available at `/admin`.
 
 <a id="v0281"></a>
 

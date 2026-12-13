@@ -1,11 +1,11 @@
 # Active Tasks & Roadmap
 
-## Current Status (`v0.28.1` released)
+## Current Status (`v0.29.0` released)
 - [x] **Cycle 1–3 Fixes** committed (`5cc8e28`) across backend daemon, TUI, Markdown, and GTK4 GUI
 - [x] **Maintainer Docs** verified (`./scripts/docs.sh check`)
 - [x] **Live QA** verified (`--self-test`, live PTY `hyprpilot-tui`, multi-client `hyprpilotd` probe)
 - [x] **`.ai/` Workspace**, `CHANGELOG.md`, versioning + `--version` flags, and GitHub Release pipeline
-- [x] **Releases** `v0.2.0` – `v0.28.0` (Latest **`v0.28.0`**: Fixed GitHub Issue #7 tool-card & chat padding polish, shipped Cloud Phase 2 zero-knowledge `AES-256-GCM` E2EE cross-device sync across server/GUI/TUI, added `/admin` password rotation & telemetry reset, and automated release SHA-256 packaging sync)
+- [x] **Releases** `v0.2.0` – `v0.29.0` (Latest **`v0.29.0`**: Added the public HyprPilot product landing page to the server root while keeping `/admin` protected; expanded setup, release, privacy, and contribution guidance.)
 
 See [`.ai/UX_CHECKLIST.md`](UX_CHECKLIST.md) for the active prioritized cross-platform UX backlog and [`.ai/CLOUD_SERVER_ARCHITECTURE.md`](CLOUD_SERVER_ARCHITECTURE.md) for the free-tier telemetry/sync backend blueprint.
 - [x] **2026-11-29 Known Issues Backlog — all items closed** (60/60 tests, zero compiler warnings; see `CHANGELOG.md` → `[0.5.0]`)

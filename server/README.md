@@ -1,6 +1,6 @@
-# HyprPilot Anonymous Telemetry Server (`hyprpilot-telemetry-server`)
+# HyprPilot Cloud Server (`hyprpilot-telemetry-server`)
 
-Self-hostable, standalone Rust (`axum` + bundled SQLite WAL) Phase 1 server for **privacy-first opt-in HyprPilot client analytics** and a built-in `/admin` dashboard.
+Self-hostable, standalone Rust (`axum` + bundled SQLite WAL) server for **HyprPilot's public product landing page**, privacy-first client analytics, and the built-in `/admin` dashboard.
 
 - **Zero PII**: Strictly validates `schema_version == 1`, RFC 4122 UUIDv4 `install_id`, allowlisted event names, and low-cardinality categorical properties; strips paths, URLs, emails, and free-form strings; aggregates to UTC day (`YYYY-MM-DD`); never stores client IPs.
 - **Standalone crate**: Isolated via its own `[workspace]` table so desktop client builds stay completely unaffected.
@@ -11,6 +11,7 @@ Self-hostable, standalone Rust (`axum` + bundled SQLite WAL) Phase 1 server for 
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
+| `GET` | `/` | Public | Product landing page with features, setup, latest release, and contribution links |
 | `GET` | `/v1/health` | Public | Service readiness & schema version |
 | `POST` | `/v1/telemetry/events` | Rate-limited | Ingest batched client telemetry (`<= 25` events, `64 KiB` cap) |
 | `GET` | `/v1/admin/summary?days=30` | `Authorization: Bearer $HYPRPILOT_ADMIN_TOKEN` | Aggregated JSON metrics for KPIs |
@@ -38,7 +39,7 @@ cargo test --manifest-path server/Cargo.toml
 HYPRPILOT_ADMIN_TOKEN="dev-secret" cargo run --manifest-path server/Cargo.toml
 ```
 
-Open `http://127.0.0.1:8080/admin` in your browser, or point a desktop client to `http://127.0.0.1:8080` in **Settings -> General -> Privacy & Telemetry**.
+Open `http://127.0.0.1:8080/` for the public product page or `http://127.0.0.1:8080/admin` for the protected analytics dashboard. Point a desktop client to `http://127.0.0.1:8080` in **Settings -> General -> Privacy & Telemetry**.
 
 ---
 

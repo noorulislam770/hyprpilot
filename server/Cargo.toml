@@ -1,9 +1,9 @@
 [package]
 name = "hyprpilot-telemetry-server"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.92"
-description = "Self-hostable Rust/Axum + SQLite anonymous telemetry ingestion & admin dashboard for HyprPilot"
+description = "HyprPilot public product site, privacy-first telemetry, and encrypted sync server"
 license = "MIT"
 
 [workspace]

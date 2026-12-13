@@ -1,6 +1,7 @@
 pub mod config;
 pub mod dashboard;
 pub mod db;
+pub mod landing;
 pub mod rate_limit;
 pub mod schema;
 
@@ -8,7 +9,7 @@ use axum::{
     Json, Router,
     extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Query, State},
     http::{HeaderMap, StatusCode, header, request::Parts},
-    response::{Html, IntoResponse, Redirect},
+    response::{Html, IntoResponse},
     routing::{get, post},
 };
 use chrono::{DateTime, Duration, Utc};
@@ -23,6 +24,7 @@ use tower_http::cors::CorsLayer;
 use config::ServerConfig;
 use dashboard::ADMIN_DASHBOARD_HTML;
 use db::{SummaryReport, SyncRecordPayload, TelemetryDb};
+use landing::LANDING_PAGE_HTML;
 use rate_limit::{RateLimiter, extract_client_ip};
 use schema::{
     HealthResponse, IngestResponse, SUPPORTED_SCHEMA_VERSION, TelemetryBatchInput, validate_batch,
@@ -76,7 +78,7 @@ impl AppState {
 
 pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
-        .route("/", get(|| async { Redirect::temporary("/admin") }))
+        .route("/", get(landing_page_handler))
         .route("/v1/health", get(health_handler))
         .route(
             "/v1/telemetry/events",
@@ -413,6 +415,10 @@ async fn admin_page_handler() -> Html<&'static str> {
     Html(ADMIN_DASHBOARD_HTML)
 }
 
+async fn landing_page_handler() -> Html<&'static str> {
+    Html(LANDING_PAGE_HTML)
+}
+
 // ---------------------------------------------------------------------------
 // Cloud Phase 2: Account Auth & Zero-Knowledge E2EE Sync Handlers
 // ---------------------------------------------------------------------------
@@ -637,6 +643,40 @@ mod tests {
             "frontend": "gui",
             "events": events
         })
+    }
+
+    #[tokio::test]
+    async fn public_landing_page_and_admin_dashboard_are_separate() {
+        let state = Arc::new(AppState::in_memory_for_test(None, 60).unwrap());
+        let app = build_router(state);
+
+        let landing = app
+            .clone()
+            .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(landing.status(), StatusCode::OK);
+        let landing_html = landing.into_body().collect().await.unwrap().to_bytes();
+        let landing_html = String::from_utf8_lossy(&landing_html);
+        assert!(landing_html.contains("Your AI, at home on your desktop"));
+        assert!(
+            landing_html.contains("api.github.com/repos/noorulislam770/hyprpilot/releases/latest")
+        );
+        assert!(landing_html.contains("id=\"contribute\""));
+        assert!(!landing_html.contains("Admin Console &amp; Operations"));
+
+        let admin = app
+            .oneshot(
+                Request::builder()
+                    .uri("/admin")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(admin.status(), StatusCode::OK);
+        let admin_html = admin.into_body().collect().await.unwrap().to_bytes();
+        assert!(String::from_utf8_lossy(&admin_html).contains("HyprPilot Analytics"));
     }
 
     #[tokio::test]
