@@ -14,6 +14,6 @@ NestedInstallerFiles:
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/noorulislam770/hyprpilot/releases/download/v0.28.1/hyprpilot-v0.28.1-windows-x86_64.zip
-    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+    InstallerSha256: E0A234749EB9EAB693AD407974A182BAFE278A20357713D976945BF376EC703E
 ManifestType: installer
 ManifestVersion: 1.6.0
