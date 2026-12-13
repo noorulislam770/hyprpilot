@@ -4,6 +4,12 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## `v0.28.1` — Server Version on Dashboard & Faster Client Telemetry (2026-12-13, Antigravity)
+
+- `/v1/health` returns `server_version` + `uptime_secs`; `/admin` shows the exact server version. `hyprpilotd` flushes telemetry every 2 min and after every reply (`TELEMETRY_FLUSH_INTERVAL_SECS`). Pulled the bot's `chore(packaging)` checksum commit (`3a0ab01`) before releasing.
+
+---
+
 ## `v0.28.0` — Issue #7 Polish, Cloud Phase 2 E2EE Sync & Packaging Checksums (2026-12-13, Antigravity)
 
 - **GitHub Issue #7 Fixed (`src/ui/markdown_gtk.rs`, `src/agent.rs`, `src/ui/native_chat.rs`, `assets/style*.css`)**: Added CSS styling for every tool-card widget class, `$ ` body command bar prefix, word-char output wrapping, safe fence/backtick handling, ellipsized pill status bar, and unified Welcome/Thread/Composer gutters + placeholder alignment.

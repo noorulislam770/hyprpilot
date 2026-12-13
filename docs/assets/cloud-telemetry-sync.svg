@@ -31,7 +31,7 @@
 <text x="54" y="149" font-size="12.5" font-weight="700" fill="#FFFFFF">Desktop Batcher (src/telemetry.rs -&gt; hyprpilotd)</text>
 <text x="54" y="177" font-size="11" fill="#1E293B">Strict opt-in (telemetry_enabled = false by default)</text>
 <text x="54" y="193" font-size="11" fill="#1E293B">UUIDv4 install_id only; strips all prompts, paths, hostnames, keys</text>
-<text x="54" y="209" font-size="11" fill="#1E293B">VecDeque ring buffer (max 100) -&gt; batches of &lt;= 25 flushed every 6h</text>
+<text x="54" y="209" font-size="11" fill="#1E293B">VecDeque ring buffer (max 100) -&gt; batches of &lt;= 25 flushed every 2 min + after each reply</text>
 <rect x="42" y="248" width="490" height="128" rx="9" fill="#FFFFFF" stroke="#059669" stroke-width="1.8"/>
 <rect x="42" y="248" width="490" height="28" rx="9" fill="#065F46"/>
 <rect x="42" y="266" width="490" height="10" fill="#065F46"/>

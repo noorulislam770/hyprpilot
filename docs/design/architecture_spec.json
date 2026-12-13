@@ -231,6 +231,7 @@
     { "method": "GET / POST", "path": "/v1/sync/pull & /push", "auth": "Bearer Sync Token", "phase": "Phase 2 (Live)", "purpose": "Delta exchange of client-encrypted AES-256-GCM records with Lamport cursor" }
   ],
   "releases_meta": {
+    "0.28.1": { "era": "Cloud & Architecture", "focus": "Analytics server version on /admin & health, 2-minute + per-reply client telemetry flushes", "components": "server/src/{lib,schema,dashboard}.rs, src/daemon.rs" },
     "0.28.0": { "era": "Cloud & Architecture", "focus": "Issue #7 Tool Card & Chat Layout Polish, Cloud Phase 2 E2EE Sync (Server + Client) & Checksum Automation", "components": "src/sync.rs, src/ui/markdown_gtk.rs, src/ui/native_chat.rs, assets/style*.css, server/src/*, scripts/gen-packaging.sh" },
     "0.27.0": { "era": "Cloud & Architecture", "focus": "Live Fly.io Telemetry, Protected Analytics Web Console (`/admin`), Auto-Deploy & Opt-Out Client Telemetry", "components": "server/, .github/workflows/deploy-server.yml, src/telemetry.rs, src/storage/config.rs, src/daemon.rs, src/bug_report.rs" },
     "0.26.0": { "era": "Cloud & Architecture", "focus": "Reproducible Word Design/HLD/LLD Suite, Shared SVG Diagrams & Extended Release Atlas", "components": "docs/design/, scripts/gen_design_docs.py, docs/assets/*.svg, docs/manual/09-10, packaging/*" },

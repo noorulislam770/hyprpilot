@@ -31,6 +31,11 @@ use schema::{
 const SESSION_COOKIE_NAME: &str = "hp_session";
 const SESSION_TTL_HOURS: i64 = 24;
 
+/// Exact version of the running telemetry server binary (from `server/Cargo.toml`).
+pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+static STARTED_AT: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
 pub struct AppState {
     pub db: TelemetryDb,
     pub limiter: RateLimiter,
@@ -42,6 +47,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn from_config(cfg: &ServerConfig) -> anyhow::Result<Self> {
+        STARTED_AT.get_or_init(std::time::Instant::now);
         let db = TelemetryDb::open(&cfg.db_path)?;
         Ok(Self {
             db,
@@ -99,10 +105,13 @@ pub fn build_router(state: Arc<AppState>) -> Router {
 }
 
 async fn health_handler() -> Json<HealthResponse> {
+    let started = STARTED_AT.get_or_init(std::time::Instant::now);
     Json(HealthResponse {
         status: "ok",
         service: "hyprpilot-telemetry-server",
         schema_version: SUPPORTED_SCHEMA_VERSION,
+        server_version: SERVER_VERSION,
+        uptime_secs: started.elapsed().as_secs(),
     })
 }
 
@@ -641,6 +650,10 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(health_resp.status(), StatusCode::OK);
+        let hb = health_resp.into_body().collect().await.unwrap().to_bytes();
+        let hj: serde_json::Value = serde_json::from_slice(&hb).unwrap();
+        assert_eq!(hj["server_version"], SERVER_VERSION);
+        assert!(hj["uptime_secs"].is_u64());
 
         let batch = sample_batch_json("550e8400-e29b-41d4-a716-446655440000", 3);
         let ingest_resp = app

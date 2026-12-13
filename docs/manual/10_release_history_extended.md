@@ -1,6 +1,6 @@
-# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.28.0)
+# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.28.1)
 
-This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **39 tagged releases** (**173 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
+This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **40 tagged releases** (**175 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
 
 ## Release Evolution Roadmap
 
@@ -14,6 +14,7 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 
 | Version | Date | Era | Primary Feature Focus | Components Touched | +Add / ~Chg / !Fix |
 | --- | --- | --- | --- | --- | --- |
+| [`v0.28.1`](#v0281) | 2026-12-13 | Cloud & Architecture | Analytics server version on /admin & health, 2-minute + per-reply client telemetry flushes | `server/src/{lib,schema,dashboard}.rs, src/daemon.rs` | +1 / ~1 / !0 |
 | [`v0.28.0`](#v0280) | 2026-12-13 | Cloud & Architecture | Issue #7 Tool Card & Chat Layout Polish, Cloud Phase 2 E2EE Sync (Server + Client) & Checksum Automation | `src/sync.rs, src/ui/markdown_gtk.rs, src/ui/native_chat.rs, assets/style*.css, server/src/*, scripts/gen-packaging.sh` | +3 / ~0 / !1 |
 | [`v0.27.0`](#v0270) | 2026-12-12 | Cloud & Architecture | Live Fly.io Telemetry, Protected Analytics Web Console (`/admin`), Auto-Deploy & Opt-Out Client Telemetry | `server/, .github/workflows/deploy-server.yml, src/telemetry.rs, src/storage/config.rs, src/daemon.rs, src/bug_report.rs` | +3 / ~1 / !0 |
 | [`v0.26.0`](#v0260) | 2026-12-12 | Cloud & Architecture | Reproducible Word Design/HLD/LLD Suite, Shared SVG Diagrams & Extended Release Atlas | `docs/design/, scripts/gen_design_docs.py, docs/assets/*.svg, docs/manual/09-10, packaging/*` | +4 / ~1 / !0 |
@@ -57,6 +58,23 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 ---
 
 ## Per-Release Detailed Breakdown
+
+<a id="v0281"></a>
+
+### `v0.28.1` (2026-12-13) — Cloud & Architecture
+
+- **Feature Focus**: Analytics server version on /admin & health, 2-minute + per-reply client telemetry flushes
+- **Summary**: Faster client analytics and a visible analytics-server version.
+- **Components Touched**: `server/src/{lib,schema,dashboard}.rs, src/daemon.rs`
+- **Change Counts**: 1 Added, 1 Changed, 0 Fixed/Security
+
+**Added**
+
+- **Server version on the analytics console (`server/src/{lib,schema,dashboard}.rs`, `server/Cargo.toml`)**: `/v1/health` now returns `server_version` (exact `hyprpilot-telemetry-server` crate version, now `0.2.0`) and `uptime_secs`; `/admin` shows a **Server vX.Y.Z** pill in the topbar and `server vX.Y.Z · schema · uptime · RTT` in the sidebar health box.
+
+**Changed**
+
+- **More frequent client telemetry (`src/daemon.rs`)**: `hyprpilotd` now flushes queued anonymous events every 2 minutes (was 30 minutes) and immediately after every completed/failed/stopped chat reply (carrying `chat_sent`, `tool_executed`, and `api_error_category`), so the `/admin` dashboard reflects real usage within seconds to minutes. Opt-out and privacy rules are unchanged.
 
 <a id="v0280"></a>
 

@@ -328,6 +328,7 @@ pub const ADMIN_DASHBOARD_HTML: &str = r####"<!DOCTYPE html>
           <button id="refresh-btn" class="primary">Refresh</button>
           <button id="export-json-btn">Export JSON</button>
           <button id="export-csv-btn">Export CSV</button>
+          <span id="server-ver-pill" class="user-pill" title="Exact version of the analytics server binary running on Fly.io">Server v…</span>
           <span id="user-pill" class="user-pill">noor</span>
           <button id="pw-open-btn" class="ghost">Password</button>
           <button id="logout-btn" class="ghost">Sign Out</button>
@@ -662,6 +663,12 @@ pub const ADMIN_DASHBOARD_HTML: &str = r####"<!DOCTYPE html>
       }
     }
 
+    function fmtUptime(s) {
+      s = Number(s || 0);
+      const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+      return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+    }
+
     async function checkHealth() {
       const t0 = performance.now();
       try {
@@ -671,7 +678,9 @@ pub const ADMIN_DASHBOARD_HTML: &str = r####"<!DOCTYPE html>
           const j = await res.json();
           $("health-dot").style.background = "var(--emerald)";
           $("health-lbl").textContent = "Server Online";
-          $("health-sub").textContent = `v${j.schema_version} schema · ${ms} ms RTT`;
+          $("health-sub").textContent = `server v${j.server_version || "?"} · schema v${j.schema_version} · up ${fmtUptime(j.uptime_secs)} · ${ms} ms RTT`;
+          const sv = $("server-ver-pill");
+          if (sv) sv.textContent = `Server v${j.server_version || "?"}`;
         } else throw new Error("bad status");
       } catch {
         $("health-dot").style.background = "var(--rose)";

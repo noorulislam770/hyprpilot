@@ -311,7 +311,7 @@ def gen_system_landscape_svg(version: str) -> str:
         "ToolTagStreamFilter + 20s heartbeat + 120s watchdog",
         "3-Tier CommandRisk agent loop (max 8 steps / 30s)",
         "Smart OS/Env context injector + Web tool router",
-        "Async telemetry ring buffer (max 100, flush 6h)"
+        "Async telemetry ring buffer (max 100, flush 2m + after each reply)"
     ], stroke="#059669", hdr_fill="#065F46"))
 
     out.append(_box(340, 358, 180, 180, "SQLite WAL (history.db)", [
@@ -503,7 +503,7 @@ def gen_cloud_telemetry_sync_svg() -> str:
     out.append(_box(42, 130, 490, 94, "Desktop Batcher (src/telemetry.rs -> hyprpilotd)", [
         "Strict opt-in (telemetry_enabled = false by default)",
         "UUIDv4 install_id only; strips all prompts, paths, hostnames, keys",
-        "VecDeque ring buffer (max 100) -> batches of <= 25 flushed every 6h"
+        "VecDeque ring buffer (max 100) -> batches of <= 25 flushed every 2 min + after each reply"
     ], stroke="#0D9488", hdr_fill="#0F766E"))
 
     out.append(_box(42, 248, 490, 128, "Axum 0.8 API & Guardrails (server/src/lib.rs, rate_limit.rs, schema.rs)", [

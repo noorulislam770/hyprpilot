@@ -28,6 +28,9 @@ use crate::storage::db::{ChatMessage, ConversationSummary, HistoryDb, derive_tit
 
 pub const BUILD_ID: &str = env!("HYPRPILOT_BUILD_ID");
 
+/// How often `hyprpilotd` ships queued anonymous telemetry (in addition to the flush after each reply).
+pub const TELEMETRY_FLUSH_INTERVAL_SECS: u64 = 120;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClientKind {
@@ -774,7 +777,7 @@ pub fn run_daemon() -> Result<()> {
         }
     }
 
-    // Best-effort initial flush (20s after boot) and periodic 30-minute flush for opt-out telemetry
+    // Best-effort initial flush (20s after boot) and periodic 2-minute flush for opt-out telemetry
     {
         let core_tel = Arc::clone(&core);
         let http_tel = http.clone();
@@ -792,7 +795,7 @@ pub fn run_daemon() -> Result<()> {
                 if let Some((tel, ep, id, fe)) = target {
                     let _ = tel.flush(&http_tel, &ep, &id, fe).await;
                 }
-                tokio::time::sleep(Duration::from_secs(1800)).await;
+                tokio::time::sleep(Duration::from_secs(TELEMETRY_FLUSH_INTERVAL_SECS)).await;
             }
         });
     }
@@ -1950,6 +1953,7 @@ fn spawn_stream_task(
     let effective_system_prompt = system_prompt;
 
     let client = http.clone();
+    let tel_http = http.clone();
     let model_name = provider.model.clone();
     let st = Arc::clone(core);
     let rt = Arc::clone(runtime);
@@ -2401,6 +2405,14 @@ fn spawn_stream_task(
             error: err_msg,
         });
         guard.broadcast_global();
+        // Interaction-driven telemetry: ship the chat / tool / error events right after each reply.
+        let flush_target = guard.telemetry_flush_target();
+        drop(guard);
+        if let Some((tel, ep, id, fe)) = flush_target {
+            rt.spawn(async move {
+                let _ = tel.flush(&tel_http, &ep, &id, fe).await;
+            });
+        }
     });
 }
 

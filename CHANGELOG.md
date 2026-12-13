@@ -10,6 +10,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.28.1] - 2026-12-13
+
+Faster client analytics and a visible analytics-server version.
+
+### Added
+- **Server version on the analytics console (`server/src/{lib,schema,dashboard}.rs`, `server/Cargo.toml`)**: `/v1/health` now returns `server_version` (exact `hyprpilot-telemetry-server` crate version, now `0.2.0`) and `uptime_secs`; `/admin` shows a **Server vX.Y.Z** pill in the topbar and `server vX.Y.Z · schema · uptime · RTT` in the sidebar health box.
+
+### Changed
+- **More frequent client telemetry (`src/daemon.rs`)**: `hyprpilotd` now flushes queued anonymous events every 2 minutes (was 30 minutes) and immediately after every completed/failed/stopped chat reply (carrying `chat_sent`, `tool_executed`, and `api_error_category`), so the `/admin` dashboard reflects real usage within seconds to minutes. Opt-out and privacy rules are unchanged.
+
+---
+
 ## [0.28.0] - 2026-12-13
 
 Issue #7 GUI Tool Card & Chat Layout Polish, Cloud Phase 2 Zero-Knowledge E2EE Cross-Device Sync (Server + Client), Admin Password Rotation / Clean Telemetry Reset, and Automated Package Checksum Sync.

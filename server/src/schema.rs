@@ -81,6 +81,8 @@ pub struct HealthResponse {
     pub status: &'static str,
     pub service: &'static str,
     pub schema_version: u32,
+    pub server_version: &'static str,
+    pub uptime_secs: u64,
 }
 
 #[derive(Debug, Serialize)]

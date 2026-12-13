@@ -31,7 +31,7 @@ Architectural blueprint for a lightweight, zero-cost-tier backend service provid
 
 ### Event Schema (`POST /v1/telemetry/events`)
 
-Clients batch small events inside `hyprpilotd` (max 25 events/batch, flushed every 6 hours or cleanly on idle/shutdown using a 5s non-blocking HTTP request; never blocks UI threads).
+Clients batch small events inside `hyprpilotd` (max 25 events/batch, flushed every 2 minutes, after each completed reply, or cleanly on idle/shutdown using a 5s non-blocking HTTP request; never blocks UI threads).
 
 ```json
 {
