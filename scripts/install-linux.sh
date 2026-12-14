@@ -4,7 +4,9 @@ set -euo pipefail
 # ==============================================================================
 #  HyprPilot — Animated Linux Installer (Arch, Ubuntu, Debian, Fedora, etc.)
 #  Installs hyprpilot, hyprpilot-tui, hyprpilot-toggle, hyprpilotd, desktop
-#  entries, icons, and binds default shortcuts:
+#  entries, icons, and binds default shortcuts. On systems too old for the GTK
+#  GUI (glibc < 2.39, e.g. Ubuntu 22.04) it installs the TUI-only bundle and
+#  both shortcuts open the TUI:
 #    - GUI: Super + Space
 #    - TUI: Alt + Space
 # ==============================================================================
@@ -16,6 +18,11 @@ MODE="auto"       # auto | user | system
 AUTO_YES=false
 UNINSTALL=false
 SKIP_KEYS=false
+TUI_ONLY=false
+
+# glibc of the oldest supported GUI build host (Ubuntu 24.04). Older systems get
+# the TUI-only bundle, built on Ubuntu 22.04 (glibc 2.35).
+GUI_MIN_GLIBC="2.39"
 
 for arg in "$@"; do
     case "$arg" in
@@ -24,6 +31,7 @@ for arg in "$@"; do
         -y|--yes)    AUTO_YES=true ;;
         --uninstall) UNINSTALL=true ;;
         --no-keys)   SKIP_KEYS=true ;;
+        --tui-only)  TUI_ONLY=true ;;
         -h|--help)
             cat <<'EOF'
 HyprPilot Linux Installer
@@ -36,6 +44,9 @@ OPTIONS:
   --system     Install to /usr/local/bin (system-wide, requires sudo/root)
   -y, --yes    Non-interactive mode (accept defaults)
   --no-keys    Skip desktop keybinding setup
+  --tui-only   Install only the terminal client, daemon and toggle (no GTK GUI).
+               Chosen automatically on systems older than glibc 2.39
+               (e.g. Ubuntu 22.04).
   --uninstall  Remove installed HyprPilot binaries & desktop entries
   -h, --help   Show this help
 EOF
@@ -150,24 +161,66 @@ fi
 # --- Locate or Download Release Binaries --------------------------------------
 SRC_DIR="$SCRIPT_DIR"
 TMP_DL=""
-cleanup() { [[ -n "$TMP_DL" ]] && rm -rf "$TMP_DL"; }
+# Must return 0: the EXIT trap's status becomes the script's exit status.
+cleanup() { if [[ -n "$TMP_DL" ]]; then rm -rf "$TMP_DL"; fi; }
 trap cleanup EXIT
 
-if [[ ! -f "${SRC_DIR}/hyprpilot" || ! -f "${SRC_DIR}/hyprpilot-tui" ]]; then
+# Prints the system glibc version (e.g. "2.35"), or nothing if it cannot be read.
+glibc_version() {
+    getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $2}'
+}
+
+# True when version $1 >= version $2.
+version_ge() {
+    [[ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" == "$2" ]]
+}
+
+# True when the binary loads and runs on this system (catches missing shared
+# libraries and too-new glibc symbol versions).
+binary_runs() {
+    [[ -x "$1" ]] && "$1" --version >/dev/null 2>&1
+}
+
+SYS_GLIBC="$(glibc_version)"
+if [[ "$TUI_ONLY" == "false" && -n "$SYS_GLIBC" ]] && ! version_ge "$SYS_GLIBC" "$GUI_MIN_GLIBC"; then
+    TUI_ONLY=true
+    TUI_REASON="glibc ${SYS_GLIBC} is older than ${GUI_MIN_GLIBC}"
+fi
+
+if [[ ! -f "${SRC_DIR}/hyprpilot-tui" ]]; then
     TMP_DL="$(mktemp -d)"
     ARCH="$(uname -m)"
-    TAR_URL="https://github.com/${REPO}/releases/latest/download/hyprpilot-linux-${ARCH}.tar.gz"
-    SUM_URL="https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt"
 
     download_release() {
-        curl -fsSL "$TAR_URL" -o "${TMP_DL}/hyprpilot-linux-${ARCH}.tar.gz"
-        if curl -fsSL "$SUM_URL" -o "${TMP_DL}/SHA256SUMS.txt" 2>/dev/null; then
+        local asset="hyprpilot-linux-${ARCH}.tar.gz"
+        [[ "$TUI_ONLY" == "true" ]] && asset="hyprpilot-linux-${ARCH}-tui.tar.gz"
+        local base="https://github.com/${REPO}/releases/latest/download"
+        rm -rf "${TMP_DL:?}"/*
+        curl -fsSL "${base}/${asset}" -o "${TMP_DL}/${asset}"
+        if curl -fsSL "${base}/SHA256SUMS.txt" -o "${TMP_DL}/SHA256SUMS.txt" 2>/dev/null; then
             (cd "$TMP_DL" && sha256sum -c --ignore-missing SHA256SUMS.txt)
         fi
-        tar -xzf "${TMP_DL}/hyprpilot-linux-${ARCH}.tar.gz" -C "$TMP_DL"
+        tar -xzf "${TMP_DL}/${asset}" -C "$TMP_DL"
     }
-    run_step 25 "Downloading latest release (${ARCH})" download_release
-    SRC_DIR="$(find "$TMP_DL" -maxdepth 2 -name hyprpilot -type f -exec dirname {} \; | head -n1)"
+    locate_extracted() {
+        find "$TMP_DL" -maxdepth 2 -name hyprpilot-tui -type f -exec dirname {} \; | head -n1
+    }
+
+    if [[ "$TUI_ONLY" == "true" ]]; then
+        run_step 25 "Downloading TUI-only release (${ARCH})" download_release
+    else
+        run_step 25 "Downloading latest release (${ARCH})" download_release
+    fi
+    SRC_DIR="$(locate_extracted)"
+
+    # The full bundle may still need newer libraries than this system has.
+    # In that case, retry with the TUI-only bundle.
+    if [[ "$TUI_ONLY" == "false" && -n "$SRC_DIR" ]] && ! binary_runs "${SRC_DIR}/hyprpilot-tui"; then
+        TUI_ONLY=true
+        TUI_REASON="the full build does not run on this system"
+        run_step 30 "Downloading TUI-only release (${ARCH})" download_release
+        SRC_DIR="$(locate_extracted)"
+    fi
     if [[ -z "$SRC_DIR" ]]; then
         printf "  %s✗ Could not locate extracted binaries.%s\n" "$C_ERR" "$C_RESET" >&2
         exit 1
@@ -177,10 +230,28 @@ else
     printf " %s✓%s\n" "$C_OK" "$C_RESET"
 fi
 
+if ! binary_runs "${SRC_DIR}/hyprpilot-tui"; then
+    printf "  %s✗ hyprpilot-tui does not run on this system:%s\n" "$C_ERR" "$C_RESET" >&2
+    "${SRC_DIR}/hyprpilot-tui" --version >&2 || true
+    exit 1
+fi
+
+# Install the GUI only if it is present, wanted, and actually loads here.
+INSTALL_GUI=false
+if [[ "$TUI_ONLY" == "false" && -f "${SRC_DIR}/hyprpilot" ]]; then
+    if binary_runs "${SRC_DIR}/hyprpilot"; then
+        INSTALL_GUI=true
+    else
+        TUI_REASON="the GUI's GTK4/libadwaita libraries are missing or too old"
+    fi
+fi
+
 # --- Install Binaries ---------------------------------------------------------
 install_binaries() {
     mkdir -p "$BIN_DIR" "$APP_DIR" "$ICON_DIR"
-    for bin in hyprpilot hyprpilot-tui hyprpilot-toggle hyprpilotd; do
+    local bins=(hyprpilot-tui hyprpilot-toggle hyprpilotd)
+    [[ "$INSTALL_GUI" == "true" ]] && bins=(hyprpilot "${bins[@]}")
+    for bin in "${bins[@]}"; do
         if [[ -f "${SRC_DIR}/${bin}" ]]; then
             install -Dm755 "${SRC_DIR}/${bin}" "${BIN_DIR}/${bin}"
         fi
@@ -193,6 +264,7 @@ run_step 55 "Installing binaries to ${BIN_DIR}" install_binaries
 
 # --- Install Desktop Entries --------------------------------------------------
 install_desktop_entries() {
+    if [[ "$INSTALL_GUI" == "true" ]]; then
     cat > "${APP_DIR}/dev.noor.HyprPilot.desktop" <<EOF
 [Desktop Entry]
 Type=Application
@@ -204,6 +276,7 @@ Terminal=false
 Categories=Utility;Development;Network;
 StartupWMClass=dev.noor.HyprPilot
 EOF
+    fi
 
     cat > "${APP_DIR}/dev.noor.HyprPilotTui.desktop" <<EOF
 [Desktop Entry]
@@ -223,8 +296,45 @@ EOF
 run_step 75 "Installing desktop entries & icon" install_desktop_entries
 
 # --- Bind Default Shortcuts (GUI: Super+Space, TUI: Alt+Space) ----------------
+# Decide the desktop and summary text here: run_step runs each step in a
+# subshell, so variables set inside configure_keybindings never reach the summary.
 KEYBIND_NOTE="Skipped (--no-keys)"
+SUPER_SPACE_CONFLICT=false
+if [[ "$INSTALL_GUI" == "true" ]]; then
+    GUI_KEY_LABEL="GUI: Super+Space, TUI: Alt+Space"
+else
+    GUI_KEY_LABEL="Super+Space and Alt+Space both open the TUI"
+fi
+KEY_DESKTOP="other"
+if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    KEY_DESKTOP="hyprland"
+elif command -v gsettings >/dev/null 2>&1 && [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
+    KEY_DESKTOP="gnome"
+fi
+
 if [[ "$SKIP_KEYS" == "false" ]]; then
+    case "$KEY_DESKTOP" in
+        hyprland)
+            if [[ "$INSTALL_GUI" == "true" ]]; then
+                KEYBIND_NOTE="Hyprland bound (${GUI_KEY_LABEL})"
+            else
+                KEYBIND_NOTE="Add 'bind = SUPER, SPACE, exec, ${BIN_DIR}/hyprpilot-toggle --tui' to your Hyprland config"
+            fi
+            ;;
+        gnome)
+            KEYBIND_NOTE="GNOME bound (${GUI_KEY_LABEL})"
+            # GNOME binds Super+Space to "switch input source" by default, and
+            # that binding wins. Report it instead of changing keyboard settings.
+            if gsettings get org.gnome.desktop.wm.keybindings switch-input-source 2>/dev/null \
+                | grep -qi "'<Super>space'"; then
+                SUPER_SPACE_CONFLICT=true
+            fi
+            ;;
+        *)
+            KEYBIND_NOTE="Bind '${BIN_DIR}/hyprpilot-toggle' (Super+Space) & '--tui' (Alt+Space) in your DE"
+            ;;
+    esac
+
     configure_keybindings() {
         local cfg_dir="${XDG_CONFIG_HOME:-$HOME/.config}/hyprpilot"
         local cfg_file="${cfg_dir}/config.toml"
@@ -236,10 +346,9 @@ tui_toggle_hotkey = "ALT + SPACE"
 EOF
         fi
 
-        if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+        if [[ "$KEY_DESKTOP" == "hyprland" && "$INSTALL_GUI" == "true" ]]; then
             "${BIN_DIR}/hyprpilot" --install-hyprland >/dev/null 2>&1 || true
-            KEYBIND_NOTE="Hyprland bound (GUI: Super+Space, TUI: Alt+Space)"
-        elif command -v gsettings >/dev/null 2>&1 && [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
+        elif [[ "$KEY_DESKTOP" == "gnome" ]]; then
             local base="org.gnome.settings-daemon.plugins.media-keys"
             local path_gui="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/hyprpilot-gui/"
             local path_tui="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/hyprpilot-tui/"
@@ -260,6 +369,7 @@ for p in (p1, p2):
 print(repr(items))
 PY
 )"
+            # Without the GUI, hyprpilot-toggle falls back to the TUI by itself.
             gsettings set "$base" custom-keybindings "$updated" || true
             gsettings set "${base}.custom-keybinding:${path_gui}" name "HyprPilot GUI" || true
             gsettings set "${base}.custom-keybinding:${path_gui}" command "${BIN_DIR}/hyprpilot-toggle" || true
@@ -267,9 +377,6 @@ PY
             gsettings set "${base}.custom-keybinding:${path_tui}" name "HyprPilot TUI" || true
             gsettings set "${base}.custom-keybinding:${path_tui}" command "${BIN_DIR}/hyprpilot-toggle --tui" || true
             gsettings set "${base}.custom-keybinding:${path_tui}" binding "<Alt>space" || true
-            KEYBIND_NOTE="GNOME bound (GUI: Super+Space, TUI: Alt+Space)"
-        else
-            KEYBIND_NOTE="Bind '${BIN_DIR}/hyprpilot-toggle' (Super+Space) & '--tui' (Alt+Space) in your DE"
         fi
     }
     run_step 100 "Configuring default shortcuts (Super+Space / Alt+Space)" configure_keybindings
@@ -282,9 +389,24 @@ fi
 printf "\n"
 printf "  %s%s✓ HyprPilot installed successfully!%s\n\n" "$C_BOLD" "$C_OK" "$C_RESET"
 printf "  %sBinaries:%s   %s\n" "$C_DIM" "$C_RESET" "$BIN_DIR"
+if [[ "$INSTALL_GUI" == "true" ]]; then
+    printf "  %sEdition:%s    GUI + TUI\n" "$C_DIM" "$C_RESET"
+else
+    printf "  %sEdition:%s    TUI only%s\n" "$C_DIM" "$C_RESET" "${TUI_REASON:+ (${TUI_REASON})}"
+fi
 printf "  %sShortcuts:%s  %s\n" "$C_DIM" "$C_RESET" "$KEYBIND_NOTE"
+if [[ "$SUPER_SPACE_CONFLICT" == "true" ]]; then
+    printf "  %sNote:%s       GNOME uses Super+Space to switch input sources, so the\n" "$C_WARN" "$C_RESET"
+    printf "              HyprPilot shortcut may not fire. To use it for HyprPilot:\n"
+    printf "              gsettings set org.gnome.desktop.wm.keybindings switch-input-source \"['XF86Keyboard']\"\n"
+    printf "              (or keep Super+Space for input sources and use Alt+Space).\n"
+fi
 if [[ ":${PATH}:" != *":${BIN_DIR}:"* ]]; then
     printf "  %sNote:%s       Add %s to your PATH:\n" "$C_WARN" "$C_RESET" "$BIN_DIR"
     printf "              export PATH=\"%s:\$PATH\"\n" "$BIN_DIR"
 fi
-printf "\n  %sRun:%s  hyprpilot        (GUI)   |   hyprpilot-tui  (Terminal)\n\n" "$C_SKY" "$C_RESET"
+if [[ "$INSTALL_GUI" == "true" ]]; then
+    printf "\n  %sRun:%s  hyprpilot        (GUI)   |   hyprpilot-tui  (Terminal)\n\n" "$C_SKY" "$C_RESET"
+else
+    printf "\n  %sRun:%s  hyprpilot-tui  (Terminal)\n\n" "$C_SKY" "$C_RESET"
+fi

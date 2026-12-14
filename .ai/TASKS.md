@@ -14,7 +14,7 @@ See [`.ai/UX_CHECKLIST.md`](UX_CHECKLIST.md) for the active prioritized cross-pl
 ## Prioritized User Reports (2026-12-16)
 
 ### P1 — Reliability & installation
-- [ ] **#13 Ubuntu 22 package compatibility**: Current GUI requires GTK 4.14, Libadwaita 1.5, and WebKitGTK 6.0; Ubuntu 22 does not provide these baseline runtimes. Package metadata rejects incompatible versions; broader support is deferred at the user's request.
+- [x] **#13 Ubuntu 22 package compatibility**: Merged TUI-only edition (PR `#16`): glibc-2.35 TUI/daemon/toggle build, `hyprpilot-tui` `.deb`, automatic installer edition detection, `hyprpilot-toggle` TUI fallback, and `ubuntu-2204-tui` CI/Release jobs. Full GUI `.deb` keeps strict GTK 4.14 / Libadwaita 1.5 / WebKitGTK 2.46 / glibc 2.39 minimums.
 - [x] **#10 Windows GUI console lifetime**: Windows GTK CI builds the GUI, stages its portable DLL bundle, and passes `hyprpilot.exe --self-test` from the staged package.
 - [x] **#11 Windows installer PATH failure**: Fixed trailing-backslash `-SourceDir "%~dp0"` quoting in `scripts/install-windows.bat`, extracted pure `Resolve-HyprPilotPathAddition` / `Resolve-HyprPilotPathRemoval` helpers in `scripts/install-windows.ps1` with non-fatal uninstall warnings, and added `-SelfTestPath` verified on native PowerShell in Windows CI (`v0.32.1`).
 - [x] **#14 TUI active conversation restore**: Daemon retains the last selected TUI conversation across client relaunch; regression unit test passes.
@@ -56,4 +56,6 @@ See [`.ai/UX_CHECKLIST.md`](UX_CHECKLIST.md) for the active prioritized cross-pl
 ## Next
 - [x] **Daemon killed by a stale (pre-upgrade) GUI** → unforced `QuitDaemon` refused while the daemon is shared; spawned daemons reaped.
 - [x] **Cross-platform port (`feat/cross-platform`)**: `src/platform/` abstraction layer (IPC, process, fs, clipboard, desktop), optional `gui` & `web-portal` Cargo features, `libadwaita v1_5` for Ubuntu 24.04, `scripts/build-deb.sh`, pure-Rust SHA-256 cross-platform updater, desktop-aware Settings/toggle, and 4-OS GitHub Actions CI/Release matrix (verified 4/4 green on Arch, Ubuntu 24.04, macOS Apple Silicon, and Windows x86_64).
+- [x] **Ubuntu 22.04 TUI edition**: glibc-2.35 TUI/daemon/toggle build, `hyprpilot-tui` `.deb`, installer edition detection, and toggle falls back to the TUI.
+- [ ] Optional: GUI on Ubuntu 22.04 (GTK 4.6 / libadwaita 1.1), via a compatibility layer or a Flatpak build that bundles a newer GNOME runtime.
 - [x] Optional: TUI `:edit` picker UI (`Modal::EditPicker` when `:edit` is run without `N` on 2+ prompts); GUI branch indicator (`⑂`) in Recents.

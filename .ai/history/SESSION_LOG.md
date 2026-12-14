@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## Unreleased — Ubuntu 22.04 TUI Edition (PR `#16`, rebased)
+
+- **Why**: A user on Ubuntu 22.04.5 (GNOME 42 on Wayland, glibc 2.35) had installed the 24.04 `hyprpilot_0.29.0_amd64.deb`. apt accepted it, but every binary exited at load time with `GLIBC_2.38/2.39 not found`. Ubuntu 22.04 has GTK 4.6 and libadwaita 1.1, but the GUI uses about 25 widgets and APIs that need GTK 4.14 and libadwaita 1.5 (`ToolbarView`, `AlertDialog`, `OverlaySplitView`, `Breakpoint`, `SwitchRow`, `EntryRow`, `FileDialog`, `UriLauncher`, `CssProvider::load_from_string`). WebKitGTK 6.0 is available on 22.04 as a backport.
+- **Decision**: Support Ubuntu 22.04 with the TUI only, without backporting the GUI. Backporting would need parallel UI code paths across about 7k lines. The non-GUI binaries already build with `--no-default-features`.
+- **Changes**: `gui_binary_available()` plus a TUI fallback in `toggle_or_launch`. `build-deb.sh --tui-only` builds the `hyprpilot-tui` package, and the full `.deb` now declares version minimums (`libc6 >= 2.39`, `libgtk-4-1 >= 4.14.0`, `libadwaita-1-0 >= 1.5.0`, `libwebkitgtk-6.0-4 >= 2.46.0`). The installer chooses the edition by glibc version and by running each binary with `--version`, warns about GNOME's Super+Space input-source binding, and two existing bugs are fixed (exit status 1 from the EXIT trap; the shortcut note lost in a subshell). New `ubuntu-2204-tui` CI job and `build-ubuntu-2204-tui` release job.
+- **Verified on 22.04**: `cargo test --locked --no-default-features` passed 97 tests with 0 warnings. The release binaries need at most `GLIBC_2.34`. The TUI `.deb` builds and contains only the three binaries. A sandboxed `install.sh` run (temporary HOME, stub `gsettings`) installed the TUI edition, skipped a GUI binary that could not load, set both GNOME shortcuts, printed the conflict note and exited 0. `hyprpilot-toggle` opened the TUI in a terminal while the broken `/usr/bin/hyprpilot` was on `PATH`. Not run locally: `docs.sh check`, because rustdoc for the GUI needs the GTK dev headers, and CI covers it.
+
 ## v0.34.1 — Multi-Hop SSH, Daemon Isolation & Rotating GZIP Logs (2026-12-22)
 
 - **Multi-hop SSH & pipe reaping (`src/agent.rs`, `src/daemon.rs`)**: Replaced `-o BatchMode=yes` with an isolated `0o700`/`0o600` per-hop `SSH_ASKPASS` helper (`SSH_ASKPASS_REQUIRE=force`, `ServerAliveInterval=10`, `ServerAliveCountMax=2`, `NumberOfPasswordPrompts=1`), hop label extraction (`parse_ssh_prompt_target`), host-key prompt detection, per-hop in-memory password prompting, and `ProcessGroupKillGuard` + 250ms post-exit pipe draining to prevent hangs on orphaned `ProxyJump`/grandchild processes.

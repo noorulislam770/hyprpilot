@@ -57,6 +57,34 @@ jobs:
           ./scripts/build-deb.sh target/release dist/deb-test
           dpkg-deb --info dist/deb-test/*.deb
 
+  # Ubuntu 22.04 (GTK 4.6 / libadwaita 1.1, too old for the GUI): TUI + daemon + toggle
+  ubuntu-2204-tui:
+    name: Ubuntu 22.04 (TUI + Daemon + Toggle + .deb)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run unit and integration tests (no GTK)
+        run: cargo test --locked --no-default-features
+
+      - name: Build release binaries & verify TUI-only .deb package
+        run: |
+          cargo build --release --locked --no-default-features --bins
+          ./scripts/build-deb.sh --tui-only target/release dist/deb-test
+          dpkg-deb --info dist/deb-test/*.deb
+
   # Fast cross-platform Windows check (runs on every push & PR, cached)
   windows:
     name: Windows x86_64 (TUI + Daemon + Toggle)
