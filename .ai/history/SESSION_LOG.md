@@ -4,6 +4,10 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## Unreleased — Public Documentation Portal
+
+- **Static docs portal (`docs/site_gen/`, `/docs/`)**: Built a dependency-free generator over the product README, maintainer manual, code-reference chapters, live Rust source, and shared SVGs. Added keyboard-searchable docs, symbol/source navigation, responsive theme-aware UI, interactive architecture flows, and server-container generation/deployment.
+
 ## `v0.29.0` — Public Product Landing Page (2026-12-14)
 
 - **Server public site (`server/src/landing.rs`, `server/src/lib.rs`)**: Replaced the root redirect to `/admin` with a responsive product SPA covering HyprPilot features, supported platforms, installation and setup, dynamically fetched latest GitHub release, privacy and optional encrypted sync, and contribution links. The existing analytics dashboard and its authenticated operations remain at `/admin`. Bumped the server crate to `0.3.0`.

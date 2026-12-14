@@ -22,14 +22,14 @@
 <rect x="0" y="0" width="1120" height="68" rx="12" fill="url(#hdrGrad)"/>
 <rect x="0" y="54" width="1120" height="14" fill="url(#hdrGrad)"/>
 <text x="26" y="31" font-size="19" font-weight="700" fill="#F8FAFC">HyprPilot Cloud Architecture — Phase 1 Live Telemetry &amp; Phase 2 E2EE Sync</text>
-<text x="26" y="53" font-size="12" fill="#CBD5E1">Zero-cost Axum + SQLite WAL deployment (server/) alongside the future PKCE + Argon2id + AES-256-GCM cross-device sync pipeline</text>
+<text x="26" y="53" font-size="12" fill="#CBD5E1">Axum + SQLite WAL telemetry and account services with client-side PBKDF2 + AES-256-GCM cross-device sync</text>
 <rect x="24" y="88" width="526" height="492" rx="10" fill="#ECFDF5" stroke="#059669" stroke-width="1.8"/>
-<text x="40" y="112" font-size="13" font-weight="700" fill="#065F46">PHASE 1 (LIVE IN server/) — ANONYMOUS OPT-IN TELEMETRY</text>
+<text x="40" y="112" font-size="13" font-weight="700" fill="#065F46">PHASE 1 (LIVE IN server/) — ANONYMOUS OPT-OUT TELEMETRY</text>
 <rect x="42" y="130" width="490" height="94" rx="9" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8"/>
 <rect x="42" y="130" width="490" height="28" rx="9" fill="#0F766E"/>
 <rect x="42" y="148" width="490" height="10" fill="#0F766E"/>
 <text x="54" y="149" font-size="12.5" font-weight="700" fill="#FFFFFF">Desktop Batcher (src/telemetry.rs -&gt; hyprpilotd)</text>
-<text x="54" y="177" font-size="11" fill="#1E293B">Strict opt-in (telemetry_enabled = false by default)</text>
+<text x="54" y="177" font-size="11" fill="#1E293B">Enabled by default; disable in GUI Settings or TUI :telemetry off</text>
 <text x="54" y="193" font-size="11" fill="#1E293B">UUIDv4 install_id only; strips all prompts, paths, hostnames, keys</text>
 <text x="54" y="209" font-size="11" fill="#1E293B">VecDeque ring buffer (max 100) -&gt; batches of &lt;= 25 flushed every 2 min + after each reply</text>
 <rect x="42" y="248" width="490" height="128" rx="9" fill="#FFFFFF" stroke="#059669" stroke-width="1.8"/>
@@ -62,19 +62,19 @@
 <line x1="160" y1="376" x2="160" y2="398" stroke="#059669" stroke-width="2" marker-end="url(#arrowTeal)"/>
 <line x1="413" y1="376" x2="413" y2="398" stroke="#0284C7" stroke-width="2" marker-end="url(#arrowBlue)"/>
 <rect x="570" y="88" width="526" height="492" rx="10" fill="#EEF2FF" stroke="#6366F1" stroke-dasharray="6,4" stroke-width="1.8"/>
-<text x="586" y="112" font-size="13" font-weight="700" fill="#3730A3">PHASE 2 (BLUEPRINT) — ZERO-KNOWLEDGE E2EE CROSS-DEVICE SYNC</text>
+<text x="586" y="112" font-size="13" font-weight="700" fill="#3730A3">PHASE 2 (LIVE) — ZERO-KNOWLEDGE E2EE CROSS-DEVICE SYNC</text>
 <rect x="588" y="130" width="490" height="108" rx="9" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.8"/>
 <rect x="588" y="130" width="490" height="28" rx="9" fill="#4338CA"/>
 <rect x="588" y="148" width="490" height="10" fill="#4338CA"/>
-<text x="600" y="149" font-size="12.5" font-weight="700" fill="#FFFFFF">1. OAuth 2.0 PKCE Device Authorization (GUI &amp; Headless TUI)</text>
-<text x="600" y="177" font-size="11" fill="#1E293B">POST /v1/auth/device/start -&gt; user_code + verification_uri (GitHub / Google)</text>
-<text x="600" y="193" font-size="11" fill="#1E293B">POST /v1/auth/device/token -&gt; 15m JWT access + rotating 30d refresh token</text>
-<text x="600" y="209" font-size="11" fill="#1E293B">Refresh token stored in OS Keyring or chmod 0600 local token store</text>
+<text x="600" y="149" font-size="12.5" font-weight="700" fill="#FFFFFF">1. Sync Account Registration &amp; Login (GUI &amp; TUI)</text>
+<text x="600" y="177" font-size="11" fill="#1E293B">POST /v1/auth/register and /v1/auth/login use username + password</text>
+<text x="600" y="193" font-size="11" fill="#1E293B">PBKDF2-HMAC-SHA256 password hashes; expiring bearer tokens</text>
+<text x="600" y="209" font-size="11" fill="#1E293B">The separate sync passphrase never leaves the client</text>
 <rect x="588" y="260" width="490" height="122" rx="9" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.8"/>
 <rect x="588" y="260" width="490" height="28" rx="9" fill="#5B21B6"/>
 <rect x="588" y="278" width="490" height="10" fill="#5B21B6"/>
 <text x="600" y="279" font-size="12.5" font-weight="700" fill="#FFFFFF">2. Client-Side Encryption Engine (Zero-Knowledge Boundary)</text>
-<text x="600" y="307" font-size="11" fill="#1E293B">Sync Passphrase stays local -&gt; Argon2id (64 MiB, t=3, p=1) + 16B user salt</text>
+<text x="600" y="307" font-size="11" fill="#1E293B">Sync passphrase stays local -&gt; PBKDF2-HMAC-SHA256 (210,000 rounds)</text>
 <text x="600" y="323" font-size="11" fill="#1E293B">Every conversation &amp; non-secret config serialized JSON -&gt; AES-256-GCM</text>
 <text x="600" y="339" font-size="11" fill="#1E293B">Random 96-bit nonce + AAD(user_id, record_id, version) bound per record</text>
 <text x="600" y="355" font-size="11" fill="#1E293B">Conflict resolution: Lamport timestamp + branch creation (is_branch = 1)</text>

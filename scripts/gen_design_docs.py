@@ -493,15 +493,15 @@ def gen_cloud_telemetry_sync_svg() -> str:
     out = _svg_header(
         w, h,
         "HyprPilot Cloud Architecture — Phase 1 Live Telemetry & Phase 2 E2EE Sync",
-        "Zero-cost Axum + SQLite WAL deployment (server/) alongside the future PKCE + Argon2id + AES-256-GCM cross-device sync pipeline",
+        "Axum + SQLite WAL telemetry and account services with client-side PBKDF2 + AES-256-GCM cross-device sync",
     )
 
     # Phase 1 left panel
     out.append('<rect x="24" y="88" width="526" height="492" rx="10" fill="#ECFDF5" stroke="#059669" stroke-width="1.8"/>')
-    out.append('<text x="40" y="112" font-size="13" font-weight="700" fill="#065F46">PHASE 1 (LIVE IN server/) — ANONYMOUS OPT-IN TELEMETRY</text>')
+    out.append('<text x="40" y="112" font-size="13" font-weight="700" fill="#065F46">PHASE 1 (LIVE IN server/) — ANONYMOUS OPT-OUT TELEMETRY</text>')
 
     out.append(_box(42, 130, 490, 94, "Desktop Batcher (src/telemetry.rs -> hyprpilotd)", [
-        "Strict opt-in (telemetry_enabled = false by default)",
+        "Enabled by default; disable in GUI Settings or TUI :telemetry off",
         "UUIDv4 install_id only; strips all prompts, paths, hostnames, keys",
         "VecDeque ring buffer (max 100) -> batches of <= 25 flushed every 2 min + after each reply"
     ], stroke="#0D9488", hdr_fill="#0F766E"))
@@ -535,16 +535,16 @@ def gen_cloud_telemetry_sync_svg() -> str:
 
     # Phase 2 right panel
     out.append('<rect x="570" y="88" width="526" height="492" rx="10" fill="#EEF2FF" stroke="#6366F1" stroke-dasharray="6,4" stroke-width="1.8"/>')
-    out.append('<text x="586" y="112" font-size="13" font-weight="700" fill="#3730A3">PHASE 2 (BLUEPRINT) — ZERO-KNOWLEDGE E2EE CROSS-DEVICE SYNC</text>')
+    out.append('<text x="586" y="112" font-size="13" font-weight="700" fill="#3730A3">PHASE 2 (LIVE) — ZERO-KNOWLEDGE E2EE CROSS-DEVICE SYNC</text>')
 
-    out.append(_box(588, 130, 490, 108, "1. OAuth 2.0 PKCE Device Authorization (GUI & Headless TUI)", [
-        "POST /v1/auth/device/start -> user_code + verification_uri (GitHub / Google)",
-        "POST /v1/auth/device/token -> 15m JWT access + rotating 30d refresh token",
-        "Refresh token stored in OS Keyring or chmod 0600 local token store"
+    out.append(_box(588, 130, 490, 108, "1. Sync Account Registration & Login (GUI & TUI)", [
+        "POST /v1/auth/register and /v1/auth/login use username + password",
+        "PBKDF2-HMAC-SHA256 password hashes; expiring bearer tokens",
+        "The separate sync passphrase never leaves the client"
     ], stroke="#4F46E5", hdr_fill="#4338CA"))
 
     out.append(_box(588, 260, 490, 122, "2. Client-Side Encryption Engine (Zero-Knowledge Boundary)", [
-        "Sync Passphrase stays local -> Argon2id (64 MiB, t=3, p=1) + 16B user salt",
+        "Sync passphrase stays local -> PBKDF2-HMAC-SHA256 (210,000 rounds)",
         "Every conversation & non-secret config serialized JSON -> AES-256-GCM",
         "Random 96-bit nonce + AAD(user_id, record_id, version) bound per record",
         "Conflict resolution: Lamport timestamp + branch creation (is_branch = 1)"
@@ -590,7 +590,7 @@ def gen_security_boundaries_svg() -> str:
             ("LLM Providers (HTTPS)", "Only selected chat messages + explicit Smart OS header sent"),
             ("Telemetry Allowlist", "Events/dims strictly checked in client & server schema.rs"),
             ("Rate Limit & Token", "In-memory IP rate limit; Bearer HYPRPILOT_ADMIN_TOKEN for /admin"),
-            ("Phase 2 Zero-Knowledge", "Argon2id + AES-256-GCM before upload; server never sees plaintext"),
+            ("Phase 2 Zero-Knowledge", "PBKDF2-HMAC-SHA256 + AES-256-GCM before upload; server never sees plaintext"),
         ]),
     ]
 
@@ -1226,7 +1226,7 @@ def build_design_document(
     )
     doc.add_bullets([
         f"**Codebase Scale (Live Metrics)**: **{metrics['src_files']}** desktop source files (**{metrics['src_lines']:,}** LOC), **{metrics['server_files']}** cloud telemetry server files (**{metrics['server_lines']:,}** LOC), and **{metrics['test_files']}** integration suites across **{len(releases)}** shipped releases.",
-        "**Three Core Pillars**: (1) Multi-provider native AI chat + live filesystem/PDF/HTML preview + embedded Web Portals; (2) Three-tier System-Interactive Agent (`CommandRisk`) + Live Web tools; (3) Opt-in privacy-first `axum` Cloud Telemetry server (`server/`) with a zero-knowledge Phase 2 E2EE cross-device sync roadmap.",
+        "**Three Core Pillars**: (1) Multi-provider native AI chat + live filesystem/PDF/HTML preview + embedded Web Portals; (2) Three-tier System-Interactive Agent (`CommandRisk`) + Live Web tools; (3) User-controllable privacy-first `axum` Cloud Telemetry server (`server/`) with implemented zero-knowledge Phase 2 E2EE cross-device sync.",
     ])
     doc.add_figure(pngs["system-landscape"], f"Figure 1: HyprPilot v{version} End-to-End System Context & External Integration Landscape")
 
@@ -1293,7 +1293,7 @@ def build_hld_document(spec: dict, metrics: dict, pngs: Dict[str, pathlib.Path],
 
     doc.add_h1("4. Cloud Server Architecture (Phase 1 Live & Phase 2 E2EE)")
     doc.add_para(
-        "Phase 1 ships in `server/` as a single static Rust `axum` + bundled `rusqlite` WAL binary engineered for $0/month free-tier containers. Phase 2 extends the same HTTP service with OAuth 2.0 Device Flow + zero-knowledge `Argon2id` + `AES-256-GCM` record sync."
+        "The `server/` crate provides the public product and documentation pages, telemetry, admin dashboard, account authentication, and encrypted sync APIs. Telemetry is enabled by default with user-controlled opt-out. Phase 2 sync uses a local passphrase with `PBKDF2-HMAC-SHA256` and client-side `AES-256-GCM` encryption; the server stores ciphertext only."
     )
     doc.add_figure(pngs["cloud-telemetry-sync"], "Figure 3: HyprPilot Cloud Phase 1 Telemetry Rollup & Phase 2 E2EE Sync Flow")
     ep_rows = [[e["method"], f"`{e['path']}`", e["auth"], e["phase"], e["purpose"]] for e in spec["cloud_endpoints"]]
@@ -1340,7 +1340,7 @@ def build_lld_document(spec: dict, pngs: Dict[str, pathlib.Path], version: str) 
     doc.add_h2("2.2 Cloud Telemetry Rollup Store (`server/src/db.rs`)")
     doc.add_code_block("DDL: Phase 1 Telemetry Rollup Schema", spec["lld_schemas"]["cloud_sqlite"])
 
-    doc.add_h2("2.3 Phase 2 E2EE Sync Store (Planned Blueprint)")
+    doc.add_h2("2.3 Implemented Phase 2 E2EE Sync Store")
     doc.add_code_block("DDL: Phase 2 Zero-Knowledge Sync Schema", spec["lld_schemas"]["phase2_e2ee_sync"])
 
     doc.add_h1("3. System-Interactive Agent & Streaming Watchdogs")
@@ -1424,8 +1424,8 @@ def write_manual_ch09(spec: dict, metrics: dict, version: str) -> None:
         "## Cloud Telemetry Server (`server/`) & Zero-Knowledge Sync",
         "",
         "HyprPilot Cloud is split cleanly into two phases:",
-        "- **Phase 1 (Implemented in `server/`)**: Single-binary Rust `axum 0.8` + bundled SQLite WAL analytics service (`POST /v1/telemetry/events`, `GET /v1/admin/summary`, `GET /admin`), strictly opt-in (`telemetry_enabled = false` by default), allowlist-validated (`schema_version = 1`), and free-tier deployable.",
-        "- **Phase 2 (Planned Blueprint)**: Optional OAuth 2.0 Device PKCE sign-in paired with client-side `Argon2id` + `AES-256-GCM` end-to-end encrypted cross-device conversation and settings synchronization.",
+        "- **Phase 1 (Implemented in `server/`)**: Single-binary Rust `axum 0.8` + bundled SQLite WAL analytics service (`POST /v1/telemetry/events`, `GET /v1/admin/summary`, `GET /admin`). Anonymous telemetry is enabled by default and can be disabled in GUI Settings or with TUI `:telemetry off`; allowlist validation and aggregation avoid storing prompts, paths, URLs, or IP addresses.",
+        "- **Phase 2 (Implemented)**: Optional account authentication and client-side `AES-256-GCM` encrypted conversation/settings records. The sync key is derived locally with `PBKDF2-HMAC-SHA256`; the server stores ciphertext and cannot decrypt synchronized content.",
         "",
         "![Cloud Telemetry & Phase 2 E2EE Sync](../assets/cloud-telemetry-sync.svg)",
         "",

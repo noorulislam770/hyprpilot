@@ -2,6 +2,8 @@
 
 A lightweight, cross-platform AI assistant built for **Arch Linux / Hyprland, Ubuntu / Debian, macOS, and Windows** in **Rust + GTK4 / Libadwaita + WebKitGTK 6.0 (Linux) / Edge WebView2 (Windows) + Ratatui TUI**.
 
+[Product site](https://hyprpilot-telemetry.fly.dev/) · [Documentation portal](https://hyprpilot-telemetry.fly.dev/docs/) · [Latest release](https://github.com/noorulislam770/hyprpilot/releases/latest)
+
 ## Features
 
 - **System-Interactive Agent Mode (`Agent` toggle / `:agent`)**:
@@ -268,7 +270,7 @@ See [`CHANGELOG.md`](CHANGELOG.md) and [`.ai/CONVENTIONS.md`](.ai/CONVENTIONS.md
 
 ## Architecture Docs, Design Suite & Static Site
 
-Comprehensive architecture diagrams, IPC wire protocol docs, storage schemas, the Cloud Telemetry server (`server/`), and the complete per-release Extended Release Atlas (`v0.1.0`–`v0.26.0`) live in `docs/manual/` and compile into the static Rustdoc portal.
+Comprehensive architecture diagrams, IPC wire protocol docs, storage schemas, the Cloud Telemetry server (`server/`), and the complete per-release Extended Release Atlas live in `docs/manual/`. The public documentation portal at `/docs/` adds searchable source references and interactive diagrams; its dependency-free static generator lives in `docs/site_gen/`.
 
 Industry-standard Word (`.docx`) engineering deliverables live in `docs/design/`:
 - **Master Software Design Document**: `docs/design/HyprPilot_Design_Document.docx`
@@ -281,6 +283,10 @@ python3 scripts/gen_design_docs.py
 
 # Verify docs & intra-doc links (runs both code-index and design-docs generators)
 ./scripts/docs.sh check
+
+# Generate and preview the public documentation portal
+python3 docs/site_gen/gen_site.py
+python3 -m http.server 8081 --bind 127.0.0.1 --directory docs/site
 
 # Build and serve the local Rustdoc + Maintainer Manual + Design Docs site
 ./scripts/docs.sh serve 8080

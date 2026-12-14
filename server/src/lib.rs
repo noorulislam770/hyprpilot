@@ -17,9 +17,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tower_http::cors::CorsLayer;
+use tower_http::services::ServeDir;
 
 use config::ServerConfig;
 use dashboard::ADMIN_DASHBOARD_HTML;
@@ -77,8 +79,22 @@ impl AppState {
 }
 
 pub fn build_router(state: Arc<AppState>) -> Router {
+    build_router_with_docs(state, docs_directory())
+}
+
+fn docs_directory() -> PathBuf {
+    std::env::var_os("HYPRPILOT_DOCS_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/site"))
+}
+
+fn build_router_with_docs(state: Arc<AppState>, docs_dir: PathBuf) -> Router {
     Router::new()
         .route("/", get(landing_page_handler))
+        .nest_service(
+            "/docs",
+            ServeDir::new(docs_dir).append_index_html_on_directories(true),
+        )
         .route("/v1/health", get(health_handler))
         .route(
             "/v1/telemetry/events",
@@ -663,6 +679,7 @@ mod tests {
             landing_html.contains("api.github.com/repos/noorulislam770/hyprpilot/releases/latest")
         );
         assert!(landing_html.contains("id=\"contribute\""));
+        assert!(landing_html.contains("href=\"/docs/\">Documentation</a>"));
         assert!(!landing_html.contains("Admin Console &amp; Operations"));
 
         let admin = app
@@ -677,6 +694,55 @@ mod tests {
         assert_eq!(admin.status(), StatusCode::OK);
         let admin_html = admin.into_body().collect().await.unwrap().to_bytes();
         assert!(String::from_utf8_lossy(&admin_html).contains("HyprPilot Analytics"));
+    }
+
+    #[tokio::test]
+    async fn docs_route_serves_generated_static_files() {
+        let docs_dir =
+            std::env::temp_dir().join(format!("hyprpilot-docs-route-test-{}", std::process::id()));
+        std::fs::create_dir_all(docs_dir.join("assets")).unwrap();
+        std::fs::write(
+            docs_dir.join("index.html"),
+            "<!doctype html><title>Docs fixture</title>",
+        )
+        .unwrap();
+        std::fs::write(docs_dir.join("assets/site.css"), "body { color: red; }").unwrap();
+
+        let state = Arc::new(AppState::in_memory_for_test(None, 60).unwrap());
+        let app = build_router_with_docs(state, docs_dir.clone());
+
+        let index = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/docs/")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(index.status(), StatusCode::OK);
+        assert!(
+            String::from_utf8_lossy(&index.into_body().collect().await.unwrap().to_bytes())
+                .contains("Docs fixture")
+        );
+
+        let asset = app
+            .oneshot(
+                Request::builder()
+                    .uri("/docs/assets/site.css")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(asset.status(), StatusCode::OK);
+        assert_eq!(
+            String::from_utf8_lossy(&asset.into_body().collect().await.unwrap().to_bytes()),
+            "body { color: red; }"
+        );
+
+        std::fs::remove_dir_all(docs_dir).unwrap();
     }
 
     #[tokio::test]

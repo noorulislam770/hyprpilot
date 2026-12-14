@@ -1,0 +1,8 @@
+.git
+.github
+target
+dist
+docs/site
+**/*.db
+**/*.db-shm
+**/*.db-wal

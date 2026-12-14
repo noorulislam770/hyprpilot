@@ -2,7 +2,7 @@
 
 HyprPilot (`dev.noor.HyprPilot`, crate `hyprpilot` v0.29.0, Rust Edition 2024) is a dual-frontend, cross-platform AI assistant, system-interactive agent, web-grounded chat client, and multi-format document/artifact preview engine supporting **Linux (Hyprland/Wayland & X11)**, **Windows 10/11**, and **macOS**.
 
-> **Design Principle:** One shared background session daemon ([`hyprpilotd`](crate::daemon)) owns all conversation state, SQLite persistence, configuration writes, agent/web execution, opt-in telemetry batching, and concurrent AI SSE streams. Both the GTK4/Libadwaita GUI (`hyprpilot`) and the Ratatui terminal UI (`hyprpilot-tui`) are thin visual clients subscribed to that single source of truth.
+> **Design Principle:** One shared background session daemon ([`hyprpilotd`](crate::daemon)) owns all conversation state, SQLite persistence, configuration writes, agent/web execution, user-controllable anonymous telemetry batching, and concurrent AI SSE streams. Both the GTK4/Libadwaita GUI (`hyprpilot`) and the Ratatui terminal UI (`hyprpilot-tui`) are thin visual clients subscribed to that single source of truth.
 
 See also:
 - [`cloud_and_design_docs`](crate::manual::cloud_and_design_docs) — Cloud Telemetry Server (`server/`), ADRs, and downloadable Word Design/HLD/LLD suite

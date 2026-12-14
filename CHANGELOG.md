@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Public documentation portal (`docs/site_gen/`, `/docs/`)**: Added a generated, responsive documentation site with searchable guides and Rust symbols, line-addressable source pages, interactive architecture flows, and the shared SVG atlas. The server image builds the site from repository sources and serves it alongside the product landing page.
+
 ---
 
 ## [0.29.0] - 2026-12-14

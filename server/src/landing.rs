@@ -281,7 +281,7 @@ pub const LANDING_PAGE_HTML: &str = r####"<!doctype html>
         <span>HyprPilot</span>
       </a>
       <div class="nav-links" id="nav-links">
-        <a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#get-started">Get started</a><a href="#contribute">Contribute</a>
+        <a href="#features">Features</a><a href="/docs/">Documentation</a><a href="#privacy">Privacy</a><a href="#get-started">Get started</a><a href="#contribute">Contribute</a>
       </div>
       <div class="nav-actions">
         <a class="button" href="https://github.com/noorulislam770/hyprpilot" target="_blank" rel="noreferrer">GitHub <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7 4h9v9M15.5 4.5 6 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></a>
@@ -413,7 +413,7 @@ pub const LANDING_PAGE_HTML: &str = r####"<!doctype html>
   </main>
 
   <footer class="footer">
-    <div class="footer-inner wrap"><a class="brand" href="#"><span class="brand-mark" aria-hidden="true">✦</span><span>HyprPilot</span></a><span>Open source, built for your own workflow.</span><div class="footer-links"><a href="https://github.com/noorulislam770/hyprpilot">GitHub</a><a href="https://github.com/noorulislam770/hyprpilot/releases">Releases</a><a href="https://github.com/noorulislam770/hyprpilot/issues">Issues</a><a href="/admin">Admin</a></div></div>
+    <div class="footer-inner wrap"><a class="brand" href="#"><span class="brand-mark" aria-hidden="true">✦</span><span>HyprPilot</span></a><span>Open source, built for your own workflow.</span><div class="footer-links"><a href="/docs/">Documentation</a><a href="https://github.com/noorulislam770/hyprpilot">GitHub</a><a href="https://github.com/noorulislam770/hyprpilot/releases">Releases</a><a href="https://github.com/noorulislam770/hyprpilot/issues">Issues</a><a href="/admin">Admin</a></div></div>
   </footer>
   <script>
     (() => {

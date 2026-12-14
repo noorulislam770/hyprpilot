@@ -44,7 +44,7 @@
     {
       "id": "NFR-06",
       "category": "Privacy & Cloud Telemetry",
-      "target": "Strict opt-in (default off); zero PII/prompts/paths/keys transmitted",
+      "target": "Enabled by default with a user-controlled opt-out; zero PII/prompts/paths/keys transmitted",
       "mechanism": "UUIDv4 install_id, allowlisted event/dimension schema_version=1, in-memory IP rate limiter, UTC-day rolled-up server counters"
     }
   ],
@@ -54,7 +54,7 @@
       "title": "Shared Multi-Chat Session Daemon (hyprpilotd)",
       "status": "Accepted",
       "context": "Running GTK4 GUI, Ratatui TUI, and instant toggle hotkeys independently would fork SQLite writes, lose streaming state when closing a window, and duplicate provider connections.",
-      "decision": "Centralize SQLite WAL persistence, configuration state, AI SSE streaming tasks, web tools, agent orchestration, and opt-in telemetry inside hyprpilotd over local IPC.",
+      "decision": "Centralize SQLite WAL persistence, configuration state, AI SSE streaming tasks, web tools, agent orchestration, and user-controllable anonymous telemetry inside hyprpilotd over local IPC.",
       "consequences": "GUI and TUI act as thin reactive viewports receiving live push events; streams continue running cleanly when a frontend detaches or switches chats."
     },
     {
@@ -91,11 +91,11 @@
     },
     {
       "id": "ADR-006",
-      "title": "Zero-Knowledge End-to-End Encrypted Cloud Sync (Phase 2 Blueprint)",
-      "status": "Proposed",
+      "title": "Zero-Knowledge End-to-End Encrypted Cloud Sync",
+      "status": "Accepted",
       "context": "Users running HyprPilot across Linux desktops, Windows laptops, and macOS machines want optional conversation/settings synchronization without trusting cloud operators with prompts.",
-      "decision": "Combine OAuth 2.0 PKCE Device Authorization Flow with client-side Argon2id key derivation and per-record AES-256-GCM encryption + Lamport conflict resolution.",
-      "consequences": "Zero-knowledge server ciphertext storage (`sync_records`), headless-friendly TUI login flow, and conflict-safe branch preservation on concurrent edits."
+      "decision": "Use local PBKDF2-HMAC-SHA256 key derivation and per-record AES-256-GCM encryption with Lamport conflict handling; the server stores encrypted records without access to their contents.",
+      "consequences": "Zero-knowledge server ciphertext storage (`sync_records`), account access from GUI and TUI, and conflict-safe branch preservation on concurrent edits."
     }
   ],
   "platforms": [
@@ -166,12 +166,12 @@
     {
       "layer": "Platform & Storage Layer",
       "module": "src/storage/*, src/platform/*, src/hyprland/*, src/telemetry.rs",
-      "responsibility": "SQLite WAL persistence (`history.db`), XDG/OS config & secret key handling, cross-platform UDS/Named Pipe IPC (`LocalListener`/`LocalStream`), and bounded opt-in telemetry ring buffer."
+      "responsibility": "SQLite WAL persistence (`history.db`), XDG/OS config & secret key handling, cross-platform UDS/Named Pipe IPC (`LocalListener`/`LocalStream`), and bounded user-controllable telemetry ring buffer."
     },
     {
       "layer": "Cloud Backend (Standalone Workspace)",
       "module": "server/src/* (`hyprpilot-telemetry-server`)",
-      "responsibility": "Axum 0.8 HTTP API (`/v1/health`, `/v1/telemetry/events`, `/v1/admin/summary`, `/admin`), allowlist validator (`schema_version=1`), per-IP token-bucket rate limiter, SQLite daily rollup engine, and future Phase 2 E2EE sync."
+      "responsibility": "Axum 0.8 HTTP API for product/docs pages, telemetry, admin, account auth, and encrypted sync; allowlist validation, per-IP token-bucket rate limiting, and SQLite rollups/ciphertext storage."
     }
   ],
   "ipc_groups": [
@@ -204,7 +204,7 @@
   "lld_schemas": {
     "desktop_sqlite": "PRAGMA foreign_keys = ON;\nPRAGMA journal_mode = WAL;\nPRAGMA busy_timeout = 5000;\n\nCREATE TABLE IF NOT EXISTS conversations (\n    id                     INTEGER PRIMARY KEY AUTOINCREMENT,\n    title                  TEXT NOT NULL,\n    provider_id            TEXT NOT NULL,\n    model                  TEXT NOT NULL,\n    created_at             TEXT NOT NULL,\n    updated_at             TEXT NOT NULL,\n    pinned                 INTEGER NOT NULL DEFAULT 0,\n    parent_conversation_id INTEGER\n);\n\nCREATE TABLE IF NOT EXISTS messages (\n    id              INTEGER PRIMARY KEY AUTOINCREMENT,\n    conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,\n    role            TEXT NOT NULL,\n    content         TEXT NOT NULL,\n    model           TEXT,\n    stats_json      TEXT,\n    created_at      TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, id);",
     "cloud_sqlite": "PRAGMA journal_mode = WAL;\nPRAGMA synchronous = NORMAL;\nPRAGMA busy_timeout = 5000;\n\nCREATE TABLE IF NOT EXISTS installations (\n    install_id     TEXT PRIMARY KEY,\n    first_seen_day TEXT NOT NULL,\n    last_seen_day  TEXT NOT NULL,\n    os             TEXT NOT NULL,\n    arch           TEXT NOT NULL,\n    app_version    TEXT NOT NULL,\n    frontend       TEXT NOT NULL\n);\n\nCREATE TABLE IF NOT EXISTS daily_rollups (\n    day         TEXT NOT NULL,\n    os          TEXT NOT NULL,\n    app_version TEXT NOT NULL,\n    event       TEXT NOT NULL,\n    dim_key     TEXT NOT NULL DEFAULT '',\n    count       INTEGER NOT NULL DEFAULT 0,\n    PRIMARY KEY (day, os, app_version, event, dim_key)\n);\nCREATE INDEX IF NOT EXISTS idx_installs_last_seen ON installations(last_seen_day);\nCREATE INDEX IF NOT EXISTS idx_rollups_day ON daily_rollups(day);",
-    "phase2_e2ee_sync": "-- Planned Phase 2 Zero-Knowledge Cross-Device Sync Tables\nCREATE TABLE users (\n    user_id        TEXT PRIMARY KEY,\n    oauth_provider TEXT NOT NULL,\n    oauth_subject  TEXT NOT NULL,\n    kdf_salt_b64   TEXT NOT NULL,\n    created_at_ms  INTEGER NOT NULL,\n    UNIQUE (oauth_provider, oauth_subject)\n);\n\nCREATE TABLE sync_records (\n    user_id        TEXT NOT NULL,\n    record_kind    TEXT NOT NULL,  -- 'conversation' | 'settings'\n    record_id      TEXT NOT NULL,  -- UUIDv7 stable across devices\n    lamport_ts     INTEGER NOT NULL,\n    ciphertext_b64 TEXT NOT NULL,  -- AES-256-GCM encrypted payload\n    nonce_b64      TEXT NOT NULL,  -- Random 96-bit nonce + AAD\n    deleted        INTEGER NOT NULL DEFAULT 0,\n    updated_at_ms  INTEGER NOT NULL,\n    PRIMARY KEY (user_id, record_kind, record_id)\n);\nCREATE INDEX idx_sync_cursor ON sync_records(user_id, lamport_ts);"
+    "phase2_e2ee_sync": "CREATE TABLE users (\n    user_id      TEXT PRIMARY KEY,\n    username     TEXT NOT NULL UNIQUE,\n    pw_salt_b64  TEXT NOT NULL,\n    pw_hash_b64  TEXT NOT NULL,\n    kdf_salt_b64 TEXT NOT NULL,\n    created_at_ms INTEGER NOT NULL\n);\n\nCREATE TABLE user_tokens (\n    token_sha256 TEXT PRIMARY KEY,\n    user_id      TEXT NOT NULL,\n    device_name  TEXT NOT NULL,\n    created_at_ms INTEGER NOT NULL,\n    expires_at_ms INTEGER NOT NULL\n);\n\nCREATE TABLE sync_records (\n    user_id        TEXT NOT NULL,\n    record_kind    TEXT NOT NULL,\n    record_id      TEXT NOT NULL,\n    lamport_ts     INTEGER NOT NULL,\n    ciphertext_b64 TEXT NOT NULL,\n    nonce_b64      TEXT NOT NULL,\n    deleted        INTEGER NOT NULL DEFAULT 0,\n    updated_at_ms  INTEGER NOT NULL,\n    PRIMARY KEY (user_id, record_kind, record_id)\n);\nCREATE INDEX idx_sync_cursor ON sync_records(user_id, lamport_ts);"
   },
   "agent_and_streaming": {
     "builtin_tools": [
@@ -224,6 +224,7 @@
   },
   "cloud_endpoints": [
     { "method": "GET", "path": "/", "auth": "Public", "phase": "Product Site", "purpose": "Responsive HyprPilot landing page with platform setup, release, privacy, and contribution information" },
+    { "method": "GET", "path": "/docs/", "auth": "Public", "phase": "Documentation", "purpose": "Searchable user and maintainer guides, interactive diagrams, and source references" },
     { "method": "GET", "path": "/v1/health", "auth": "Public", "phase": "Phase 1 (Live)", "purpose": "Liveness probe returning service name and supported schema_version (1)" },
     { "method": "POST", "path": "/v1/telemetry/events", "auth": "Rate-limited (IP in-mem)", "phase": "Phase 1 (Live)", "purpose": "Ingest up to 25 allowlisted anonymous events into installations + daily_rollups" },
     { "method": "GET", "path": "/v1/admin/summary?days=N", "auth": "Bearer HYPRPILOT_ADMIN_TOKEN", "phase": "Phase 1 (Live)", "purpose": "JSON aggregate counters by OS, version, frontend, events, updates, errors" },

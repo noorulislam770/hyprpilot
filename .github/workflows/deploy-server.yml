@@ -5,6 +5,16 @@ on:
     branches: [main]
     paths:
       - 'server/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'build.rs'
+      - 'docs/**'
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'Cargo.toml'
+      - '.ai/CONVENTIONS.md'
+      - 'scripts/gen_docs_site.py'
+      - '.dockerignore'
       - '.github/workflows/deploy-server.yml'
   workflow_dispatch:
 
@@ -24,6 +34,8 @@ jobs:
           workspaces: 'server -> server/target'
       - name: Run unit & integration tests
         run: cargo test --manifest-path server/Cargo.toml --locked
+      - name: Validate generated documentation portal
+        run: python3 docs/site_gen/gen_site.py --check
 
   deploy:
     name: Deploy to Fly.io
@@ -34,7 +46,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: superfly/flyctl-actions/setup-flyctl@master
       - name: Deploy server to Fly.io
-        working-directory: server
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: flyctl deploy --app hyprpilot-telemetry --ha=false --remote-only
+        run: flyctl deploy --config server/fly.toml --dockerfile server/Dockerfile --app hyprpilot-telemetry --ha=false --remote-only .

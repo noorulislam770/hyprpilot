@@ -1,5 +1,8 @@
 /target/
 /dist/
+/docs/site/
+__pycache__/
+*.py[cod]
 **/*.rs.bk
 *.db
 *.db-shm

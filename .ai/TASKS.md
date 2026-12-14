@@ -1,6 +1,7 @@
 # Active Tasks & Roadmap
 
 ## Current Status (`v0.29.0` released)
+- [x] **Public Documentation Portal**: Added searchable user/maintainer docs, linked Rust source references, interactive diagrams, and `/docs/` static serving from the telemetry server image.
 - [x] **Cycle 1–3 Fixes** committed (`5cc8e28`) across backend daemon, TUI, Markdown, and GTK4 GUI
 - [x] **Maintainer Docs** verified (`./scripts/docs.sh check`)
 - [x] **Live QA** verified (`--self-test`, live PTY `hyprpilot-tui`, multi-client `hyprpilotd` probe)
