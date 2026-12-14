@@ -10,6 +10,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - **Public documentation portal (`docs/site_gen/`, `/docs/`)**: Added a generated, responsive documentation site with searchable guides and Rust symbols, line-addressable source pages, interactive architecture flows, and the shared SVG atlas. The server image builds the site from repository sources and serves it alongside the product landing page.
+- **Ubuntu 22.04 support (TUI edition)**: Ubuntu 22.04's GTK 4.6 and libadwaita 1.1 are too old for the GUI (it needs GTK 4.14 and libadwaita 1.5). Ubuntu 22.04 now gets the TUI, daemon and toggle, built on a 22.04 runner against glibc 2.35. New release assets `hyprpilot-linux-x86_64-tui.tar.gz` and `hyprpilot-tui_<ver>_amd64.deb`. The `.deb` conflicts with and replaces `hyprpilot`. A new `ubuntu-2204-tui` CI job covers it.
+- **`scripts/build-deb.sh --tui-only`**: Packages the `--no-default-features` build as `hyprpilot-tui`. It depends only on `libc6 (>= 2.35)` and installs no GUI desktop entry.
+- **Installer `--tui-only`** (`scripts/install-linux.sh`): Chosen automatically when glibc is older than 2.39, or when the downloaded binaries fail to start. Before installing any binary, the installer runs it with `--version`, so a GUI that cannot load is skipped instead of being installed broken. On GNOME it warns when Super+Space is already used to switch input sources. It prints the command to free the shortcut and leaves the setting unchanged.
+
+### Fixed
+- **`hyprpilot-toggle` with no working GUI** (`src/hyprland/mod.rs`): The GUI shortcut opens the TUI when `hyprpilot` is missing or fails to load. Before, the shortcut silently did nothing on TUI-only installs and on systems with a GUI built for a newer distro. New `gui_binary_available()` checks a sibling binary or `PATH`, then runs it with `--version`.
+- **The full `.deb` installed on systems that cannot run it**: It now requires `libc6 (>= 2.39)`, `libgtk-4-1 (>= 4.14)` and `libadwaita-1-0 (>= 1.5)`, so apt refuses it on Ubuntu 22.04.
+- **Installer exited with status 1 after a successful local-bundle install**: The `EXIT` trap's `[[ … ]] && rm` returned the exit status.
+- **Installer summary always said "Skipped (--no-keys)"**: The shortcut note was set inside `run_step`'s subshell and lost. The desktop is now detected before that step runs.
 
 ---
 

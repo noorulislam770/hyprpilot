@@ -99,6 +99,43 @@ jobs:
           name: assets-ubuntu
           path: dist/assets/*.deb
 
+  build-ubuntu-2204-tui:
+    name: Build Ubuntu 22.04 TUI-only (glibc 2.35, amd64)
+    needs: meta
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --no-default-features
+      - run: cargo build --release --locked --no-default-features --bins
+      - name: Stage TUI-only tarball & .deb
+        run: |
+          TAG="${{ needs.meta.outputs.tag }}"
+          ARCH="$(uname -m)"
+          PKG_DIR="dist/hyprpilot-${TAG}-linux-${ARCH}-tui"
+          mkdir -p "$PKG_DIR" dist/assets
+          for bin in hyprpilot-tui hyprpilot-toggle hyprpilotd; do
+            install -Dm755 "target/release/${bin}" "${PKG_DIR}/${bin}"
+          done
+          cp -f README.md CHANGELOG.md docs/GETTING_STARTED.html docs/GETTING_STARTED.txt "$PKG_DIR/"
+          install -Dm755 scripts/install-linux.sh "$PKG_DIR/install.sh"
+          install -Dm644 assets/dev.noor.HyprPilot.svg "$PKG_DIR/dev.noor.HyprPilot.svg"
+          tar -C dist -czf "dist/assets/hyprpilot-${TAG}-linux-${ARCH}-tui.tar.gz" "hyprpilot-${TAG}-linux-${ARCH}-tui"
+          cp -f "dist/assets/hyprpilot-${TAG}-linux-${ARCH}-tui.tar.gz" "dist/assets/hyprpilot-linux-${ARCH}-tui.tar.gz"
+          ./scripts/build-deb.sh --tui-only target/release dist/assets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assets-ubuntu-2204-tui
+          path: |
+            dist/assets/*.tar.gz
+            dist/assets/*.deb
+
   build-macos:
     name: Build macOS Apple Silicon (aarch64)
     needs: meta
@@ -175,7 +212,7 @@ jobs:
 
   publish-release:
     name: Publish Multi-Platform GitHub Release
-    needs: [meta, build-arch, build-ubuntu, build-macos, build-windows]
+    needs: [meta, build-arch, build-ubuntu, build-ubuntu-2204-tui, build-macos, build-windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

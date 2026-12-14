@@ -2,10 +2,10 @@
 
 This index is automatically generated from the live Rust source tree (`scripts/gen_code_index.py`) every time `./scripts/docs.sh` builds or checks documentation.
 
-- **Total Files Indexed**: 26 (`29854` lines of Rust)
+- **Total Files Indexed**: 26 (`29915` lines of Rust)
 - **Data Types / Enums / Constants**: 127
-- **Production Functions & Methods**: 485
-- **Automated Tests**: 72
+- **Production Functions & Methods**: 488
+- **Automated Tests**: 73
 
 ## Subsystem Code Reference Chapters
 
@@ -59,7 +59,7 @@ This index is automatically generated from the live Rust source tree (`scripts/g
 | [`src/storage/mod.rs`](../code_ref/storage_and_hyprland/index.html#file-src-storage-mod-rs) ([src](../../../src/hyprpilot/storage/mod.rs.html)) | 4 | 0 | 0 | 0 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
 | [`src/storage/config.rs`](../code_ref/storage_and_hyprland/index.html#file-src-storage-config-rs) ([src](../../../src/hyprpilot/storage/config.rs.html)) | 749 | 15 | 32 | 3 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
 | [`src/storage/db.rs`](../code_ref/storage_and_hyprland/index.html#file-src-storage-db-rs) ([src](../../../src/hyprpilot/storage/db.rs.html)) | 760 | 5 | 25 | 3 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
-| [`src/hyprland/mod.rs`](../code_ref/storage_and_hyprland/index.html#file-src-hyprland-mod-rs) ([src](../../../src/hyprpilot/hyprland/mod.rs.html)) | 875 | 6 | 43 | 5 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
+| [`src/hyprland/mod.rs`](../code_ref/storage_and_hyprland/index.html#file-src-hyprland-mod-rs) ([src](../../../src/hyprpilot/hyprland/mod.rs.html)) | 936 | 6 | 46 | 6 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
 | [`src/bin/hyprpilot-toggle.rs`](../code_ref/storage_and_hyprland/index.html#file-src-bin-hyprpilot-toggle-rs) ([src](../../../src/hyprpilot_toggle/hyprpilot-toggle.rs.html)) | 29 | 0 | 1 | 0 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
 | [`tests/behavior_integration.rs`](../code_ref/storage_and_hyprland/index.html#file-tests-behavior_integration-rs) ([src](../../../src/hyprpilot_tests/behavior_integration.rs.html)) | 314 | 0 | 2 | 5 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
 
@@ -85,9 +85,9 @@ This index is automatically generated from the live Rust source tree (`scripts/g
 | [`NativeChatPane::refresh_history`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2315) | `src/ui/native_chat.rs:2315` | 8 | 7 |
 | [`TuiClient::handle_normal_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2600) | `src/bin/hyprpilot-tui.rs:2600` | 13 | 1 |
 | [`spawn_stream_task`](../code_ref/daemon/index.html#fn-src-daemon-rs-spawn_stream_task-1938) | `src/daemon.rs:1938` | 12 | 2 |
+| [`toggle_tui_or_launch`](../code_ref/storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-toggle_tui_or_launch-386) | `src/hyprland/mod.rs:386` | 12 | 2 |
 | [`NativeChatPane::wire_signals`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1423) | `src/ui/native_chat.rs:1423` | 12 | 2 |
 | [`TuiClient::handle_insert_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2500) | `src/bin/hyprpilot-tui.rs:2500` | 11 | 2 |
-| [`toggle_tui_or_launch`](../code_ref/storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377) | `src/hyprland/mod.rs:377` | 12 | 1 |
 | [`NativeChatPane::handle_daemon_event`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3038) | `src/ui/native_chat.rs:3038` | 12 | 1 |
 | [`NativeChatPane::append_rendered_message`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3433) | `src/ui/native_chat.rs:3433` | 10 | 3 |
 | [`run_gui_self_test`](../code_ref/gui/index.html#fn-src-ui-window-rs-run_gui_self_test-2206) | `src/ui/window.rs:2206` | 12 | 1 |

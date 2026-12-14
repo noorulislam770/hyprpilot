@@ -125,6 +125,12 @@ cd hyprpilot-*-linux-x86_64
       </div>
 
       <div class="card">
+        <h3>Ubuntu 22.04 (TUI only)</h3>
+        <pre><code>sudo apt install ./hyprpilot-tui_*_amd64.deb</code></pre>
+        <p class="subtitle">GTK 4.6 / libadwaita 1.1 are too old for the GUI, so this package ships the TUI, daemon and toggle; <kbd>Super+Space</kbd> and <kbd>Alt+Space</kbd> both open the TUI. <code>./install.sh</code> picks this edition automatically. GNOME uses <kbd>Super+Space</kbd> for input sources by default; the installer explains how to free it.</p>
+      </div>
+
+      <div class="card">
         <h3>macOS (Apple Silicon)</h3>
         <pre><code>brew install gtk4 libadwaita poppler
 tar -xzf hyprpilot-*-macos-aarch64.tar.gz

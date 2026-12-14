@@ -74,6 +74,7 @@ HyprPilot ships as **four binaries** that must sit together in the same director
   # For building from source, install the -dev packages:
   # sudo apt install -y build-essential pkg-config libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libsqlite3-dev
   ```
+- **Ubuntu 22.04 (TUI only)**: GTK 4.6 and libadwaita 1.1 are too old for the GUI (it needs GTK 4.14 and libadwaita 1.5), so 22.04 gets the **TUI + daemon + toggle** edition built against glibc 2.35. It needs no GTK packages; install `poppler-utils wl-clipboard xclip` for PDF previews and clipboard support. On this edition `hyprpilot-toggle` opens the TUI, so both Super+Space and Alt+Space work.
 - **macOS (Homebrew)**:
   ```bash
   brew install gtk4 libadwaita pkg-config poppler
@@ -93,6 +94,12 @@ HyprPilot ships as **four binaries** that must sit together in the same director
   curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot_${VERSION#v}_amd64.deb"
   sudo apt install "./hyprpilot_${VERSION#v}_amd64.deb"
   ```
+  This `.deb` requires Ubuntu 24.04+ / Debian 13+. On **Ubuntu 22.04** use the TUI-only package. It replaces a `hyprpilot` package that is already installed.
+  ```bash
+  curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot-tui_${VERSION#v}_amd64.deb"
+  sudo apt install "./hyprpilot-tui_${VERSION#v}_amd64.deb"
+  ```
+  Or download `hyprpilot-linux-x86_64-tui.tar.gz` and run `./install.sh`. The installer picks the TUI-only edition by itself whenever glibc is older than 2.39 (`--tui-only` forces it).
 - **Arch Linux (`x86_64`)**:
   ```bash
   VERSION=v0.29.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
@@ -125,6 +132,10 @@ cargo build --release --locked --no-default-features --bins
 To build a local `.deb` package on Linux:
 ```bash
 ./scripts/build-deb.sh target/release dist/
+
+# TUI-only package (Ubuntu 22.04): build with --no-default-features first
+cargo build --release --locked --no-default-features --bins
+./scripts/build-deb.sh --tui-only target/release dist/
 ```
 ```
 

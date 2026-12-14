@@ -41,4 +41,6 @@ See [`.ai/UX_CHECKLIST.md`](UX_CHECKLIST.md) for the active prioritized cross-pl
 ## Next
 - [x] **Daemon killed by a stale (pre-upgrade) GUI** → unforced `QuitDaemon` refused while the daemon is shared; spawned daemons reaped.
 - [x] **Cross-platform port (`feat/cross-platform`)**: `src/platform/` abstraction layer (IPC, process, fs, clipboard, desktop), optional `gui` & `web-portal` Cargo features, `libadwaita v1_5` for Ubuntu 24.04, `scripts/build-deb.sh`, pure-Rust SHA-256 cross-platform updater, desktop-aware Settings/toggle, and 4-OS GitHub Actions CI/Release matrix (verified 4/4 green on Arch, Ubuntu 24.04, macOS Apple Silicon, and Windows x86_64).
+- [x] **Ubuntu 22.04 TUI edition**: glibc-2.35 TUI/daemon/toggle build, `hyprpilot-tui` `.deb`, installer edition detection, and toggle falls back to the TUI.
+- [ ] Optional: GUI on Ubuntu 22.04 (GTK 4.6 / libadwaita 1.1), via a compatibility layer or a Flatpak build that bundles a newer GNOME runtime.
 - [x] Optional: TUI `:edit` picker UI (`Modal::EditPicker` when `:edit` is run without `N` on 2+ prompts); GUI branch indicator (`⑂`) in Recents.

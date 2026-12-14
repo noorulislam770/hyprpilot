@@ -14,6 +14,12 @@
       sudo apt install ./hyprpilot_*_amd64.deb
       (Or extract tarball and run `./install.sh` — auto-binds GNOME shortcuts.)
 
+  * Ubuntu 22.04 (TUI only — GTK 4.6 / libadwaita 1.1 are too old for the GUI):
+      sudo apt install ./hyprpilot-tui_*_amd64.deb
+      (Or run `./install.sh`, which picks the TUI-only edition automatically.
+       Super+Space and Alt+Space both open the TUI. GNOME uses Super+Space
+       for input sources by default; the installer explains how to free it.)
+
   * macOS (Apple Silicon):
       brew install gtk4 libadwaita poppler
       tar -xzf hyprpilot-*-macos-aarch64.tar.gz && cd hyprpilot-*-macos-aarch64

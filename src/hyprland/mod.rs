@@ -354,9 +354,18 @@ fn restore_geometry_for(class_id: &str, preferred_title: Option<&str>, geom_file
 pub fn toggle_or_launch() -> Result<()> {
     if !crate::platform::desktop::is_hyprland() {
         if !send_ipc_command("TOGGLE") {
+            if !gui_binary_available() {
+                // TUI-only installs (e.g. Ubuntu 22.04, whose GTK/libadwaita are too old
+                // for the GUI): the GUI shortcut opens the TUI instead of failing silently.
+                return toggle_tui_or_launch();
+            }
             launch_hyprpilot_detached()?;
         }
         return Ok(());
+    }
+
+    if !gui_binary_available() {
+        return toggle_tui_or_launch();
     }
 
     if find_hyprpilot_client()?.is_some() {
@@ -502,6 +511,42 @@ fn resolve_sibling_bin(name: &str) -> PathBuf {
         .and_then(|p| p.parent().map(|dir| dir.join(&bin_name)))
         .filter(|p| p.exists())
         .unwrap_or_else(|| PathBuf::from(bin_name))
+}
+
+/// Finds `name` next to the running executable, falling back to a `PATH` search.
+fn find_sibling_or_path(name: &str) -> Option<PathBuf> {
+    let bin_name = crate::platform::fs::binary_filename(name);
+    let sibling = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|dir| dir.join(&bin_name)))
+        .filter(|p| p.is_file());
+    sibling.or_else(|| {
+        let path = std::env::var_os("PATH")?;
+        find_in_dirs(std::env::split_paths(&path), &bin_name)
+    })
+}
+
+fn find_in_dirs(dirs: impl IntoIterator<Item = PathBuf>, bin_name: &str) -> Option<PathBuf> {
+    dirs.into_iter()
+        .filter(|d| !d.as_os_str().is_empty())
+        .map(|d| d.join(bin_name))
+        .find(|p| p.is_file())
+}
+
+/// `true` when the GTK GUI binary (`hyprpilot`) is installed **and loads** on this
+/// system. TUI-only builds (`--no-default-features`) ship without it, and a GUI built
+/// for a newer distro (e.g. the Ubuntu 24.04 `.deb` on 22.04) exits at load time with
+/// missing glibc/libadwaita symbols, so a bare existence check is not enough.
+pub fn gui_binary_available() -> bool {
+    find_sibling_or_path("hyprpilot").is_some_and(|bin| {
+        Command::new(bin)
+            .arg("--version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    })
 }
 
 fn launch_hyprpilot_detached() -> Result<()> {
@@ -799,6 +844,22 @@ fn ensure_line_in_file(path: &Path, line: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn find_in_dirs_skips_missing_and_empty_entries() {
+        let root = std::env::temp_dir().join(format!("hyprpilot-path-test-{}", std::process::id()));
+        let (empty, with_bin) = (root.join("empty"), root.join("bin"));
+        fs::create_dir_all(&empty).unwrap();
+        fs::create_dir_all(&with_bin).unwrap();
+        fs::write(with_bin.join("hyprpilot"), b"").unwrap();
+        // A directory with the binary's name must not count as the binary.
+        fs::create_dir_all(empty.join("hyprpilot-tui")).unwrap();
+
+        let dirs = || vec![PathBuf::new(), empty.clone(), with_bin.clone()];
+        assert_eq!(find_in_dirs(dirs(), "hyprpilot"), Some(with_bin.join("hyprpilot")));
+        assert_eq!(find_in_dirs(dirs(), "hyprpilot-tui"), None);
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn toggle_command_is_quoted_for_shell_lua_and_desktop() {
