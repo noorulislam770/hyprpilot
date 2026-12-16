@@ -1,13 +1,13 @@
 class Hyprpilot < Formula
   desc "Lightweight AI assistant (GTK4 GUI + Ratatui TUI + shared daemon)"
   homepage "https://github.com/noorulislam770/hyprpilot"
-  version "0.30.0"
+  version "0.31.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/noorulislam770/hyprpilot/releases/download/v0.30.0/hyprpilot-v0.30.0-macos-aarch64.tar.gz"
-      sha256 "f57e13483d6f9b49527ee052cf8571f65f86547e6dd2d9a55d61211885090c5b"
+      url "https://github.com/noorulislam770/hyprpilot/releases/download/v0.31.0/hyprpilot-v0.31.0-macos-aarch64.tar.gz"
+      sha256 "95f5375eff79180c28f9803462cba9d257ec7a42ce32db2d45ec3cefa229183f"
     end
   end
 
@@ -21,6 +21,6 @@ class Hyprpilot < Formula
   end
 
   test do
-    assert_match "0.30.0", shell_output("#{bin}/hyprpilot-tui --version")
+    assert_match "0.31.0", shell_output("#{bin}/hyprpilot-tui --version")
   end
 end
