@@ -1644,6 +1644,121 @@ menubutton.hypr-header-action > button:focus-visible,
   font-family: monospace;
   font-size: 12px;
   color: #182030;
+}
+
+.hypr-trace-graph {
+  background-color: #F1F8FC;
+  border: 1px solid rgba(27, 93, 140, 0.22);
+  border-left: 2px solid #1B5D8C;
+  border-radius: 12px;
+  box-shadow: 0 0 18px rgba(27, 93, 140, 0.05);
+  margin-top: 8px;
+  margin-bottom: 10px;
+}
+
+.hypr-trace-heading {
+  padding: 9px 12px 3px;
+}
+
+.hypr-trace-glyph,
+.hypr-trace-live {
+  color: #1B5D8C;
+}
+
+.hypr-trace-live {
+  animation: hyprpilot-dot-pulse 1.0s ease-in-out infinite;
+}
+
+.hypr-trace-title {
+  color: #1B5D8C;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+}
+
+.hypr-trace-state {
+  color: #5B677E;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.hypr-trace-toggle {
+  color: #1B5D8C;
+  font-size: 11px;
+  padding: 4px 8px;
+}
+
+.hypr-trace-subtitle {
+  color: #46546D;
+  font-size: 11px;
+}
+
+.hypr-trace-body {
+  background-color: rgba(224, 238, 248, 0.65);
+  border-top: 1px solid rgba(27, 93, 140, 0.14);
+  padding: 10px 12px;
+}
+
+.hypr-trace-step {
+  padding: 3px 0;
+}
+
+.hypr-trace-marker {
+  color: #1B5D8C;
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.hypr-trace-tool {
+  color: #182030;
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hypr-trace-status {
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 6px;
+}
+
+.hypr-trace-ok {
+  background-color: rgba(22, 107, 63, 0.10);
+  color: #166B3F;
+}
+
+.hypr-trace-warn {
+  background-color: rgba(180, 83, 9, 0.12);
+  color: #9A4A08;
+}
+
+.hypr-trace-failed {
+  background-color: rgba(142, 40, 30, 0.11);
+  color: #8E281E;
+}
+
+.hypr-trace-active {
+  background-color: rgba(27, 93, 140, 0.11);
+  color: #1B5D8C;
+}
+
+.hypr-trace-summary {
+  color: #46546D;
+  font-family: monospace;
+  font-size: 10px;
+}
+
+.hypr-trace-purpose {
+  color: #5B677E;
+  font-size: 10px;
+}
+
+.hypr-trace-connector {
+  color: #577D9A;
+  font-family: monospace;
+  font-size: 12px;
   background-color: rgba(24, 38, 66, 0.06);
   border: 1px solid rgba(24, 38, 66, 0.12);
   border-radius: 7px;

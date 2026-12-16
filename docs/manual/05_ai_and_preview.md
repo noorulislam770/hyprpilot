@@ -31,6 +31,10 @@ The shared HTTP client ([`build_http_client`](crate::ai::build_http_client)) use
 - **Agent routing**: Settings → General → Assistant Behavior can route Agent Mode requests to a selected local OpenAI-compatible profile. Only `http(s)` loopback endpoints (`localhost`, `127.0.0.0/8`, or `[::1]`) are accepted. Ordinary chat remains on the active provider; when local routing is enabled but the endpoint is invalid or unavailable, HyprPilot reports the error and does not fall back to a cloud provider. The feature is opt-in and defaults off.
 - **Document parsing**: The optional OCRia setting parses PDF and supported image attachments on the user's machine through LiteParse. Install `lit` (`cargo install liteparse`) and download the model once with `lit models pull ocria-nano`. HyprPilot runs `lit parse` with the OCRia backend, Markdown output, and a 10-page limit; the result is attached as text rather than sending the original image payload. Local extraction does not make the subsequent cloud reasoning request local; enable Agent routing separately to use a local chat model.
 
+### Live Tool Execution Graph
+
+Agent Mode and Web Search share a structured tool trace across the daemon, GTK GUI, and TUI. Each tool call reports its user-facing purpose and moves through preparation, approval/password wait, execution, and a terminal outcome. The GUI presents a compact expandable graph next to the existing per-tool output cards; the TUI shows the graph inline and `:trace` expands or compacts output details. Completed traces are stored with assistant replies so users can inspect them when reopening a conversation. Purpose labels describe the requested task and do not expose hidden chain-of-thought.
+
 ## Document Preview & Markdown Engines
 
 - **Format Classification ([`detect_preview_kind`](crate::preview::detect_preview_kind))**: Maps extensions to [`PreviewKind`](crate::preview::PreviewKind): `Html` (`html`/`htm`/`xhtml`), `Svg`, `Markdown` (`md`/`markdown`/`mdx`), `Pdf`, `Image` (`png`/`jpg`/`jpeg`/`webp`/`gif`/`bmp`/`ico`/`avif`), and `CodeOrText`.

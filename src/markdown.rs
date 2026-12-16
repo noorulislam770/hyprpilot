@@ -18,6 +18,15 @@ pub fn render_markdown_lines_cached(
     line_prefix: Option<Span<'static>>,
     max_width: usize,
 ) -> Vec<Line<'static>> {
+    render_markdown_lines_cached_with_options(input, line_prefix, max_width, false)
+}
+
+pub fn render_markdown_lines_cached_with_options(
+    input: &str,
+    line_prefix: Option<Span<'static>>,
+    max_width: usize,
+    compact_tool_cards: bool,
+) -> Vec<Line<'static>> {
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::hash::{Hash, Hasher};
@@ -29,11 +38,12 @@ pub fn render_markdown_lines_cached(
     input.hash(&mut h);
     line_prefix.as_ref().map(|p| p.content.to_string()).hash(&mut h);
     max_width.hash(&mut h);
+    compact_tool_cards.hash(&mut h);
     let key = h.finish();
     if let Some(hit) = MEMO.with(|m| m.borrow().get(&key).cloned()) {
         return hit;
     }
-    let lines = render_markdown_lines(input, line_prefix, max_width);
+    let lines = render_markdown_lines_with_options(input, line_prefix, max_width, compact_tool_cards);
     MEMO.with(|m| {
         let mut m = m.borrow_mut();
         if m.len() >= MAX_ENTRIES {
@@ -48,6 +58,15 @@ pub fn render_markdown_lines(
     input: &str,
     line_prefix: Option<Span<'static>>,
     max_width: usize,
+) -> Vec<Line<'static>> {
+    render_markdown_lines_with_options(input, line_prefix, max_width, false)
+}
+
+pub fn render_markdown_lines_with_options(
+    input: &str,
+    line_prefix: Option<Span<'static>>,
+    max_width: usize,
+    compact_tool_cards: bool,
 ) -> Vec<Line<'static>> {
     let opts_all = {
         let mut opts = Options::empty();
@@ -80,12 +99,13 @@ pub fn render_markdown_lines(
         cur_cell: String::new(),
         in_table_head: false,
         link_url: None,
+        compact_tool_cards,
     };
 
     let mut i = 0;
     while i < events.len() {
         if let Some((card, next_i)) = try_consume_tool_card(&events, i) {
-            r.emit_tool_card(&card);
+            r.emit_tool_card(&card, compact_tool_cards);
             i = next_i;
             continue;
         }
@@ -357,6 +377,7 @@ struct Renderer {
     cur_cell: String,
     in_table_head: bool,
     link_url: Option<String>,
+    compact_tool_cards: bool,
 }
 
 impl Renderer {
@@ -446,14 +467,16 @@ impl Renderer {
                     CodeBlockKind::Indented => String::new(),
                 };
                 self.code_lang = lang.to_ascii_lowercase();
-                let label = if lang.is_empty() { "code" } else { lang.as_str() };
-                self.emit_line(vec![Span::styled(
-                    format!(" {label} "),
-                    Style::default()
-                        .bg(Color::Rgb(34, 46, 66))
-                        .fg(Color::Rgb(130, 195, 240))
-                        .add_modifier(Modifier::BOLD),
-                )]);
+                if self.code_lang != "hyprpilot-trace" {
+                    let label = if lang.is_empty() { "code" } else { lang.as_str() };
+                    self.emit_line(vec![Span::styled(
+                        format!(" {label} "),
+                        Style::default()
+                            .bg(Color::Rgb(34, 46, 66))
+                            .fg(Color::Rgb(130, 195, 240))
+                            .add_modifier(Modifier::BOLD),
+                    )]);
+                }
             }
             Tag::List(start) => {
                 self.flush_line();
@@ -536,10 +559,29 @@ impl Renderer {
             }
             TagEnd::CodeBlock => {
                 let code = std::mem::take(&mut self.code_buf);
-                for line in code.lines() {
-                    self.emit_code_line(line);
+                if self.code_lang == "hyprpilot-trace" {
+                    if let Ok(nodes) =
+                        serde_json::from_str::<Vec<crate::agent::ToolTraceNode>>(&code)
+                    {
+                        if !nodes.is_empty() {
+                            self.emit_tool_trace(&nodes, self.compact_tool_cards);
+                        } else {
+                            for line in code.lines() {
+                                self.emit_code_line(line);
+                            }
+                        }
+                    } else {
+                        for line in code.lines() {
+                            self.emit_code_line(line);
+                        }
+                    }
+                } else {
+                    for line in code.lines() {
+                        self.emit_code_line(line);
+                    }
                 }
                 self.in_code_block = false;
+                self.code_lang.clear();
                 self.emit_blank();
             }
             TagEnd::List(_) => {
@@ -697,7 +739,7 @@ impl Renderer {
         }
     }
 
-    fn emit_tool_card(&mut self, card: &ParsedToolCard) {
+    fn emit_tool_card(&mut self, card: &ParsedToolCard, compact: bool) {
         self.flush_line();
         let dot_color = match card.status {
             ToolStatusKind::Ok => Color::Rgb(118, 208, 152),
@@ -726,6 +768,19 @@ impl Renderer {
         self.emit_line(header_spans);
 
         let conn_style = Style::default().fg(Color::Rgb(82, 96, 128));
+        if compact {
+            self.emit_line(vec![
+                Span::styled("└ ", conn_style),
+                Span::styled(
+                    "Output compacted · use :trace to inspect",
+                    Style::default()
+                        .fg(Color::Rgb(124, 138, 162))
+                        .add_modifier(Modifier::ITALIC),
+                ),
+            ]);
+            self.emit_blank();
+            return;
+        }
         if card.no_output {
             self.emit_line(vec![
                 Span::styled("└ ", conn_style),
@@ -766,6 +821,73 @@ impl Renderer {
                         Span::styled(line.to_string(), text_style),
                     ]);
                 }
+            }
+        }
+        self.emit_blank();
+    }
+
+    fn emit_tool_trace(&mut self, nodes: &[crate::agent::ToolTraceNode], compact: bool) {
+        self.flush_line();
+        self.emit_line(vec![
+            Span::styled("✦ ", Style::default().fg(Color::Rgb(105, 190, 225))),
+            Span::styled(
+                format!(
+                    "EXECUTION GRAPH  ·  {} STEP{}",
+                    nodes.len(),
+                    if nodes.len() == 1 { "" } else { "S" }
+                ),
+                Style::default()
+                    .fg(Color::Rgb(105, 190, 225))
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                if compact {
+                    "  :trace to inspect"
+                } else {
+                    "  ·  decision path"
+                },
+                Style::default().fg(Color::Rgb(124, 138, 162)),
+            ),
+        ]);
+        let connector = Style::default().fg(Color::Rgb(82, 110, 150));
+        for (index, node) in nodes.iter().enumerate() {
+            let status_color = match node.status.as_str() {
+                "ok" => Color::Rgb(118, 208, 152),
+                "blocked" | "rejected" | "timed_out" | "timeout" => Color::Rgb(232, 186, 98),
+                "error" | "failed" | "stopped" | "cancelled" => Color::Rgb(244, 168, 142),
+                "preparing" | "running" | "awaiting_approval" | "awaiting_password" => {
+                    Color::Rgb(105, 190, 225)
+                }
+                _ => Color::Rgb(140, 152, 174),
+            };
+            let status = node.status.replace('_', " ").to_ascii_uppercase();
+            self.emit_line(vec![
+                Span::styled(if index + 1 == nodes.len() { "└ " } else { "├ " }, connector),
+                Span::styled(
+                    format!("{:02} ", node.step),
+                    Style::default().fg(Color::Rgb(130, 195, 240)),
+                ),
+                Span::styled(
+                    format!("{} ", node.tool),
+                    Style::default()
+                        .fg(Color::Rgb(236, 240, 246))
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled("· ", Style::default().fg(Color::Rgb(124, 138, 162))),
+                Span::styled(
+                    node.purpose.clone(),
+                    Style::default().fg(Color::Rgb(220, 227, 238)),
+                ),
+                Span::styled(format!("  [{status}]"), Style::default().fg(status_color)),
+            ]);
+            if !compact {
+                self.emit_line(vec![
+                    Span::styled(if index + 1 == nodes.len() { "   " } else { "│  " }, connector),
+                    Span::styled(
+                        node.summary.clone(),
+                        Style::default().fg(Color::Rgb(168, 180, 198)),
+                    ),
+                ]);
             }
         }
         self.emit_blank();
@@ -1029,5 +1151,46 @@ mod tests {
         // Bold inside H2 keeps H2 sky color
         let h2_line = &lines[0];
         assert_eq!(h2_line.spans[0].style.fg, Some(Color::Rgb(105, 190, 225)));
+    }
+
+    #[test]
+    fn renders_execution_graph_and_compacts_tool_output_on_demand() {
+        let nodes = vec![crate::agent::ToolTraceNode {
+            step: 1,
+            tool: "run_shell".into(),
+            summary: "ls -la".into(),
+            purpose: "Inspect the current directory".into(),
+            status: "ok".into(),
+        }];
+        let trace = crate::agent::format_tool_trace_block(&nodes).unwrap();
+        let card = crate::agent::format_tool_card_markdown(
+            &crate::agent::ToolCall {
+                tool: "run_shell".into(),
+                args: serde_json::json!({"command": "ls -la"}),
+                purpose: Some("Inspect the current directory".into()),
+            },
+            "ok",
+            "file-a\nfile-b",
+        );
+        let md = format!("{trace}{card}");
+        let compact = render_markdown_lines_with_options(&md, None, 100, true);
+        let compact_text: String = compact
+            .iter()
+            .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(compact_text.contains("EXECUTION GRAPH"));
+        assert!(compact_text.contains("Inspect the current directory"));
+        assert!(compact_text.contains("Output compacted"));
+        assert!(!compact_text.contains("file-a"));
+
+        let expanded = render_markdown_lines_with_options(&md, None, 100, false);
+        let expanded_text: String = expanded
+            .iter()
+            .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(expanded_text.contains("ls -la"));
+        assert!(expanded_text.contains("file-a"));
     }
 }

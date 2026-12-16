@@ -36,7 +36,7 @@ The desktop GUI (`hyprpilot`, built from `src/main.rs` and [`crate::ui`]) is a p
   - New chat: up to 3 recent chats (`hypr-welcome-recent`) above the time-of-day greeting, the composer re-parented into the centered welcome slot, and suggestion chips (inside a vertical `ScrolledWindow`). Once a thread is shown, `connect_visible_child_name_notify` moves the composer to the bottom dock.
   - User turns: right-aligned bubbles (`.hypr-user-bubble`) with hover actions: Copy, and **Edit**. Edit loads the prompt into the composer and arms branch mode (`set_branch_target`), shown by the `.hypr-edit-banner` above the composer ("Send starts a new branch; the original chat is kept", with Cancel). Send then issues `DaemonCmd::BranchFrom` with the number of messages before that prompt; switching chats clears the mode.
   - Assistant turns: unboxed reading text under an avatar + name + model chip row, with an action bar (Copy, Regenerate on the newest reply only, response stats). `demote_previous_latest_reply` hides older Regenerate buttons.
-  - Streaming: animated "Thinking" dots until the first token. Markdown is then re-rendered live into the reply (`schedule_live_render`, throttled to ~90 ms, 300 ms past 12k chars); a hidden anchor label marks the card for `StreamFinished`.
+  - Streaming: animated "Thinking" dots until the first token. Markdown is then re-rendered live into the reply (`schedule_live_render`, throttled to ~90 ms, 300 ms past 12k chars); a hidden anchor label marks the card for `StreamFinished`. Agent and web tool calls appear in a compact live execution graph with purpose and lifecycle status; completed graphs expand to show every step alongside the existing collapsible output cards.
   - A floating "jump to latest" button appears when scrolled more than 160 px above the bottom.
   - The thread and composer column width is proportional (`thread_column_width`): 84% of the chat viewport, clamped to 760–1200 px. It updates from the scroller's horizontal adjustment `changed` signal, with no tick callback.
   - A `Request failed` status is not repeated above the composer when the thread already shows the error card.
@@ -49,7 +49,7 @@ The desktop GUI (`hyprpilot`, built from `src/main.rs` and [`crate::ui`]) is a p
 
 ## Markdown Widget Renderer ([`crate::ui::markdown_gtk`])
 
-[`parse_markdown_blocks`](crate::ui::markdown_gtk::parse_markdown_blocks) converts `pulldown-cmark` events into structured [`MdBlock`](crate::ui::markdown_gtk::MdBlock) items (`Heading`, `Paragraph`, `ListItem`, `Quote`, `Code`, `Table`, `Rule`):
+[`parse_markdown_blocks`](crate::ui::markdown_gtk::parse_markdown_blocks) converts `pulldown-cmark` events into structured [`MdBlock`](crate::ui::markdown_gtk::MdBlock) items (`Heading`, `Paragraph`, `ListItem`, `Quote`, `Code`, `ToolTraceGraph`, `Table`, `Rule`):
 - Inline spans (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `[links](url)`) are escaped for Pango markup (`escape_pango`).
 - Code blocks render inside `.code-card` containers with a language label and a Copy button (`wl-copy` + GDK clipboard) that briefly shows a check mark.
 - Fences in `html`, `htm`, `svg`, `md`, or `markdown` become **inline artifact cards** (`build_artifact_card`) when an expand callback is supplied. Each card has a Preview / Code segmented switch, Copy, and Expand (opens the viewer sheet).

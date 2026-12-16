@@ -116,6 +116,7 @@ struct ChatState {
     pending_attachments: Vec<crate::attachments::Attachment>,
     attach_chips_box: gtk4::FlowBox,
     live_text: String,
+    tool_trace: Vec<crate::agent::ToolTraceNode>,
     live_label: Option<gtk4::Label>,
     /// A throttled live Markdown render of the streaming reply is already scheduled.
     live_render_pending: bool,
@@ -968,6 +969,7 @@ impl NativeChatPane {
             pending_attachments: Vec::new(),
             attach_chips_box,
             live_text: String::new(),
+            tool_trace: Vec::new(),
             live_label: None,
             live_render_pending: false,
             syncing: false,
@@ -2737,6 +2739,7 @@ impl NativeChatPane {
             streaming: false,
             streaming_model: None,
             streaming_reply: String::new(),
+            tool_trace: Vec::new(),
         })
     }
 
@@ -3004,6 +3007,7 @@ impl NativeChatPane {
             st.messages = cv.messages.clone();
             st.current_streaming = cv.streaming;
             st.live_text = cv.streaming_reply.clone();
+            st.tool_trace = cv.tool_trace.clone();
             st.live_label = None;
             clear_box(&st.msg_box);
             if cv.conversation_id.is_none() && cv.messages.is_empty() && !cv.streaming {
@@ -3149,6 +3153,7 @@ impl NativeChatPane {
                         st.active_conversation_id = Some(conversation_id);
                         st.current_streaming = true;
                         st.live_text.clear();
+                        st.tool_trace.clear();
                         st.content_stack.set_visible_child_name("thread");
                         if regenerate {
                             if st.messages.last().is_some_and(|m| m.role == "assistant") {
@@ -3203,6 +3208,29 @@ impl NativeChatPane {
                     self.schedule_live_render();
                 }
             }
+            DaemonEvent::ToolTraceUpdated {
+                conversation_id,
+                node,
+            } => {
+                let updated = {
+                    let mut st = self.state.borrow_mut();
+                    if st.active_conversation_id == Some(conversation_id) {
+                        if let Some(existing) =
+                            st.tool_trace.iter_mut().find(|item| item.step == node.step)
+                        {
+                            *existing = node;
+                        } else {
+                            st.tool_trace.push(node);
+                        }
+                        st.current_streaming
+                    } else {
+                        false
+                    }
+                };
+                if updated {
+                    self.schedule_live_render();
+                }
+            }
             DaemonEvent::StreamFinished {
                 conversation_id,
                 model,
@@ -3210,17 +3238,19 @@ impl NativeChatPane {
                 stats,
                 error,
             } => {
-                let (was_viewing, old_lbl) = {
+                let (was_viewing, old_lbl, completed_trace) = {
                     let mut st = self.state.borrow_mut();
                     st.active_streams
                         .retain(|s| s.conversation_id != conversation_id);
                     let viewing = st.active_conversation_id == Some(conversation_id);
                     if viewing {
+                        let completed_trace = st.tool_trace.clone();
                         st.current_streaming = false;
                         st.live_text.clear();
-                        (true, st.live_label.take())
+                        st.tool_trace.clear();
+                        (true, st.live_label.take(), completed_trace)
                     } else {
-                        (false, None)
+                        (false, None, Vec::new())
                     }
                 };
                 if was_viewing {
@@ -3230,7 +3260,20 @@ impl NativeChatPane {
                         }
                     }
                     if error.is_some() {
-                        self.append_error_bubble(&final_text);
+                        self.append_error_bubble(&crate::agent::strip_tool_trace_blocks(
+                            &final_text,
+                        ));
+                        if let Some(trace) = crate::agent::format_tool_trace_block(&completed_trace)
+                        {
+                            self.append_rendered_message(
+                                "assistant",
+                                &trace,
+                                Some(&model),
+                                None,
+                                false,
+                                None,
+                            );
+                        }
                     } else if final_text.trim().is_empty() {
                         // Stopped before the first token: no reply card.
                     } else {
@@ -3346,14 +3389,18 @@ impl NativeChatPane {
     }
 
     fn render_live_now(&self) {
-        let (anchor, text) = {
+        let (anchor, text, trace) = {
             let mut st = self.state.borrow_mut();
             st.live_render_pending = false;
-            (st.live_label.clone(), st.live_text.clone())
+            (
+                st.live_label.clone(),
+                st.live_text.clone(),
+                st.tool_trace.clone(),
+            )
         };
         let Some(anchor) = anchor else { return };
         if let Some(thinking) = anchor.prev_sibling() {
-            if thinking.is_visible() && !text.is_empty() {
+            if thinking.is_visible() && (!text.is_empty() || !trace.is_empty()) {
                 thinking.set_visible(false);
             }
         }
@@ -3367,14 +3414,17 @@ impl NativeChatPane {
             live_md.remove(&child);
         }
         // Artifacts stay as plain code cards until the reply is complete.
-        render_markdown_widgets_with_preview(&live_md, &text, None, false);
+        let display_text = crate::agent::format_tool_trace_block(&trace)
+            .map(|block| format!("{text}{block}"))
+            .unwrap_or_else(|| text.clone());
+        render_markdown_widgets_with_preview(&live_md, &display_text, None, false);
         if !text.is_empty() {
             let cursor = gtk4::Label::new(Some("▍"));
             cursor.add_css_class("hypr-stream-cursor");
             cursor.set_halign(gtk4::Align::Start);
             live_md.append(&cursor);
         }
-        live_md.set_visible(!text.is_empty());
+        live_md.set_visible(!display_text.is_empty());
         self.scroll_to_bottom_if_following();
     }
 
@@ -3545,7 +3595,8 @@ impl NativeChatPane {
 
         let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
         actions.add_css_class("hypr-msg-actions");
-        actions.append(&copy_button(content, "Copy reply", false));
+        let clean_content = crate::agent::strip_tool_trace_blocks(content);
+        actions.append(&copy_button(&clean_content, "Copy reply", false));
         if is_latest_reply {
             let regen = icon_action_button("hp-retry-symbolic", "Regenerate reply");
             regen.add_css_class("hypr-regen-btn");

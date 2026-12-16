@@ -9,8 +9,8 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 | [`src/main.rs`](#file-src-main-rs) ([src](../../../../src/hyprpilot_bin/main.rs.html)) | 216 | 0 | 2 | 0 |
 | [`src/ui/mod.rs`](#file-src-ui-mod-rs) ([src](../../../../src/hyprpilot/ui/mod.rs.html)) | 269 | 5 | 11 | 2 |
 | [`src/ui/window.rs`](#file-src-ui-window-rs) ([src](../../../../src/hyprpilot/ui/window.rs.html)) | 2405 | 1 | 18 | 0 |
-| [`src/ui/native_chat.rs`](#file-src-ui-native_chat-rs) ([src](../../../../src/hyprpilot/ui/native_chat.rs.html)) | 3748 | 4 | 86 | 5 |
-| [`src/ui/markdown_gtk.rs`](#file-src-ui-markdown_gtk-rs) ([src](../../../../src/hyprpilot/ui/markdown_gtk.rs.html)) | 1302 | 5 | 21 | 3 |
+| [`src/ui/native_chat.rs`](#file-src-ui-native_chat-rs) ([src](../../../../src/hyprpilot/ui/native_chat.rs.html)) | 3799 | 4 | 86 | 5 |
+| [`src/ui/markdown_gtk.rs`](#file-src-ui-markdown_gtk-rs) ([src](../../../../src/hyprpilot/ui/markdown_gtk.rs.html)) | 1456 | 5 | 22 | 4 |
 | [`src/ui/preview.rs`](#file-src-ui-preview-rs) ([src](../../../../src/hyprpilot/ui/preview.rs.html)) | 978 | 3 | 24 | 0 |
 | [`src/ui/web_portal.rs`](#file-src-ui-web_portal-rs) ([src](../../../../src/hyprpilot/ui/web_portal.rs.html)) | 910 | 3 | 10 | 0 |
 | [`src/ui/settings.rs`](#file-src-ui-settings-rs) ([src](../../../../src/hyprpilot/ui/settings.rs.html)) | 2249 | 3 | 13 | 1 |
@@ -30,7 +30,7 @@ fn main() -> Result<()>
 ```
 
 - **What it does**: Executes `main`; calls `configure_windows_gtk_runtime`, `run_daemon`, `load_css`, `run_gui_self_test`.
-- **Calls**: [`configure_windows_gtk_runtime`](#fn-src-main-rs-configure_windows_gtk_runtime-132), [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-760), [`load_css`](#fn-src-ui-mod-rs-load_css-41), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-2356), [`send_ipc_command`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-send_ipc_command-258), [`restore_geometry_when_mapped`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-restore_geometry_when_mapped-294), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-495), [`sync_hyprland_config`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-sync_hyprland_config-690), [`toggle_or_launch`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-toggle_or_launch-354), [`hide_window`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-hide_window-284), [`build_main_window_with_preview`](#fn-src-ui-window-rs-build_main_window_with_preview-136)
+- **Calls**: [`configure_windows_gtk_runtime`](#fn-src-main-rs-configure_windows_gtk_runtime-132), [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-785), [`load_css`](#fn-src-ui-mod-rs-load_css-41), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-2356), [`send_ipc_command`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-send_ipc_command-258), [`restore_geometry_when_mapped`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-restore_geometry_when_mapped-294), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-495), [`sync_hyprland_config`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-sync_hyprland_config-690), [`toggle_or_launch`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-toggle_or_launch-354), [`hide_window`](../storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-hide_window-284), [`build_main_window_with_preview`](#fn-src-ui-window-rs-build_main_window_with_preview-136)
 - **Called by**: *entry point / closure / external*
 
 <a id="fn-src-main-rs-configure_windows_gtk_runtime-132"></a>
@@ -167,7 +167,7 @@ pub fn open_uri_external(uri: &str)
 
 - **What it does**: Opens `uri` in the user's default handler through GTK (portal-aware, no child process left to reap, works outside Hyprland/xdg-utils setups).
 - **Calls**: *none (leaf)*
-- **Called by**: [`open_html_in_browser`](#fn-src-ui-mod-rs-open_html_in_browser-237), [`show_onboarding_dialog`](#fn-src-ui-window-rs-show_onboarding_dialog-1786), [`show_bug_report_dialog`](#fn-src-ui-window-rs-show_bug_report_dialog-1894), [`show_whats_new_dialog`](#fn-src-ui-window-rs-show_whats_new_dialog-2255), [`sandboxed_preview_webview`](#fn-src-ui-markdown_gtk-rs-sandboxed_preview_webview-1084), [`PreviewPane::new`](#fn-src-ui-preview-rs-previewpane-new-83), [`PreviewPane::load_web_uri`](#fn-src-ui-preview-rs-previewpane-load_web_uri-881), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-76), [`WebPortalPane::rebuild_tabs`](#fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-550), [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-1101)
+- **Called by**: [`open_html_in_browser`](#fn-src-ui-mod-rs-open_html_in_browser-237), [`show_onboarding_dialog`](#fn-src-ui-window-rs-show_onboarding_dialog-1786), [`show_bug_report_dialog`](#fn-src-ui-window-rs-show_bug_report_dialog-1894), [`show_whats_new_dialog`](#fn-src-ui-window-rs-show_whats_new_dialog-2255), [`sandboxed_preview_webview`](#fn-src-ui-markdown_gtk-rs-sandboxed_preview_webview-1221), [`PreviewPane::new`](#fn-src-ui-preview-rs-previewpane-new-83), [`PreviewPane::load_web_uri`](#fn-src-ui-preview-rs-previewpane-load_web_uri-881), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-76), [`WebPortalPane::rebuild_tabs`](#fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-550), [`build_providers_page`](#fn-src-ui-settings-rs-build_providers_page-1101)
 
 <a id="fn-src-ui-mod-rs-open_html_in_browser-237"></a>
 
@@ -179,7 +179,7 @@ pub fn open_html_in_browser(html: &str, stem: &str)
 
 - **What it does**: Writes an HTML document to a temporary `.html` file and opens it in the user's default browser.
 - **Calls**: [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-228)
-- **Called by**: [`inline_web_preview`](#fn-src-ui-markdown_gtk-rs-inline_web_preview-1144)
+- **Called by**: [`inline_web_preview`](#fn-src-ui-markdown_gtk-rs-inline_web_preview-1281)
 
 <a id="fn-src-ui-mod-rs-copy_to_clipboard-260"></a>
 
@@ -191,7 +191,7 @@ pub fn copy_to_clipboard(text: &str)
 
 - **What it does**: Executes `copy to clipboard`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::copy_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-copy_last_reply-1851), [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-615), [`PreviewPane::wire_signals`](#fn-src-ui-preview-rs-previewpane-wire_signals-420), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-76)
+- **Called by**: [`NativeChatPane::copy_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-copy_last_reply-1853), [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-634), [`PreviewPane::wire_signals`](#fn-src-ui-preview-rs-previewpane-wire_signals-420), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-76)
 
 ### Unit / Integration Tests
 
@@ -220,7 +220,7 @@ fn persist_pending_zoom( pending: Rc<RefCell<Option<u16>>>, saving: Rc<Cell<bool
 ```
 
 - **What it does**: Executes `persist pending zoom`; calls `NativeChatPane::show_status_banner`, `AppConfig::load`.
-- **Calls**: [`NativeChatPane::show_status_banner`](#fn-src-ui-native_chat-rs-nativechatpane-show_status_banner-2000), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-495)
+- **Calls**: [`NativeChatPane::show_status_banner`](#fn-src-ui-native_chat-rs-nativechatpane-show_status_banner-2002), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-495)
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
 <a id="fn-src-ui-window-rs-overlayguard-new-71"></a>
@@ -316,7 +316,7 @@ fn build_main_window_inner( app: &adw::Application, enable_ipc: bool, initial_pr
 ```
 
 - **What it does**: Constructs and wires `build main window inner`; calls `OverlayGuard::attach_popover`, `NativeChatPane::has_active_streams`, `OverlayGuard::attach_window`, `NativeChatPane::active_conversation_id`.
-- **Calls**: [`OverlayGuard::attach_popover`](#fn-src-ui-window-rs-overlayguard-attach_popover-110), [`NativeChatPane::has_active_streams`](#fn-src-ui-native_chat-rs-nativechatpane-has_active_streams-1669), [`OverlayGuard::attach_window`](#fn-src-ui-window-rs-overlayguard-attach_window-99), [`NativeChatPane::active_conversation_id`](#fn-src-ui-native_chat-rs-nativechatpane-active_conversation_id-1945), [`NativeChatPane::show_status_banner`](#fn-src-ui-native_chat-rs-nativechatpane-show_status_banner-2000), [`NativeChatPane::active_conversation_title`](#fn-src-ui-native_chat-rs-nativechatpane-active_conversation_title-1949), [`NativeChatPane::select_conversation_by_id`](#fn-src-ui-native_chat-rs-nativechatpane-select_conversation_by_id-1993), [`NativeChatPane::current_status_text`](#fn-src-ui-native_chat-rs-nativechatpane-current_status_text-1674), [`PreviewPane::set_on_close`](#fn-src-ui-preview-rs-previewpane-set_on_close-409), [`PreviewPane::open_file`](#fn-src-ui-preview-rs-previewpane-open_file-522), [`WebPortalPane::ensure_active_loaded`](#fn-src-ui-web_portal-rs-webportalpane-ensure_active_loaded-537), [`NativeChatPane::set_on_preview`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_preview-1367), [`PreviewPane::preview_inline`](#fn-src-ui-preview-rs-previewpane-preview_inline-669), [`NativeChatPane::set_on_title_change`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_title_change-1363), [`NativeChatPane::set_on_conversation_opened`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_conversation_opened-1373), [`WebPortalPane::set_on_portal_change`](#fn-src-ui-web_portal-rs-webportalpane-set_on_portal_change-526), [`NativeChatPane::select_active_portal`](#fn-src-ui-native_chat-rs-nativechatpane-select_active_portal-1397), [`NativeChatPane::set_on_bg_activity`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_bg_activity-1384), [`NativeChatPane::set_sidebar_open`](#fn-src-ui-native_chat-rs-nativechatpane-set_sidebar_open-1634), [`NativeChatPane::focus_input`](#fn-src-ui-native_chat-rs-nativechatpane-focus_input-1621), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2024), [`NativeChatPane::notify_config_reloaded`](#fn-src-ui-native_chat-rs-nativechatpane-notify_config_reloaded-1389), [`WebPortalPane::rebuild_tabs`](#fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-550), [`NativeChatPane::set_on_open_settings`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_open_settings-2007), [`NativeChatPane::set_on_open_guide`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_open_guide-2011), [`NativeChatPane::open_provider_picker`](#fn-src-ui-native_chat-rs-nativechatpane-open_provider_picker-1643), [`NativeChatPane::open_model_picker`](#fn-src-ui-native_chat-rs-nativechatpane-open_model_picker-1649), [`NativeChatPane::focus_search`](#fn-src-ui-native_chat-rs-nativechatpane-focus_search-1625), [`NativeChatPane::fetch_models_for_active`](#fn-src-ui-native_chat-rs-nativechatpane-fetch_models_for_active-2269), [`NativeChatPane::has_pending_agent_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-has_pending_agent_prompt-1966), [`NativeChatPane::reject_pending_agent_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-reject_pending_agent_prompt-1971), [`NativeChatPane::is_find_bar_visible`](#fn-src-ui-native_chat-rs-nativechatpane-is_find_bar_visible-1712), [`NativeChatPane::close_find_bar`](#fn-src-ui-native_chat-rs-nativechatpane-close_find_bar-1697), [`NativeChatPane::toggle_agent_mode`](#fn-src-ui-native_chat-rs-nativechatpane-toggle_agent_mode-1655), [`NativeChatPane::toggle_web_search`](#fn-src-ui-native_chat-rs-nativechatpane-toggle_web_search-1660), [`NativeChatPane::regenerate_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last_reply-1887), [`NativeChatPane::edit_last_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-edit_last_prompt-1891), [`PreviewPane::prompt_open_file`](#fn-src-ui-preview-rs-previewpane-prompt_open_file-414), [`NativeChatPane::copy_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-copy_last_reply-1851), [`NativeChatPane::clear_input`](#fn-src-ui-native_chat-rs-nativechatpane-clear_input-1840), [`NativeChatPane::is_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-is_streaming-1665), [`NativeChatPane::stop_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-stop_streaming-2308), [`NativeChatPane::open_find_bar`](#fn-src-ui-native_chat-rs-nativechatpane-open_find_bar-1678), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2278), [`AppConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load_or_recover-548), [`normalize_gui_zoom_percent`](#fn-src-ui-mod-rs-normalize_gui_zoom_percent-60), [`set_gui_zoom_percent`](#fn-src-ui-mod-rs-set_gui_zoom_percent-77), [`apply_theme_mode`](#fn-src-ui-mod-rs-apply_theme_mode-31), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-76), [`PreviewPane::new`](#fn-src-ui-preview-rs-previewpane-new-83), [`OverlayGuard::new`](#fn-src-ui-window-rs-overlayguard-new-71), [`stop_running_daemon_for_upgrade`](../daemon/index.html#fn-src-daemon-rs-stop_running_daemon_for_upgrade-2973), [`socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-socket_path-350), [`quit_app`](#fn-src-ui-window-rs-quit_app-1576), [`show_whats_new_dialog`](#fn-src-ui-window-rs-show_whats_new_dialog-2255), [`HistoryDb::open_default`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-open_default-36), [`show_bug_report_dialog`](#fn-src-ui-window-rs-show_bug_report_dialog-1894), [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`start_ipc_server`](#fn-src-ui-window-rs-start_ipc_server-1581), [`hide_to_background`](#fn-src-ui-window-rs-hide_to_background-1560), [`toggle_fullscreen`](#fn-src-ui-window-rs-toggle_fullscreen-1651), [`persist_pending_zoom`](#fn-src-ui-window-rs-persist_pending_zoom-22), [`step_gui_zoom_percent`](#fn-src-ui-mod-rs-step_gui_zoom_percent-64), [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66), [`show_onboarding_dialog`](#fn-src-ui-window-rs-show_onboarding_dialog-1786), [`show_shortcuts_dialog`](#fn-src-ui-window-rs-show_shortcuts_dialog-1659)
+- **Calls**: [`OverlayGuard::attach_popover`](#fn-src-ui-window-rs-overlayguard-attach_popover-110), [`NativeChatPane::has_active_streams`](#fn-src-ui-native_chat-rs-nativechatpane-has_active_streams-1671), [`OverlayGuard::attach_window`](#fn-src-ui-window-rs-overlayguard-attach_window-99), [`NativeChatPane::active_conversation_id`](#fn-src-ui-native_chat-rs-nativechatpane-active_conversation_id-1947), [`NativeChatPane::show_status_banner`](#fn-src-ui-native_chat-rs-nativechatpane-show_status_banner-2002), [`NativeChatPane::active_conversation_title`](#fn-src-ui-native_chat-rs-nativechatpane-active_conversation_title-1951), [`NativeChatPane::select_conversation_by_id`](#fn-src-ui-native_chat-rs-nativechatpane-select_conversation_by_id-1995), [`NativeChatPane::current_status_text`](#fn-src-ui-native_chat-rs-nativechatpane-current_status_text-1676), [`PreviewPane::set_on_close`](#fn-src-ui-preview-rs-previewpane-set_on_close-409), [`PreviewPane::open_file`](#fn-src-ui-preview-rs-previewpane-open_file-522), [`WebPortalPane::ensure_active_loaded`](#fn-src-ui-web_portal-rs-webportalpane-ensure_active_loaded-537), [`NativeChatPane::set_on_preview`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_preview-1369), [`PreviewPane::preview_inline`](#fn-src-ui-preview-rs-previewpane-preview_inline-669), [`NativeChatPane::set_on_title_change`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_title_change-1365), [`NativeChatPane::set_on_conversation_opened`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_conversation_opened-1375), [`WebPortalPane::set_on_portal_change`](#fn-src-ui-web_portal-rs-webportalpane-set_on_portal_change-526), [`NativeChatPane::select_active_portal`](#fn-src-ui-native_chat-rs-nativechatpane-select_active_portal-1399), [`NativeChatPane::set_on_bg_activity`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_bg_activity-1386), [`NativeChatPane::set_sidebar_open`](#fn-src-ui-native_chat-rs-nativechatpane-set_sidebar_open-1636), [`NativeChatPane::focus_input`](#fn-src-ui-native_chat-rs-nativechatpane-focus_input-1623), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2026), [`NativeChatPane::notify_config_reloaded`](#fn-src-ui-native_chat-rs-nativechatpane-notify_config_reloaded-1391), [`WebPortalPane::rebuild_tabs`](#fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-550), [`NativeChatPane::set_on_open_settings`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_open_settings-2009), [`NativeChatPane::set_on_open_guide`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_open_guide-2013), [`NativeChatPane::open_provider_picker`](#fn-src-ui-native_chat-rs-nativechatpane-open_provider_picker-1645), [`NativeChatPane::open_model_picker`](#fn-src-ui-native_chat-rs-nativechatpane-open_model_picker-1651), [`NativeChatPane::focus_search`](#fn-src-ui-native_chat-rs-nativechatpane-focus_search-1627), [`NativeChatPane::fetch_models_for_active`](#fn-src-ui-native_chat-rs-nativechatpane-fetch_models_for_active-2271), [`NativeChatPane::has_pending_agent_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-has_pending_agent_prompt-1968), [`NativeChatPane::reject_pending_agent_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-reject_pending_agent_prompt-1973), [`NativeChatPane::is_find_bar_visible`](#fn-src-ui-native_chat-rs-nativechatpane-is_find_bar_visible-1714), [`NativeChatPane::close_find_bar`](#fn-src-ui-native_chat-rs-nativechatpane-close_find_bar-1699), [`NativeChatPane::toggle_agent_mode`](#fn-src-ui-native_chat-rs-nativechatpane-toggle_agent_mode-1657), [`NativeChatPane::toggle_web_search`](#fn-src-ui-native_chat-rs-nativechatpane-toggle_web_search-1662), [`NativeChatPane::regenerate_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last_reply-1889), [`NativeChatPane::edit_last_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-edit_last_prompt-1893), [`PreviewPane::prompt_open_file`](#fn-src-ui-preview-rs-previewpane-prompt_open_file-414), [`NativeChatPane::copy_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-copy_last_reply-1853), [`NativeChatPane::clear_input`](#fn-src-ui-native_chat-rs-nativechatpane-clear_input-1842), [`NativeChatPane::is_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-is_streaming-1667), [`NativeChatPane::stop_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-stop_streaming-2310), [`NativeChatPane::open_find_bar`](#fn-src-ui-native_chat-rs-nativechatpane-open_find_bar-1680), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2280), [`AppConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load_or_recover-548), [`normalize_gui_zoom_percent`](#fn-src-ui-mod-rs-normalize_gui_zoom_percent-60), [`set_gui_zoom_percent`](#fn-src-ui-mod-rs-set_gui_zoom_percent-77), [`apply_theme_mode`](#fn-src-ui-mod-rs-apply_theme_mode-31), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-76), [`PreviewPane::new`](#fn-src-ui-preview-rs-previewpane-new-83), [`OverlayGuard::new`](#fn-src-ui-window-rs-overlayguard-new-71), [`stop_running_daemon_for_upgrade`](../daemon/index.html#fn-src-daemon-rs-stop_running_daemon_for_upgrade-3072), [`socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-socket_path-350), [`quit_app`](#fn-src-ui-window-rs-quit_app-1576), [`show_whats_new_dialog`](#fn-src-ui-window-rs-show_whats_new_dialog-2255), [`HistoryDb::open_default`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-open_default-36), [`show_bug_report_dialog`](#fn-src-ui-window-rs-show_bug_report_dialog-1894), [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`start_ipc_server`](#fn-src-ui-window-rs-start_ipc_server-1581), [`hide_to_background`](#fn-src-ui-window-rs-hide_to_background-1560), [`toggle_fullscreen`](#fn-src-ui-window-rs-toggle_fullscreen-1651), [`persist_pending_zoom`](#fn-src-ui-window-rs-persist_pending_zoom-22), [`step_gui_zoom_percent`](#fn-src-ui-mod-rs-step_gui_zoom_percent-64), [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66), [`show_onboarding_dialog`](#fn-src-ui-window-rs-show_onboarding_dialog-1786), [`show_shortcuts_dialog`](#fn-src-ui-window-rs-show_shortcuts_dialog-1659)
 - **Called by**: [`build_main_window`](#fn-src-ui-window-rs-build_main_window-132), [`build_main_window_with_preview`](#fn-src-ui-window-rs-build_main_window_with_preview-136), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-2356)
 
 <a id="fn-src-ui-window-rs-hide_to_background-1560"></a>
@@ -388,7 +388,7 @@ fn show_onboarding_dialog<F: Fn() + 'static>( parent: &adw::ApplicationWindow, o
 ```
 
 - **What it does**: Executes `show onboarding dialog`; calls `open_uri_external`, `config_path`, `copy_button`.
-- **Calls**: [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-228), [`config_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-config_path-368), [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-615)
+- **Calls**: [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-228), [`config_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-config_path-368), [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-634)
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
 <a id="fn-src-ui-window-rs-show_bug_report_dialog-1894"></a>
@@ -400,7 +400,7 @@ fn show_bug_report_dialog(parent: &adw::ApplicationWindow, recent_status: &str) 
 ```
 
 - **What it does**: Executes `show bug report dialog`; calls `copy_button`, `open_uri_external`.
-- **Calls**: [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-615), [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-228)
+- **Calls**: [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-634), [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-228)
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
 <a id="fn-src-ui-window-rs-show_whats_new_dialog-2255"></a>
@@ -412,7 +412,7 @@ fn show_whats_new_dialog( parent: &adw::ApplicationWindow, info: &crate::updater
 ```
 
 - **What it does**: Executes `show whats new dialog`; calls `render_markdown_widgets`, `open_uri_external`.
-- **Calls**: [`render_markdown_widgets`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets-474), [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-228)
+- **Calls**: [`render_markdown_widgets`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets-490), [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-228)
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
 <a id="fn-src-ui-window-rs-run_gui_self_test-2356"></a>
@@ -424,12 +424,12 @@ pub fn run_gui_self_test(app: &adw::Application)
 ```
 
 - **What it does**: Executes `run gui self test`; calls `PreviewPane::self_test_preview`, `NativeChatPane::self_test_render_and_reset`, `NativeChatPane::clear_input`, `NativeChatPane::sync_providers_from_config`.
-- **Calls**: [`PreviewPane::self_test_preview`](#fn-src-ui-preview-rs-previewpane-self_test_preview-945), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-3630), [`NativeChatPane::clear_input`](#fn-src-ui-native_chat-rs-nativechatpane-clear_input-1840), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2024), [`WebPortalPane::rebuild_tabs`](#fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-550), [`set_gui_zoom_percent`](#fn-src-ui-mod-rs-set_gui_zoom_percent-77), [`AppConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load_or_recover-548), [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`PreviewPane::new`](#fn-src-ui-preview-rs-previewpane-new-83), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185), [`show_shortcuts_dialog`](#fn-src-ui-window-rs-show_shortcuts_dialog-1659), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-76), [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66)
+- **Calls**: [`PreviewPane::self_test_preview`](#fn-src-ui-preview-rs-previewpane-self_test_preview-945), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-3681), [`NativeChatPane::clear_input`](#fn-src-ui-native_chat-rs-nativechatpane-clear_input-1842), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2026), [`WebPortalPane::rebuild_tabs`](#fn-src-ui-web_portal-rs-webportalpane-rebuild_tabs-550), [`set_gui_zoom_percent`](#fn-src-ui-mod-rs-set_gui_zoom_percent-77), [`AppConfig::load_or_recover`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load_or_recover-548), [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`PreviewPane::new`](#fn-src-ui-preview-rs-previewpane-new-83), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186), [`show_shortcuts_dialog`](#fn-src-ui-window-rs-show_shortcuts_dialog-1659), [`WebPortalPane::new`](#fn-src-ui-web_portal-rs-webportalpane-new-76), [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66)
 - **Called by**: [`src/main.rs::main`](#fn-src-main-rs-main-21)
 
 <a id="file-src-ui-native_chat-rs"></a>
 
-## File: `src/ui/native_chat.rs` (3748 lines) — [View Full Source](../../../../src/hyprpilot/ui/native_chat.rs.html)
+## File: `src/ui/native_chat.rs` (3799 lines) — [View Full Source](../../../../src/hyprpilot/ui/native_chat.rs.html)
 
 ### Data Structures, Enums & Constants
 
@@ -440,8 +440,8 @@ pub fn run_gui_self_test(app: &adw::Application)
   - *Variants*: `Today`, `Yesterday`, `Previous7Days`, `Previous30Days`, `Older`
 - **`struct NativeChatPane`** (`pub`, [L96–L105](../../../../src/hyprpilot/ui/native_chat.rs.html#96))
   - *Fields*: `root: gtk4::Box`, `sidebar: gtk4::Box`, `state: Rc<RefCell<ChatState>>`, `config: Rc<RefCell<AppConfig>>`, `on_title_change: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>`, `on_preview: Rc<RefCell<Option<PreviewCallback>>>`, `on_bg_activity: Rc<RefCell<Option<Rc<dyn Fn(usize)>>>>`, `on_conversation_opened: Rc<RefCell<Option<Rc<dyn Fn()>>>>`
-- **`struct ChatState`** (`private`, [L107–L178](../../../../src/hyprpilot/ui/native_chat.rs.html#107))
-  - *Fields*: `daemon: Option<DaemonHandle>`, `db_search: Option<HistoryDb>`, `active_conversation_id: Option<i64>`, `messages: Vec<WireMessage>`, `history: Vec<WireConversation>`, `active_streams: Vec<ActiveStreamSummary>`, `current_streaming: bool`, `pending_send: bool`, `pending_attachments: Vec<crate::attachments::Attachment>`, `attach_chips_box: gtk4::FlowBox`, `live_text: String`, `live_label: Option<gtk4::Label>`, `live_render_pending: bool`, `syncing: bool`, `w_badge: gtk4::Label`, `onboarding_card: gtk4::Box`, `on_open_settings: Option<Rc<dyn Fn()>>`, `on_open_guide: Option<Rc<dyn Fn()>>`, `sidebar_open: bool`, `welcome_recent_box: gtk4::Box`, `welcome_recent_flow: gtk4::FlowBox`, `history_list: gtk4::ListBox`, `row_titles: std::collections::HashMap<i64, String>`, `reconnecting: bool`
+- **`struct ChatState`** (`private`, [L107–L179](../../../../src/hyprpilot/ui/native_chat.rs.html#107))
+  - *Fields*: `daemon: Option<DaemonHandle>`, `db_search: Option<HistoryDb>`, `active_conversation_id: Option<i64>`, `messages: Vec<WireMessage>`, `history: Vec<WireConversation>`, `active_streams: Vec<ActiveStreamSummary>`, `current_streaming: bool`, `pending_send: bool`, `pending_attachments: Vec<crate::attachments::Attachment>`, `attach_chips_box: gtk4::FlowBox`, `live_text: String`, `tool_trace: Vec<crate::agent::ToolTraceNode>`, `live_label: Option<gtk4::Label>`, `live_render_pending: bool`, `syncing: bool`, `w_badge: gtk4::Label`, `onboarding_card: gtk4::Box`, `on_open_settings: Option<Rc<dyn Fn()>>`, `on_open_guide: Option<Rc<dyn Fn()>>`, `sidebar_open: bool`, `welcome_recent_box: gtk4::Box`, `welcome_recent_flow: gtk4::FlowBox`, `history_list: gtk4::ListBox`, `row_titles: std::collections::HashMap<i64, String>`
 
 ### Functions & Methods (with Call Graph)
 
@@ -455,7 +455,7 @@ fn label(self) -> &'static str
 
 - **What it does**: Executes `label` on `RecencyGroup`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185)
+- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186)
 
 <a id="fn-src-ui-native_chat-rs-recency_group-49"></a>
 
@@ -467,7 +467,7 @@ fn recency_group(updated_at: &str, today: chrono::NaiveDate) -> RecencyGroup
 
 - **What it does**: Buckets an RFC 3339 timestamp by local calendar day relative to `today`. Unparseable or missing timestamps fall into `RecencyGroup::Older`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`short_timestamp`](#fn-src-ui-native_chat-rs-short_timestamp-64), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317), [`[test] recency_groups_follow_local_calendar_days`](#fn-src-ui-native_chat-rs-recency_groups_follow_local_calendar_days-3690), [`[test] missing_or_bad_timestamps_are_grouped_as_older`](#fn-src-ui-native_chat-rs-missing_or_bad_timestamps_are_grouped_as_older-3725)
+- **Called by**: [`short_timestamp`](#fn-src-ui-native_chat-rs-short_timestamp-64), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319), [`[test] recency_groups_follow_local_calendar_days`](#fn-src-ui-native_chat-rs-recency_groups_follow_local_calendar_days-3741), [`[test] missing_or_bad_timestamps_are_grouped_as_older`](#fn-src-ui-native_chat-rs-missing_or_bad_timestamps_are_grouped_as_older-3776)
 
 <a id="fn-src-ui-native_chat-rs-short_timestamp-64"></a>
 
@@ -479,7 +479,7 @@ fn short_timestamp(updated_at: &str, today: chrono::NaiveDate) -> Option<String>
 
 - **What it does**: Short human label for a timestamp, used in row tooltips ("14:05", "Mon", "28 Nov").
 - **Calls**: [`recency_group`](#fn-src-ui-native_chat-rs-recency_group-49)
-- **Called by**: [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317), [`NativeChatPane::refresh_welcome_recents`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_welcome_recents-2617), [`[test] missing_or_bad_timestamps_are_grouped_as_older`](#fn-src-ui-native_chat-rs-missing_or_bad_timestamps_are_grouped_as_older-3725), [`[test] short_timestamps_use_time_today_and_dates_later`](#fn-src-ui-native_chat-rs-short_timestamps_use_time_today_and_dates_later-3733)
+- **Called by**: [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319), [`NativeChatPane::refresh_welcome_recents`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_welcome_recents-2619), [`[test] missing_or_bad_timestamps_are_grouped_as_older`](#fn-src-ui-native_chat-rs-missing_or_bad_timestamps_are_grouped_as_older-3776), [`[test] short_timestamps_use_time_today_and_dates_later`](#fn-src-ui-native_chat-rs-short_timestamps_use_time_today_and_dates_later-3784)
 
 <a id="fn-src-ui-native_chat-rs-greeting_for_hour-77"></a>
 
@@ -491,7 +491,7 @@ fn greeting_for_hour(hour: u32) -> &'static str
 
 - **What it does**: Time-of-day greeting shown on the new-chat page.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185)
+- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186)
 
 <a id="fn-src-ui-native_chat-rs-thread_column_width-89"></a>
 
@@ -503,11 +503,11 @@ fn thread_column_width(available: i32) -> i32
 
 - **What it does**: Width of the conversation column for a chat viewport of `available` px: about 84% of the space, never narrower than a comfortable reading width and capped so lines stay readable on ultra-wide windows.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185), [`[test] thread_column_scales_with_window_within_readable_bounds`](#fn-src-ui-native_chat-rs-thread_column_scales_with_window_within_readable_bounds-3716)
+- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186), [`[test] thread_column_scales_with_window_within_readable_bounds`](#fn-src-ui-native_chat-rs-thread_column_scales_with_window_within_readable_bounds-3767)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-new-181"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-new-182"></a>
 
-#### `NativeChatPane::new` — `pub` ([L181–L183](../../../../src/hyprpilot/ui/native_chat.rs.html#181))
+#### `NativeChatPane::new` — `pub` ([L182–L184](../../../../src/hyprpilot/ui/native_chat.rs.html#182))
 
 ```rust,ignore
 pub fn new(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) -> Self
@@ -517,45 +517,45 @@ pub fn new(config: Rc<RefCell<AppConfig>>, runtime: Rc<Runtime>) -> Self
 - **Calls**: *none (leaf)*
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186"></a>
 
-#### `NativeChatPane::new_with_sync` — `pub` ([L185–L1252](../../../../src/hyprpilot/ui/native_chat.rs.html#185))
+#### `NativeChatPane::new_with_sync` — `pub` ([L186–L1254](../../../../src/hyprpilot/ui/native_chat.rs.html#186))
 
 ```rust,ignore
 pub fn new_with_sync( config: Rc<RefCell<AppConfig>>, _runtime: Rc<Runtime>, enable_daemon: bool, ) -> Self
 ```
 
 - **What it does**: Constructs a new instance `new with sync` on `NativeChatPane`; calls `AuthMode::requires_token`, `ProviderProfile::is_configured`, `RecencyGroup::label`, `HistoryDb::list_conversations`.
-- **Calls**: [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35), [`ProviderProfile::is_configured`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-providerprofile-is_configured-66), [`RecencyGroup::label`](#fn-src-ui-native_chat-rs-recencygroup-label-36), [`HistoryDb::list_conversations`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-list_conversations-277), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2695), [`NativeChatPane::set_branch_target`](#fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-3596), [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401), [`NativeChatPane::update_config_offline`](#fn-src-ui-native_chat-rs-nativechatpane-update_config_offline-1354), [`NativeChatPane::reject_pending_agent_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-reject_pending_agent_prompt-1971), [`NativeChatPane::select_conversation_by_id`](#fn-src-ui-native_chat-rs-nativechatpane-select_conversation_by_id-1993), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2024), [`NativeChatPane::attach_file_path`](#fn-src-ui-native_chat-rs-nativechatpane-attach_file_path-2800), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317), [`NativeChatPane::run_find_in_thread`](#fn-src-ui-native_chat-rs-nativechatpane-run_find_in_thread-1741), [`NativeChatPane::step_find_match`](#fn-src-ui-native_chat-rs-nativechatpane-step_find_match-1786), [`NativeChatPane::close_find_bar`](#fn-src-ui-native_chat-rs-nativechatpane-close_find_bar-1697), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427), [`NativeChatPane::connect_daemon_in_background`](#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1274), [`greeting_for_hour`](#fn-src-ui-native_chat-rs-greeting_for_hour-77), [`classify_model_tier`](../ai_and_preview/index.html#fn-src-ai-models-rs-classify_model_tier-427), [`thread_column_width`](#fn-src-ui-native_chat-rs-thread_column_width-89), [`HistoryDb::open_default`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-open_default-36)
+- **Calls**: [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35), [`ProviderProfile::is_configured`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-providerprofile-is_configured-66), [`RecencyGroup::label`](#fn-src-ui-native_chat-rs-recencygroup-label-36), [`HistoryDb::list_conversations`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-list_conversations-277), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2697), [`NativeChatPane::set_branch_target`](#fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-3647), [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403), [`NativeChatPane::update_config_offline`](#fn-src-ui-native_chat-rs-nativechatpane-update_config_offline-1356), [`NativeChatPane::reject_pending_agent_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-reject_pending_agent_prompt-1973), [`NativeChatPane::select_conversation_by_id`](#fn-src-ui-native_chat-rs-nativechatpane-select_conversation_by_id-1995), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2026), [`NativeChatPane::attach_file_path`](#fn-src-ui-native_chat-rs-nativechatpane-attach_file_path-2803), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319), [`NativeChatPane::run_find_in_thread`](#fn-src-ui-native_chat-rs-nativechatpane-run_find_in_thread-1743), [`NativeChatPane::step_find_match`](#fn-src-ui-native_chat-rs-nativechatpane-step_find_match-1788), [`NativeChatPane::close_find_bar`](#fn-src-ui-native_chat-rs-nativechatpane-close_find_bar-1699), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429), [`NativeChatPane::connect_daemon_in_background`](#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1276), [`greeting_for_hour`](#fn-src-ui-native_chat-rs-greeting_for_hour-77), [`classify_model_tier`](../ai_and_preview/index.html#fn-src-ai-models-rs-classify_model_tier-427), [`thread_column_width`](#fn-src-ui-native_chat-rs-thread_column_width-89), [`HistoryDb::open_default`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-open_default-36)
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-2356)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-attach_daemon_receiver-1254"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-attach_daemon_receiver-1256"></a>
 
-#### `NativeChatPane::attach_daemon_receiver` — `private` ([L1254–L1269](../../../../src/hyprpilot/ui/native_chat.rs.html#1254))
+#### `NativeChatPane::attach_daemon_receiver` — `private` ([L1256–L1271](../../../../src/hyprpilot/ui/native_chat.rs.html#1256))
 
 ```rust,ignore
 fn attach_daemon_receiver(&self, mut rx: tokio::sync::mpsc::UnboundedReceiver<DaemonEvent>)
 ```
 
 - **What it does**: Executes `attach daemon receiver` on `NativeChatPane`; calls `NativeChatPane::handle_daemon_event`, `NativeChatPane::connect_daemon_in_background`.
-- **Calls**: [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065), [`NativeChatPane::connect_daemon_in_background`](#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1274)
-- **Called by**: [`NativeChatPane::connect_daemon_in_background`](#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1274)
+- **Calls**: [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069), [`NativeChatPane::connect_daemon_in_background`](#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1276)
+- **Called by**: [`NativeChatPane::connect_daemon_in_background`](#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1276)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1274"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1276"></a>
 
-#### `NativeChatPane::connect_daemon_in_background` — `private` ([L1274–L1350](../../../../src/hyprpilot/ui/native_chat.rs.html#1274))
+#### `NativeChatPane::connect_daemon_in_background` — `private` ([L1276–L1352](../../../../src/hyprpilot/ui/native_chat.rs.html#1276))
 
 ```rust,ignore
 fn connect_daemon_in_background(&self, initial: bool)
 ```
 
 - **What it does**: Connects (or reconnects) to `hyprpilotd` on a worker thread with exponential backoff. `initial` is the first connection at startup: it tries immediately and shows a neutral "Connecting" status instead of the disconnect warning.
-- **Calls**: [`NativeChatPane::attach_daemon_receiver`](#fn-src-ui-native_chat-rs-nativechatpane-attach_daemon_receiver-1254), [`connect_or_spawn_daemon`](../daemon/index.html#fn-src-daemon-rs-connect_or_spawn_daemon-2819)
-- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185), [`NativeChatPane::attach_daemon_receiver`](#fn-src-ui-native_chat-rs-nativechatpane-attach_daemon_receiver-1254), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2695)
+- **Calls**: [`NativeChatPane::attach_daemon_receiver`](#fn-src-ui-native_chat-rs-nativechatpane-attach_daemon_receiver-1256), [`connect_or_spawn_daemon`](../daemon/index.html#fn-src-daemon-rs-connect_or_spawn_daemon-2918)
+- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186), [`NativeChatPane::attach_daemon_receiver`](#fn-src-ui-native_chat-rs-nativechatpane-attach_daemon_receiver-1256), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2697)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-update_config_offline-1354"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-update_config_offline-1356"></a>
 
-#### `NativeChatPane::update_config_offline` — `private` ([L1354–L1361](../../../../src/hyprpilot/ui/native_chat.rs.html#1354))
+#### `NativeChatPane::update_config_offline` — `private` ([L1356–L1363](../../../../src/hyprpilot/ui/native_chat.rs.html#1356))
 
 ```rust,ignore
 fn update_config_offline(&self, change: impl FnOnce(&mut AppConfig))
@@ -563,11 +563,11 @@ fn update_config_offline(&self, change: impl FnOnce(&mut AppConfig))
 
 - **What it does**: Without a daemon the GUI writes `config.toml` itself: reload first so the change lands on the latest on-disk state rather than this window's possibly stale copy.
 - **Calls**: [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-495)
-- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427)
+- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_title_change-1363"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_title_change-1365"></a>
 
-#### `NativeChatPane::set_on_title_change` — `pub` ([L1363–L1365](../../../../src/hyprpilot/ui/native_chat.rs.html#1363))
+#### `NativeChatPane::set_on_title_change` — `pub` ([L1365–L1367](../../../../src/hyprpilot/ui/native_chat.rs.html#1365))
 
 ```rust,ignore
 pub fn set_on_title_change<F: Fn(&str) + 'static>(&self, cb: F)
@@ -577,9 +577,9 @@ pub fn set_on_title_change<F: Fn(&str) + 'static>(&self, cb: F)
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_preview-1367"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_preview-1369"></a>
 
-#### `NativeChatPane::set_on_preview` — `pub` ([L1367–L1369](../../../../src/hyprpilot/ui/native_chat.rs.html#1367))
+#### `NativeChatPane::set_on_preview` — `pub` ([L1369–L1371](../../../../src/hyprpilot/ui/native_chat.rs.html#1369))
 
 ```rust,ignore
 pub fn set_on_preview<F: Fn(PreviewKind, String, String) + 'static>(&self, cb: F)
@@ -589,9 +589,9 @@ pub fn set_on_preview<F: Fn(PreviewKind, String, String) + 'static>(&self, cb: F
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_conversation_opened-1373"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_conversation_opened-1375"></a>
 
-#### `NativeChatPane::set_on_conversation_opened` — `pub` ([L1373–L1375](../../../../src/hyprpilot/ui/native_chat.rs.html#1373))
+#### `NativeChatPane::set_on_conversation_opened` — `pub` ([L1375–L1377](../../../../src/hyprpilot/ui/native_chat.rs.html#1375))
 
 ```rust,ignore
 pub fn set_on_conversation_opened<F: Fn() + 'static>(&self, cb: F)
@@ -601,9 +601,9 @@ pub fn set_on_conversation_opened<F: Fn() + 'static>(&self, cb: F)
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-emit_conversation_opened-1377"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-emit_conversation_opened-1379"></a>
 
-#### `NativeChatPane::emit_conversation_opened` — `private` ([L1377–L1382](../../../../src/hyprpilot/ui/native_chat.rs.html#1377))
+#### `NativeChatPane::emit_conversation_opened` — `private` ([L1379–L1384](../../../../src/hyprpilot/ui/native_chat.rs.html#1379))
 
 ```rust,ignore
 fn emit_conversation_opened(&self)
@@ -611,59 +611,59 @@ fn emit_conversation_opened(&self)
 
 - **What it does**: Executes `emit conversation opened` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2278), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2695)
+- **Called by**: [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2280), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2697)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_bg_activity-1384"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_bg_activity-1386"></a>
 
-#### `NativeChatPane::set_on_bg_activity` — `pub` ([L1384–L1387](../../../../src/hyprpilot/ui/native_chat.rs.html#1384))
+#### `NativeChatPane::set_on_bg_activity` — `pub` ([L1386–L1389](../../../../src/hyprpilot/ui/native_chat.rs.html#1386))
 
 ```rust,ignore
 pub fn set_on_bg_activity<F: Fn(usize) + 'static>(&self, cb: F)
 ```
 
 - **What it does**: Executes `set on bg activity` on `NativeChatPane`; calls `NativeChatPane::emit_bg_activity`.
-- **Calls**: [`NativeChatPane::emit_bg_activity`](#fn-src-ui-native_chat-rs-nativechatpane-emit_bg_activity-1407)
+- **Calls**: [`NativeChatPane::emit_bg_activity`](#fn-src-ui-native_chat-rs-nativechatpane-emit_bg_activity-1409)
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-notify_config_reloaded-1389"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-notify_config_reloaded-1391"></a>
 
-#### `NativeChatPane::notify_config_reloaded` — `pub` ([L1389–L1391](../../../../src/hyprpilot/ui/native_chat.rs.html#1389))
+#### `NativeChatPane::notify_config_reloaded` — `pub` ([L1391–L1393](../../../../src/hyprpilot/ui/native_chat.rs.html#1391))
 
 ```rust,ignore
 pub fn notify_config_reloaded(&self)
 ```
 
 - **What it does**: Executes `notify config reloaded` on `NativeChatPane`; calls `NativeChatPane::send_daemon`.
-- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401)
+- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403)
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-send_daemon_cmd-1393"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-send_daemon_cmd-1395"></a>
 
-#### `NativeChatPane::send_daemon_cmd` — `pub` ([L1393–L1395](../../../../src/hyprpilot/ui/native_chat.rs.html#1393))
+#### `NativeChatPane::send_daemon_cmd` — `pub` ([L1395–L1397](../../../../src/hyprpilot/ui/native_chat.rs.html#1395))
 
 ```rust,ignore
 pub fn send_daemon_cmd(&self, cmd: DaemonCmd)
 ```
 
 - **What it does**: Serializes and transmits `send daemon cmd` on `NativeChatPane`; calls `NativeChatPane::send_daemon`.
-- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401)
-- **Called by**: [`NativeChatPane::select_conversation_by_id`](#fn-src-ui-native_chat-rs-nativechatpane-select_conversation_by_id-1993)
+- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403)
+- **Called by**: [`NativeChatPane::select_conversation_by_id`](#fn-src-ui-native_chat-rs-nativechatpane-select_conversation_by_id-1995)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-select_active_portal-1397"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-select_active_portal-1399"></a>
 
-#### `NativeChatPane::select_active_portal` — `pub` ([L1397–L1399](../../../../src/hyprpilot/ui/native_chat.rs.html#1397))
+#### `NativeChatPane::select_active_portal` — `pub` ([L1399–L1401](../../../../src/hyprpilot/ui/native_chat.rs.html#1399))
 
 ```rust,ignore
 pub fn select_active_portal(&self, id: &str)
 ```
 
 - **What it does**: Executes `select active portal` on `NativeChatPane`; calls `NativeChatPane::send_daemon`.
-- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401)
+- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403)
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403"></a>
 
-#### `NativeChatPane::send_daemon` — `private` ([L1401–L1405](../../../../src/hyprpilot/ui/native_chat.rs.html#1401))
+#### `NativeChatPane::send_daemon` — `private` ([L1403–L1407](../../../../src/hyprpilot/ui/native_chat.rs.html#1403))
 
 ```rust,ignore
 fn send_daemon(&self, cmd: DaemonCmd)
@@ -671,11 +671,11 @@ fn send_daemon(&self, cmd: DaemonCmd)
 
 - **What it does**: Serializes and transmits `send daemon` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185), [`NativeChatPane::notify_config_reloaded`](#fn-src-ui-native_chat-rs-nativechatpane-notify_config_reloaded-1389), [`NativeChatPane::send_daemon_cmd`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon_cmd-1393), [`NativeChatPane::select_active_portal`](#fn-src-ui-native_chat-rs-nativechatpane-select_active_portal-1397), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427), [`NativeChatPane::reject_pending_agent_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-reject_pending_agent_prompt-1971), [`NativeChatPane::fetch_models_for_active`](#fn-src-ui-native_chat-rs-nativechatpane-fetch_models_for_active-2269), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2278), [`NativeChatPane::stop_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-stop_streaming-2308), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2695), [`NativeChatPane::rename_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-rename_conversation-2743), [`NativeChatPane::delete_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-delete_conversation-2778), [`NativeChatPane::send_prompt_text`](#fn-src-ui-native_chat-rs-nativechatpane-send_prompt_text-2935), [`NativeChatPane::regenerate_last`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last-2975)
+- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186), [`NativeChatPane::notify_config_reloaded`](#fn-src-ui-native_chat-rs-nativechatpane-notify_config_reloaded-1391), [`NativeChatPane::send_daemon_cmd`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon_cmd-1395), [`NativeChatPane::select_active_portal`](#fn-src-ui-native_chat-rs-nativechatpane-select_active_portal-1399), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429), [`NativeChatPane::reject_pending_agent_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-reject_pending_agent_prompt-1973), [`NativeChatPane::fetch_models_for_active`](#fn-src-ui-native_chat-rs-nativechatpane-fetch_models_for_active-2271), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2280), [`NativeChatPane::stop_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-stop_streaming-2310), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2697), [`NativeChatPane::rename_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-rename_conversation-2746), [`NativeChatPane::delete_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-delete_conversation-2781), [`NativeChatPane::send_prompt_text`](#fn-src-ui-native_chat-rs-nativechatpane-send_prompt_text-2938), [`NativeChatPane::regenerate_last`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last-2978)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-emit_bg_activity-1407"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-emit_bg_activity-1409"></a>
 
-#### `NativeChatPane::emit_bg_activity` — `private` ([L1407–L1418](../../../../src/hyprpilot/ui/native_chat.rs.html#1407))
+#### `NativeChatPane::emit_bg_activity` — `private` ([L1409–L1420](../../../../src/hyprpilot/ui/native_chat.rs.html#1409))
 
 ```rust,ignore
 fn emit_bg_activity(&self)
@@ -683,11 +683,11 @@ fn emit_bg_activity(&self)
 
 - **What it does**: Executes `emit bg activity` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::set_on_bg_activity`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_bg_activity-1384), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317)
+- **Called by**: [`NativeChatPane::set_on_bg_activity`](#fn-src-ui-native_chat-rs-nativechatpane-set_on_bg_activity-1386), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-emit_title-1420"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-emit_title-1422"></a>
 
-#### `NativeChatPane::emit_title` — `private` ([L1420–L1424](../../../../src/hyprpilot/ui/native_chat.rs.html#1420))
+#### `NativeChatPane::emit_title` — `private` ([L1422–L1426](../../../../src/hyprpilot/ui/native_chat.rs.html#1422))
 
 ```rust,ignore
 fn emit_title(&self, title: &str)
@@ -695,23 +695,23 @@ fn emit_title(&self, title: &str)
 
 - **What it does**: Executes `emit title` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2278), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2695), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2991), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065)
+- **Called by**: [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2280), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2697), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2994), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429"></a>
 
-#### `NativeChatPane::wire_signals` — `private` ([L1427–L1619](../../../../src/hyprpilot/ui/native_chat.rs.html#1427))
+#### `NativeChatPane::wire_signals` — `private` ([L1429–L1621](../../../../src/hyprpilot/ui/native_chat.rs.html#1429))
 
 ```rust,ignore
 fn wire_signals( &self, new_chat_btn: gtk4::Button, search_entry: gtk4::SearchEntry, send_btn: gtk4::Button, stop_btn: gtk4::Button, composer: gtk4::TextView, placeholder_lbl: gtk4::Label, provider_dropdown: gtk4::DropDown, model_dropdown: gtk4::DropDown, chip_buttons: Vec<(gtk4::Button, &'static str)>, )
 ```
 
 - **What it does**: Executes `wire signals` on `NativeChatPane`; calls `NativeChatPane::new_chat`, `NativeChatPane::send_daemon`, `NativeChatPane::refresh_history`, `NativeChatPane::update_config_offline`.
-- **Calls**: [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2278), [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317), [`NativeChatPane::update_config_offline`](#fn-src-ui-native_chat-rs-nativechatpane-update_config_offline-1354), [`NativeChatPane::send_current_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-send_current_prompt-2903), [`NativeChatPane::stop_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-stop_streaming-2308), [`NativeChatPane::send_prompt_text`](#fn-src-ui-native_chat-rs-nativechatpane-send_prompt_text-2935), [`NativeChatPane::recall_prompt_history`](#fn-src-ui-native_chat-rs-nativechatpane-recall_prompt_history-1911), [`NativeChatPane::attach_file_path`](#fn-src-ui-native_chat-rs-nativechatpane-attach_file_path-2800), [`NativeChatPane::copy_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-copy_last_reply-1851), [`NativeChatPane::clear_input`](#fn-src-ui-native_chat-rs-nativechatpane-clear_input-1840), [`NativeChatPane::is_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-is_streaming-1665)
-- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185), [`PreviewPane::new`](#fn-src-ui-preview-rs-previewpane-new-83)
+- **Calls**: [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2280), [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319), [`NativeChatPane::update_config_offline`](#fn-src-ui-native_chat-rs-nativechatpane-update_config_offline-1356), [`NativeChatPane::send_current_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-send_current_prompt-2906), [`NativeChatPane::stop_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-stop_streaming-2310), [`NativeChatPane::send_prompt_text`](#fn-src-ui-native_chat-rs-nativechatpane-send_prompt_text-2938), [`NativeChatPane::recall_prompt_history`](#fn-src-ui-native_chat-rs-nativechatpane-recall_prompt_history-1913), [`NativeChatPane::attach_file_path`](#fn-src-ui-native_chat-rs-nativechatpane-attach_file_path-2803), [`NativeChatPane::copy_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-copy_last_reply-1853), [`NativeChatPane::clear_input`](#fn-src-ui-native_chat-rs-nativechatpane-clear_input-1842), [`NativeChatPane::is_streaming`](#fn-src-ui-native_chat-rs-nativechatpane-is_streaming-1667)
+- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186), [`PreviewPane::new`](#fn-src-ui-preview-rs-previewpane-new-83)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-focus_input-1621"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-focus_input-1623"></a>
 
-#### `NativeChatPane::focus_input` — `pub` ([L1621–L1623](../../../../src/hyprpilot/ui/native_chat.rs.html#1621))
+#### `NativeChatPane::focus_input` — `pub` ([L1623–L1625](../../../../src/hyprpilot/ui/native_chat.rs.html#1623))
 
 ```rust,ignore
 pub fn focus_input(&self)
@@ -719,11 +719,11 @@ pub fn focus_input(&self)
 
 - **What it does**: Executes `focus input` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::close_find_bar`](#fn-src-ui-native_chat-rs-nativechatpane-close_find_bar-1697), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2278), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2695)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::close_find_bar`](#fn-src-ui-native_chat-rs-nativechatpane-close_find_bar-1699), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2280), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2697)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-focus_search-1625"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-focus_search-1627"></a>
 
-#### `NativeChatPane::focus_search` — `pub` ([L1625–L1632](../../../../src/hyprpilot/ui/native_chat.rs.html#1625))
+#### `NativeChatPane::focus_search` — `pub` ([L1627–L1634](../../../../src/hyprpilot/ui/native_chat.rs.html#1627))
 
 ```rust,ignore
 pub fn focus_search(&self)
@@ -733,9 +733,9 @@ pub fn focus_search(&self)
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-set_sidebar_open-1634"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-set_sidebar_open-1636"></a>
 
-#### `NativeChatPane::set_sidebar_open` — `pub` ([L1634–L1641](../../../../src/hyprpilot/ui/native_chat.rs.html#1634))
+#### `NativeChatPane::set_sidebar_open` — `pub` ([L1636–L1643](../../../../src/hyprpilot/ui/native_chat.rs.html#1636))
 
 ```rust,ignore
 pub fn set_sidebar_open(&self, open: bool)
@@ -745,9 +745,9 @@ pub fn set_sidebar_open(&self, open: bool)
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-open_provider_picker-1643"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-open_provider_picker-1645"></a>
 
-#### `NativeChatPane::open_provider_picker` — `pub` ([L1643–L1647](../../../../src/hyprpilot/ui/native_chat.rs.html#1643))
+#### `NativeChatPane::open_provider_picker` — `pub` ([L1645–L1649](../../../../src/hyprpilot/ui/native_chat.rs.html#1645))
 
 ```rust,ignore
 pub fn open_provider_picker(&self)
@@ -757,9 +757,9 @@ pub fn open_provider_picker(&self)
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-open_model_picker-1649"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-open_model_picker-1651"></a>
 
-#### `NativeChatPane::open_model_picker` — `pub` ([L1649–L1653](../../../../src/hyprpilot/ui/native_chat.rs.html#1649))
+#### `NativeChatPane::open_model_picker` — `pub` ([L1651–L1655](../../../../src/hyprpilot/ui/native_chat.rs.html#1651))
 
 ```rust,ignore
 pub fn open_model_picker(&self)
@@ -767,11 +767,11 @@ pub fn open_model_picker(&self)
 
 - **What it does**: Opens modal/resource for `open model picker` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::append_error_bubble`](#fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-3381)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::append_error_bubble`](#fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-3431)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-toggle_agent_mode-1655"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-toggle_agent_mode-1657"></a>
 
-#### `NativeChatPane::toggle_agent_mode` — `pub` ([L1655–L1658](../../../../src/hyprpilot/ui/native_chat.rs.html#1655))
+#### `NativeChatPane::toggle_agent_mode` — `pub` ([L1657–L1660](../../../../src/hyprpilot/ui/native_chat.rs.html#1657))
 
 ```rust,ignore
 pub fn toggle_agent_mode(&self)
@@ -781,9 +781,9 @@ pub fn toggle_agent_mode(&self)
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-toggle_web_search-1660"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-toggle_web_search-1662"></a>
 
-#### `NativeChatPane::toggle_web_search` — `pub` ([L1660–L1663](../../../../src/hyprpilot/ui/native_chat.rs.html#1660))
+#### `NativeChatPane::toggle_web_search` — `pub` ([L1662–L1665](../../../../src/hyprpilot/ui/native_chat.rs.html#1662))
 
 ```rust,ignore
 pub fn toggle_web_search(&self)
@@ -793,9 +793,9 @@ pub fn toggle_web_search(&self)
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-is_streaming-1665"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-is_streaming-1667"></a>
 
-#### `NativeChatPane::is_streaming` — `pub` ([L1665–L1667](../../../../src/hyprpilot/ui/native_chat.rs.html#1665))
+#### `NativeChatPane::is_streaming` — `pub` ([L1667–L1669](../../../../src/hyprpilot/ui/native_chat.rs.html#1667))
 
 ```rust,ignore
 pub fn is_streaming(&self) -> bool
@@ -803,11 +803,11 @@ pub fn is_streaming(&self) -> bool
 
 - **What it does**: Executes `is streaming` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-has_active_streams-1669"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-has_active_streams-1671"></a>
 
-#### `NativeChatPane::has_active_streams` — `pub` ([L1669–L1672](../../../../src/hyprpilot/ui/native_chat.rs.html#1669))
+#### `NativeChatPane::has_active_streams` — `pub` ([L1671–L1674](../../../../src/hyprpilot/ui/native_chat.rs.html#1671))
 
 ```rust,ignore
 pub fn has_active_streams(&self) -> bool
@@ -817,9 +817,9 @@ pub fn has_active_streams(&self) -> bool
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-current_status_text-1674"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-current_status_text-1676"></a>
 
-#### `NativeChatPane::current_status_text` — `pub` ([L1674–L1676](../../../../src/hyprpilot/ui/native_chat.rs.html#1674))
+#### `NativeChatPane::current_status_text` — `pub` ([L1676–L1678](../../../../src/hyprpilot/ui/native_chat.rs.html#1676))
 
 ```rust,ignore
 pub fn current_status_text(&self) -> String
@@ -829,33 +829,33 @@ pub fn current_status_text(&self) -> String
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-open_find_bar-1678"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-open_find_bar-1680"></a>
 
-#### `NativeChatPane::open_find_bar` — `pub` ([L1678–L1695](../../../../src/hyprpilot/ui/native_chat.rs.html#1678))
+#### `NativeChatPane::open_find_bar` — `pub` ([L1680–L1697](../../../../src/hyprpilot/ui/native_chat.rs.html#1680))
 
 ```rust,ignore
 pub fn open_find_bar(&self)
 ```
 
 - **What it does**: Opens modal/resource for `open find bar` on `NativeChatPane`; calls `NativeChatPane::run_find_in_thread`.
-- **Calls**: [`NativeChatPane::run_find_in_thread`](#fn-src-ui-native_chat-rs-nativechatpane-run_find_in_thread-1741)
+- **Calls**: [`NativeChatPane::run_find_in_thread`](#fn-src-ui-native_chat-rs-nativechatpane-run_find_in_thread-1743)
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-close_find_bar-1697"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-close_find_bar-1699"></a>
 
-#### `NativeChatPane::close_find_bar` — `pub` ([L1697–L1710](../../../../src/hyprpilot/ui/native_chat.rs.html#1697))
+#### `NativeChatPane::close_find_bar` — `pub` ([L1699–L1712](../../../../src/hyprpilot/ui/native_chat.rs.html#1699))
 
 ```rust,ignore
 pub fn close_find_bar(&self)
 ```
 
 - **What it does**: Executes `close find bar` on `NativeChatPane`; calls `NativeChatPane::focus_input`.
-- **Calls**: [`NativeChatPane::focus_input`](#fn-src-ui-native_chat-rs-nativechatpane-focus_input-1621)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185)
+- **Calls**: [`NativeChatPane::focus_input`](#fn-src-ui-native_chat-rs-nativechatpane-focus_input-1623)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-is_find_bar_visible-1712"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-is_find_bar_visible-1714"></a>
 
-#### `NativeChatPane::is_find_bar_visible` — `pub` ([L1712–L1714](../../../../src/hyprpilot/ui/native_chat.rs.html#1712))
+#### `NativeChatPane::is_find_bar_visible` — `pub` ([L1714–L1716](../../../../src/hyprpilot/ui/native_chat.rs.html#1714))
 
 ```rust,ignore
 pub fn is_find_bar_visible(&self) -> bool
@@ -863,11 +863,11 @@ pub fn is_find_bar_visible(&self) -> bool
 
 - **What it does**: Executes `is find bar visible` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2991), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2994), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-collect_widget_text-1716"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-collect_widget_text-1718"></a>
 
-#### `NativeChatPane::collect_widget_text` — `private` ([L1716–L1739](../../../../src/hyprpilot/ui/native_chat.rs.html#1716))
+#### `NativeChatPane::collect_widget_text` — `private` ([L1718–L1741](../../../../src/hyprpilot/ui/native_chat.rs.html#1718))
 
 ```rust,ignore
 fn collect_widget_text(root: &gtk4::Widget, out: &mut String)
@@ -877,33 +877,33 @@ fn collect_widget_text(root: &gtk4::Widget, out: &mut String)
 - **Calls**: *none (leaf)*
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-run_find_in_thread-1741"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-run_find_in_thread-1743"></a>
 
-#### `NativeChatPane::run_find_in_thread` — `private` ([L1741–L1784](../../../../src/hyprpilot/ui/native_chat.rs.html#1741))
+#### `NativeChatPane::run_find_in_thread` — `private` ([L1743–L1786](../../../../src/hyprpilot/ui/native_chat.rs.html#1743))
 
 ```rust,ignore
 fn run_find_in_thread(&self)
 ```
 
 - **What it does**: Executes `run find in thread` on `NativeChatPane`; calls `NativeChatPane::highlight_and_scroll_find_match`.
-- **Calls**: [`NativeChatPane::highlight_and_scroll_find_match`](#fn-src-ui-native_chat-rs-nativechatpane-highlight_and_scroll_find_match-1807)
-- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185), [`NativeChatPane::open_find_bar`](#fn-src-ui-native_chat-rs-nativechatpane-open_find_bar-1678), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2991), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065)
+- **Calls**: [`NativeChatPane::highlight_and_scroll_find_match`](#fn-src-ui-native_chat-rs-nativechatpane-highlight_and_scroll_find_match-1809)
+- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186), [`NativeChatPane::open_find_bar`](#fn-src-ui-native_chat-rs-nativechatpane-open_find_bar-1680), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2994), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-step_find_match-1786"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-step_find_match-1788"></a>
 
-#### `NativeChatPane::step_find_match` — `private` ([L1786–L1805](../../../../src/hyprpilot/ui/native_chat.rs.html#1786))
+#### `NativeChatPane::step_find_match` — `private` ([L1788–L1807](../../../../src/hyprpilot/ui/native_chat.rs.html#1788))
 
 ```rust,ignore
 fn step_find_match(&self, delta: isize)
 ```
 
 - **What it does**: Executes `step find match` on `NativeChatPane`; calls `NativeChatPane::highlight_and_scroll_find_match`.
-- **Calls**: [`NativeChatPane::highlight_and_scroll_find_match`](#fn-src-ui-native_chat-rs-nativechatpane-highlight_and_scroll_find_match-1807)
-- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185)
+- **Calls**: [`NativeChatPane::highlight_and_scroll_find_match`](#fn-src-ui-native_chat-rs-nativechatpane-highlight_and_scroll_find_match-1809)
+- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-highlight_and_scroll_find_match-1807"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-highlight_and_scroll_find_match-1809"></a>
 
-#### `NativeChatPane::highlight_and_scroll_find_match` — `private` ([L1807–L1838](../../../../src/hyprpilot/ui/native_chat.rs.html#1807))
+#### `NativeChatPane::highlight_and_scroll_find_match` — `private` ([L1809–L1840](../../../../src/hyprpilot/ui/native_chat.rs.html#1809))
 
 ```rust,ignore
 fn highlight_and_scroll_find_match(&self)
@@ -911,11 +911,11 @@ fn highlight_and_scroll_find_match(&self)
 
 - **What it does**: Executes `highlight and scroll find match` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::run_find_in_thread`](#fn-src-ui-native_chat-rs-nativechatpane-run_find_in_thread-1741), [`NativeChatPane::step_find_match`](#fn-src-ui-native_chat-rs-nativechatpane-step_find_match-1786)
+- **Called by**: [`NativeChatPane::run_find_in_thread`](#fn-src-ui-native_chat-rs-nativechatpane-run_find_in_thread-1743), [`NativeChatPane::step_find_match`](#fn-src-ui-native_chat-rs-nativechatpane-step_find_match-1788)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-clear_input-1840"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-clear_input-1842"></a>
 
-#### `NativeChatPane::clear_input` — `pub` ([L1840–L1849](../../../../src/hyprpilot/ui/native_chat.rs.html#1840))
+#### `NativeChatPane::clear_input` — `pub` ([L1842–L1851](../../../../src/hyprpilot/ui/native_chat.rs.html#1842))
 
 ```rust,ignore
 pub fn clear_input(&self)
@@ -923,11 +923,11 @@ pub fn clear_input(&self)
 
 - **What it does**: Executes `clear input` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-2356), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-2356), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-copy_last_reply-1851"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-copy_last_reply-1853"></a>
 
-#### `NativeChatPane::copy_last_reply` — `pub` ([L1851–L1885](../../../../src/hyprpilot/ui/native_chat.rs.html#1851))
+#### `NativeChatPane::copy_last_reply` — `pub` ([L1853–L1887](../../../../src/hyprpilot/ui/native_chat.rs.html#1853))
 
 ```rust,ignore
 pub fn copy_last_reply(&self)
@@ -935,35 +935,35 @@ pub fn copy_last_reply(&self)
 
 - **What it does**: Executes `copy last reply` on `NativeChatPane`; calls `copy_to_clipboard`.
 - **Calls**: [`copy_to_clipboard`](#fn-src-ui-mod-rs-copy_to_clipboard-260)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-regenerate_last_reply-1887"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-regenerate_last_reply-1889"></a>
 
-#### `NativeChatPane::regenerate_last_reply` — `pub` ([L1887–L1889](../../../../src/hyprpilot/ui/native_chat.rs.html#1887))
+#### `NativeChatPane::regenerate_last_reply` — `pub` ([L1889–L1891](../../../../src/hyprpilot/ui/native_chat.rs.html#1889))
 
 ```rust,ignore
 pub fn regenerate_last_reply(&self)
 ```
 
 - **What it does**: Executes `regenerate last reply` on `NativeChatPane`; calls `NativeChatPane::regenerate_last`.
-- **Calls**: [`NativeChatPane::regenerate_last`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last-2975)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::append_error_bubble`](#fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-3381)
+- **Calls**: [`NativeChatPane::regenerate_last`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last-2978)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::append_error_bubble`](#fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-3431)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-edit_last_prompt-1891"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-edit_last_prompt-1893"></a>
 
-#### `NativeChatPane::edit_last_prompt` — `pub` ([L1891–L1909](../../../../src/hyprpilot/ui/native_chat.rs.html#1891))
+#### `NativeChatPane::edit_last_prompt` — `pub` ([L1893–L1911](../../../../src/hyprpilot/ui/native_chat.rs.html#1893))
 
 ```rust,ignore
 pub fn edit_last_prompt(&self)
 ```
 
 - **What it does**: Executes `edit last prompt` on `NativeChatPane`; calls `NativeChatPane::set_branch_target`, `NativeChatPane::load_into_composer`.
-- **Calls**: [`NativeChatPane::set_branch_target`](#fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-3596), [`NativeChatPane::load_into_composer`](#fn-src-ui-native_chat-rs-nativechatpane-load_into_composer-3602)
+- **Calls**: [`NativeChatPane::set_branch_target`](#fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-3647), [`NativeChatPane::load_into_composer`](#fn-src-ui-native_chat-rs-nativechatpane-load_into_composer-3653)
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-recall_prompt_history-1911"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-recall_prompt_history-1913"></a>
 
-#### `NativeChatPane::recall_prompt_history` — `private` ([L1911–L1943](../../../../src/hyprpilot/ui/native_chat.rs.html#1911))
+#### `NativeChatPane::recall_prompt_history` — `private` ([L1913–L1945](../../../../src/hyprpilot/ui/native_chat.rs.html#1913))
 
 ```rust,ignore
 fn recall_prompt_history(&self, delta: isize) -> bool
@@ -971,11 +971,11 @@ fn recall_prompt_history(&self, delta: isize) -> bool
 
 - **What it does**: Executes `recall prompt history` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427)
+- **Called by**: [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-active_conversation_id-1945"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-active_conversation_id-1947"></a>
 
-#### `NativeChatPane::active_conversation_id` — `pub` ([L1945–L1947](../../../../src/hyprpilot/ui/native_chat.rs.html#1945))
+#### `NativeChatPane::active_conversation_id` — `pub` ([L1947–L1949](../../../../src/hyprpilot/ui/native_chat.rs.html#1947))
 
 ```rust,ignore
 pub fn active_conversation_id(&self) -> Option<i64>
@@ -985,9 +985,9 @@ pub fn active_conversation_id(&self) -> Option<i64>
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-active_conversation_title-1949"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-active_conversation_title-1951"></a>
 
-#### `NativeChatPane::active_conversation_title` — `pub` ([L1949–L1964](../../../../src/hyprpilot/ui/native_chat.rs.html#1949))
+#### `NativeChatPane::active_conversation_title` — `pub` ([L1951–L1966](../../../../src/hyprpilot/ui/native_chat.rs.html#1951))
 
 ```rust,ignore
 pub fn active_conversation_title(&self) -> String
@@ -997,9 +997,9 @@ pub fn active_conversation_title(&self) -> String
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-has_pending_agent_prompt-1966"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-has_pending_agent_prompt-1968"></a>
 
-#### `NativeChatPane::has_pending_agent_prompt` — `pub` ([L1966–L1969](../../../../src/hyprpilot/ui/native_chat.rs.html#1966))
+#### `NativeChatPane::has_pending_agent_prompt` — `pub` ([L1968–L1971](../../../../src/hyprpilot/ui/native_chat.rs.html#1968))
 
 ```rust,ignore
 pub fn has_pending_agent_prompt(&self) -> bool
@@ -1009,33 +1009,33 @@ pub fn has_pending_agent_prompt(&self) -> bool
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-reject_pending_agent_prompt-1971"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-reject_pending_agent_prompt-1973"></a>
 
-#### `NativeChatPane::reject_pending_agent_prompt` — `pub` ([L1971–L1991](../../../../src/hyprpilot/ui/native_chat.rs.html#1971))
+#### `NativeChatPane::reject_pending_agent_prompt` — `pub` ([L1973–L1993](../../../../src/hyprpilot/ui/native_chat.rs.html#1973))
 
 ```rust,ignore
 pub fn reject_pending_agent_prompt(&self)
 ```
 
 - **What it does**: Executes `reject pending agent prompt` on `NativeChatPane`; calls `NativeChatPane::send_daemon`.
-- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185)
+- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-select_conversation_by_id-1993"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-select_conversation_by_id-1995"></a>
 
-#### `NativeChatPane::select_conversation_by_id` — `pub` ([L1993–L1998](../../../../src/hyprpilot/ui/native_chat.rs.html#1993))
+#### `NativeChatPane::select_conversation_by_id` — `pub` ([L1995–L2000](../../../../src/hyprpilot/ui/native_chat.rs.html#1995))
 
 ```rust,ignore
 pub fn select_conversation_by_id(&self, cid: i64)
 ```
 
 - **What it does**: Executes `select conversation by id` on `NativeChatPane`; calls `NativeChatPane::send_daemon_cmd`.
-- **Calls**: [`NativeChatPane::send_daemon_cmd`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon_cmd-1393)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185)
+- **Calls**: [`NativeChatPane::send_daemon_cmd`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon_cmd-1395)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-show_status_banner-2000"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-show_status_banner-2002"></a>
 
-#### `NativeChatPane::show_status_banner` — `pub` ([L2000–L2005](../../../../src/hyprpilot/ui/native_chat.rs.html#2000))
+#### `NativeChatPane::show_status_banner` — `pub` ([L2002–L2007](../../../../src/hyprpilot/ui/native_chat.rs.html#2002))
 
 ```rust,ignore
 pub fn show_status_banner(&self, text: &str)
@@ -1045,9 +1045,9 @@ pub fn show_status_banner(&self, text: &str)
 - **Calls**: *none (leaf)*
 - **Called by**: [`persist_pending_zoom`](#fn-src-ui-window-rs-persist_pending_zoom-22), [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_open_settings-2007"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_open_settings-2009"></a>
 
-#### `NativeChatPane::set_on_open_settings` — `pub` ([L2007–L2009](../../../../src/hyprpilot/ui/native_chat.rs.html#2007))
+#### `NativeChatPane::set_on_open_settings` — `pub` ([L2009–L2011](../../../../src/hyprpilot/ui/native_chat.rs.html#2009))
 
 ```rust,ignore
 pub fn set_on_open_settings<F: Fn() + 'static>(&self, cb: F)
@@ -1057,9 +1057,9 @@ pub fn set_on_open_settings<F: Fn() + 'static>(&self, cb: F)
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_open_guide-2011"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-set_on_open_guide-2013"></a>
 
-#### `NativeChatPane::set_on_open_guide` — `pub` ([L2011–L2013](../../../../src/hyprpilot/ui/native_chat.rs.html#2011))
+#### `NativeChatPane::set_on_open_guide` — `pub` ([L2013–L2015](../../../../src/hyprpilot/ui/native_chat.rs.html#2013))
 
 ```rust,ignore
 pub fn set_on_open_guide<F: Fn() + 'static>(&self, cb: F)
@@ -1069,9 +1069,9 @@ pub fn set_on_open_guide<F: Fn() + 'static>(&self, cb: F)
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-refresh_onboarding_cta-2015"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-refresh_onboarding_cta-2017"></a>
 
-#### `NativeChatPane::refresh_onboarding_cta` — `pub` ([L2015–L2022](../../../../src/hyprpilot/ui/native_chat.rs.html#2015))
+#### `NativeChatPane::refresh_onboarding_cta` — `pub` ([L2017–L2024](../../../../src/hyprpilot/ui/native_chat.rs.html#2017))
 
 ```rust,ignore
 pub fn refresh_onboarding_cta(&self)
@@ -1079,35 +1079,35 @@ pub fn refresh_onboarding_cta(&self)
 
 - **What it does**: Rebuilds/refreshes `refresh onboarding cta` on `NativeChatPane`; calls `AuthMode::requires_token`.
 - **Calls**: [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35)
-- **Called by**: [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2024), [`NativeChatPane::apply_global_state`](#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2107)
+- **Called by**: [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2026), [`NativeChatPane::apply_global_state`](#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2109)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2024"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2026"></a>
 
-#### `NativeChatPane::sync_providers_from_config` — `pub` ([L2024–L2063](../../../../src/hyprpilot/ui/native_chat.rs.html#2024))
+#### `NativeChatPane::sync_providers_from_config` — `pub` ([L2026–L2065](../../../../src/hyprpilot/ui/native_chat.rs.html#2026))
 
 ```rust,ignore
 pub fn sync_providers_from_config(&self)
 ```
 
 - **What it does**: Synchronizes state for `sync providers from config` on `NativeChatPane`; calls `NativeChatPane::refresh_onboarding_cta`, `NativeChatPane::sync_models_from_active_provider`.
-- **Calls**: [`NativeChatPane::refresh_onboarding_cta`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_onboarding_cta-2015), [`NativeChatPane::sync_models_from_active_provider`](#fn-src-ui-native_chat-rs-nativechatpane-sync_models_from_active_provider-2065)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-2356), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-3630)
+- **Calls**: [`NativeChatPane::refresh_onboarding_cta`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_onboarding_cta-2017), [`NativeChatPane::sync_models_from_active_provider`](#fn-src-ui-native_chat-rs-nativechatpane-sync_models_from_active_provider-2067)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-2356), [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-3681)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-sync_models_from_active_provider-2065"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-sync_models_from_active_provider-2067"></a>
 
-#### `NativeChatPane::sync_models_from_active_provider` — `private` ([L2065–L2081](../../../../src/hyprpilot/ui/native_chat.rs.html#2065))
+#### `NativeChatPane::sync_models_from_active_provider` — `private` ([L2067–L2083](../../../../src/hyprpilot/ui/native_chat.rs.html#2067))
 
 ```rust,ignore
 fn sync_models_from_active_provider(&self)
 ```
 
 - **What it does**: Synchronizes state for `sync models from active provider` on `NativeChatPane`; calls `AppConfig::active_provider`, `NativeChatPane::apply_model_list`.
-- **Calls**: [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-566), [`NativeChatPane::apply_model_list`](#fn-src-ui-native_chat-rs-nativechatpane-apply_model_list-2083)
-- **Called by**: [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2024)
+- **Calls**: [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-566), [`NativeChatPane::apply_model_list`](#fn-src-ui-native_chat-rs-nativechatpane-apply_model_list-2085)
+- **Called by**: [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2026)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-apply_model_list-2083"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-apply_model_list-2085"></a>
 
-#### `NativeChatPane::apply_model_list` — `private` ([L2083–L2105](../../../../src/hyprpilot/ui/native_chat.rs.html#2083))
+#### `NativeChatPane::apply_model_list` — `private` ([L2085–L2107](../../../../src/hyprpilot/ui/native_chat.rs.html#2085))
 
 ```rust,ignore
 fn apply_model_list(&self, models: Vec<String>, active_model: &str)
@@ -1115,95 +1115,95 @@ fn apply_model_list(&self, models: Vec<String>, active_model: &str)
 
 - **What it does**: Executes `apply model list` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::sync_models_from_active_provider`](#fn-src-ui-native_chat-rs-nativechatpane-sync_models_from_active_provider-2065), [`NativeChatPane::apply_global_state`](#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2107)
+- **Called by**: [`NativeChatPane::sync_models_from_active_provider`](#fn-src-ui-native_chat-rs-nativechatpane-sync_models_from_active_provider-2067), [`NativeChatPane::apply_global_state`](#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2109)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2107"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2109"></a>
 
-#### `NativeChatPane::apply_global_state` — `private` ([L2107–L2267](../../../../src/hyprpilot/ui/native_chat.rs.html#2107))
+#### `NativeChatPane::apply_global_state` — `private` ([L2109–L2269](../../../../src/hyprpilot/ui/native_chat.rs.html#2109))
 
 ```rust,ignore
 fn apply_global_state(&self, gs: GlobalState)
 ```
 
 - **What it does**: Executes `apply global state` on `NativeChatPane`; calls `NativeChatPane::refresh_onboarding_cta`, `AppConfig::active_provider`, `ProviderProfile::is_configured`, `NativeChatPane::apply_model_list`.
-- **Calls**: [`NativeChatPane::refresh_onboarding_cta`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_onboarding_cta-2015), [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-566), [`ProviderProfile::is_configured`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-providerprofile-is_configured-66), [`NativeChatPane::apply_model_list`](#fn-src-ui-native_chat-rs-nativechatpane-apply_model_list-2083), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317), [`settings_dialog_open`](#fn-src-ui-settings-rs-settings_dialog_open-38), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-495)
-- **Called by**: [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065)
+- **Calls**: [`NativeChatPane::refresh_onboarding_cta`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_onboarding_cta-2017), [`AppConfig::active_provider`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-active_provider-566), [`ProviderProfile::is_configured`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-providerprofile-is_configured-66), [`NativeChatPane::apply_model_list`](#fn-src-ui-native_chat-rs-nativechatpane-apply_model_list-2085), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319), [`settings_dialog_open`](#fn-src-ui-settings-rs-settings_dialog_open-38), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-495)
+- **Called by**: [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-fetch_models_for_active-2269"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-fetch_models_for_active-2271"></a>
 
-#### `NativeChatPane::fetch_models_for_active` — `pub` ([L2269–L2276](../../../../src/hyprpilot/ui/native_chat.rs.html#2269))
+#### `NativeChatPane::fetch_models_for_active` — `pub` ([L2271–L2278](../../../../src/hyprpilot/ui/native_chat.rs.html#2271))
 
 ```rust,ignore
 pub fn fetch_models_for_active(&self)
 ```
 
 - **What it does**: Asynchronously fetches `fetch models for active` on `NativeChatPane`; calls `NativeChatPane::send_daemon`.
-- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401)
+- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403)
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-new_chat-2278"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-new_chat-2280"></a>
 
-#### `NativeChatPane::new_chat` — `pub` ([L2278–L2306](../../../../src/hyprpilot/ui/native_chat.rs.html#2278))
+#### `NativeChatPane::new_chat` — `pub` ([L2280–L2308](../../../../src/hyprpilot/ui/native_chat.rs.html#2280))
 
 ```rust,ignore
 pub fn new_chat(&self)
 ```
 
 - **What it does**: Constructs a new instance `new chat` on `NativeChatPane`; calls `NativeChatPane::emit_title`, `NativeChatPane::emit_conversation_opened`, `NativeChatPane::send_daemon`, `NativeChatPane::refresh_history`.
-- **Calls**: [`NativeChatPane::emit_title`](#fn-src-ui-native_chat-rs-nativechatpane-emit_title-1420), [`NativeChatPane::emit_conversation_opened`](#fn-src-ui-native_chat-rs-nativechatpane-emit_conversation_opened-1377), [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317), [`NativeChatPane::focus_input`](#fn-src-ui-native_chat-rs-nativechatpane-focus_input-1621), [`clear_box`](#fn-src-ui-native_chat-rs-clear_box-3670)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-3630)
+- **Calls**: [`NativeChatPane::emit_title`](#fn-src-ui-native_chat-rs-nativechatpane-emit_title-1422), [`NativeChatPane::emit_conversation_opened`](#fn-src-ui-native_chat-rs-nativechatpane-emit_conversation_opened-1379), [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319), [`NativeChatPane::focus_input`](#fn-src-ui-native_chat-rs-nativechatpane-focus_input-1623), [`clear_box`](#fn-src-ui-native_chat-rs-clear_box-3721)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-3681)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-stop_streaming-2308"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-stop_streaming-2310"></a>
 
-#### `NativeChatPane::stop_streaming` — `pub` ([L2308–L2315](../../../../src/hyprpilot/ui/native_chat.rs.html#2308))
+#### `NativeChatPane::stop_streaming` — `pub` ([L2310–L2317](../../../../src/hyprpilot/ui/native_chat.rs.html#2310))
 
 ```rust,ignore
 pub fn stop_streaming(&self)
 ```
 
 - **What it does**: Executes `stop streaming` on `NativeChatPane`; calls `NativeChatPane::send_daemon`.
-- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401)
-- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427)
+- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403)
+- **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319"></a>
 
-#### `NativeChatPane::refresh_history` — `private` ([L2317–L2615](../../../../src/hyprpilot/ui/native_chat.rs.html#2317))
+#### `NativeChatPane::refresh_history` — `private` ([L2319–L2617](../../../../src/hyprpilot/ui/native_chat.rs.html#2319))
 
 ```rust,ignore
 fn refresh_history(&self)
 ```
 
 - **What it does**: Rebuilds/refreshes `refresh history` on `NativeChatPane`; calls `NativeChatPane::refresh_welcome_recents`, `HistoryDb::list_conversations_paged`, `NativeChatPane::emit_bg_activity`, `NativeChatPane::send_daemon`.
-- **Calls**: [`NativeChatPane::refresh_welcome_recents`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_welcome_recents-2617), [`HistoryDb::list_conversations_paged`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-list_conversations_paged-284), [`NativeChatPane::emit_bg_activity`](#fn-src-ui-native_chat-rs-nativechatpane-emit_bg_activity-1407), [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401), [`NativeChatPane::rename_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-rename_conversation-2743), [`NativeChatPane::delete_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-delete_conversation-2778), [`recency_group`](#fn-src-ui-native_chat-rs-recency_group-49), [`short_timestamp`](#fn-src-ui-native_chat-rs-short_timestamp-64)
-- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427), [`NativeChatPane::apply_global_state`](#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2107), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2278), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2695), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2991), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065)
+- **Calls**: [`NativeChatPane::refresh_welcome_recents`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_welcome_recents-2619), [`HistoryDb::list_conversations_paged`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-list_conversations_paged-284), [`NativeChatPane::emit_bg_activity`](#fn-src-ui-native_chat-rs-nativechatpane-emit_bg_activity-1409), [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403), [`NativeChatPane::rename_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-rename_conversation-2746), [`NativeChatPane::delete_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-delete_conversation-2781), [`recency_group`](#fn-src-ui-native_chat-rs-recency_group-49), [`short_timestamp`](#fn-src-ui-native_chat-rs-short_timestamp-64)
+- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429), [`NativeChatPane::apply_global_state`](#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2109), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2280), [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2697), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2994), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-refresh_welcome_recents-2617"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-refresh_welcome_recents-2619"></a>
 
-#### `NativeChatPane::refresh_welcome_recents` — `private` ([L2617–L2693](../../../../src/hyprpilot/ui/native_chat.rs.html#2617))
+#### `NativeChatPane::refresh_welcome_recents` — `private` ([L2619–L2695](../../../../src/hyprpilot/ui/native_chat.rs.html#2619))
 
 ```rust,ignore
 fn refresh_welcome_recents( &self, container: &gtk4::Box, flow: &gtk4::FlowBox, history: &[WireConversation], active_streams: &[ActiveStreamSummary], today: chrono::NaiveDate, )
 ```
 
 - **What it does**: Rebuilds/refreshes `refresh welcome recents` on `NativeChatPane`; calls `NativeChatPane::load_conversation`, `short_timestamp`.
-- **Calls**: [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2695), [`short_timestamp`](#fn-src-ui-native_chat-rs-short_timestamp-64)
-- **Called by**: [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317)
+- **Calls**: [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2697), [`short_timestamp`](#fn-src-ui-native_chat-rs-short_timestamp-64)
+- **Called by**: [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2695"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2697"></a>
 
-#### `NativeChatPane::load_conversation` — `private` ([L2695–L2720](../../../../src/hyprpilot/ui/native_chat.rs.html#2695))
+#### `NativeChatPane::load_conversation` — `private` ([L2697–L2722](../../../../src/hyprpilot/ui/native_chat.rs.html#2697))
 
 ```rust,ignore
 fn load_conversation(&self, id: i64, title: &str)
 ```
 
 - **What it does**: Loads persisted data for `load conversation` on `NativeChatPane`; calls `NativeChatPane::emit_title`, `NativeChatPane::emit_conversation_opened`, `NativeChatPane::send_daemon`, `NativeChatPane::conversation_view_from_local_db`.
-- **Calls**: [`NativeChatPane::emit_title`](#fn-src-ui-native_chat-rs-nativechatpane-emit_title-1420), [`NativeChatPane::emit_conversation_opened`](#fn-src-ui-native_chat-rs-nativechatpane-emit_conversation_opened-1377), [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401), [`NativeChatPane::conversation_view_from_local_db`](#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2723), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2991), [`NativeChatPane::connect_daemon_in_background`](#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1274), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317), [`NativeChatPane::focus_input`](#fn-src-ui-native_chat-rs-nativechatpane-focus_input-1621)
-- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185), [`NativeChatPane::refresh_welcome_recents`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_welcome_recents-2617)
+- **Calls**: [`NativeChatPane::emit_title`](#fn-src-ui-native_chat-rs-nativechatpane-emit_title-1422), [`NativeChatPane::emit_conversation_opened`](#fn-src-ui-native_chat-rs-nativechatpane-emit_conversation_opened-1379), [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403), [`NativeChatPane::conversation_view_from_local_db`](#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2725), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2994), [`NativeChatPane::connect_daemon_in_background`](#fn-src-ui-native_chat-rs-nativechatpane-connect_daemon_in_background-1276), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319), [`NativeChatPane::focus_input`](#fn-src-ui-native_chat-rs-nativechatpane-focus_input-1623)
+- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186), [`NativeChatPane::refresh_welcome_recents`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_welcome_recents-2619)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2723"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2725"></a>
 
-#### `NativeChatPane::conversation_view_from_local_db` — `private` ([L2723–L2741](../../../../src/hyprpilot/ui/native_chat.rs.html#2723))
+#### `NativeChatPane::conversation_view_from_local_db` — `private` ([L2725–L2744](../../../../src/hyprpilot/ui/native_chat.rs.html#2725))
 
 ```rust,ignore
 fn conversation_view_from_local_db(&self, id: i64, title: &str) -> Option<ConversationView>
@@ -1211,47 +1211,47 @@ fn conversation_view_from_local_db(&self, id: i64, title: &str) -> Option<Conver
 
 - **What it does**: Builds a read-only conversation view from the local history database.
 - **Calls**: [`HistoryDb::get_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_conversation-189), [`HistoryDb::get_messages`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-get_messages-328), [`wire_messages_from_db`](../daemon/index.html#fn-src-daemon-rs-wire_messages_from_db-80)
-- **Called by**: [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2695)
+- **Called by**: [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2697)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-rename_conversation-2743"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-rename_conversation-2746"></a>
 
-#### `NativeChatPane::rename_conversation` — `private` ([L2743–L2776](../../../../src/hyprpilot/ui/native_chat.rs.html#2743))
+#### `NativeChatPane::rename_conversation` — `private` ([L2746–L2779](../../../../src/hyprpilot/ui/native_chat.rs.html#2746))
 
 ```rust,ignore
 fn rename_conversation(&self, id: i64, current_title: &str)
 ```
 
 - **What it does**: Executes `rename conversation` on `NativeChatPane`; calls `NativeChatPane::send_daemon`.
-- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401)
-- **Called by**: [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317)
+- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403)
+- **Called by**: [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-delete_conversation-2778"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-delete_conversation-2781"></a>
 
-#### `NativeChatPane::delete_conversation` — `private` ([L2778–L2798](../../../../src/hyprpilot/ui/native_chat.rs.html#2778))
+#### `NativeChatPane::delete_conversation` — `private` ([L2781–L2801](../../../../src/hyprpilot/ui/native_chat.rs.html#2781))
 
 ```rust,ignore
 fn delete_conversation(&self, id: i64, title: &str)
 ```
 
 - **What it does**: Deletes persisted record for `delete conversation` on `NativeChatPane`; calls `NativeChatPane::send_daemon`.
-- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401)
-- **Called by**: [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317)
+- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403)
+- **Called by**: [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-attach_file_path-2800"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-attach_file_path-2803"></a>
 
-#### `NativeChatPane::attach_file_path` — `pub` ([L2800–L2843](../../../../src/hyprpilot/ui/native_chat.rs.html#2800))
+#### `NativeChatPane::attach_file_path` — `pub` ([L2803–L2846](../../../../src/hyprpilot/ui/native_chat.rs.html#2803))
 
 ```rust,ignore
 pub fn attach_file_path(&self, path: &std::path::Path)
 ```
 
 - **What it does**: Executes `attach file path` on `NativeChatPane`; calls `NativeChatPane::refresh_attachment_chips`, `AppConfig::load`.
-- **Calls**: [`NativeChatPane::refresh_attachment_chips`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_attachment_chips-2845), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-495)
-- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427)
+- **Calls**: [`NativeChatPane::refresh_attachment_chips`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_attachment_chips-2848), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-495)
+- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-refresh_attachment_chips-2845"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-refresh_attachment_chips-2848"></a>
 
-#### `NativeChatPane::refresh_attachment_chips` — `private` ([L2845–L2901](../../../../src/hyprpilot/ui/native_chat.rs.html#2845))
+#### `NativeChatPane::refresh_attachment_chips` — `private` ([L2848–L2904](../../../../src/hyprpilot/ui/native_chat.rs.html#2848))
 
 ```rust,ignore
 fn refresh_attachment_chips(&self)
@@ -1259,71 +1259,71 @@ fn refresh_attachment_chips(&self)
 
 - **What it does**: Rebuilds/refreshes `refresh attachment chips` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::attach_file_path`](#fn-src-ui-native_chat-rs-nativechatpane-attach_file_path-2800), [`NativeChatPane::send_current_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-send_current_prompt-2903), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3460)
+- **Called by**: [`NativeChatPane::attach_file_path`](#fn-src-ui-native_chat-rs-nativechatpane-attach_file_path-2803), [`NativeChatPane::send_current_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-send_current_prompt-2906), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3510)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-send_current_prompt-2903"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-send_current_prompt-2906"></a>
 
-#### `NativeChatPane::send_current_prompt` — `private` ([L2903–L2933](../../../../src/hyprpilot/ui/native_chat.rs.html#2903))
+#### `NativeChatPane::send_current_prompt` — `private` ([L2906–L2936](../../../../src/hyprpilot/ui/native_chat.rs.html#2906))
 
 ```rust,ignore
 fn send_current_prompt(&self)
 ```
 
 - **What it does**: Serializes and transmits `send current prompt` on `NativeChatPane`; calls `NativeChatPane::refresh_attachment_chips`, `NativeChatPane::send_prompt_text`.
-- **Calls**: [`NativeChatPane::refresh_attachment_chips`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_attachment_chips-2845), [`NativeChatPane::send_prompt_text`](#fn-src-ui-native_chat-rs-nativechatpane-send_prompt_text-2935)
-- **Called by**: [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427)
+- **Calls**: [`NativeChatPane::refresh_attachment_chips`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_attachment_chips-2848), [`NativeChatPane::send_prompt_text`](#fn-src-ui-native_chat-rs-nativechatpane-send_prompt_text-2938)
+- **Called by**: [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-send_prompt_text-2935"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-send_prompt_text-2938"></a>
 
-#### `NativeChatPane::send_prompt_text` — `private` ([L2935–L2973](../../../../src/hyprpilot/ui/native_chat.rs.html#2935))
+#### `NativeChatPane::send_prompt_text` — `private` ([L2938–L2976](../../../../src/hyprpilot/ui/native_chat.rs.html#2938))
 
 ```rust,ignore
 fn send_prompt_text(&self, text: &str)
 ```
 
 - **What it does**: Serializes and transmits `send prompt text` on `NativeChatPane`; calls `NativeChatPane::set_branch_target`, `NativeChatPane::send_daemon`.
-- **Calls**: [`NativeChatPane::set_branch_target`](#fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-3596), [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401)
-- **Called by**: [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427), [`NativeChatPane::send_current_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-send_current_prompt-2903)
+- **Calls**: [`NativeChatPane::set_branch_target`](#fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-3647), [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403)
+- **Called by**: [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429), [`NativeChatPane::send_current_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-send_current_prompt-2906)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-regenerate_last-2975"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-regenerate_last-2978"></a>
 
-#### `NativeChatPane::regenerate_last` — `private` ([L2975–L2988](../../../../src/hyprpilot/ui/native_chat.rs.html#2975))
+#### `NativeChatPane::regenerate_last` — `private` ([L2978–L2991](../../../../src/hyprpilot/ui/native_chat.rs.html#2978))
 
 ```rust,ignore
 fn regenerate_last(&self)
 ```
 
 - **What it does**: Executes `regenerate last` on `NativeChatPane`; calls `NativeChatPane::send_daemon`.
-- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1401)
-- **Called by**: [`NativeChatPane::regenerate_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last_reply-1887), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3460)
+- **Calls**: [`NativeChatPane::send_daemon`](#fn-src-ui-native_chat-rs-nativechatpane-send_daemon-1403)
+- **Called by**: [`NativeChatPane::regenerate_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last_reply-1889), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3510)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2991"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2994"></a>
 
-#### `NativeChatPane::apply_conversation_view` — `private` ([L2991–L3063](../../../../src/hyprpilot/ui/native_chat.rs.html#2991))
+#### `NativeChatPane::apply_conversation_view` — `private` ([L2994–L3067](../../../../src/hyprpilot/ui/native_chat.rs.html#2994))
 
 ```rust,ignore
 fn apply_conversation_view(&self, cv: ConversationView)
 ```
 
 - **What it does**: Replaces the visible thread with `cv` (daemon sync or local-DB fallback).
-- **Calls**: [`NativeChatPane::set_branch_target`](#fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-3596), [`NativeChatPane::emit_title`](#fn-src-ui-native_chat-rs-nativechatpane-emit_title-1420), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3460), [`NativeChatPane::append_streaming_placeholder`](#fn-src-ui-native_chat-rs-nativechatpane-append_streaming_placeholder-3298), [`NativeChatPane::render_live_now`](#fn-src-ui-native_chat-rs-nativechatpane-render_live_now-3348), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317), [`NativeChatPane::is_find_bar_visible`](#fn-src-ui-native_chat-rs-nativechatpane-is_find_bar_visible-1712), [`NativeChatPane::run_find_in_thread`](#fn-src-ui-native_chat-rs-nativechatpane-run_find_in_thread-1741), [`NativeChatPane::scroll_to_bottom`](#fn-src-ui-native_chat-rs-nativechatpane-scroll_to_bottom-3610), [`clear_box`](#fn-src-ui-native_chat-rs-clear_box-3670)
-- **Called by**: [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2695), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065)
+- **Calls**: [`NativeChatPane::set_branch_target`](#fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-3647), [`NativeChatPane::emit_title`](#fn-src-ui-native_chat-rs-nativechatpane-emit_title-1422), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3510), [`NativeChatPane::append_streaming_placeholder`](#fn-src-ui-native_chat-rs-nativechatpane-append_streaming_placeholder-3341), [`NativeChatPane::render_live_now`](#fn-src-ui-native_chat-rs-nativechatpane-render_live_now-3391), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319), [`NativeChatPane::is_find_bar_visible`](#fn-src-ui-native_chat-rs-nativechatpane-is_find_bar_visible-1714), [`NativeChatPane::run_find_in_thread`](#fn-src-ui-native_chat-rs-nativechatpane-run_find_in_thread-1743), [`NativeChatPane::scroll_to_bottom`](#fn-src-ui-native_chat-rs-nativechatpane-scroll_to_bottom-3661), [`clear_box`](#fn-src-ui-native_chat-rs-clear_box-3721)
+- **Called by**: [`NativeChatPane::load_conversation`](#fn-src-ui-native_chat-rs-nativechatpane-load_conversation-2697), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069"></a>
 
-#### `NativeChatPane::handle_daemon_event` — `private` ([L3065–L3273](../../../../src/hyprpilot/ui/native_chat.rs.html#3065))
+#### `NativeChatPane::handle_daemon_event` — `private` ([L3069–L3316](../../../../src/hyprpilot/ui/native_chat.rs.html#3069))
 
 ```rust,ignore
 fn handle_daemon_event(&self, ev: DaemonEvent)
 ```
 
 - **What it does**: Dispatches and processes `handle daemon event` on `NativeChatPane`; calls `NativeChatPane::apply_global_state`, `NativeChatPane::apply_conversation_view`, `NativeChatPane::refresh_history`, `NativeChatPane::emit_title`.
-- **Calls**: [`NativeChatPane::apply_global_state`](#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2107), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2991), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2317), [`NativeChatPane::emit_title`](#fn-src-ui-native_chat-rs-nativechatpane-emit_title-1420), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3460), [`NativeChatPane::append_streaming_placeholder`](#fn-src-ui-native_chat-rs-nativechatpane-append_streaming_placeholder-3298), [`NativeChatPane::scroll_to_bottom`](#fn-src-ui-native_chat-rs-nativechatpane-scroll_to_bottom-3610), [`NativeChatPane::schedule_live_render`](#fn-src-ui-native_chat-rs-nativechatpane-schedule_live_render-3332), [`NativeChatPane::append_error_bubble`](#fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-3381), [`NativeChatPane::scroll_to_bottom_if_following`](#fn-src-ui-native_chat-rs-nativechatpane-scroll_to_bottom_if_following-3618), [`NativeChatPane::is_find_bar_visible`](#fn-src-ui-native_chat-rs-nativechatpane-is_find_bar_visible-1712), [`NativeChatPane::run_find_in_thread`](#fn-src-ui-native_chat-rs-nativechatpane-run_find_in_thread-1741)
-- **Called by**: [`NativeChatPane::attach_daemon_receiver`](#fn-src-ui-native_chat-rs-nativechatpane-attach_daemon_receiver-1254)
+- **Calls**: [`NativeChatPane::apply_global_state`](#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2109), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2994), [`NativeChatPane::refresh_history`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2319), [`NativeChatPane::emit_title`](#fn-src-ui-native_chat-rs-nativechatpane-emit_title-1422), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3510), [`NativeChatPane::append_streaming_placeholder`](#fn-src-ui-native_chat-rs-nativechatpane-append_streaming_placeholder-3341), [`NativeChatPane::scroll_to_bottom`](#fn-src-ui-native_chat-rs-nativechatpane-scroll_to_bottom-3661), [`NativeChatPane::schedule_live_render`](#fn-src-ui-native_chat-rs-nativechatpane-schedule_live_render-3375), [`NativeChatPane::append_error_bubble`](#fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-3431), [`NativeChatPane::scroll_to_bottom_if_following`](#fn-src-ui-native_chat-rs-nativechatpane-scroll_to_bottom_if_following-3669), [`NativeChatPane::is_find_bar_visible`](#fn-src-ui-native_chat-rs-nativechatpane-is_find_bar_visible-1714), [`NativeChatPane::run_find_in_thread`](#fn-src-ui-native_chat-rs-nativechatpane-run_find_in_thread-1743)
+- **Called by**: [`NativeChatPane::attach_daemon_receiver`](#fn-src-ui-native_chat-rs-nativechatpane-attach_daemon_receiver-1256)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-assistant_header-3276"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-assistant_header-3319"></a>
 
-#### `NativeChatPane::assistant_header` — `private` ([L3276–L3296](../../../../src/hyprpilot/ui/native_chat.rs.html#3276))
+#### `NativeChatPane::assistant_header` — `private` ([L3319–L3339](../../../../src/hyprpilot/ui/native_chat.rs.html#3319))
 
 ```rust,ignore
 fn assistant_header(model: Option<&str>) -> gtk4::Box
@@ -1333,9 +1333,9 @@ fn assistant_header(model: Option<&str>) -> gtk4::Box
 - **Calls**: *none (leaf)*
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-append_streaming_placeholder-3298"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-append_streaming_placeholder-3341"></a>
 
-#### `NativeChatPane::append_streaming_placeholder` — `private` ([L3298–L3329](../../../../src/hyprpilot/ui/native_chat.rs.html#3298))
+#### `NativeChatPane::append_streaming_placeholder` — `private` ([L3341–L3372](../../../../src/hyprpilot/ui/native_chat.rs.html#3341))
 
 ```rust,ignore
 fn append_streaming_placeholder(&self, _provider_name: &str, model: &str) -> gtk4::Label
@@ -1343,59 +1343,59 @@ fn append_streaming_placeholder(&self, _provider_name: &str, model: &str) -> gtk
 
 - **What it does**: Appends rendered widget/element for `append streaming placeholder` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2991), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065)
+- **Called by**: [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2994), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-schedule_live_render-3332"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-schedule_live_render-3375"></a>
 
-#### `NativeChatPane::schedule_live_render` — `private` ([L3332–L3346](../../../../src/hyprpilot/ui/native_chat.rs.html#3332))
+#### `NativeChatPane::schedule_live_render` — `private` ([L3375–L3389](../../../../src/hyprpilot/ui/native_chat.rs.html#3375))
 
 ```rust,ignore
 fn schedule_live_render(&self)
 ```
 
 - **What it does**: Schedules a throttled live Markdown render of the streaming reply.
-- **Calls**: [`NativeChatPane::render_live_now`](#fn-src-ui-native_chat-rs-nativechatpane-render_live_now-3348)
-- **Called by**: [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065)
+- **Calls**: [`NativeChatPane::render_live_now`](#fn-src-ui-native_chat-rs-nativechatpane-render_live_now-3391)
+- **Called by**: [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-render_live_now-3348"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-render_live_now-3391"></a>
 
-#### `NativeChatPane::render_live_now` — `private` ([L3348–L3379](../../../../src/hyprpilot/ui/native_chat.rs.html#3348))
+#### `NativeChatPane::render_live_now` — `private` ([L3391–L3429](../../../../src/hyprpilot/ui/native_chat.rs.html#3391))
 
 ```rust,ignore
 fn render_live_now(&self)
 ```
 
 - **What it does**: Renders `render live now` on `NativeChatPane`; calls `NativeChatPane::scroll_to_bottom_if_following`, `render_markdown_widgets_with_preview`.
-- **Calls**: [`NativeChatPane::scroll_to_bottom_if_following`](#fn-src-ui-native_chat-rs-nativechatpane-scroll_to_bottom_if_following-3618), [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-485)
-- **Called by**: [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2991), [`NativeChatPane::schedule_live_render`](#fn-src-ui-native_chat-rs-nativechatpane-schedule_live_render-3332)
+- **Calls**: [`NativeChatPane::scroll_to_bottom_if_following`](#fn-src-ui-native_chat-rs-nativechatpane-scroll_to_bottom_if_following-3669), [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-501)
+- **Called by**: [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2994), [`NativeChatPane::schedule_live_render`](#fn-src-ui-native_chat-rs-nativechatpane-schedule_live_render-3375)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-3381"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-3431"></a>
 
-#### `NativeChatPane::append_error_bubble` — `private` ([L3381–L3458](../../../../src/hyprpilot/ui/native_chat.rs.html#3381))
+#### `NativeChatPane::append_error_bubble` — `private` ([L3431–L3508](../../../../src/hyprpilot/ui/native_chat.rs.html#3431))
 
 ```rust,ignore
 fn append_error_bubble(&self, msg: &str)
 ```
 
 - **What it does**: Appends rendered widget/element for `append error bubble` on `NativeChatPane`; calls `NativeChatPane::open_model_picker`, `NativeChatPane::regenerate_last_reply`, `classify_friendly_error`.
-- **Calls**: [`NativeChatPane::open_model_picker`](#fn-src-ui-native_chat-rs-nativechatpane-open_model_picker-1649), [`NativeChatPane::regenerate_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last_reply-1887), [`classify_friendly_error`](../ai_and_preview/index.html#fn-src-ai-mod-rs-classify_friendly_error-195)
-- **Called by**: [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3460)
+- **Calls**: [`NativeChatPane::open_model_picker`](#fn-src-ui-native_chat-rs-nativechatpane-open_model_picker-1651), [`NativeChatPane::regenerate_last_reply`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last_reply-1889), [`classify_friendly_error`](../ai_and_preview/index.html#fn-src-ai-mod-rs-classify_friendly_error-195)
+- **Called by**: [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3510)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3460"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3510"></a>
 
-#### `NativeChatPane::append_rendered_message` — `private` ([L3460–L3569](../../../../src/hyprpilot/ui/native_chat.rs.html#3460))
+#### `NativeChatPane::append_rendered_message` — `private` ([L3510–L3620](../../../../src/hyprpilot/ui/native_chat.rs.html#3510))
 
 ```rust,ignore
 fn append_rendered_message( &self, role: &str, content: &str, model_badge: Option<&str>, stats: Option<&ResponseStats>, is_latest_reply: bool, msg_index: Option<usize>, )
 ```
 
 - **What it does**: Appends rendered widget/element for `append rendered message` on `NativeChatPane`; calls `NativeChatPane::append_error_bubble`, `NativeChatPane::set_branch_target`, `NativeChatPane::refresh_attachment_chips`, `NativeChatPane::load_into_composer`.
-- **Calls**: [`NativeChatPane::append_error_bubble`](#fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-3381), [`NativeChatPane::set_branch_target`](#fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-3596), [`NativeChatPane::refresh_attachment_chips`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_attachment_chips-2845), [`NativeChatPane::load_into_composer`](#fn-src-ui-native_chat-rs-nativechatpane-load_into_composer-3602), [`NativeChatPane::demote_previous_latest_reply`](#fn-src-ui-native_chat-rs-nativechatpane-demote_previous_latest_reply-3572), [`NativeChatPane::regenerate_last`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last-2975), [`ResponseStats::format_compact`](../ai_and_preview/index.html#fn-src-ai-mod-rs-responsestats-format_compact-88), [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-615), [`icon_action_button`](#fn-src-ui-markdown_gtk-rs-icon_action_button-604), [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-485)
-- **Called by**: [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2991), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-3630)
+- **Calls**: [`NativeChatPane::append_error_bubble`](#fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-3431), [`NativeChatPane::set_branch_target`](#fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-3647), [`NativeChatPane::refresh_attachment_chips`](#fn-src-ui-native_chat-rs-nativechatpane-refresh_attachment_chips-2848), [`NativeChatPane::load_into_composer`](#fn-src-ui-native_chat-rs-nativechatpane-load_into_composer-3653), [`NativeChatPane::demote_previous_latest_reply`](#fn-src-ui-native_chat-rs-nativechatpane-demote_previous_latest_reply-3623), [`NativeChatPane::regenerate_last`](#fn-src-ui-native_chat-rs-nativechatpane-regenerate_last-2978), [`ResponseStats::format_compact`](../ai_and_preview/index.html#fn-src-ai-mod-rs-responsestats-format_compact-88), [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-634), [`icon_action_button`](#fn-src-ui-markdown_gtk-rs-icon_action_button-623), [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-501)
+- **Called by**: [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2994), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069), [`NativeChatPane::self_test_render_and_reset`](#fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-3681)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-demote_previous_latest_reply-3572"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-demote_previous_latest_reply-3623"></a>
 
-#### `NativeChatPane::demote_previous_latest_reply` — `private` ([L3572–L3592](../../../../src/hyprpilot/ui/native_chat.rs.html#3572))
+#### `NativeChatPane::demote_previous_latest_reply` — `private` ([L3623–L3643](../../../../src/hyprpilot/ui/native_chat.rs.html#3623))
 
 ```rust,ignore
 fn demote_previous_latest_reply(&self)
@@ -1403,11 +1403,11 @@ fn demote_previous_latest_reply(&self)
 
 - **What it does**: Only the newest reply keeps its Regenerate button and always-visible action bar.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3460)
+- **Called by**: [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3510)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-3596"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-set_branch_target-3647"></a>
 
-#### `NativeChatPane::set_branch_target` — `private` ([L3596–L3600](../../../../src/hyprpilot/ui/native_chat.rs.html#3596))
+#### `NativeChatPane::set_branch_target` — `private` ([L3647–L3651](../../../../src/hyprpilot/ui/native_chat.rs.html#3647))
 
 ```rust,ignore
 fn set_branch_target(&self, target: Option<(i64, usize)>)
@@ -1415,11 +1415,11 @@ fn set_branch_target(&self, target: Option<(i64, usize)>)
 
 - **What it does**: Puts an earlier prompt back into the composer so it can be edited and re-sent. Arms (or clears) "edit earlier message" mode and its banner above the composer.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-185), [`NativeChatPane::edit_last_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-edit_last_prompt-1891), [`NativeChatPane::send_prompt_text`](#fn-src-ui-native_chat-rs-nativechatpane-send_prompt_text-2935), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2991), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3460)
+- **Called by**: [`NativeChatPane::new_with_sync`](#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-186), [`NativeChatPane::edit_last_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-edit_last_prompt-1893), [`NativeChatPane::send_prompt_text`](#fn-src-ui-native_chat-rs-nativechatpane-send_prompt_text-2938), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2994), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3510)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-load_into_composer-3602"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-load_into_composer-3653"></a>
 
-#### `NativeChatPane::load_into_composer` — `private` ([L3602–L3608](../../../../src/hyprpilot/ui/native_chat.rs.html#3602))
+#### `NativeChatPane::load_into_composer` — `private` ([L3653–L3659](../../../../src/hyprpilot/ui/native_chat.rs.html#3653))
 
 ```rust,ignore
 fn load_into_composer(&self, text: &str)
@@ -1427,11 +1427,11 @@ fn load_into_composer(&self, text: &str)
 
 - **What it does**: Loads persisted data for `load into composer` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::edit_last_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-edit_last_prompt-1891), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3460)
+- **Called by**: [`NativeChatPane::edit_last_prompt`](#fn-src-ui-native_chat-rs-nativechatpane-edit_last_prompt-1893), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3510)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-scroll_to_bottom-3610"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-scroll_to_bottom-3661"></a>
 
-#### `NativeChatPane::scroll_to_bottom` — `pub` ([L3610–L3616](../../../../src/hyprpilot/ui/native_chat.rs.html#3610))
+#### `NativeChatPane::scroll_to_bottom` — `pub` ([L3661–L3667](../../../../src/hyprpilot/ui/native_chat.rs.html#3661))
 
 ```rust,ignore
 pub fn scroll_to_bottom(&self)
@@ -1439,11 +1439,11 @@ pub fn scroll_to_bottom(&self)
 
 - **What it does**: Updates scroll offset for `scroll to bottom` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2991), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065)
+- **Called by**: [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2994), [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-scroll_to_bottom_if_following-3618"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-scroll_to_bottom_if_following-3669"></a>
 
-#### `NativeChatPane::scroll_to_bottom_if_following` — `pub` ([L3618–L3628](../../../../src/hyprpilot/ui/native_chat.rs.html#3618))
+#### `NativeChatPane::scroll_to_bottom_if_following` — `pub` ([L3669–L3679](../../../../src/hyprpilot/ui/native_chat.rs.html#3669))
 
 ```rust,ignore
 pub fn scroll_to_bottom_if_following(&self)
@@ -1451,23 +1451,23 @@ pub fn scroll_to_bottom_if_following(&self)
 
 - **What it does**: Updates scroll offset for `scroll to bottom if following` on `NativeChatPane`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3065), [`NativeChatPane::render_live_now`](#fn-src-ui-native_chat-rs-nativechatpane-render_live_now-3348)
+- **Called by**: [`NativeChatPane::handle_daemon_event`](#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3069), [`NativeChatPane::render_live_now`](#fn-src-ui-native_chat-rs-nativechatpane-render_live_now-3391)
 
-<a id="fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-3630"></a>
+<a id="fn-src-ui-native_chat-rs-nativechatpane-self_test_render_and_reset-3681"></a>
 
-#### `NativeChatPane::self_test_render_and_reset` — `pub` ([L3630–L3667](../../../../src/hyprpilot/ui/native_chat.rs.html#3630))
+#### `NativeChatPane::self_test_render_and_reset` — `pub` ([L3681–L3718](../../../../src/hyprpilot/ui/native_chat.rs.html#3681))
 
 ```rust,ignore
 pub fn self_test_render_and_reset(&self)
 ```
 
 - **What it does**: Executes `self test render and reset` on `NativeChatPane`; calls `NativeChatPane::append_rendered_message`, `NativeChatPane::sync_providers_from_config`, `NativeChatPane::new_chat`.
-- **Calls**: [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3460), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2024), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2278)
+- **Calls**: [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3510), [`NativeChatPane::sync_providers_from_config`](#fn-src-ui-native_chat-rs-nativechatpane-sync_providers_from_config-2026), [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2280)
 - **Called by**: [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-2356)
 
-<a id="fn-src-ui-native_chat-rs-clear_box-3670"></a>
+<a id="fn-src-ui-native_chat-rs-clear_box-3721"></a>
 
-#### `clear_box` — `private` ([L3670–L3674](../../../../src/hyprpilot/ui/native_chat.rs.html#3670))
+#### `clear_box` — `private` ([L3721–L3725](../../../../src/hyprpilot/ui/native_chat.rs.html#3721))
 
 ```rust,ignore
 fn clear_box(container: &gtk4::Box)
@@ -1475,24 +1475,24 @@ fn clear_box(container: &gtk4::Box)
 
 - **What it does**: Executes `clear box`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2278), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2991)
+- **Called by**: [`NativeChatPane::new_chat`](#fn-src-ui-native_chat-rs-nativechatpane-new_chat-2280), [`NativeChatPane::apply_conversation_view`](#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-2994)
 
 ### Unit / Integration Tests
 
-<a id="fn-src-ui-native_chat-rs-rfc3339_local-3681"></a>
-- **`rfc3339_local`** ([L3681–L3687](../../../../src/hyprpilot/ui/native_chat.rs.html#3681)) — Automated test verifying: rfc3339 local. Exercises: *self-contained*
-<a id="fn-src-ui-native_chat-rs-recency_groups_follow_local_calendar_days-3690"></a>
-- **`recency_groups_follow_local_calendar_days`** ([L3690–L3713](../../../../src/hyprpilot/ui/native_chat.rs.html#3690)) — Automated test verifying: recency groups follow local calendar days. Exercises: [`recency_group`](#fn-src-ui-native_chat-rs-recency_group-49)
-<a id="fn-src-ui-native_chat-rs-thread_column_scales_with_window_within_readable_bounds-3716"></a>
-- **`thread_column_scales_with_window_within_readable_bounds`** ([L3716–L3722](../../../../src/hyprpilot/ui/native_chat.rs.html#3716)) — Automated test verifying: thread column scales with window within readable bounds. Exercises: [`thread_column_width`](#fn-src-ui-native_chat-rs-thread_column_width-89)
-<a id="fn-src-ui-native_chat-rs-missing_or_bad_timestamps_are_grouped_as_older-3725"></a>
-- **`missing_or_bad_timestamps_are_grouped_as_older`** ([L3725–L3730](../../../../src/hyprpilot/ui/native_chat.rs.html#3725)) — Automated test verifying: missing or bad timestamps are grouped as older. Exercises: [`recency_group`](#fn-src-ui-native_chat-rs-recency_group-49), [`short_timestamp`](#fn-src-ui-native_chat-rs-short_timestamp-64)
-<a id="fn-src-ui-native_chat-rs-short_timestamps_use_time_today_and_dates_later-3733"></a>
-- **`short_timestamps_use_time_today_and_dates_later`** ([L3733–L3747](../../../../src/hyprpilot/ui/native_chat.rs.html#3733)) — Automated test verifying: short timestamps use time today and dates later. Exercises: [`short_timestamp`](#fn-src-ui-native_chat-rs-short_timestamp-64)
+<a id="fn-src-ui-native_chat-rs-rfc3339_local-3732"></a>
+- **`rfc3339_local`** ([L3732–L3738](../../../../src/hyprpilot/ui/native_chat.rs.html#3732)) — Automated test verifying: rfc3339 local. Exercises: *self-contained*
+<a id="fn-src-ui-native_chat-rs-recency_groups_follow_local_calendar_days-3741"></a>
+- **`recency_groups_follow_local_calendar_days`** ([L3741–L3764](../../../../src/hyprpilot/ui/native_chat.rs.html#3741)) — Automated test verifying: recency groups follow local calendar days. Exercises: [`recency_group`](#fn-src-ui-native_chat-rs-recency_group-49)
+<a id="fn-src-ui-native_chat-rs-thread_column_scales_with_window_within_readable_bounds-3767"></a>
+- **`thread_column_scales_with_window_within_readable_bounds`** ([L3767–L3773](../../../../src/hyprpilot/ui/native_chat.rs.html#3767)) — Automated test verifying: thread column scales with window within readable bounds. Exercises: [`thread_column_width`](#fn-src-ui-native_chat-rs-thread_column_width-89)
+<a id="fn-src-ui-native_chat-rs-missing_or_bad_timestamps_are_grouped_as_older-3776"></a>
+- **`missing_or_bad_timestamps_are_grouped_as_older`** ([L3776–L3781](../../../../src/hyprpilot/ui/native_chat.rs.html#3776)) — Automated test verifying: missing or bad timestamps are grouped as older. Exercises: [`recency_group`](#fn-src-ui-native_chat-rs-recency_group-49), [`short_timestamp`](#fn-src-ui-native_chat-rs-short_timestamp-64)
+<a id="fn-src-ui-native_chat-rs-short_timestamps_use_time_today_and_dates_later-3784"></a>
+- **`short_timestamps_use_time_today_and_dates_later`** ([L3784–L3798](../../../../src/hyprpilot/ui/native_chat.rs.html#3784)) — Automated test verifying: short timestamps use time today and dates later. Exercises: [`short_timestamp`](#fn-src-ui-native_chat-rs-short_timestamp-64)
 
 <a id="file-src-ui-markdown_gtk-rs"></a>
 
-## File: `src/ui/markdown_gtk.rs` (1302 lines) — [View Full Source](../../../../src/hyprpilot/ui/markdown_gtk.rs.html)
+## File: `src/ui/markdown_gtk.rs` (1456 lines) — [View Full Source](../../../../src/hyprpilot/ui/markdown_gtk.rs.html)
 
 ### Data Structures, Enums & Constants
 
@@ -1501,52 +1501,52 @@ fn clear_box(container: &gtk4::Box)
 - **`type PreviewCallback`** (`pub`, [L12–L12](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#12))
 - **`enum ToolCardStatus`** (`pub`, [L15–L20](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#15))
   - *Variants*: `Ok`, `Blocked`, `Rejected`, `Failed`
-- **`enum MdBlock`** (`pub`, [L23–L38](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#23))
-  - *Variants*: `Heading`, `Paragraph`, `ListItem`, `Blockquote`, `Code`, `ToolCard`, `Table`, `Rule`
-- **`enum ListState`** (`private`, [L40–L43](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#40))
+- **`enum MdBlock`** (`pub`, [L23–L41](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#23))
+  - *Variants*: `Heading`, `Paragraph`, `ListItem`, `Blockquote`, `Code`, `ToolCard`, `ToolTraceGraph`, `Table`, `Rule`
+- **`enum ListState`** (`private`, [L43–L46](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#43))
   - *Variants*: `Unordered`, `Ordered`
 
 ### Functions & Methods (with Call Graph)
 
-<a id="fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-45"></a>
+<a id="fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-48"></a>
 
-#### `parse_markdown_blocks` — `pub` ([L45–L391](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#45))
+#### `parse_markdown_blocks` — `pub` ([L48–L407](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#48))
 
 ```rust,ignore
 pub fn parse_markdown_blocks(input: &str) -> Vec<MdBlock>
 ```
 
 - **What it does**: Parses input into structured types for `parse markdown blocks`; calls `coalesce_tool_cards`.
-- **Calls**: [`coalesce_tool_cards`](#fn-src-ui-markdown_gtk-rs-coalesce_tool_cards-395)
-- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-485), [`[test] parses_headings_lists_code_quotes_tables_and_escapes_xml`](#fn-src-ui-markdown_gtk-rs-parses_headings_lists_code_quotes_tables_and_escapes_xml-1243), [`[test] coalesces_claude_style_tool_cards`](#fn-src-ui-markdown_gtk-rs-coalesces_claude_style_tool_cards-1256), [`[test] tool_card_unescapes_shell_ampersands_and_redirects`](#fn-src-ui-markdown_gtk-rs-tool_card_unescapes_shell_ampersands_and_redirects-1289), [`[test] chat_history_regenerate_and_markdown_pipeline`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-225)
+- **Calls**: [`coalesce_tool_cards`](#fn-src-ui-markdown_gtk-rs-coalesce_tool_cards-411)
+- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-501), [`[test] parses_headings_lists_code_quotes_tables_and_escapes_xml`](#fn-src-ui-markdown_gtk-rs-parses_headings_lists_code_quotes_tables_and_escapes_xml-1380), [`[test] coalesces_claude_style_tool_cards`](#fn-src-ui-markdown_gtk-rs-coalesces_claude_style_tool_cards-1393), [`[test] tool_card_unescapes_shell_ampersands_and_redirects`](#fn-src-ui-markdown_gtk-rs-tool_card_unescapes_shell_ampersands_and_redirects-1426), [`[test] parses_execution_trace_blocks_as_graphs`](#fn-src-ui-markdown_gtk-rs-parses_execution_trace_blocks_as_graphs-1441), [`[test] chat_history_regenerate_and_markdown_pipeline`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-225)
 
-<a id="fn-src-ui-markdown_gtk-rs-coalesce_tool_cards-395"></a>
+<a id="fn-src-ui-markdown_gtk-rs-coalesce_tool_cards-411"></a>
 
-#### `coalesce_tool_cards` — `private` ([L395–L443](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#395))
+#### `coalesce_tool_cards` — `private` ([L411–L459](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#411))
 
 ```rust,ignore
 fn coalesce_tool_cards(blocks: Vec<MdBlock>) -> Vec<MdBlock>
 ```
 
 - **What it does**: Collapses `format_tool_card_markdown` paragraph + fenced-output pairs into dedicated `MdBlock::ToolCard` widgets without altering the persisted SQLite Markdown format.
-- **Calls**: [`parse_tool_card_header_pango`](#fn-src-ui-markdown_gtk-rs-parse_tool_card_header_pango-445)
-- **Called by**: [`parse_markdown_blocks`](#fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-45)
+- **Calls**: [`parse_tool_card_header_pango`](#fn-src-ui-markdown_gtk-rs-parse_tool_card_header_pango-461)
+- **Called by**: [`parse_markdown_blocks`](#fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-48)
 
-<a id="fn-src-ui-markdown_gtk-rs-parse_tool_card_header_pango-445"></a>
+<a id="fn-src-ui-markdown_gtk-rs-parse_tool_card_header_pango-461"></a>
 
-#### `parse_tool_card_header_pango` — `private` ([L445–L464](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#445))
+#### `parse_tool_card_header_pango` — `private` ([L461–L480](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#461))
 
 ```rust,ignore
 fn parse_tool_card_header_pango(pango: &str) -> Option<(ToolCardStatus, String, String)>
 ```
 
 - **What it does**: Parses input into structured types for `parse tool card header pango`; calls `unescape_pango`.
-- **Calls**: [`unescape_pango`](#fn-src-ui-markdown_gtk-rs-unescape_pango-466)
-- **Called by**: [`coalesce_tool_cards`](#fn-src-ui-markdown_gtk-rs-coalesce_tool_cards-395)
+- **Calls**: [`unescape_pango`](#fn-src-ui-markdown_gtk-rs-unescape_pango-482)
+- **Called by**: [`coalesce_tool_cards`](#fn-src-ui-markdown_gtk-rs-coalesce_tool_cards-411)
 
-<a id="fn-src-ui-markdown_gtk-rs-unescape_pango-466"></a>
+<a id="fn-src-ui-markdown_gtk-rs-unescape_pango-482"></a>
 
-#### `unescape_pango` — `private` ([L466–L472](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#466))
+#### `unescape_pango` — `private` ([L482–L488](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#482))
 
 ```rust,ignore
 fn unescape_pango(s: &str) -> String
@@ -1554,35 +1554,35 @@ fn unescape_pango(s: &str) -> String
 
 - **What it does**: Executes `unescape pango`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`parse_tool_card_header_pango`](#fn-src-ui-markdown_gtk-rs-parse_tool_card_header_pango-445)
+- **Called by**: [`parse_tool_card_header_pango`](#fn-src-ui-markdown_gtk-rs-parse_tool_card_header_pango-461)
 
-<a id="fn-src-ui-markdown_gtk-rs-render_markdown_widgets-474"></a>
+<a id="fn-src-ui-markdown_gtk-rs-render_markdown_widgets-490"></a>
 
-#### `render_markdown_widgets` — `pub` ([L474–L476](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#474))
+#### `render_markdown_widgets` — `pub` ([L490–L492](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#490))
 
 ```rust,ignore
 pub fn render_markdown_widgets(container: &gtk4::Box, content: &str)
 ```
 
 - **What it does**: Renders `render markdown widgets`; calls `render_markdown_widgets_with_preview`.
-- **Calls**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-485)
-- **Called by**: [`show_whats_new_dialog`](#fn-src-ui-window-rs-show_whats_new_dialog-2255), [`build_inline_preview`](#fn-src-ui-markdown_gtk-rs-build_inline_preview-1043), [`PreviewPane::render_markdown`](#fn-src-ui-preview-rs-previewpane-render_markdown-817)
+- **Calls**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-501)
+- **Called by**: [`show_whats_new_dialog`](#fn-src-ui-window-rs-show_whats_new_dialog-2255), [`build_inline_preview`](#fn-src-ui-markdown_gtk-rs-build_inline_preview-1180), [`PreviewPane::render_markdown`](#fn-src-ui-preview-rs-previewpane-render_markdown-817)
 
-<a id="fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-485"></a>
+<a id="fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-501"></a>
 
-#### `render_markdown_widgets_with_preview` — `pub` ([L485–L592](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#485))
+#### `render_markdown_widgets_with_preview` — `pub` ([L501–L611](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#501))
 
 ```rust,ignore
 pub fn render_markdown_widgets_with_preview( container: &gtk4::Box, content: &str, on_expand: Option<PreviewCallback>, live_artifacts: bool, )
 ```
 
 - **What it does**: Renders Markdown into GTK widgets. With `on_expand`, fenced `html`, `svg` and `markdown` blocks become inline **artifact cards** with Preview / Code tabs and an Expand button that opens the full preview viewer. `live_artifacts` makes those cards open on the Preview tab immediately (used for the newest reply); older replies start on the Code tab so long histories do not spawn a web view per artifact until the user asks for one.
-- **Calls**: [`parse_markdown_blocks`](#fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-45), [`preview_kind_for_lang`](#fn-src-ui-markdown_gtk-rs-preview_kind_for_lang-594), [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-927), [`build_code_card`](#fn-src-ui-markdown_gtk-rs-build_code_card-658), [`build_tool_card`](#fn-src-ui-markdown_gtk-rs-build_tool_card-678), [`build_table_card`](#fn-src-ui-markdown_gtk-rs-build_table_card-1193)
-- **Called by**: [`NativeChatPane::render_live_now`](#fn-src-ui-native_chat-rs-nativechatpane-render_live_now-3348), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3460), [`render_markdown_widgets`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets-474)
+- **Calls**: [`parse_markdown_blocks`](#fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-48), [`preview_kind_for_lang`](#fn-src-ui-markdown_gtk-rs-preview_kind_for_lang-613), [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-1064), [`build_code_card`](#fn-src-ui-markdown_gtk-rs-build_code_card-677), [`build_tool_card`](#fn-src-ui-markdown_gtk-rs-build_tool_card-697), [`build_tool_trace_graph`](#fn-src-ui-markdown_gtk-rs-build_tool_trace_graph-865), [`build_table_card`](#fn-src-ui-markdown_gtk-rs-build_table_card-1330)
+- **Called by**: [`NativeChatPane::render_live_now`](#fn-src-ui-native_chat-rs-nativechatpane-render_live_now-3391), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3510), [`render_markdown_widgets`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets-490)
 
-<a id="fn-src-ui-markdown_gtk-rs-preview_kind_for_lang-594"></a>
+<a id="fn-src-ui-markdown_gtk-rs-preview_kind_for_lang-613"></a>
 
-#### `preview_kind_for_lang` — `private` ([L594–L601](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#594))
+#### `preview_kind_for_lang` — `private` ([L613–L620](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#613))
 
 ```rust,ignore
 fn preview_kind_for_lang(lang: &str) -> Option<PreviewKind>
@@ -1590,11 +1590,11 @@ fn preview_kind_for_lang(lang: &str) -> Option<PreviewKind>
 
 - **What it does**: Executes `preview kind for lang`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-485)
+- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-501)
 
-<a id="fn-src-ui-markdown_gtk-rs-icon_action_button-604"></a>
+<a id="fn-src-ui-markdown_gtk-rs-icon_action_button-623"></a>
 
-#### `icon_action_button` — `pub` ([L604–L612](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#604))
+#### `icon_action_button` — `pub` ([L623–L631](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#623))
 
 ```rust,ignore
 pub fn icon_action_button(icon: &str, tooltip: &str) -> gtk4::Button
@@ -1602,23 +1602,23 @@ pub fn icon_action_button(icon: &str, tooltip: &str) -> gtk4::Button
 
 - **What it does**: Small flat icon button with a tooltip, used in message and code-card toolbars.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3460), [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-615), [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-927)
+- **Called by**: [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3510), [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-634), [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-1064)
 
-<a id="fn-src-ui-markdown_gtk-rs-copy_button-615"></a>
+<a id="fn-src-ui-markdown_gtk-rs-copy_button-634"></a>
 
-#### `copy_button` — `pub` ([L615–L641](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#615))
+#### `copy_button` — `pub` ([L634–L660](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#634))
 
 ```rust,ignore
 pub fn copy_button(text: &str, tooltip: &str, with_label: bool) -> gtk4::Button
 ```
 
 - **What it does**: Copy button that shows a check mark for a moment after copying `text`.
-- **Calls**: [`icon_action_button`](#fn-src-ui-markdown_gtk-rs-icon_action_button-604), [`copy_to_clipboard`](#fn-src-ui-mod-rs-copy_to_clipboard-260)
-- **Called by**: [`show_onboarding_dialog`](#fn-src-ui-window-rs-show_onboarding_dialog-1786), [`show_bug_report_dialog`](#fn-src-ui-window-rs-show_bug_report_dialog-1894), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3460), [`build_code_card`](#fn-src-ui-markdown_gtk-rs-build_code_card-658), [`build_tool_card`](#fn-src-ui-markdown_gtk-rs-build_tool_card-678), [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-927)
+- **Calls**: [`icon_action_button`](#fn-src-ui-markdown_gtk-rs-icon_action_button-623), [`copy_to_clipboard`](#fn-src-ui-mod-rs-copy_to_clipboard-260)
+- **Called by**: [`show_onboarding_dialog`](#fn-src-ui-window-rs-show_onboarding_dialog-1786), [`show_bug_report_dialog`](#fn-src-ui-window-rs-show_bug_report_dialog-1894), [`NativeChatPane::append_rendered_message`](#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3510), [`build_code_card`](#fn-src-ui-markdown_gtk-rs-build_code_card-677), [`build_tool_card`](#fn-src-ui-markdown_gtk-rs-build_tool_card-697), [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-1064)
 
-<a id="fn-src-ui-markdown_gtk-rs-code_scroller-643"></a>
+<a id="fn-src-ui-markdown_gtk-rs-code_scroller-662"></a>
 
-#### `code_scroller` — `private` ([L643–L656](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#643))
+#### `code_scroller` — `private` ([L662–L675](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#662))
 
 ```rust,ignore
 fn code_scroller(code: &str) -> gtk4::ScrolledWindow
@@ -1626,35 +1626,47 @@ fn code_scroller(code: &str) -> gtk4::ScrolledWindow
 
 - **What it does**: Executes `code scroller`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_code_card`](#fn-src-ui-markdown_gtk-rs-build_code_card-658), [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-927)
+- **Called by**: [`build_code_card`](#fn-src-ui-markdown_gtk-rs-build_code_card-677), [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-1064)
 
-<a id="fn-src-ui-markdown_gtk-rs-build_code_card-658"></a>
+<a id="fn-src-ui-markdown_gtk-rs-build_code_card-677"></a>
 
-#### `build_code_card` — `private` ([L658–L675](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#658))
+#### `build_code_card` — `private` ([L677–L694](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#677))
 
 ```rust,ignore
 fn build_code_card(lang: &str, code: &str) -> gtk4::Box
 ```
 
 - **What it does**: Constructs and wires `build code card`; calls `copy_button`, `code_scroller`.
-- **Calls**: [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-615), [`code_scroller`](#fn-src-ui-markdown_gtk-rs-code_scroller-643)
-- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-485)
+- **Calls**: [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-634), [`code_scroller`](#fn-src-ui-markdown_gtk-rs-code_scroller-662)
+- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-501)
 
-<a id="fn-src-ui-markdown_gtk-rs-build_tool_card-678"></a>
+<a id="fn-src-ui-markdown_gtk-rs-build_tool_card-697"></a>
 
-#### `build_tool_card` — `private` ([L678–L844](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#678))
+#### `build_tool_card` — `private` ([L697–L863](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#697))
 
 ```rust,ignore
 fn build_tool_card( status: ToolCardStatus, verb: &str, summary: &str, lang: &str, output: Option<&str>, ) -> gtk4::Box
 ```
 
 - **What it does**: Builds a compact, Claude-style collapsible tool execution card for System Agent turns.
-- **Calls**: [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-615), [`render_diff_pango`](#fn-src-ui-markdown_gtk-rs-render_diff_pango-846)
-- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-485)
+- **Calls**: [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-634), [`render_diff_pango`](#fn-src-ui-markdown_gtk-rs-render_diff_pango-983)
+- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-501)
 
-<a id="fn-src-ui-markdown_gtk-rs-render_diff_pango-846"></a>
+<a id="fn-src-ui-markdown_gtk-rs-build_tool_trace_graph-865"></a>
 
-#### `render_diff_pango` — `private` ([L846–L876](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#846))
+#### `build_tool_trace_graph` — `private` ([L865–L981](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#865))
+
+```rust,ignore
+fn build_tool_trace_graph(nodes: &[crate::agent::ToolTraceNode]) -> gtk4::Box
+```
+
+- **What it does**: Constructs and wires `build tool trace graph`.
+- **Calls**: *none (leaf)*
+- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-501)
+
+<a id="fn-src-ui-markdown_gtk-rs-render_diff_pango-983"></a>
+
+#### `render_diff_pango` — `private` ([L983–L1013](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#983))
 
 ```rust,ignore
 fn render_diff_pango(diff: &str) -> String
@@ -1662,11 +1674,11 @@ fn render_diff_pango(diff: &str) -> String
 
 - **What it does**: Renders `render diff pango`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_tool_card`](#fn-src-ui-markdown_gtk-rs-build_tool_card-678)
+- **Called by**: [`build_tool_card`](#fn-src-ui-markdown_gtk-rs-build_tool_card-697)
 
-<a id="fn-src-ui-markdown_gtk-rs-artifact_title-878"></a>
+<a id="fn-src-ui-markdown_gtk-rs-artifact_title-1015"></a>
 
-#### `artifact_title` — `private` ([L878–L887](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#878))
+#### `artifact_title` — `private` ([L1015–L1024](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1015))
 
 ```rust,ignore
 fn artifact_title(kind: PreviewKind) -> (&'static str, &'static str)
@@ -1674,47 +1686,47 @@ fn artifact_title(kind: PreviewKind) -> (&'static str, &'static str)
 
 - **What it does**: Executes `artifact title`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`extract_artifact_title`](#fn-src-ui-markdown_gtk-rs-extract_artifact_title-889), [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-927)
+- **Called by**: [`extract_artifact_title`](#fn-src-ui-markdown_gtk-rs-extract_artifact_title-1026), [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-1064)
 
-<a id="fn-src-ui-markdown_gtk-rs-extract_artifact_title-889"></a>
+<a id="fn-src-ui-markdown_gtk-rs-extract_artifact_title-1026"></a>
 
-#### `extract_artifact_title` — `private` ([L889–L923](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#889))
+#### `extract_artifact_title` — `private` ([L1026–L1060](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1026))
 
 ```rust,ignore
 fn extract_artifact_title(kind: PreviewKind, code: &str) -> String
 ```
 
 - **What it does**: Extracts structured items from `extract artifact title`; calls `artifact_title`.
-- **Calls**: [`artifact_title`](#fn-src-ui-markdown_gtk-rs-artifact_title-878)
-- **Called by**: [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-927)
+- **Calls**: [`artifact_title`](#fn-src-ui-markdown_gtk-rs-artifact_title-1015)
+- **Called by**: [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-1064)
 
-<a id="fn-src-ui-markdown_gtk-rs-build_artifact_card-927"></a>
+<a id="fn-src-ui-markdown_gtk-rs-build_artifact_card-1064"></a>
 
-#### `build_artifact_card` — `private` ([L927–L1040](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#927))
+#### `build_artifact_card` — `private` ([L1064–L1177](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1064))
 
 ```rust,ignore
 fn build_artifact_card( kind: PreviewKind, lang: &str, code: &str, on_expand: PreviewCallback, live: bool, ) -> gtk4::Box
 ```
 
 - **What it does**: Claude-style inline artifact: a live preview of HTML / SVG / Markdown inside the message, with Preview / Code tabs, Copy, and Expand (opens the full in-window preview viewer).
-- **Calls**: [`artifact_title`](#fn-src-ui-markdown_gtk-rs-artifact_title-878), [`extract_artifact_title`](#fn-src-ui-markdown_gtk-rs-extract_artifact_title-889), [`icon_action_button`](#fn-src-ui-markdown_gtk-rs-icon_action_button-604), [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-615), [`code_scroller`](#fn-src-ui-markdown_gtk-rs-code_scroller-643), [`build_inline_preview`](#fn-src-ui-markdown_gtk-rs-build_inline_preview-1043)
-- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-485)
+- **Calls**: [`artifact_title`](#fn-src-ui-markdown_gtk-rs-artifact_title-1015), [`extract_artifact_title`](#fn-src-ui-markdown_gtk-rs-extract_artifact_title-1026), [`icon_action_button`](#fn-src-ui-markdown_gtk-rs-icon_action_button-623), [`copy_button`](#fn-src-ui-markdown_gtk-rs-copy_button-634), [`code_scroller`](#fn-src-ui-markdown_gtk-rs-code_scroller-662), [`build_inline_preview`](#fn-src-ui-markdown_gtk-rs-build_inline_preview-1180)
+- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-501)
 
-<a id="fn-src-ui-markdown_gtk-rs-build_inline_preview-1043"></a>
+<a id="fn-src-ui-markdown_gtk-rs-build_inline_preview-1180"></a>
 
-#### `build_inline_preview` — `private` ([L1043–L1076](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1043))
+#### `build_inline_preview` — `private` ([L1180–L1213](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1180))
 
 ```rust,ignore
 fn build_inline_preview(kind: PreviewKind, code: &str, on_expand: &PreviewCallback) -> gtk4::Widget
 ```
 
 - **What it does**: Builds the live preview body of an artifact card.
-- **Calls**: [`wrap_svg_as_html`](../ai_and_preview/index.html#fn-src-preview-rs-wrap_svg_as_html-208), [`render_markdown_widgets`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets-474)
-- **Called by**: [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-927)
+- **Calls**: [`wrap_svg_as_html`](../ai_and_preview/index.html#fn-src-preview-rs-wrap_svg_as_html-208), [`render_markdown_widgets`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets-490)
+- **Called by**: [`build_artifact_card`](#fn-src-ui-markdown_gtk-rs-build_artifact_card-1064)
 
-<a id="fn-src-ui-markdown_gtk-rs-sandboxed_preview_webview-1084"></a>
+<a id="fn-src-ui-markdown_gtk-rs-sandboxed_preview_webview-1221"></a>
 
-#### `sandboxed_preview_webview` — `pub` ([L1084–L1130](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1084))
+#### `sandboxed_preview_webview` — `pub` ([L1221–L1267](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1221))
 
 ```rust,ignore
 pub fn sandboxed_preview_webview() -> webkit6::WebView
@@ -1722,23 +1734,23 @@ pub fn sandboxed_preview_webview() -> webkit6::WebView
 
 - **What it does**: A WebView for untrusted (usually model-generated) pages. JavaScript stays on so interactive artifacts work, but the page is contained: - an ephemeral network session (no cookies/storage/cache shared with Web Portals); - no automatic popups and no cross-file reads from `file://` pages; - clicked links open in the user's browser instead of navigating the preview away.
 - **Calls**: [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-228)
-- **Called by**: [`inline_web_preview`](#fn-src-ui-markdown_gtk-rs-inline_web_preview-1144), [`PreviewPane::ensure_webview`](#fn-src-ui-preview-rs-previewpane-ensure_webview-852)
+- **Called by**: [`inline_web_preview`](#fn-src-ui-markdown_gtk-rs-inline_web_preview-1281), [`PreviewPane::ensure_webview`](#fn-src-ui-preview-rs-previewpane-ensure_webview-852)
 
-<a id="fn-src-ui-markdown_gtk-rs-inline_web_preview-1133"></a>
+<a id="fn-src-ui-markdown_gtk-rs-inline_web_preview-1270"></a>
 
-#### `inline_web_preview` — `private` ([L1133–L1141](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1133))
+#### `inline_web_preview` — `private` ([L1270–L1278](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1270))
 
 ```rust,ignore
 fn inline_web_preview(html: &str, _on_expand: &PreviewCallback) -> gtk4::Widget
 ```
 
 - **What it does**: Executes `inline web preview`; calls `sandboxed_preview_webview`.
-- **Calls**: [`sandboxed_preview_webview`](#fn-src-ui-markdown_gtk-rs-sandboxed_preview_webview-1084)
+- **Calls**: [`sandboxed_preview_webview`](#fn-src-ui-markdown_gtk-rs-sandboxed_preview_webview-1221)
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-ui-markdown_gtk-rs-inline_web_preview-1144"></a>
+<a id="fn-src-ui-markdown_gtk-rs-inline_web_preview-1281"></a>
 
-#### `inline_web_preview` — `private` ([L1144–L1191](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1144))
+#### `inline_web_preview` — `private` ([L1281–L1328](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1281))
 
 ```rust,ignore
 fn inline_web_preview(html: &str, on_expand: &PreviewCallback) -> gtk4::Widget
@@ -1748,9 +1760,9 @@ fn inline_web_preview(html: &str, on_expand: &PreviewCallback) -> gtk4::Widget
 - **Calls**: [`open_html_in_browser`](#fn-src-ui-mod-rs-open_html_in_browser-237)
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-ui-markdown_gtk-rs-build_table_card-1193"></a>
+<a id="fn-src-ui-markdown_gtk-rs-build_table_card-1330"></a>
 
-#### `build_table_card` — `private` ([L1193–L1236](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1193))
+#### `build_table_card` — `private` ([L1330–L1373](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1330))
 
 ```rust,ignore
 fn build_table_card(headers: &[String], rows: &[Vec<String>]) -> gtk4::Frame
@@ -1758,16 +1770,18 @@ fn build_table_card(headers: &[String], rows: &[Vec<String>]) -> gtk4::Frame
 
 - **What it does**: Constructs and wires `build table card`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-485)
+- **Called by**: [`render_markdown_widgets_with_preview`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets_with_preview-501)
 
 ### Unit / Integration Tests
 
-<a id="fn-src-ui-markdown_gtk-rs-parses_headings_lists_code_quotes_tables_and_escapes_xml-1243"></a>
-- **`parses_headings_lists_code_quotes_tables_and_escapes_xml`** ([L1243–L1253](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1243)) — Automated test verifying: parses headings lists code quotes tables and escapes xml. Exercises: [`parse_markdown_blocks`](#fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-45)
-<a id="fn-src-ui-markdown_gtk-rs-coalesces_claude_style_tool_cards-1256"></a>
-- **`coalesces_claude_style_tool_cards`** ([L1256–L1286](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1256)) — Automated test verifying: coalesces claude style tool cards. Exercises: [`parse_markdown_blocks`](#fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-45)
-<a id="fn-src-ui-markdown_gtk-rs-tool_card_unescapes_shell_ampersands_and_redirects-1289"></a>
-- **`tool_card_unescapes_shell_ampersands_and_redirects`** ([L1289–L1301](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1289)) — Automated test verifying: tool card unescapes shell ampersands and redirects. Exercises: [`parse_markdown_blocks`](#fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-45)
+<a id="fn-src-ui-markdown_gtk-rs-parses_headings_lists_code_quotes_tables_and_escapes_xml-1380"></a>
+- **`parses_headings_lists_code_quotes_tables_and_escapes_xml`** ([L1380–L1390](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1380)) — Automated test verifying: parses headings lists code quotes tables and escapes xml. Exercises: [`parse_markdown_blocks`](#fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-48)
+<a id="fn-src-ui-markdown_gtk-rs-coalesces_claude_style_tool_cards-1393"></a>
+- **`coalesces_claude_style_tool_cards`** ([L1393–L1423](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1393)) — Automated test verifying: coalesces claude style tool cards. Exercises: [`parse_markdown_blocks`](#fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-48)
+<a id="fn-src-ui-markdown_gtk-rs-tool_card_unescapes_shell_ampersands_and_redirects-1426"></a>
+- **`tool_card_unescapes_shell_ampersands_and_redirects`** ([L1426–L1438](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1426)) — Automated test verifying: tool card unescapes shell ampersands and redirects. Exercises: [`parse_markdown_blocks`](#fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-48)
+<a id="fn-src-ui-markdown_gtk-rs-parses_execution_trace_blocks_as_graphs-1441"></a>
+- **`parses_execution_trace_blocks_as_graphs`** ([L1441–L1455](../../../../src/hyprpilot/ui/markdown_gtk.rs.html#1441)) — Automated test verifying: parses execution trace blocks as graphs. Exercises: [`parse_markdown_blocks`](#fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-48)
 
 <a id="file-src-ui-preview-rs"></a>
 
@@ -1816,7 +1830,7 @@ pub fn new(parent_window: Option<gtk4::Window>) -> Self
 ```
 
 - **What it does**: Constructs a new instance `new` on `PreviewPane`; calls `PreviewPane::adjust_image_zoom`, `PreviewPane::set_image_zoom`, `NativeChatPane::wire_signals`, `open_uri_external`.
-- **Calls**: [`PreviewPane::adjust_image_zoom`](#fn-src-ui-preview-rs-previewpane-adjust_image_zoom-718), [`PreviewPane::set_image_zoom`](#fn-src-ui-preview-rs-previewpane-set_image_zoom-724), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1427), [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-228)
+- **Calls**: [`PreviewPane::adjust_image_zoom`](#fn-src-ui-preview-rs-previewpane-adjust_image_zoom-718), [`PreviewPane::set_image_zoom`](#fn-src-ui-preview-rs-previewpane-set_image_zoom-724), [`NativeChatPane::wire_signals`](#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1429), [`open_uri_external`](#fn-src-ui-mod-rs-open_uri_external-228)
 - **Called by**: [`build_main_window_inner`](#fn-src-ui-window-rs-build_main_window_inner-143), [`run_gui_self_test`](#fn-src-ui-window-rs-run_gui_self_test-2356)
 
 <a id="fn-src-ui-preview-rs-previewpane-set_on_close-409"></a>
@@ -1960,7 +1974,7 @@ fn render_markdown(&self, md: &str)
 ```
 
 - **What it does**: Renders `render markdown` on `PreviewPane`; calls `render_markdown_widgets`.
-- **Calls**: [`render_markdown_widgets`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets-474)
+- **Calls**: [`render_markdown_widgets`](#fn-src-ui-markdown_gtk-rs-render_markdown_widgets-490)
 - **Called by**: [`PreviewPane::open_file`](#fn-src-ui-preview-rs-previewpane-open_file-522), [`PreviewPane::preview_inline`](#fn-src-ui-preview-rs-previewpane-preview_inline-669)
 
 <a id="fn-src-ui-preview-rs-previewpane-render_plain_text-829"></a>
@@ -2008,7 +2022,7 @@ fn ensure_webview(&self) -> webkit6::WebView
 ```
 
 - **What it does**: Executes `ensure webview` on `PreviewPane`; calls `sandboxed_preview_webview`.
-- **Calls**: [`sandboxed_preview_webview`](#fn-src-ui-markdown_gtk-rs-sandboxed_preview_webview-1084)
+- **Calls**: [`sandboxed_preview_webview`](#fn-src-ui-markdown_gtk-rs-sandboxed_preview_webview-1221)
 - **Called by**: [`PreviewPane::load_web_uri`](#fn-src-ui-preview-rs-previewpane-load_web_uri-881), [`PreviewPane::load_web_html`](#fn-src-ui-preview-rs-previewpane-load_web_html-905)
 
 <a id="fn-src-ui-preview-rs-previewpane-ensure_win_webview-869"></a>
@@ -2229,7 +2243,7 @@ pub fn settings_dialog_open() -> bool
 
 - **What it does**: Whether the Settings dialog is currently open on the GTK main thread. While it is open, the dialog's in-memory `AppConfig` holds edits that are only written to disk when the dialog closes. Callers that would otherwise reload `config.toml` into the shared config (e.g. on every daemon `GlobalSnapshot`) must skip that reload, or the unsaved edits are silently discarded.
 - **Calls**: *none (leaf)*
-- **Called by**: [`NativeChatPane::apply_global_state`](#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2107)
+- **Called by**: [`NativeChatPane::apply_global_state`](#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2109)
 
 <a id="fn-src-ui-settings-rs-sync_hyprland_in_background-51"></a>
 
@@ -2264,7 +2278,7 @@ fn build_general_page( config: Rc<RefCell<AppConfig>>, recording: Rc<Cell<Record
 ```
 
 - **What it does**: Constructs and wires `build general page`; calls `ProviderProfile::is_loopback_endpoint`, `AppConfig::save`, `AppConfig::ensure_telemetry_install_id`, `build_hotkey_selector_row`.
-- **Calls**: [`ProviderProfile::is_loopback_endpoint`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-providerprofile-is_loopback_endpoint-70), [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-558), [`AppConfig::ensure_telemetry_install_id`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-ensure_telemetry_install_id-578), [`build_hotkey_selector_row`](#fn-src-ui-settings-rs-build_hotkey_selector_row-2128), [`format_hyprland_hotkey`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-format_hyprland_hotkey-669), [`update_hotkey_row_widgets`](#fn-src-ui-settings-rs-update_hotkey_row_widgets-2156), [`sync_hyprland_in_background`](#fn-src-ui-settings-rs-sync_hyprland_in_background-51), [`apply_theme_mode`](#fn-src-ui-mod-rs-apply_theme_mode-31), [`stop_running_daemon_for_upgrade`](../daemon/index.html#fn-src-daemon-rs-stop_running_daemon_for_upgrade-2973), [`socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-socket_path-350), [`HistoryDb::open_default`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-open_default-36)
+- **Calls**: [`ProviderProfile::is_loopback_endpoint`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-providerprofile-is_loopback_endpoint-70), [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-558), [`AppConfig::ensure_telemetry_install_id`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-ensure_telemetry_install_id-578), [`build_hotkey_selector_row`](#fn-src-ui-settings-rs-build_hotkey_selector_row-2128), [`format_hyprland_hotkey`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-format_hyprland_hotkey-669), [`update_hotkey_row_widgets`](#fn-src-ui-settings-rs-update_hotkey_row_widgets-2156), [`sync_hyprland_in_background`](#fn-src-ui-settings-rs-sync_hyprland_in_background-51), [`apply_theme_mode`](#fn-src-ui-mod-rs-apply_theme_mode-31), [`stop_running_daemon_for_upgrade`](../daemon/index.html#fn-src-daemon-rs-stop_running_daemon_for_upgrade-3072), [`socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-socket_path-350), [`HistoryDb::open_default`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-open_default-36)
 - **Called by**: [`show_settings_dialog`](#fn-src-ui-settings-rs-show_settings_dialog-66)
 
 <a id="fn-src-ui-settings-rs-build_providers_page-1101"></a>

@@ -1,12 +1,12 @@
 # Active Tasks & Roadmap
 
-## Current Status (`v0.30.0` released)
+## Current Status (`v0.31.0` release preparation)
 - [x] **Public Documentation Portal**: Added searchable user/maintainer docs, linked Rust source references, interactive diagrams, and `/docs/` static serving from the telemetry server image.
 - [x] **Cycle 1–3 Fixes** committed (`5cc8e28`) across backend daemon, TUI, Markdown, and GTK4 GUI
 - [x] **Maintainer Docs** verified (`./scripts/docs.sh check`)
 - [x] **Live QA** verified (`--self-test`, live PTY `hyprpilot-tui`, multi-client `hyprpilotd` probe)
 - [x] **`.ai/` Workspace**, `CHANGELOG.md`, versioning + `--version` flags, and GitHub Release pipeline
-- [x] **Releases** `v0.2.0` – `v0.30.0` (Latest **`v0.30.0`**: Added local Agent/OCR routing, persistent GUI zoom, daemon prompt expiry/logging, Windows installer safeguards, and telemetry deployment updates.)
+- [x] **Releases** `v0.2.0` – `v0.30.0` (Latest published **`v0.30.0`**; `v0.31.0` adds cross-provider live tool execution graphs and compact inspection.)
 
 See [`.ai/UX_CHECKLIST.md`](UX_CHECKLIST.md) for the active prioritized cross-platform UX backlog and [`.ai/CLOUD_SERVER_ARCHITECTURE.md`](CLOUD_SERVER_ARCHITECTURE.md) for the free-tier telemetry/sync backend blueprint.
 - [x] **2026-11-29 Known Issues Backlog — all items closed** (60/60 tests, zero compiler warnings; see `CHANGELOG.md` → `[0.5.0]`)
@@ -21,7 +21,7 @@ See [`.ai/UX_CHECKLIST.md`](UX_CHECKLIST.md) for the active prioritized cross-pl
 - [ ] **#15 Daemon outage after an agent command**: Local history points to an SSH check for `libpcap` on `server128` followed by two unanswered “do it” prompts around the report time. Added five-minute expiry for approval/SSH-password waits and private rotating stderr logs. Root cause still needs a reproduction.
 
 ### P2 — Usability & model support
-- [x] **#8 Agent execution details**: Existing live step narration and expandable tool-result cards cover the reported progress/history behavior.
+- [x] **#8 Agent execution details**: Added cross-provider live execution graphs with per-call purpose/status, expandable GUI steps, TUI `:trace` output inspection, and persisted completed traces.
 - [x] **#9 GUI zoom**: Added persistent app UI zoom (70–180%) via Ctrl/Cmd + `+` / `-` / `0`, Ctrl/Cmd + mouse wheel, and overflow-menu controls.
 - [x] **#12 Local models**: Settings can route Agent Mode exclusively to a selected loopback OpenAI-compatible provider (opt-in, no cloud fallback) and can parse PDF/image attachments locally through LiteParse's OCRia Nano-1 backend.
 

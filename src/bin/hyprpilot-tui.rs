@@ -156,6 +156,7 @@ fn key_matches(code: KeyCode, binding: &str) -> bool {
 }
 
 fn extract_fenced_blocks(content: &str) -> Vec<String> {
+    let content = hyprpilot::agent::strip_tool_trace_blocks(content);
     let mut out = Vec::new();
     let mut in_code = false;
     let mut buf = String::new();
@@ -273,7 +274,7 @@ use hyprpilot::daemon::{
     connect_or_spawn_daemon, run_daemon,
 };
 use hyprpilot::markdown::{
-    render_markdown_ansi, render_markdown_lines, render_markdown_lines_cached,
+    render_markdown_ansi, render_markdown_lines, render_markdown_lines_cached_with_options,
 };
 use hyprpilot::preview::{
     PreviewKind, detect_preview_kind, expand_user_path, extract_pdf_text,
@@ -309,6 +310,8 @@ struct SessionSnapshot {
     messages: Vec<WireMessage>,
     streaming: bool,
     streaming_reply: String,
+    #[serde(default)]
+    tool_trace: Vec<hyprpilot::agent::ToolTraceNode>,
     status: String,
     providers: Vec<(String, String, String)>, // (id, name, model)
     models: Vec<String>,
@@ -329,7 +332,8 @@ struct CopySection {
 
 fn extract_copy_sections(markdown: &str) -> Vec<CopySection> {
     let mut sections = Vec::new();
-    let trimmed_full = markdown.trim();
+    let clean_markdown = hyprpilot::agent::strip_tool_trace_blocks(markdown);
+    let trimmed_full = clean_markdown.trim();
     if trimmed_full.is_empty() {
         return sections;
     }
@@ -492,7 +496,8 @@ fn extract_artifacts(messages: &[WireMessage]) -> Vec<TuiArtifact> {
     let mut lang = String::new();
     let mut buf = String::new();
 
-    for line in last.content.lines() {
+    let content = hyprpilot::agent::strip_tool_trace_blocks(&last.content);
+    for line in content.lines() {
         let t = line.trim_start();
         if t.starts_with("```") {
             if in_code {
@@ -530,11 +535,11 @@ fn extract_artifacts(messages: &[WireMessage]) -> Vec<TuiArtifact> {
     }
 
     // Fallback: if no fenced artifact, offer full assistant markdown reply as an on-demand artifact
-    if out.is_empty() && !last.content.trim().is_empty() {
+    if out.is_empty() && !content.trim().is_empty() {
         out.push(TuiArtifact {
             title: "Reply Markdown".to_string(),
             kind: "markdown".to_string(),
-            content: last.content.clone(),
+            content,
         });
     }
     out
@@ -781,6 +786,7 @@ struct TuiClient {
     daemon: DaemonHandle,
     rx: mpsc::UnboundedReceiver<DaemonEvent>,
     snap: SessionSnapshot,
+    compact_tool_outputs: bool,
     input: String,
     input_cursor: usize,
     prompt_history: Vec<String>,
@@ -899,6 +905,7 @@ impl TuiClient {
             messages: Vec::new(),
             streaming: false,
             streaming_reply: String::new(),
+            tool_trace: Vec::new(),
             status: "Connecting to background session...".into(),
             providers: Vec::new(),
             models: Vec::new(),
@@ -909,6 +916,7 @@ impl TuiClient {
             daemon,
             rx,
             snap: empty,
+            compact_tool_outputs: true,
             input: String::new(),
             input_cursor: 0,
             prompt_history: Vec::new(),
@@ -1364,6 +1372,7 @@ impl TuiClient {
                     self.snap.messages = cv.messages;
                     self.snap.streaming = cv.streaming;
                     self.snap.streaming_reply = cv.streaming_reply;
+                    self.snap.tool_trace = cv.tool_trace;
                     if let Some(active_id) = self.snap.active_conversation_id {
                         if let Some(pos) = self.snap.history.iter().position(|c| c.id == active_id)
                         {
@@ -1421,6 +1430,7 @@ impl TuiClient {
                         }
                         self.snap.streaming = true;
                         self.snap.streaming_reply.clear();
+                        self.snap.tool_trace.clear();
                         self.was_streaming = true;
                         self.snap.status = format!("Streaming ({model})...");
                     }
@@ -1435,6 +1445,23 @@ impl TuiClient {
                         self.snap.streaming = true;
                     }
                 }
+                DaemonEvent::ToolTraceUpdated {
+                    conversation_id,
+                    node,
+                } => {
+                    if self.snap.active_conversation_id == Some(conversation_id) {
+                        if let Some(existing) = self
+                            .snap
+                            .tool_trace
+                            .iter_mut()
+                            .find(|item| item.step == node.step)
+                        {
+                            *existing = node;
+                        } else {
+                            self.snap.tool_trace.push(node);
+                        }
+                    }
+                }
                 DaemonEvent::StreamFinished {
                     conversation_id,
                     model,
@@ -1447,17 +1474,29 @@ impl TuiClient {
                         .retain(|&id| id != conversation_id);
                     if self.snap.active_conversation_id == Some(conversation_id) {
                         let finished_stream = self.was_streaming;
+                        let completed_trace = self.snap.tool_trace.clone();
                         self.was_streaming = false;
                         self.pending_send = false;
                         self.snap.streaming = false;
                         self.snap.streaming_reply.clear();
+                        self.snap.tool_trace.clear();
                         if let Some(ref err) = error {
                             self.snap.messages.push(WireMessage {
                                 role: "error".into(),
-                                content: final_text,
+                                content: hyprpilot::agent::strip_tool_trace_blocks(&final_text),
                                 model: Some(model),
                                 stats: None,
                             });
+                            if let Some(trace) =
+                                hyprpilot::agent::format_tool_trace_block(&completed_trace)
+                            {
+                                self.snap.messages.push(WireMessage {
+                                    role: "assistant".into(),
+                                    content: trace,
+                                    model: None,
+                                    stats: None,
+                                });
+                            }
                             self.local_notice = Some(format!("Request error: {err}"));
                         } else if final_text.trim().is_empty() {
                             self.local_notice = Some("Stopped".to_string());
@@ -2988,17 +3027,24 @@ impl TuiClient {
                 false,
                 w,
                 m.stats.as_ref(),
+                self.compact_tool_outputs,
             );
         }
-        if self.snap.streaming && !self.snap.streaming_reply.is_empty() {
+        if self.snap.streaming
+            && (!self.snap.streaming_reply.is_empty() || !self.snap.tool_trace.is_empty())
+        {
+            let live_content = hyprpilot::agent::format_tool_trace_block(&self.snap.tool_trace)
+                .map(|block| format!("{}{block}", self.snap.streaming_reply))
+                .unwrap_or_else(|| self.snap.streaming_reply.clone());
             render_styled_message(
                 &mut lines,
                 "assistant",
-                &self.snap.streaming_reply,
+                &live_content,
                 &self.snap.model,
                 true,
                 w,
                 None,
+                self.compact_tool_outputs,
             );
         }
         for (row, line) in lines.iter().enumerate() {
@@ -3481,6 +3527,7 @@ impl TuiClient {
                      - `Ctrl+M` — Switch model\n\
                      - `Ctrl+G` — Search chat history\n\
                      - `Ctrl+E` — Toggle artifact preview pane\n\
+                     - `:trace` — Expand or compact tool calls and decision cues\n\
                      - `:update` — Check for & install HyprPilot updates\n\
                      - `:bug <title>` / `:bugs track <N>` — Report & track GitHub bugs\n\
                      - `:help` — Full 5-tab interactive Help & Configurator",
@@ -3693,6 +3740,14 @@ impl TuiClient {
             "panes" => {
                 self.force_panes = Some(!self.force_panes.unwrap_or(false));
                 self.chat_zoomed = false;
+            }
+            "trace" => {
+                self.compact_tool_outputs = !self.compact_tool_outputs;
+                self.local_notice = Some(if self.compact_tool_outputs {
+                    "Tool outputs compacted; use :trace to inspect".into()
+                } else {
+                    "Tool outputs expanded; use :trace to compact".into()
+                });
             }
             "z" | "zoom" => {
                 self.chat_zoomed = !self.chat_zoomed;
@@ -6171,6 +6226,7 @@ impl TuiClient {
                     false,
                     inner_width,
                     m.stats.as_ref(),
+                    self.compact_tool_outputs,
                 );
                 let added = lines.len() - start;
                 if m.role == "assistant" {
@@ -6184,7 +6240,12 @@ impl TuiClient {
                         if let Some(pos) = plain.find("[Copy]") {
                             let x0 = plain[..pos].width() as u16;
                             self.copy_button_hitboxes
-                                .push((start, x0, x0 + 6, m.content.clone()));
+                                .push((
+                                    start,
+                                    x0,
+                                    x0 + 6,
+                                    hyprpilot::agent::strip_tool_trace_blocks(&m.content),
+                                ));
                         }
                     }
                     // Map EVERY fenced code block header ("╭─ lang") to its exact body in `code_blocks`
@@ -6244,6 +6305,9 @@ impl TuiClient {
                 } else {
                     self.snap.streaming_reply.clone()
                 };
+                let text = hyprpilot::agent::format_tool_trace_block(&self.snap.tool_trace)
+                    .map(|block| format!("{text}{block}"))
+                    .unwrap_or(text);
                 render_styled_message(
                     &mut lines,
                     "assistant",
@@ -6252,6 +6316,7 @@ impl TuiClient {
                     true,
                     inner_width,
                     None,
+                    self.compact_tool_outputs,
                 );
                 let added = lines.len() - start;
                 self.transcript_row_artifacts
@@ -6857,6 +6922,7 @@ impl TuiClient {
                               - `:agent`                 Toggle System Agent Mode (local/SSH tools + diffs)\n\
                               - `:web`                   Toggle Live Web Search & Weather (`Alt+W`)\n\
                               - `:retry` / `:regen`      Regenerate last reply (`R` in Normal mode)\n\
+                              - `:trace`                 Expand or compact tool outputs and execution graph\n\
                               - `:telemetry [args]`      Opt-in anonymous analytics (`on|off|status|reset|url`)\n\
                               - `:keys` / `:apikey`      Open interactive API Key Manager (shows `config.toml` path)\n\
                               - `:guide`                 Open Onboarding & API Key Setup Guide\n\
@@ -8572,6 +8638,7 @@ fn render_styled_message(
     is_streaming: bool,
     max_width: usize,
     stats: Option<&ResponseStats>,
+    compact_tool_cards: bool,
 ) {
     if role == "user" {
         let parsed = hyprpilot::attachments::extract_prompt_parts(content);
@@ -8775,8 +8842,12 @@ fn render_styled_message(
     out.push(Line::from(header_spans));
 
     let indent = Span::raw("  ");
-    let md_lines =
-        render_markdown_lines_cached(content, Some(indent), max_width.saturating_sub(3).max(30));
+    let md_lines = render_markdown_lines_cached_with_options(
+        content,
+        Some(indent),
+        max_width.saturating_sub(3).max(30),
+        compact_tool_cards,
+    );
     for line in md_lines {
         let pfx_tok = line.spans.get(1).map(|s| s.content.as_ref());
         let is_end_connector = pfx_tok == Some("└ ");
@@ -9313,8 +9384,33 @@ mod tests {
             false,
             90,
             None,
+            false,
         );
         assert!(lines.len() >= 6);
+    }
+
+    #[test]
+    fn trace_command_toggles_compact_tool_output_and_events_update_nodes() {
+        let (mut client, tx, _) = make_test_client();
+        assert!(client.compact_tool_outputs);
+        client.execute_vim_command("trace");
+        assert!(!client.compact_tool_outputs);
+
+        client.snap.active_conversation_id = Some(42);
+        let node = hyprpilot::agent::ToolTraceNode {
+            step: 1,
+            tool: "web_search".into(),
+            summary: "latest release".into(),
+            purpose: "Find the latest release".into(),
+            status: "running".into(),
+        };
+        tx.send(DaemonEvent::ToolTraceUpdated {
+            conversation_id: 42,
+            node: node.clone(),
+        })
+        .unwrap();
+        client.poll_server();
+        assert_eq!(client.snap.tool_trace, [node]);
     }
 
     #[test]
@@ -9362,6 +9458,7 @@ mod tests {
             false,
             40,
             None,
+            false,
         );
         // All prompt lines (excluding trailing blank) keep " ┃ " in theme::ACCENT_PRIMARY cleanly
         let body_lines = &lines[..lines.len() - 1];
@@ -9434,6 +9531,7 @@ mod tests {
             messages: Vec::new(),
             streaming: false,
             streaming_reply: String::new(),
+            tool_trace: Vec::new(),
             status: "Ready".into(),
             providers: Vec::new(),
             models: Vec::new(),
@@ -9444,6 +9542,7 @@ mod tests {
             daemon: DaemonHandle::from_sender(cmd_tx),
             rx,
             snap: snap.clone(),
+            compact_tool_outputs: true,
             input: String::new(),
             input_cursor: 0,
             prompt_history: Vec::new(),

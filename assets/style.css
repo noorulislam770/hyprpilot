@@ -1809,6 +1809,121 @@ menubutton.hypr-header-action > button:focus-visible,
   color: #DCE3EE;
 }
 
+.hypr-trace-graph {
+  background-color: #111925;
+  border: 1px solid rgba(105, 190, 225, 0.26);
+  border-left: 2px solid #69BEE1;
+  border-radius: 12px;
+  box-shadow: 0 0 18px rgba(105, 190, 225, 0.06);
+  margin-top: 8px;
+  margin-bottom: 10px;
+}
+
+.hypr-trace-heading {
+  padding: 9px 12px 3px;
+}
+
+.hypr-trace-glyph,
+.hypr-trace-live {
+  color: #8FE0FF;
+}
+
+.hypr-trace-live {
+  animation: hyprpilot-dot-pulse 1.0s ease-in-out infinite;
+}
+
+.hypr-trace-title {
+  color: #8FE0FF;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+}
+
+.hypr-trace-state {
+  color: #8C98AE;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.hypr-trace-toggle {
+  color: #8FE0FF;
+  font-size: 11px;
+  padding: 4px 8px;
+}
+
+.hypr-trace-subtitle {
+  color: #B4C0D2;
+  font-size: 11px;
+}
+
+.hypr-trace-body {
+  background-color: rgba(8, 13, 22, 0.72);
+  border-top: 1px solid rgba(105, 190, 225, 0.13);
+  padding: 10px 12px;
+}
+
+.hypr-trace-step {
+  padding: 3px 0;
+}
+
+.hypr-trace-marker {
+  color: #69BEE1;
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.hypr-trace-tool {
+  color: #ECF0F6;
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hypr-trace-status {
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 6px;
+}
+
+.hypr-trace-ok {
+  background-color: rgba(118, 208, 152, 0.14);
+  color: #76D098;
+}
+
+.hypr-trace-warn {
+  background-color: rgba(232, 186, 98, 0.15);
+  color: #E8BA62;
+}
+
+.hypr-trace-failed {
+  background-color: rgba(217, 119, 87, 0.17);
+  color: #F4A88E;
+}
+
+.hypr-trace-active {
+  background-color: rgba(105, 190, 225, 0.15);
+  color: #8FE0FF;
+}
+
+.hypr-trace-summary {
+  color: #AEBBD0;
+  font-family: monospace;
+  font-size: 10px;
+}
+
+.hypr-trace-purpose {
+  color: #8C98AE;
+  font-size: 10px;
+}
+
+.hypr-trace-connector {
+  color: #42637F;
+  font-family: monospace;
+  font-size: 12px;
+}
+
 /* ---- In-Thread Find Bar & Highlights ------------------------------------- */
 .hypr-find-bar {
   background-color: #161B27;

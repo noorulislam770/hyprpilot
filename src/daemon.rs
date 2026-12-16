@@ -135,6 +135,8 @@ pub struct ConversationView {
     pub streaming: bool,
     pub streaming_model: Option<String>,
     pub streaming_reply: String,
+    #[serde(default)]
+    pub tool_trace: Vec<crate::agent::ToolTraceNode>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -311,6 +313,10 @@ pub enum DaemonEvent {
         conversation_id: i64,
         chunk: String,
     },
+    ToolTraceUpdated {
+        conversation_id: i64,
+        node: crate::agent::ToolTraceNode,
+    },
     StreamFinished {
         conversation_id: i64,
         model: String,
@@ -335,6 +341,7 @@ struct ActiveStream {
     title: String,
     model: String,
     accumulated_reply: String,
+    tool_trace: Vec<crate::agent::ToolTraceNode>,
     is_regenerate: bool,
     abort_tx: Option<oneshot::Sender<()>>,
 }
@@ -367,6 +374,21 @@ struct DaemonCore {
 }
 
 impl DaemonCore {
+    fn update_tool_trace(&mut self, conversation_id: i64, node: crate::agent::ToolTraceNode) {
+        let Some(stream) = self.active_streams.get_mut(&conversation_id) else {
+            return;
+        };
+        if let Some(existing) = stream.tool_trace.iter_mut().find(|n| n.step == node.step) {
+            *existing = node.clone();
+        } else {
+            stream.tool_trace.push(node.clone());
+        }
+        self.broadcast(DaemonEvent::ToolTraceUpdated {
+            conversation_id,
+            node,
+        });
+    }
+
     /// Re-reads `config.toml` and `tui.toml`; a file that fails to load keeps the in-memory copy.
     fn refresh_configs_from_disk(&mut self) {
         if !self.persist_config {
@@ -554,6 +576,7 @@ impl DaemonCore {
                 streaming: false,
                 streaming_model: None,
                 streaming_reply: String::new(),
+                tool_trace: Vec::new(),
             };
         };
 
@@ -584,6 +607,7 @@ impl DaemonCore {
                 streaming: true,
                 streaming_model: Some(stream.model.clone()),
                 streaming_reply: stream.accumulated_reply.clone(),
+                tool_trace: stream.tool_trace.clone(),
             }
         } else {
             ConversationView {
@@ -593,6 +617,7 @@ impl DaemonCore {
                 streaming: false,
                 streaming_model: None,
                 streaming_reply: String::new(),
+                tool_trace: Vec::new(),
             }
         }
     }
@@ -1767,6 +1792,7 @@ fn start_prompt_in_daemon(
                 title: conv_title.clone(),
                 model: provider.model.clone(),
                 accumulated_reply: String::new(),
+                tool_trace: Vec::new(),
                 is_regenerate: false,
                 abort_tx: Some(abort_tx),
             },
@@ -1864,6 +1890,7 @@ fn regenerate_in_daemon(
                     title: title.clone(),
                     model: provider.model.clone(),
                     accumulated_reply: String::new(),
+                    tool_trace: Vec::new(),
                     is_regenerate: true,
                     abort_tx: Some(abort_tx),
                 },
@@ -2101,6 +2128,7 @@ fn spawn_stream_task(
             std::collections::HashSet::new();
         let mut consecutive_dup_turns = 0usize;
         let mut ran_any_tool = false;
+        let mut next_trace_step = 1usize;
 
         for step_idx in 0..max_steps {
             if step_idx > 0 {
@@ -2223,8 +2251,31 @@ fn spawn_stream_task(
             let mut combined_tool_results = String::new();
             let mut turn_ran_new_tool = false;
             for call in &calls {
+                let mut trace_node = crate::agent::ToolTraceNode {
+                    step: next_trace_step,
+                    tool: call.tool.chars().take(64).collect(),
+                    summary: crate::agent::summarize_tool_call(call)
+                        .chars()
+                        .take(240)
+                        .collect(),
+                    purpose: call
+                        .purpose
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                        .unwrap_or_else(|| format!("Run {}", call.tool.replace('_', " ")))
+                        .chars()
+                        .take(180)
+                        .collect(),
+                    status: "preparing".to_string(),
+                };
+                next_trace_step += 1;
+                publish_tool_trace(&st, conv_id, &trace_node);
                 let sig = format!("{}::{}", call.tool, call.args);
                 if seen_tool_signatures.contains(&sig) {
+                    trace_node.status = "skipped".to_string();
+                    publish_tool_trace(&st, conv_id, &trace_node);
                     combined_tool_results.push_str(&format!(
                         "<tool_result tool=\"{}\" status=\"skipped\">\nYou already executed this exact tool call above. Use the previous output to give the user a complete final answer now.\n</tool_result>\n",
                         call.tool
@@ -2242,6 +2293,8 @@ fn spawn_stream_task(
 
                 let outcome_str = match risk {
                     crate::agent::CommandRisk::Blocked(reason) => {
+                        trace_node.status = "blocked".to_string();
+                        publish_tool_trace(&st, conv_id, &trace_node);
                         let card = crate::agent::format_tool_card_markdown(call, "blocked", &reason);
                         emit_delta(&st, &card);
                         format!(
@@ -2250,6 +2303,8 @@ fn spawn_stream_task(
                         )
                     }
                     crate::agent::CommandRisk::NeedsApproval(reason) => {
+                        trace_node.status = "awaiting_approval".to_string();
+                        publish_tool_trace(&st, conv_id, &trace_node);
                         let (req_id, resp_rx) = {
                             let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                             let id = guard.next_agent_prompt_id;
@@ -2316,6 +2371,8 @@ fn spawn_stream_task(
                         }
 
                         if stopped_early {
+                            trace_node.status = "stopped".to_string();
+                            publish_tool_trace(&st, conv_id, &trace_node);
                             break;
                         }
 
@@ -2330,6 +2387,12 @@ fn spawn_stream_task(
                             } else {
                                 ("rejected", "Rejected by user.".to_string())
                             };
+                            trace_node.status = if approval_timed_out {
+                                "timed_out".to_string()
+                            } else {
+                                "rejected".to_string()
+                            };
+                            publish_tool_trace(&st, conv_id, &trace_node);
                             let card = crate::agent::format_tool_card_markdown(
                                 call,
                                 status,
@@ -2341,6 +2404,8 @@ fn spawn_stream_task(
                                 call.tool,
                             )
                         } else {
+                            trace_node.status = "running".to_string();
+                            publish_tool_trace(&st, conv_id, &trace_node);
                             {
                                 let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                                 guard.status =
@@ -2352,10 +2417,17 @@ fn spawn_stream_task(
                                 conv_id,
                                 call,
                                 &summary,
+                                &mut trace_node,
                                 &mut abort_rx,
                                 &mut stopped_early,
                             )
                             .await;
+                            trace_node.status = if stopped_early {
+                                "stopped".to_string()
+                            } else {
+                                status_tag.to_string()
+                            };
+                            publish_tool_trace(&st, conv_id, &trace_node);
                             if !stopped_early {
                                 if status_tag == "ok" {
                                     seen_tool_signatures.insert(sig.clone());
@@ -2377,6 +2449,8 @@ fn spawn_stream_task(
                         }
                     }
                     crate::agent::CommandRisk::AutoAllow => {
+                        trace_node.status = "running".to_string();
+                        publish_tool_trace(&st, conv_id, &trace_node);
                         {
                             let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                             guard.status =
@@ -2388,10 +2462,17 @@ fn spawn_stream_task(
                             conv_id,
                             call,
                             &summary,
+                            &mut trace_node,
                             &mut abort_rx,
                             &mut stopped_early,
                         )
                         .await;
+                        trace_node.status = if stopped_early {
+                            "stopped".to_string()
+                        } else {
+                            status_tag.to_string()
+                        };
+                        publish_tool_trace(&st, conv_id, &trace_node);
                         if !stopped_early {
                             if status_tag == "ok" {
                                 seen_tool_signatures.insert(sig.clone());
@@ -2477,7 +2558,7 @@ fn spawn_stream_task(
             stream.accumulated_reply
         };
 
-        let final_text = if let Some(ref err) = err_msg {
+        let mut final_text = if let Some(ref err) = err_msg {
             let mut eprops = BTreeMap::new();
             eprops.insert("provider_kind".into(), format!("{:?}", provider.kind));
             eprops.insert(
@@ -2513,6 +2594,9 @@ fn spawn_stream_task(
             }
             accumulated
         };
+        if let Some(trace_block) = crate::agent::format_tool_trace_block(&stream.tool_trace) {
+            final_text.push_str(&trace_block);
+        }
 
         let stats_json = last_stats
             .as_ref()
@@ -2598,11 +2682,22 @@ async fn wait_for_agent_prompt<T>(
 
 /// Runs a single agent tool call, transparently pausing for an interactive SSH password prompt
 /// (up to 3 attempts) if a remote host rejects passwordless (`BatchMode=yes`) authentication.
+fn publish_tool_trace(
+    core: &Arc<Mutex<DaemonCore>>,
+    conversation_id: i64,
+    node: &crate::agent::ToolTraceNode,
+) {
+    core.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .update_tool_trace(conversation_id, node.clone());
+}
+
 async fn run_agent_tool_with_ssh_prompt(
     st: &Arc<Mutex<DaemonCore>>,
     conv_id: i64,
     call: &crate::agent::ToolCall,
     summary: &str,
+    trace_node: &mut crate::agent::ToolTraceNode,
     abort_rx: &mut oneshot::Receiver<()>,
     stopped_early: &mut bool,
 ) -> (&'static str, String, String) {
@@ -2627,6 +2722,8 @@ async fn run_agent_tool_with_ssh_prompt(
                 return (tag, output, xml);
             }
             crate::agent::ToolOutcome::NeedsSshPassword { host, prompt } => {
+                trace_node.status = "awaiting_password".to_string();
+                publish_tool_trace(st, conv_id, trace_node);
                 let detail = if attempt > 1 {
                     format!(
                         "Authentication failed for `{host}` — check password and try again (attempt {attempt}/{MAX_SSH_ATTEMPTS})"
@@ -2725,6 +2822,8 @@ async fn run_agent_tool_with_ssh_prompt(
                     return (status, msg, xml);
                 };
 
+                trace_node.status = "running".to_string();
+                publish_tool_trace(st, conv_id, trace_node);
                 outcome = tokio::select! {
                     biased;
                     _ = &mut *abort_rx => {
@@ -2771,7 +2870,7 @@ fn history_for_model(rows: Vec<ChatMessage>) -> Vec<AiMessage> {
         })
         .map(|m| AiMessage {
             role: m.role,
-            content: m.content,
+            content: crate::agent::strip_tool_trace_blocks(&m.content),
         })
         .collect();
     crate::ai::coalesce_same_role_messages(&msgs)
@@ -3135,12 +3234,20 @@ mod tests {
 
     #[test]
     fn history_for_model_drops_placeholders_and_alternates_roles() {
+        let trace = crate::agent::format_tool_trace_block(&[crate::agent::ToolTraceNode {
+            step: 1,
+            tool: "run_shell".into(),
+            summary: "ls".into(),
+            purpose: "Inspect the current directory".into(),
+            status: "ok".into(),
+        }])
+        .unwrap();
         let out = history_for_model(vec![
             row("user", "first (request failed)"),
             row("user", "retry"),
             row("assistant", "[Stopped]"),
             row("user", "again"),
-            row("assistant", "answer"),
+            row("assistant", &format!("answer{trace}")),
             row("assistant", "   "),
         ]);
         let roles: Vec<&str> = out.iter().map(|m| m.role.as_str()).collect();
@@ -3306,6 +3413,7 @@ mod tests {
                 title: "Chat One".into(),
                 model: "m1".into(),
                 accumulated_reply: "partial 1".into(),
+                tool_trace: Vec::new(),
                 is_regenerate: false,
                 abort_tx: None,
             },
@@ -3326,6 +3434,7 @@ mod tests {
                 title: "Chat Two".into(),
                 model: "m1".into(),
                 accumulated_reply: "partial 2".into(),
+                tool_trace: Vec::new(),
                 is_regenerate: false,
                 abort_tx: None,
             },
@@ -3343,6 +3452,29 @@ mod tests {
         let ev = rx_tui.try_recv().unwrap();
         assert!(matches!(ev, DaemonEvent::ConversationSync(v) if v.conversation_id == Some(c2)));
         assert!(rx_gui.try_recv().is_err());
+
+        let mut node = crate::agent::ToolTraceNode {
+            step: 1,
+            tool: "web_search".into(),
+            summary: "HyprPilot release".into(),
+            purpose: "Find the latest release".into(),
+            status: "running".into(),
+        };
+        core.update_tool_trace(c1, node.clone());
+        node.status = "ok".into();
+        core.update_tool_trace(c1, node.clone());
+        let synced = core.conversation_view(Some(c1));
+        assert_eq!(synced.tool_trace, [node.clone()]);
+        assert!(matches!(
+            rx_gui.try_recv().unwrap(),
+            DaemonEvent::ToolTraceUpdated { conversation_id, node: ref update }
+                if conversation_id == c1 && update.status == "running"
+        ));
+        assert!(matches!(
+            rx_gui.try_recv().unwrap(),
+            DaemonEvent::ToolTraceUpdated { conversation_id, node: update }
+                if conversation_id == c1 && update.status == "ok"
+        ));
     }
 
     #[test]

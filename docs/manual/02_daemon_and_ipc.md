@@ -64,8 +64,9 @@ All messages are single-line UTF-8 JSON objects terminated by `\n`.
 | --- | --- | --- |
 | `hello` | Unicast on accept | Carries `build_id` for stale-daemon detection and `replaceable` (see the handshake steps above) |
 | `global_snapshot` | Unicast / Broadcast | Syncs providers, models, `tui_config`, `history`, `active_streams`, and `status` |
-| `conversation_sync` | Unicast on attach/switch | Full transcript + `streaming`, `streaming_model`, and `streaming_reply` for the client's viewed chat |
+| `conversation_sync` | Unicast on attach/switch | Full transcript + `streaming`, `streaming_model`, `streaming_reply`, and current `tool_trace` for the client's viewed chat |
 | `stream_started` | Broadcast | Notifies all clients of a new/regenerated stream; idle peers auto-attach if `auto_follow_idle` |
 | `stream_delta` | Broadcast | Appends `chunk` to clients currently viewing `conversation_id` |
+| `tool_trace_updated` | Broadcast | Adds or updates a structured live tool step (`preparing`, approval/password wait, running, or terminal status) |
 | `stream_finished` | Broadcast | Finalizes assistant bubble (with `stats` or `error`) on viewing clients; followed by `global_snapshot` |
 | `shutdown` | Broadcast | Instructs connected TUI/GUI clients to terminate cleanly |

@@ -71,6 +71,51 @@ pub struct ToolCall {
     pub tool: String,
     #[serde(default)]
     pub args: Value,
+    #[serde(default)]
+    pub purpose: Option<String>,
+}
+
+/// User-facing lifecycle summary for one tool invocation in an execution graph.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolTraceNode {
+    pub step: usize,
+    pub tool: String,
+    pub summary: String,
+    pub purpose: String,
+    pub status: String,
+}
+
+/// Formats persisted execution metadata as a private-to-the-UI Markdown block.
+pub fn format_tool_trace_block(nodes: &[ToolTraceNode]) -> Option<String> {
+    if nodes.is_empty() {
+        return None;
+    }
+    let json = serde_json::to_string_pretty(nodes).ok()?;
+    Some(format!("\n\n```hyprpilot-trace\n{json}\n```\n"))
+}
+
+/// Removes rendered execution metadata before conversation history is sent to a model.
+pub fn strip_tool_trace_blocks(text: &str) -> String {
+    let mut output = String::with_capacity(text.len());
+    let mut in_trace = false;
+    let mut found_trace = false;
+    for line in text.split_inclusive('\n') {
+        if in_trace {
+            if line.trim() == "```" {
+                in_trace = false;
+            }
+        } else if line.trim_start().starts_with("```hyprpilot-trace") {
+            in_trace = true;
+            found_trace = true;
+        } else {
+            output.push_str(line);
+        }
+    }
+    if found_trace {
+        output.trim().to_string()
+    } else {
+        text.to_string()
+    }
 }
 
 /// Result of attempting to run a tool before or after interactive prompts.
@@ -101,6 +146,7 @@ pub fn web_tools_system_prompt() -> String {
      2. `web_search` — `{\"query\": \"latest Hyprland release\", \"max_results\": 5}`\n\
      3. `web_fetch` — `{\"url\": \"https://example.com/article\", \"max_chars\": 8000}`\n\n\
      Rules:\n\
+     - Include a short user-facing `purpose` string with each tool call; describe the task, not hidden reasoning.\n\
      - Never say you lack internet access or guess real-time weather/facts when these tools are available.\n\
      - Cite sources cleanly when summarizing fetched results, and state honestly if a web call fails.\n\
      - Unless System Agent Mode instructions are also present below, ONLY these 3 web tools exist — never call `run_shell`, `read_file`, `list_dir`, or `ssh_run` when System Agent Mode is off (instead give the user a copyable command or ask them to enable Agent Mode with Alt+A)."
@@ -154,6 +200,7 @@ pub fn agent_system_prompt_for(env: &crate::context::RuntimeEnvironment) -> Stri
          8. `ssh_run` — `{{\"host\": \"user@host\", \"command\": \"uname -a\"}}`\n\
          9. `run_shell` — `{{\"command\": \"{shell_example}\", \"cwd\": \"~\"}}`\n\n\
          Rules:\n\
+         - Include a short user-facing `purpose` string with each tool call; describe the task, not hidden reasoning.\n\
          - Always put arguments inside the `\"args\"` object.\n\
          - Never tell the user to run a command themselves when a tool can do it for you.\n\
          - Prefer dedicated tools (`analyze_dir`, `find_largest_files`, `diff_files`, `ssh_read_file`, `read_file`) over raw `run_shell` when they fit. For directory summaries by file type, counts, sizes, and date ranges, always call `analyze_dir`.\n\
@@ -260,6 +307,13 @@ fn parse_tool_json_body(raw: &str) -> Option<ToolCall> {
     if tool.is_empty() {
         return None;
     }
+    let purpose = obj
+        .get("purpose")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
+        .map(|s| s.chars().take(180).collect::<String>());
     let mut merged = serde_json::Map::new();
     if let Some(a) = obj
         .get("args")
@@ -287,7 +341,7 @@ fn parse_tool_json_body(raw: &str) -> Option<ToolCall> {
     for (k, v) in &obj {
         if !matches!(
             k.as_str(),
-            "tool" | "name" | "function" | "args" | "arguments" | "parameters"
+            "tool" | "name" | "function" | "args" | "arguments" | "parameters" | "purpose" | "reason"
         ) {
             merged.entry(k.clone()).or_insert_with(|| v.clone());
         }
@@ -295,6 +349,7 @@ fn parse_tool_json_body(raw: &str) -> Option<ToolCall> {
     Some(ToolCall {
         tool,
         args: Value::Object(merged),
+        purpose,
     })
 }
 
@@ -2138,6 +2193,7 @@ mod tests {
         let call_new = ToolCall {
             tool: "write_new_file".into(),
             args: serde_json::json!({ "path": missing.display().to_string(), "content": "hi" }),
+            purpose: None,
         };
         assert_eq!(classify_tool_call(&call_new), CommandRisk::AutoAllow);
 
@@ -2146,6 +2202,7 @@ mod tests {
         let call_overwrite = ToolCall {
             tool: "write_new_file".into(),
             args: serde_json::json!({ "path": existing.display().to_string(), "content": "new" }),
+            purpose: None,
         };
         assert!(matches!(
             classify_tool_call(&call_overwrite),
@@ -2193,6 +2250,28 @@ mod tests {
     }
 
     #[test]
+    fn tool_purpose_is_separate_from_arguments_and_trace_metadata_is_stripped() {
+        let text = "<tool_call>{\"tool\":\"run_shell\",\"args\":{\"command\":\"ls\"},\"purpose\":\"Inspect the current directory\"}</tool_call>";
+        let calls = parse_tool_calls(text);
+        assert_eq!(
+            calls[0].purpose.as_deref(),
+            Some("Inspect the current directory")
+        );
+        assert!(calls[0].args.get("purpose").is_none());
+
+        let nodes = vec![ToolTraceNode {
+            step: 1,
+            tool: "run_shell".into(),
+            summary: "ls".into(),
+            purpose: "Inspect the current directory".into(),
+            status: "ok".into(),
+        }];
+        let trace = format_tool_trace_block(&nodes).unwrap();
+        assert_eq!(strip_tool_trace_blocks(&format!("Done.{trace}")), "Done.");
+        assert_eq!(strip_tool_trace_blocks(" keep spacing \n"), " keep spacing \n");
+    }
+
+    #[test]
     fn unified_diff_detects_changes_and_identical_files() {
         let identical = compute_unified_diff("a.conf", "x=1\ny=2\n", "b.conf", "x=1\ny=2\n");
         assert!(identical.contains("No differences"));
@@ -2206,6 +2285,7 @@ mod tests {
         let weather = ToolCall {
             tool: "get_weather".into(),
             args: serde_json::json!({"location": "Tokyo"}),
+            purpose: None,
         };
         assert_eq!(
             classify_tool_call_with_policy(&weather, false, true),
@@ -2219,6 +2299,7 @@ mod tests {
         let ssrf_fetch = ToolCall {
             tool: "web_fetch".into(),
             args: serde_json::json!({"url": "http://127.0.0.1:9000/"}),
+            purpose: None,
         };
         assert!(matches!(
             classify_tool_call_with_policy(&ssrf_fetch, true, true),
@@ -2228,6 +2309,7 @@ mod tests {
         let local_shell = ToolCall {
             tool: "run_shell".into(),
             args: serde_json::json!({"command": "ls"}),
+            purpose: None,
         };
         assert!(matches!(
             classify_tool_call_with_policy(&local_shell, false, true),
@@ -2272,6 +2354,7 @@ mod tests {
         let call = ToolCall {
             tool: "analyze_dir".into(),
             args: serde_json::json!({ "path": tmp }),
+            purpose: None,
         };
         assert_eq!(classify_tool_call(&call), CommandRisk::AutoAllow);
 

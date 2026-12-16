@@ -21,7 +21,7 @@
 <rect width="1120" height="560" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
 <rect x="0" y="0" width="1120" height="68" rx="12" fill="url(#hdrGrad)"/>
 <rect x="0" y="54" width="1120" height="14" fill="url(#hdrGrad)"/>
-<text x="26" y="31" font-size="19" font-weight="700" fill="#F8FAFC">HyprPilot Release Evolution Roadmap (v0.1.0 -&gt; v0.30.0)</text>
+<text x="26" y="31" font-size="19" font-weight="700" fill="#F8FAFC">HyprPilot Release Evolution Roadmap (v0.1.0 -&gt; v0.31.0)</text>
 <text x="26" y="53" font-size="12" fill="#CBD5E1">Progression from an Arch Linux / Hyprland chat launcher into a cross-platform Agent, Web, Preview &amp; Cloud Telemetry ecosystem</text>
 <line x1="60" y1="138" x2="1060" y2="138" stroke="#334155" stroke-width="4" stroke-linecap="round"/>
 <circle cx="126" cy="138" r="11" fill="#4F46E5" stroke="#FFFFFF" stroke-width="3"/>
@@ -125,7 +125,7 @@
 <text x="762" y="380" font-size="10.2" fill="#1E293B">Smart OS/env context</text>
 <text x="762" y="394" font-size="10.2" fill="#475569">+ UI polish</text>
 <circle cx="996" cy="138" r="11" fill="#7C3AED" stroke="#FFFFFF" stroke-width="3"/>
-<text x="996" y="114" text-anchor="middle" font-size="11" font-weight="700" fill="#7C3AED">v0.23.0 - v0.30.0</text>
+<text x="996" y="114" text-anchor="middle" font-size="11" font-weight="700" fill="#7C3AED">v0.23.0 - v0.31.0</text>
 <line x1="996" y1="149" x2="996" y2="178" stroke="#7C3AED" stroke-width="2"/>
 <rect x="916" y="178" width="160" height="320" rx="9" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.8"/>
 <rect x="916" y="178" width="160" height="46" rx="9" fill="#7C3AED"/>
@@ -144,5 +144,5 @@
 <circle cx="928" cy="376" r="2.8" fill="#7C3AED"/>
 <text x="936" y="380" font-size="10.2" fill="#1E293B">Word Design/HLD/LLD</text>
 <text x="936" y="394" font-size="10.2" fill="#475569">+ Release Atlas</text>
-<text x="24" y="538" font-size="11" fill="#475569">Shared Asset: docs/assets/release-evolution-timeline.svg | 43 tagged releases shipped across 6 focused engineering eras.</text>
+<text x="24" y="538" font-size="11" fill="#475569">Shared Asset: docs/assets/release-evolution-timeline.svg | 44 tagged releases shipped across 6 focused engineering eras.</text>
 </svg>

@@ -33,6 +33,9 @@ pub enum MdBlock {
         lang: String,
         output: Option<String>,
     },
+    ToolTraceGraph {
+        nodes: Vec<crate::agent::ToolTraceNode>,
+    },
     Table { headers: Vec<String>, rows: Vec<Vec<String>> },
     Rule,
 }
@@ -246,10 +249,23 @@ pub fn parse_markdown_blocks(input: &str) -> Vec<MdBlock> {
                     blockquote_depth = blockquote_depth.saturating_sub(1);
                 }
                 TagEnd::CodeBlock => {
-                    blocks.push(MdBlock::Code {
-                        lang: std::mem::take(&mut code_lang),
-                        code: std::mem::take(&mut code_buf).trim_end().to_string(),
-                    });
+                    let lang = std::mem::take(&mut code_lang);
+                    let code = std::mem::take(&mut code_buf).trim_end().to_string();
+                    if lang.eq_ignore_ascii_case("hyprpilot-trace") {
+                        if let Ok(nodes) =
+                            serde_json::from_str::<Vec<crate::agent::ToolTraceNode>>(&code)
+                        {
+                            if !nodes.is_empty() {
+                                blocks.push(MdBlock::ToolTraceGraph { nodes });
+                            } else {
+                                blocks.push(MdBlock::Code { lang, code });
+                            }
+                        } else {
+                            blocks.push(MdBlock::Code { lang, code });
+                        }
+                    } else {
+                        blocks.push(MdBlock::Code { lang, code });
+                    }
                     in_code_block = false;
                 }
                 TagEnd::List(_) => {
@@ -578,6 +594,9 @@ pub fn render_markdown_widgets_with_preview(
                     output.as_deref(),
                 ));
             }
+            MdBlock::ToolTraceGraph { nodes } => {
+                container.append(&build_tool_trace_graph(&nodes));
+            }
             MdBlock::Table { headers, rows } => {
                 container.append(&build_table_card(&headers, &rows));
             }
@@ -841,6 +860,124 @@ fn build_tool_card(
     card.append(&toggle);
     card.append(&revealer);
     card
+}
+
+fn build_tool_trace_graph(nodes: &[crate::agent::ToolTraceNode]) -> gtk4::Box {
+    let graph = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    graph.add_css_class("hypr-trace-graph");
+    graph.set_overflow(gtk4::Overflow::Hidden);
+
+    let latest = nodes.last();
+    let active = latest.is_some_and(|node| {
+        matches!(
+            node.status.as_str(),
+            "preparing" | "running" | "awaiting_approval" | "awaiting_password"
+        )
+    });
+    let heading = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    heading.add_css_class("hypr-trace-heading");
+    let glyph = gtk4::Label::new(Some("✦"));
+    glyph.add_css_class("hypr-trace-glyph");
+    let title = gtk4::Label::new(Some(&format!(
+        "EXECUTION GRAPH  ·  {} STEP{}",
+        nodes.len(),
+        if nodes.len() == 1 { "" } else { "S" }
+    )));
+    title.add_css_class("hypr-trace-title");
+    title.set_hexpand(true);
+    title.set_xalign(0.0);
+    let state_text = if active { "LIVE" } else { "COMPLETE" };
+    let state = gtk4::Label::new(Some(state_text));
+    state.add_css_class("hypr-trace-state");
+    if active {
+        state.add_css_class("hypr-trace-live");
+    }
+
+    let toggle = gtk4::ToggleButton::with_label("Inspect");
+    toggle.add_css_class("flat");
+    toggle.add_css_class("hypr-trace-toggle");
+    toggle.set_tooltip_text(Some("Expand the execution path and decision cues"));
+    heading.append(&glyph);
+    heading.append(&title);
+    heading.append(&state);
+    heading.append(&toggle);
+
+    let subtitle_text = latest
+        .map(|node| format!("{} · {}", node.tool, node.purpose))
+        .unwrap_or_default();
+    let subtitle = gtk4::Label::new(Some(&subtitle_text));
+    subtitle.add_css_class("hypr-trace-subtitle");
+    subtitle.set_xalign(0.0);
+    subtitle.set_wrap(true);
+    subtitle.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+    subtitle.set_margin_start(30);
+    subtitle.set_margin_end(12);
+    subtitle.set_margin_bottom(8);
+
+    let body = gtk4::Box::new(gtk4::Orientation::Vertical, 7);
+    body.add_css_class("hypr-trace-body");
+    for (index, node) in nodes.iter().enumerate() {
+        let step = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
+        step.add_css_class("hypr-trace-step");
+        let marker = gtk4::Label::new(Some(&format!("{:02}", node.step)));
+        marker.add_css_class("hypr-trace-marker");
+        marker.set_valign(gtk4::Align::Start);
+        let content = gtk4::Box::new(gtk4::Orientation::Vertical, 3);
+        content.set_hexpand(true);
+        let top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let tool = gtk4::Label::new(Some(&node.tool));
+        tool.add_css_class("hypr-trace-tool");
+        tool.set_xalign(0.0);
+        let status = gtk4::Label::new(Some(&node.status.replace('_', " ").to_ascii_uppercase()));
+        status.add_css_class("hypr-trace-status");
+        status.add_css_class(match node.status.as_str() {
+            "ok" => "hypr-trace-ok",
+            "blocked" | "rejected" | "timed_out" | "timeout" => "hypr-trace-warn",
+            "error" | "failed" | "stopped" | "cancelled" => "hypr-trace-failed",
+            _ => "hypr-trace-active",
+        });
+        top.append(&tool);
+        top.append(&status);
+        let summary = gtk4::Label::new(Some(&node.summary));
+        summary.add_css_class("hypr-trace-summary");
+        summary.set_xalign(0.0);
+        summary.set_wrap(true);
+        summary.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+        let purpose = gtk4::Label::new(Some(&format!("PURPOSE  {}", node.purpose)));
+        purpose.add_css_class("hypr-trace-purpose");
+        purpose.set_xalign(0.0);
+        purpose.set_wrap(true);
+        purpose.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+        content.append(&top);
+        content.append(&summary);
+        content.append(&purpose);
+        step.append(&marker);
+        step.append(&content);
+        body.append(&step);
+        if index + 1 < nodes.len() {
+            let connector = gtk4::Label::new(Some("│"));
+            connector.add_css_class("hypr-trace-connector");
+            connector.set_halign(gtk4::Align::Start);
+            connector.set_margin_start(8);
+            body.append(&connector);
+        }
+    }
+
+    let revealer = gtk4::Revealer::new();
+    revealer.set_transition_type(gtk4::RevealerTransitionType::SlideDown);
+    revealer.set_transition_duration(160);
+    revealer.set_reveal_child(false);
+    revealer.set_child(Some(&body));
+    let revealer_ref = revealer.clone();
+    toggle.connect_toggled(move |button| {
+        revealer_ref.set_reveal_child(button.is_active());
+        button.set_label(if button.is_active() { "Collapse" } else { "Inspect" });
+    });
+
+    graph.append(&heading);
+    graph.append(&subtitle);
+    graph.append(&revealer);
+    graph
 }
 
 fn render_diff_pango(diff: &str) -> String {
@@ -1297,6 +1434,23 @@ mod tests {
                 ref summary,
                 ..
             } if summary == "cd ~/Downloads && ls -la 2>&1"
+        ));
+    }
+
+    #[test]
+    fn parses_execution_trace_blocks_as_graphs() {
+        let nodes = vec![crate::agent::ToolTraceNode {
+            step: 1,
+            tool: "web_search".into(),
+            summary: "HyprPilot release".into(),
+            purpose: "Find the latest release".into(),
+            status: "running".into(),
+        }];
+        let json = serde_json::to_string(&nodes).unwrap();
+        let blocks = parse_markdown_blocks(&format!("```hyprpilot-trace\n{json}\n```\n"));
+        assert!(matches!(
+            &blocks[0],
+            MdBlock::ToolTraceGraph { nodes: parsed } if parsed == &nodes
         ));
     }
 }

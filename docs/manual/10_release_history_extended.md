@@ -1,6 +1,6 @@
-# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.30.0)
+# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.31.0)
 
-This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **43 tagged releases** (**186 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
+This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **44 tagged releases** (**189 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
 
 ## Release Evolution Roadmap
 
@@ -14,6 +14,7 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 
 | Version | Date | Era | Primary Feature Focus | Components Touched | +Add / ~Chg / !Fix |
 | --- | --- | --- | --- | --- | --- |
+| [`v0.31.0`](#v0310) | 2026-12-17 | Release | Cross-provider tool-call observability for Agent Mode and Web Search. | `src/` | +3 / ~0 / !0 |
 | [`v0.30.0`](#v0300) | 2026-12-16 | Release | Feature and reliability release for local AI workflows, accessible GUI scaling,  | `src/` | +3 / ~0 / !2 |
 | [`v0.29.1`](#v0291) | 2026-12-16 | Release | Patch release for the public documentation portal, agent output safety, and cros | `src/` | +1 / ~0 / !4 |
 | [`v0.29.0`](#v0290) | 2026-12-14 | Cloud & Architecture | Public HyprPilot Product Site, Dynamic Latest Release, Setup & Contribution Guide | `server/src/landing.rs, server/src/lib.rs, server/Cargo.toml, docs/design/architecture_spec.json` | +1 / ~0 / !0 |
@@ -61,6 +62,21 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 ---
 
 ## Per-Release Detailed Breakdown
+
+<a id="v0310"></a>
+
+### `v0.31.0` (2026-12-17) — Release
+
+- **Feature Focus**: Cross-provider tool-call observability for Agent Mode and Web Search.
+- **Summary**: Cross-provider tool-call observability for Agent Mode and Web Search.
+- **Components Touched**: `Core workspace`
+- **Change Counts**: 3 Added, 0 Changed, 0 Fixed/Security
+
+**Added**
+
+- **Live execution graph (`src/daemon.rs`, GTK, TUI)**: Stream structured per-tool lifecycle events with user-facing purpose labels, approval/password waits, execution state, and terminal results. Completed graphs remain attached to assistant replies for later inspection.
+- **Compact tool inspection (`src/markdown.rs`, `src/ui/markdown_gtk.rs`, TUI `:trace`)**: Add expandable GTK graph cards and compact-by-default TUI output with an inspection toggle, using coordinated dark/light holographic styling.
+- **Trace-safe history and copy behavior (`src/agent.rs`)**: Keep execution metadata out of provider conversation history and copied replies; purpose labels describe task intent without exposing hidden reasoning.
 
 <a id="v0300"></a>
 

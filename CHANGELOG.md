@@ -8,6 +8,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-17
+
+Cross-provider tool-call observability for Agent Mode and Web Search.
+
+### Added
+- **Live execution graph (`src/daemon.rs`, GTK, TUI)**: Stream structured per-tool lifecycle events with user-facing purpose labels, approval/password waits, execution state, and terminal results. Completed graphs remain attached to assistant replies for later inspection.
+- **Compact tool inspection (`src/markdown.rs`, `src/ui/markdown_gtk.rs`, TUI `:trace`)**: Add expandable GTK graph cards and compact-by-default TUI output with an inspection toggle, using coordinated dark/light holographic styling.
+- **Trace-safe history and copy behavior (`src/agent.rs`)**: Keep execution metadata out of provider conversation history and copied replies; purpose labels describe task intent without exposing hidden reasoning.
+
 ## [0.30.0] - 2026-12-16
 
 Feature and reliability release for local AI workflows, accessible GUI scaling, and daemon diagnostics.
