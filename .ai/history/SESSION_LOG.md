@@ -4,26 +4,27 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
-## Unreleased — Agent Prompt Timeout & Daemon Diagnostics (2026-12-16)
+## v0.30.0 — Agent Prompt Timeout & Daemon Diagnostics (2026-12-16)
 
 - **Issue #15 investigation**: Local conversation history near the issue timestamp shows a request to check `libpcap` on `server128` over SSH, followed by two “do it” prompts with no assistant reply. The previous daemon launch redirected stderr to `/dev/null`; no daemon log or matching journal/OOM entry was found, so this is a likely trigger rather than a confirmed root cause.
 - **Fix**: Approval and SSH-password prompts now expire after five minutes, and daemon stderr is captured in a private `~/.local/state/hyprpilot/daemon.log` with one 2 MB rotated backup. Passwords and command contents are not logged.
 - **Validation**: `cargo test --offline --locked` passes (92 library, 19 TUI, 5 integration); telemetry server tests pass (9 tests); maintainer docs and the generated portal check pass (75 HTML pages). Includes prompt response/timeout and log rotation/privacy tests. Issue #15's root cause remains unconfirmed pending a reproduction.
+- **Release**: Commit `f170548` (co-authored by Muhammad Iqrash Qureshi) published as `v0.30.0` with 13 assets. Telemetry server `v0.3.1` deployed and health-checked. All release builds and cross-platform CI passed; Windows GUI self-test runs from the staged bundle after follow-up `166ebce`.
 
-## Unreleased — Local AI Offload (2026-12-16)
+## v0.30.0 — Local AI Offload (2026-12-16)
 
 - **Issue #12 (`src/daemon.rs`, `src/attachments.rs`, Settings)**: Added opt-in Agent Mode routing to a selected loopback OpenAI-compatible provider, with explicit errors and no cloud fallback. Added optional local PDF/image parsing through LiteParse's OCRia Nano-1 backend (Markdown, first 10 pages, bounded output); GUI and TUI attachment loading run in background workers.
 - **Validation**: `cargo check --offline --all-targets`, full `cargo test --offline` (89 library, 19 TUI, 5 integration), and `./scripts/docs.sh check` pass. OCRia inference was not run: this machine's `lit` resolves to LLVM's test runner, not LiteParse; the parser now detects that collision and reports setup guidance.
 
-## Unreleased — GUI Zoom Controls (2026-12-16)
+## v0.30.0 — GUI Zoom Controls (2026-12-16)
 
 - **Issue #9 (`src/ui/mod.rs`, `src/ui/window.rs`, `src/storage/config.rs`)**: Added app-local GTK stylesheet zoom from 70% to 180%, Ctrl/Cmd + `+` / `-` / `0` shortcuts, Ctrl/Cmd + mouse-wheel support, overflow-menu controls, and a persisted `gui_zoom_percent` preference. Existing zoom remains unchanged for preview content.
 - **Validation**: Full offline tests, `./scripts/docs.sh check`, and `hyprpilot --self-test` pass. The zoom key/wheel gestures were not manually exercised.
 
-## Unreleased — Windows GUI & Installer Follow-up (2026-12-16)
+## v0.30.0 — Windows GUI & Installer Follow-up (2026-12-16)
 
 - **Issues #10/#11 (`.github/workflows/ci.yml`, `scripts/install-windows.ps1`)**: Added the live GUI self-test to the native Windows GTK CI job. Expanded PATH-update error handling so failures while reading, composing, or writing the PATH remain non-fatal and end with manual instructions.
-- **Validation**: Linux checks pass; native Windows CI and near-limit PATH execution still need to run.
+- **Validation**: Linux checks and native Windows CI pass; PowerShell near-limit PATH execution remains unverified.
 
 ## `v0.29.1` — Public Documentation Portal & Reliability Fixes (2026-12-16)
 
