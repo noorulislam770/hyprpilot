@@ -8,7 +8,7 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 - **Agent and Web Search observability (`src/agent.rs`, `src/daemon.rs`)**: Added structured per-call trace nodes and live lifecycle events, including approval/password waits, execution, and terminal outcomes. Purpose labels are user-facing task cues, not hidden reasoning.
 - **GTK and TUI (`src/ui/markdown_gtk.rs`, `src/ui/native_chat.rs`, `src/markdown.rs`, `src/bin/hyprpilot-tui.rs`)**: Added compact expandable GTK execution graphs, inline TUI graphs, and `:trace` to expand/compact tool outputs. Completed traces persist with assistant replies; model history and copied replies omit the internal metadata.
-- **Validation**: `cargo test --all-targets` and `./scripts/docs.sh check` passed before release packaging. Release publication is tracked below after the GitHub workflow completes.
+- **Validation and release**: `cargo test --offline --locked` passed (95 library, 20 TUI, 5 integration tests); docs check and GTK self-test passed. Commit `1fe5c3e` was tagged and pushed as `v0.31.0`; GitHub Actions published 13 release assets for Linux, macOS Apple Silicon, and Windows. Telemetry deploy workflow passed.
 
 ## v0.30.0 — Agent Prompt Timeout & Daemon Diagnostics (2026-12-16)
 
