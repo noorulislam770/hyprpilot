@@ -266,7 +266,9 @@ impl NativeChatPane {
         find_bar.set_visible(false);
         let find_entry = gtk4::SearchEntry::new();
         find_entry.set_hexpand(true);
-        find_entry.set_placeholder_text(Some("Find in conversation (Enter next · Shift+Enter prev · Esc close)"));
+        find_entry.set_placeholder_text(Some(
+            "Find in conversation (Enter next · Shift+Enter prev · Esc close)",
+        ));
         let find_count_lbl = gtk4::Label::new(Some("0 / 0"));
         find_count_lbl.add_css_class("hypr-find-count");
         let find_prev_btn = gtk4::Button::from_icon_name("hp-chevron-up-symbolic");
@@ -350,7 +352,9 @@ impl NativeChatPane {
         chips_flow.add_css_class("hypr-suggestions");
 
         let mut chip_buttons: Vec<(gtk4::Button, &'static str)> = Vec::new();
-        for (title, prompt) in crate::context::welcome_suggestions(crate::context::detect_environment()) {
+        for (title, prompt) in
+            crate::context::welcome_suggestions(crate::context::detect_environment())
+        {
             let btn = gtk4::Button::with_label(title);
             btn.add_css_class("suggestion-chip");
             btn.set_tooltip_text(Some(prompt));
@@ -389,9 +393,10 @@ impl NativeChatPane {
         onboarding_card.append(&ob_text_col);
         onboarding_card.append(&ob_guide_btn);
         onboarding_card.append(&ob_settings_btn);
-        let initial_needs_key = config.borrow().active_provider().is_some_and(|p| {
-            p.auth_mode.requires_token() && p.token.trim().is_empty()
-        });
+        let initial_needs_key = config
+            .borrow()
+            .active_provider()
+            .is_some_and(|p| p.auth_mode.requires_token() && p.token.trim().is_empty());
         onboarding_card.set_visible(initial_needs_key);
 
         welcome_box.append(&greet_row);
@@ -685,7 +690,12 @@ impl NativeChatPane {
                     crate::ai::models::ModelTier::Standard => "hypr-tier-std",
                     crate::ai::models::ModelTier::Flagship => "hypr-tier-flagship",
                 };
-                for cls in ["hypr-tier-free", "hypr-tier-fast", "hypr-tier-std", "hypr-tier-flagship"] {
+                for cls in [
+                    "hypr-tier-free",
+                    "hypr-tier-fast",
+                    "hypr-tier-std",
+                    "hypr-tier-flagship",
+                ] {
                     row.remove_css_class(cls);
                 }
                 row.add_css_class(tier_class);
@@ -887,10 +897,8 @@ impl NativeChatPane {
         root.append(&composer_dock);
 
         // Drag-and-drop file/image attachment support over the chat pane
-        let drop_target = gtk4::DropTarget::new(
-            gdk::FileList::static_type(),
-            gdk::DragAction::COPY,
-        );
+        let drop_target =
+            gtk4::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
         drop_target.set_types(&[gdk::FileList::static_type(), gtk4::gio::File::static_type()]);
         {
             let cc = composer_card.clone();
@@ -1156,9 +1164,7 @@ impl NativeChatPane {
         {
             let pane_att = pane.clone();
             attach_btn.connect_clicked(move |btn| {
-                let win = btn
-                    .root()
-                    .and_then(|r| r.downcast::<gtk4::Window>().ok());
+                let win = btn.root().and_then(|r| r.downcast::<gtk4::Window>().ok());
                 let dlg = gtk4::FileDialog::builder()
                     .title("Attach File or Image")
                     .modal(true)
@@ -1245,10 +1251,7 @@ impl NativeChatPane {
         pane
     }
 
-    fn attach_daemon_receiver(
-        &self,
-        mut rx: tokio::sync::mpsc::UnboundedReceiver<DaemonEvent>,
-    ) {
+    fn attach_daemon_receiver(&self, mut rx: tokio::sync::mpsc::UnboundedReceiver<DaemonEvent>) {
         let pane_ev = self.clone();
         gtk4::glib::MainContext::default().spawn_local(async move {
             while let Some(ev) = rx.recv().await {
@@ -1291,7 +1294,8 @@ impl NativeChatPane {
                     }
                 });
             } else {
-                st.status_lbl.set_text("Daemon disconnected — reconnecting...");
+                st.status_lbl
+                    .set_text("Daemon disconnected — reconnecting...");
                 st.status_lbl.set_visible(true);
             }
         }
@@ -1565,9 +1569,8 @@ impl NativeChatPane {
                                             if let Ok(Some(tex)) = res {
                                                 let bytes = tex.save_to_png_bytes();
                                                 let ts = chrono::Utc::now().timestamp_millis();
-                                                let tmp = std::env::temp_dir().join(format!(
-                                                    "hyprpilot-paste-{ts}.png"
-                                                ));
+                                                let tmp = std::env::temp_dir()
+                                                    .join(format!("hyprpilot-paste-{ts}.png"));
                                                 if std::fs::write(&tmp, bytes.as_ref()).is_ok() {
                                                     pane_paste.attach_file_path(&tmp);
                                                 }
@@ -1870,8 +1873,7 @@ impl NativeChatPane {
             let pane = self.clone();
             gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(1600), move || {
                 let st = pane.state.borrow();
-                if !st.current_streaming
-                    && st.status_lbl.text() == "Copied last reply to clipboard"
+                if !st.current_streaming && st.status_lbl.text() == "Copied last reply to clipboard"
                 {
                     st.status_lbl.set_visible(false);
                 }
@@ -2011,9 +2013,11 @@ impl NativeChatPane {
     }
 
     pub fn refresh_onboarding_cta(&self) {
-        let needs_key = self.config.borrow().active_provider().is_some_and(|p| {
-            p.auth_mode.requires_token() && p.token.trim().is_empty()
-        });
+        let needs_key = self
+            .config
+            .borrow()
+            .active_provider()
+            .is_some_and(|p| p.auth_mode.requires_token() && p.token.trim().is_empty());
         self.state.borrow().onboarding_card.set_visible(needs_key);
     }
 
@@ -2108,7 +2112,11 @@ impl NativeChatPane {
                 *self.config.borrow_mut() = fresh_cfg;
             }
         }
-        let labels: Vec<String> = gs.providers.iter().map(|(_, name, _)| name.clone()).collect();
+        let labels: Vec<String> = gs
+            .providers
+            .iter()
+            .map(|(_, name, _)| name.clone())
+            .collect();
         let ids: Vec<String> = gs.providers.iter().map(|(id, _, _)| id.clone()).collect();
         let active_idx = ids
             .iter()
@@ -2117,15 +2125,7 @@ impl NativeChatPane {
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         let prov_list = gtk4::StringList::new(&refs);
 
-        let (
-            dropdown,
-            web_btn,
-            agent_btn,
-            w_badge,
-            hint_keys,
-            status_lbl,
-            current_streaming,
-        ) = {
+        let (dropdown, web_btn, agent_btn, w_badge, hint_keys, status_lbl, current_streaming) = {
             let mut st = self.state.borrow_mut();
             st.syncing = true;
             st.provider_ids = ids;
@@ -2169,9 +2169,11 @@ impl NativeChatPane {
                     st.agent_approve_btn
                         .set_label(if is_ssh { "Connect" } else { "Approve" });
                     if is_ssh {
-                        st.agent_prompt_banner.add_css_class("hypr-agent-banner-ssh");
+                        st.agent_prompt_banner
+                            .add_css_class("hypr-agent-banner-ssh");
                     } else {
-                        st.agent_prompt_banner.remove_css_class("hypr-agent-banner-ssh");
+                        st.agent_prompt_banner
+                            .remove_css_class("hypr-agent-banner-ssh");
                     }
                     st.agent_prompt_banner.set_visible(true);
                     if changed && is_ssh {
@@ -2380,15 +2382,14 @@ impl NativeChatPane {
                     combined.push(extra);
                 }
             }
-            let more = has_daemon && (history_has_more || combined.len() >= 100 && combined.len() % 100 == 0);
+            let more = has_daemon
+                && (history_has_more || combined.len() >= 100 && combined.len() % 100 == 0);
             (combined, more)
         };
         let loaded_count = summaries.len();
 
-        self.state.borrow_mut().row_titles = summaries
-            .iter()
-            .map(|c| (c.id, c.title.clone()))
-            .collect();
+        self.state.borrow_mut().row_titles =
+            summaries.iter().map(|c| (c.id, c.title.clone())).collect();
 
         if summaries.is_empty() {
             let (heading, body) = if query.trim().is_empty() {
@@ -2438,19 +2439,14 @@ impl NativeChatPane {
                 list.append(&header_row);
             }
 
-            let is_streaming = active_streams
-                .iter()
-                .any(|s| s.conversation_id == conv.id);
+            let is_streaming = active_streams.iter().any(|s| s.conversation_id == conv.id);
             let is_active = active_cid == Some(conv.id);
 
             let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
             row_box.add_css_class("hypr-recent-row-box");
 
             let is_branch = conv.is_branch || conv.title.ends_with(" (branch)");
-            let display_title = conv
-                .title
-                .strip_suffix(" (branch)")
-                .unwrap_or(&conv.title);
+            let display_title = conv.title.strip_suffix(" (branch)").unwrap_or(&conv.title);
 
             if is_active {
                 let bar = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -2514,7 +2510,11 @@ impl NativeChatPane {
             let title_owned = conv.title.clone();
             let pin_btn = make_action(
                 "hp-pin-symbolic",
-                if conv.pinned { "Unpin chat" } else { "Pin chat" },
+                if conv.pinned {
+                    "Unpin chat"
+                } else {
+                    "Pin chat"
+                },
                 false,
             );
             {
@@ -2631,9 +2631,7 @@ impl NativeChatPane {
         }
         container.set_visible(true);
         for conv in history.iter().take(3) {
-            let is_streaming = active_streams
-                .iter()
-                .any(|s| s.conversation_id == conv.id);
+            let is_streaming = active_streams.iter().any(|s| s.conversation_id == conv.id);
 
             let card_inner = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
             let top_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
@@ -2800,21 +2798,48 @@ impl NativeChatPane {
     }
 
     pub fn attach_file_path(&self, path: &std::path::Path) {
-        match crate::attachments::load_attachment(path) {
-            Ok(att) => {
-                {
-                    let mut st = self.state.borrow_mut();
-                    st.pending_attachments.push(att);
-                    st.send_btn.set_sensitive(true);
+        let path = path.to_path_buf();
+        let pane = self.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.state
+            .borrow()
+            .status_lbl
+            .set_text("Preparing attachment...");
+        self.state.borrow().status_lbl.set_visible(true);
+
+        gtk4::glib::MainContext::default().spawn_local(async move {
+            let Ok(result) = rx.await else {
+                return;
+            };
+            match result {
+                Ok(attachment) => {
+                    {
+                        let mut st = pane.state.borrow_mut();
+                        st.pending_attachments.push(attachment);
+                        st.send_btn.set_sensitive(true);
+                        st.status_lbl.set_text("");
+                        st.status_lbl.set_visible(false);
+                    }
+                    pane.refresh_attachment_chips();
                 }
-                self.refresh_attachment_chips();
+                Err(error) => {
+                    let st = pane.state.borrow();
+                    st.status_lbl
+                        .set_text(&format!("Attachment error: {error}"));
+                    st.status_lbl.set_visible(true);
+                }
             }
-            Err(e) => {
-                let st = self.state.borrow();
-                st.status_lbl.set_text(&format!("Attachment error: {e}"));
-                st.status_lbl.set_visible(true);
-            }
-        }
+        });
+
+        std::thread::spawn(move || {
+            let result = crate::storage::config::AppConfig::load().and_then(|config| {
+                crate::attachments::load_attachment_with_ocria(
+                    &path,
+                    config.use_ocria_for_attachments,
+                )
+            });
+            let _ = tx.send(result);
+        });
     }
 
     fn refresh_attachment_chips(&self) {
@@ -2870,8 +2895,9 @@ impl NativeChatPane {
         let buf = st.composer.buffer();
         let raw = buf.text(&buf.start_iter(), &buf.end_iter(), false);
         let has_content = !raw.trim().is_empty() || !st.pending_attachments.is_empty();
-        st.send_btn
-            .set_sensitive(has_content && st.daemon.is_some() && !st.current_streaming && !st.pending_send);
+        st.send_btn.set_sensitive(
+            has_content && st.daemon.is_some() && !st.current_streaming && !st.pending_send,
+        );
     }
 
     fn send_current_prompt(&self) {
@@ -3011,7 +3037,8 @@ impl NativeChatPane {
                 st.live_label = Some(live_lbl);
                 st.send_btn.set_visible(false);
                 st.stop_btn.set_visible(true);
-                st.status_lbl.set_text(&format!("Streaming ({model_name})..."));
+                st.status_lbl
+                    .set_text(&format!("Streaming ({model_name})..."));
                 st.status_lbl.set_visible(true);
             }
             if has_partial {
@@ -3615,7 +3642,10 @@ impl NativeChatPane {
             None,
         );
         let msg_box = self.state.borrow().msg_box.clone();
-        assert!(msg_box.first_child().is_some(), "expected rendered user bubble");
+        assert!(
+            msg_box.first_child().is_some(),
+            "expected rendered user bubble"
+        );
         assert!(
             msg_box.first_child() != msg_box.last_child(),
             "expected rendered assistant bubble"
@@ -3630,7 +3660,10 @@ impl NativeChatPane {
                 .as_deref(),
             Some("welcome")
         );
-        assert!(msg_box.first_child().is_none(), "expected new_chat to clear bubbles");
+        assert!(
+            msg_box.first_child().is_none(),
+            "expected new_chat to clear bubbles"
+        );
     }
 }
 
@@ -3662,8 +3695,14 @@ mod tests {
             (rfc3339_local(2026, 11, 28, 23), RecencyGroup::Yesterday),
             (rfc3339_local(2026, 11, 27, 12), RecencyGroup::Previous7Days),
             (rfc3339_local(2026, 11, 22, 12), RecencyGroup::Previous7Days),
-            (rfc3339_local(2026, 11, 21, 12), RecencyGroup::Previous30Days),
-            (rfc3339_local(2026, 10, 30, 12), RecencyGroup::Previous30Days),
+            (
+                rfc3339_local(2026, 11, 21, 12),
+                RecencyGroup::Previous30Days,
+            ),
+            (
+                rfc3339_local(2026, 10, 30, 12),
+                RecencyGroup::Previous30Days,
+            ),
             (rfc3339_local(2026, 10, 29, 12), RecencyGroup::Older),
             // Clock skew (timestamp slightly in the future) still counts as today.
             (rfc3339_local(2026, 11, 30, 1), RecencyGroup::Today),

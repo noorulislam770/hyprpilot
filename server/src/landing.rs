@@ -301,7 +301,7 @@ pub const LANDING_PAGE_HTML: &str = r####"<!doctype html>
           <a class="button button-primary" href="https://github.com/noorulislam770/hyprpilot/releases/latest" id="hero-download">Get the latest release <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5M4 13v3h12v-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
           <a class="button" href="#features">Explore HyprPilot <span aria-hidden="true">↓</span></a>
         </div>
-        <div class="release-note"><span class="pulse" aria-hidden="true"></span><span>Latest release <a href="https://github.com/noorulislam770/hyprpilot/releases/latest" id="release-inline"><strong id="release-version">v0.28.1</strong></a></span><span aria-hidden="true">·</span><a href="https://github.com/noorulislam770/hyprpilot/releases">Release notes</a></div>
+        <div class="release-note"><span class="pulse" aria-hidden="true"></span><span>Latest release <a href="https://github.com/noorulislam770/hyprpilot/releases/latest" id="release-inline"><strong id="release-version">v0.30.0</strong></a></span><span aria-hidden="true">·</span><a href="https://github.com/noorulislam770/hyprpilot/releases">Release notes</a></div>
       </div>
       <div class="hero-art" aria-label="Illustration of the HyprPilot desktop chat interface">
         <div class="orbit" aria-hidden="true"><span class="orbit-dot"></span></div>
@@ -383,7 +383,7 @@ pub const LANDING_PAGE_HTML: &str = r####"<!doctype html>
 
     <section class="section wrap" id="release">
       <div class="release-panel reveal">
-        <div><span class="release-badge"><span class="pulse"></span> Latest stable release</span><h3>HyprPilot <span id="release-version-panel">v0.28.1</span></h3><p id="release-description">Cross-platform AI workspace with system-agent tools, live web research, and optional end-to-end encrypted sync.</p></div>
+        <div><span class="release-badge"><span class="pulse"></span> Latest stable release</span><h3>HyprPilot <span id="release-version-panel">v0.30.0</span></h3><p id="release-description">Local Agent routing and document parsing, persistent GUI zoom, and improved daemon diagnostics.</p></div>
         <div class="release-actions"><a class="button button-primary" id="release-download" href="https://github.com/noorulislam770/hyprpilot/releases/latest">View latest release <span aria-hidden="true">↗</span></a><a class="button" href="https://github.com/noorulislam770/hyprpilot/releases">All releases</a></div>
       </div>
     </section>

@@ -21,15 +21,15 @@ use tokio::sync::{mpsc, oneshot};
 use crate::ai::models::fetch_available_models;
 use crate::ai::{AiMessage, ResponseStats, StreamEvent, build_http_client, stream_chat};
 use crate::platform::ipc::{LocalListener, LocalStream};
-use crate::storage::config::{
-    AppConfig, TuiConfig, TuiKeybinds, daemon_socket_path,
-};
+use crate::storage::config::{AppConfig, TuiConfig, TuiKeybinds, daemon_socket_path};
 use crate::storage::db::{ChatMessage, ConversationSummary, HistoryDb, derive_title_from_prompt};
 
 pub const BUILD_ID: &str = env!("HYPRPILOT_BUILD_ID");
 
 /// How often `hyprpilotd` ships queued anonymous telemetry (in addition to the flush after each reply).
 pub const TELEMETRY_FLUSH_INTERVAL_SECS: u64 = 120;
+const AGENT_PROMPT_TIMEOUT_SECS: u64 = 300;
+const MAX_DAEMON_LOG_BYTES: u64 = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -434,7 +434,12 @@ impl DaemonCore {
 
     fn telemetry_flush_target(
         &self,
-    ) -> Option<(Arc<crate::telemetry::TelemetryClient>, String, String, &'static str)> {
+    ) -> Option<(
+        Arc<crate::telemetry::TelemetryClient>,
+        String,
+        String,
+        &'static str,
+    )> {
         if !self.config.telemetry_enabled {
             return None;
         }
@@ -527,7 +532,10 @@ impl DaemonCore {
             agent_mode: self.config.agent_mode,
             web_search_enabled: self.config.web_search_enabled,
             smart_context: self.config.smart_context,
-            pending_agent_prompt: self.pending_agent_prompts.first().map(|(req, _)| req.clone()),
+            pending_agent_prompt: self
+                .pending_agent_prompts
+                .first()
+                .map(|(req, _)| req.clone()),
             providers,
             models,
             tui_config: self.tui_config.clone(),
@@ -725,11 +733,7 @@ fn quit_allowed(core: &DaemonCore, requester: u64) -> bool {
     (!others_connected && core.active_streams.is_empty()) || daemon_binary_replaced()
 }
 
-fn trigger_daemon_shutdown(
-    core: &Arc<Mutex<DaemonCore>>,
-    shutdown: &Arc<AtomicBool>,
-    sock: &Path,
-) {
+fn trigger_daemon_shutdown(core: &Arc<Mutex<DaemonCore>>, shutdown: &Arc<AtomicBool>, sock: &Path) {
     if shutdown.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -767,6 +771,11 @@ pub fn run_daemon() -> Result<()> {
         lock_path: daemon_lock,
         sock_path: Some(sock.clone()),
     };
+    eprintln!(
+        "[{}] hyprpilotd started (build {})",
+        chrono::Utc::now().to_rfc3339(),
+        BUILD_ID
+    );
 
     let listener = LocalListener::bind(&sock)
         .with_context(|| format!("failed to bind shared daemon socket {}", sock.display()))?;
@@ -794,7 +803,10 @@ pub fn run_daemon() -> Result<()> {
                 props.insert("provider_kind".into(), format!("{:?}", p.kind));
                 props.insert("model".into(), p.model.clone());
             }
-            props.insert("web_search".into(), guard.config.web_search_enabled.to_string());
+            props.insert(
+                "web_search".into(),
+                guard.config.web_search_enabled.to_string(),
+            );
             props.insert("agent_mode".into(), guard.config.agent_mode.to_string());
             guard.record_telemetry("session_start", props);
         }
@@ -827,28 +839,32 @@ pub fn run_daemon() -> Result<()> {
     {
         let core_sync = Arc::clone(&core);
         let shut_sync = Arc::clone(&shutdown);
-        std::thread::spawn(move || loop {
-            std::thread::sleep(Duration::from_secs(600));
-            if shut_sync.load(Ordering::SeqCst) {
-                break;
-            }
-            let mut cfg_opt = {
-                let mut g = core_sync.lock().unwrap_or_else(|e| e.into_inner());
-                g.refresh_configs_from_disk();
-                if g.persist_config && g.config.sync_enabled && !g.config.sync_access_token.is_empty()
-                {
-                    Some(g.config.clone())
-                } else {
-                    None
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(Duration::from_secs(600));
+                if shut_sync.load(Ordering::SeqCst) {
+                    break;
                 }
-            };
-            if let Some(ref mut cfg) = cfg_opt {
-                if let Ok(db) = HistoryDb::open_default() {
-                    if let Ok(rep) = crate::sync::sync_now_blocking(&db, cfg) {
-                        let mut g = core_sync.lock().unwrap_or_else(|e| e.into_inner());
-                        g.refresh_configs_from_disk();
-                        if rep.pulled > 0 {
-                            g.broadcast_global();
+                let mut cfg_opt = {
+                    let mut g = core_sync.lock().unwrap_or_else(|e| e.into_inner());
+                    g.refresh_configs_from_disk();
+                    if g.persist_config
+                        && g.config.sync_enabled
+                        && !g.config.sync_access_token.is_empty()
+                    {
+                        Some(g.config.clone())
+                    } else {
+                        None
+                    }
+                };
+                if let Some(ref mut cfg) = cfg_opt {
+                    if let Ok(db) = HistoryDb::open_default() {
+                        if let Ok(rep) = crate::sync::sync_now_blocking(&db, cfg) {
+                            let mut g = core_sync.lock().unwrap_or_else(|e| e.into_inner());
+                            g.refresh_configs_from_disk();
+                            if rep.pulled > 0 {
+                                g.broadcast_global();
+                            }
                         }
                     }
                 }
@@ -1048,7 +1064,12 @@ fn spawn_daemon_fetch(
                 let count = fetched.models.len();
                 let chosen = fetched.recommended.clone().unwrap_or_default();
                 let mut active_model = String::new();
-                if let Some(p) = guard.config.providers.iter_mut().find(|p| p.id == target_id) {
+                if let Some(p) = guard
+                    .config
+                    .providers
+                    .iter_mut()
+                    .find(|p| p.id == target_id)
+                {
                     p.available_models = fetched.models;
                     // Only pick recommended automatically when current model is unset or no longer valid
                     let current_ok = !p.model.trim().is_empty()
@@ -1145,7 +1166,11 @@ fn handle_daemon_cmd(
                         .map(|c| c.title)
                         .unwrap_or_else(|| "Chat".into());
                     let base = base.trim_end_matches(" (branch)").to_string();
-                    db.branch_conversation(conversation_id, keep_messages, &format!("{base} (branch)"))
+                    db.branch_conversation(
+                        conversation_id,
+                        keep_messages,
+                        &format!("{base} (branch)"),
+                    )
                 });
                 match res {
                     Some(Ok(new_id)) => {
@@ -1286,7 +1311,12 @@ fn handle_daemon_cmd(
         DaemonCmd::SelectModel { model } => {
             let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             let active_id = guard.config.active_provider_id.clone();
-            if let Some(p) = guard.config.providers.iter_mut().find(|p| p.id == active_id) {
+            if let Some(p) = guard
+                .config
+                .providers
+                .iter_mut()
+                .find(|p| p.id == active_id)
+            {
                 p.model = model.clone();
             }
             guard.save_app_config();
@@ -1586,6 +1616,41 @@ fn handle_daemon_cmd(
     }
 }
 
+fn resolve_prompt_provider(
+    config: &AppConfig,
+) -> Result<crate::storage::config::ProviderProfile, String> {
+    if config.agent_mode && config.route_agent_tasks_to_local {
+        let provider = config
+            .providers
+            .iter()
+            .find(|provider| provider.id == config.local_agent_provider_id)
+            .ok_or_else(|| {
+                "Local Agent provider is missing; choose one in Settings → Assistant Behavior"
+                    .to_string()
+            })?;
+        if provider.kind != crate::storage::config::ProviderKind::OpenAiCompatible
+            || !provider.is_loopback_endpoint()
+        {
+            return Err(
+                "Local Agent routing requires an OpenAI-compatible loopback endpoint; no cloud fallback was attempted"
+                    .to_string(),
+            );
+        }
+        if !provider.is_configured() {
+            return Err(format!(
+                "Local Agent provider '{}' is missing its configured credentials; no cloud fallback was attempted",
+                provider.name
+            ));
+        }
+        return Ok(provider.clone());
+    }
+
+    config
+        .active_provider()
+        .cloned()
+        .ok_or_else(|| "No provider configured".to_string())
+}
+
 fn start_prompt_in_daemon(
     core: &Arc<Mutex<DaemonCore>>,
     runtime: &Arc<Runtime>,
@@ -1607,16 +1672,22 @@ fn start_prompt_in_daemon(
                 return;
             }
         }
-        let Some(provider) = guard.config.active_provider().cloned() else {
-            guard.status = "No provider configured".to_string();
-            guard.broadcast_global();
-            return;
+        let provider = match resolve_prompt_provider(&guard.config) {
+            Ok(provider) => provider,
+            Err(error) => {
+                guard.status = error;
+                guard.broadcast_global();
+                return;
+            }
         };
         if guard.config.telemetry_enabled {
             let mut props = BTreeMap::new();
             props.insert("provider_kind".into(), format!("{:?}", provider.kind));
             props.insert("model".into(), provider.model.clone());
-            props.insert("web_search".into(), guard.config.web_search_enabled.to_string());
+            props.insert(
+                "web_search".into(),
+                guard.config.web_search_enabled.to_string(),
+            );
             props.insert("agent_mode".into(), guard.config.agent_mode.to_string());
             guard.record_telemetry("chat_sent", props);
         }
@@ -1663,13 +1734,7 @@ fn start_prompt_in_daemon(
         };
 
         if let Some(db) = &guard.db {
-            let _ = db.add_message_with_meta(
-                conv_id,
-                "user",
-                &prompt,
-                Some(&provider.model),
-                None,
-            );
+            let _ = db.add_message_with_meta(conv_id, "user", &prompt, Some(&provider.model), None);
         }
 
         let history_msgs = history_for_model(
@@ -1726,7 +1791,9 @@ fn start_prompt_in_daemon(
         (provider, sys, history_msgs, conv_id, abort_rx)
     };
 
-    spawn_stream_task(core, runtime, http, setup.0, setup.1, setup.2, setup.3, setup.4);
+    spawn_stream_task(
+        core, runtime, http, setup.0, setup.1, setup.2, setup.3, setup.4,
+    );
 }
 
 fn regenerate_in_daemon(
@@ -1736,81 +1803,90 @@ fn regenerate_in_daemon(
     sender_client_id: u64,
     conv_id: i64,
 ) {
-    let setup = {
-        let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
-        if guard.active_streams.contains_key(&conv_id) {
-            return;
-        }
-        guard.refresh_configs_from_disk();
-        let Some(provider) = guard.config.active_provider().cloned() else {
-            return;
-        };
-        let Some(db) = &guard.db else {
-            return;
-        };
-        let Ok(Some(conv_summary)) = db.get_conversation(conv_id) else {
-            return;
-        };
-        // Keep prior assistant reply safely in DB until the replacement stream succeeds
-        let mut db_msgs = db.get_messages(conv_id).unwrap_or_default();
-        if db_msgs.last().is_some_and(|m| m.role == "assistant") {
-            db_msgs.pop();
-        }
-        let history_msgs = history_for_model(db_msgs);
-        if history_msgs.is_empty() {
-            return;
-        }
-        let last_user_prompt = history_msgs
-            .iter()
-            .rev()
-            .find(|m| m.role == "user")
-            .map(|m| m.content.as_str());
-        let sys = crate::context::build_system_prompt(
-            &guard.config,
-            crate::context::detect_environment(),
-            last_user_prompt,
-        );
-        let title = conv_summary.title;
-
-        for c in &mut guard.clients {
-            if c.id == sender_client_id || c.viewed_conversation_id.is_none() {
-                c.viewed_conversation_id = Some(conv_id);
-            }
-        }
-        if guard
-            .clients
-            .iter()
-            .any(|c| c.kind == Some(ClientKind::Tui) && c.viewed_conversation_id == Some(conv_id))
+    let setup =
         {
-            guard.last_tui_conversation_id = Some(conv_id);
-        }
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.active_streams.contains_key(&conv_id) {
+                return;
+            }
+            guard.refresh_configs_from_disk();
+            let provider = match resolve_prompt_provider(&guard.config) {
+                Ok(provider) => provider,
+                Err(error) => {
+                    guard.status = error;
+                    guard.broadcast_global();
+                    return;
+                }
+            };
+            let Some(db) = &guard.db else {
+                return;
+            };
+            let Ok(Some(conv_summary)) = db.get_conversation(conv_id) else {
+                return;
+            };
+            // Keep prior assistant reply safely in DB until the replacement stream succeeds
+            let mut db_msgs = db.get_messages(conv_id).unwrap_or_default();
+            if db_msgs.last().is_some_and(|m| m.role == "assistant") {
+                db_msgs.pop();
+            }
+            let history_msgs = history_for_model(db_msgs);
+            if history_msgs.is_empty() {
+                return;
+            }
+            let last_user_prompt = history_msgs
+                .iter()
+                .rev()
+                .find(|m| m.role == "user")
+                .map(|m| m.content.as_str());
+            let sys = crate::context::build_system_prompt(
+                &guard.config,
+                crate::context::detect_environment(),
+                last_user_prompt,
+            );
+            let title = conv_summary.title;
 
-        let (abort_tx, abort_rx) = oneshot::channel();
-        guard.active_streams.insert(
-            conv_id,
-            ActiveStream {
+            for c in &mut guard.clients {
+                if c.id == sender_client_id || c.viewed_conversation_id.is_none() {
+                    c.viewed_conversation_id = Some(conv_id);
+                }
+            }
+            if guard.clients.iter().any(|c| {
+                c.kind == Some(ClientKind::Tui) && c.viewed_conversation_id == Some(conv_id)
+            }) {
+                guard.last_tui_conversation_id = Some(conv_id);
+            }
+
+            let (abort_tx, abort_rx) = oneshot::channel();
+            guard.active_streams.insert(
+                conv_id,
+                ActiveStream {
+                    conversation_id: conv_id,
+                    title: title.clone(),
+                    model: provider.model.clone(),
+                    accumulated_reply: String::new(),
+                    is_regenerate: true,
+                    abort_tx: Some(abort_tx),
+                },
+            );
+            guard.status = format!(
+                "Regenerating with {} ({})...",
+                provider.name, provider.model
+            );
+            guard.broadcast_global();
+            guard.broadcast(DaemonEvent::StreamStarted {
                 conversation_id: conv_id,
-                title: title.clone(),
+                title,
                 model: provider.model.clone(),
-                accumulated_reply: String::new(),
-                is_regenerate: true,
-                abort_tx: Some(abort_tx),
-            },
-        );
-        guard.status = format!("Regenerating with {} ({})...", provider.name, provider.model);
-        guard.broadcast_global();
-        guard.broadcast(DaemonEvent::StreamStarted {
-            conversation_id: conv_id,
-            title,
-            model: provider.model.clone(),
-            user_prompt: String::new(),
-            regenerate: true,
-            auto_follow_idle: true,
-        });
-        (provider, sys, history_msgs, conv_id, abort_rx)
-    };
+                user_prompt: String::new(),
+                regenerate: true,
+                auto_follow_idle: true,
+            });
+            (provider, sys, history_msgs, conv_id, abort_rx)
+        };
 
-    spawn_stream_task(core, runtime, http, setup.0, setup.1, setup.2, setup.3, setup.4);
+    spawn_stream_task(
+        core, runtime, http, setup.0, setup.1, setup.2, setup.3, setup.4,
+    );
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -2196,17 +2272,29 @@ fn spawn_stream_task(
                             guard.broadcast_global();
                             (id, prx)
                         };
+                        eprintln!(
+                            "[{}] agent prompt pending kind=approval conversation_id={} tool={}",
+                            chrono::Utc::now().to_rfc3339(),
+                            conv_id,
+                            call.tool
+                        );
 
-                        let approved = tokio::select! {
-                            biased;
-                            _ = &mut abort_rx => {
-                                stopped_early = true;
-                                false
-                            }
-                            res = resp_rx => {
-                                res.map(|(ok, _)| ok).unwrap_or(false)
-                            }
-                        };
+                        let (approved, approval_timed_out) =
+                            match wait_for_agent_prompt(
+                                &mut abort_rx,
+                                resp_rx,
+                                Duration::from_secs(AGENT_PROMPT_TIMEOUT_SECS),
+                            )
+                            .await
+                            {
+                                AgentPromptWait::Response((ok, _)) => (ok, false),
+                                AgentPromptWait::TimedOut => (false, true),
+                                AgentPromptWait::Aborted => {
+                                    stopped_early = true;
+                                    (false, false)
+                                }
+                                AgentPromptWait::ResponderDropped => (false, false),
+                            };
 
                         {
                             let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
@@ -2218,21 +2306,39 @@ fn spawn_stream_task(
                                 guard.broadcast_global();
                             }
                         }
+                        if approval_timed_out {
+                            eprintln!(
+                                "[{}] agent prompt expired kind=approval conversation_id={} tool={}",
+                                chrono::Utc::now().to_rfc3339(),
+                                conv_id,
+                                call.tool
+                            );
+                        }
 
                         if stopped_early {
                             break;
                         }
 
                         if !approved {
+                            let (status, reason) = if approval_timed_out {
+                                (
+                                    "timeout",
+                                    format!(
+                                        "Approval expired after {AGENT_PROMPT_TIMEOUT_SECS}s without a response."
+                                    ),
+                                )
+                            } else {
+                                ("rejected", "Rejected by user.".to_string())
+                            };
                             let card = crate::agent::format_tool_card_markdown(
                                 call,
-                                "rejected",
-                                "Rejected by user.",
+                                status,
+                                &reason,
                             );
                             emit_delta(&st, &card);
                             format!(
-                                "<tool_result tool=\"{}\" status=\"rejected\">\nUser rejected execution of `{summary}`.\n</tool_result>\n",
-                                call.tool
+                                "<tool_result tool=\"{}\" status=\"{status}\">\n{reason} Requested action: `{summary}`.\n</tool_result>\n",
+                                call.tool,
                             )
                         } else {
                             {
@@ -2466,6 +2572,30 @@ fn resolve_conv_title(core: &DaemonCore, conv_id: i64) -> String {
         .unwrap_or_else(|| format!("Chat #{conv_id}"))
 }
 
+enum AgentPromptWait<T> {
+    Response(T),
+    ResponderDropped,
+    TimedOut,
+    Aborted,
+}
+
+async fn wait_for_agent_prompt<T>(
+    abort_rx: &mut oneshot::Receiver<()>,
+    response_rx: oneshot::Receiver<T>,
+    timeout: Duration,
+) -> AgentPromptWait<T> {
+    tokio::select! {
+        biased;
+        _ = &mut *abort_rx => AgentPromptWait::Aborted,
+        response = response_rx => response
+            .map(AgentPromptWait::Response)
+            .unwrap_or(AgentPromptWait::ResponderDropped),
+        _ = tokio::time::sleep(timeout) => {
+            AgentPromptWait::TimedOut
+        }
+    }
+}
+
 /// Runs a single agent tool call, transparently pausing for an interactive SSH password prompt
 /// (up to 3 attempts) if a remote host rejects passwordless (`BatchMode=yes`) authentication.
 async fn run_agent_tool_with_ssh_prompt(
@@ -2526,16 +2656,29 @@ async fn run_agent_tool_with_ssh_prompt(
                     guard.broadcast_global();
                     (id, prx)
                 };
+                eprintln!(
+                    "[{}] agent prompt pending kind=ssh_password conversation_id={} tool={}",
+                    chrono::Utc::now().to_rfc3339(),
+                    conv_id,
+                    call.tool
+                );
 
-                let secret_opt = tokio::select! {
-                    biased;
-                    _ = &mut *abort_rx => {
+                let (secret_opt, password_prompt_timed_out) = match wait_for_agent_prompt(
+                    abort_rx,
+                    resp_rx,
+                    Duration::from_secs(AGENT_PROMPT_TIMEOUT_SECS),
+                )
+                .await
+                {
+                    AgentPromptWait::Response((ok, secret)) => {
+                        (if ok { secret } else { None }, false)
+                    }
+                    AgentPromptWait::TimedOut => (None, true),
+                    AgentPromptWait::Aborted => {
                         *stopped_early = true;
-                        None
+                        (None, false)
                     }
-                    res = resp_rx => {
-                        res.ok().and_then(|(ok, sec)| if ok { sec } else { None })
-                    }
+                    AgentPromptWait::ResponderDropped => (None, false),
                 };
 
                 {
@@ -2548,18 +2691,38 @@ async fn run_agent_tool_with_ssh_prompt(
                         guard.broadcast_global();
                     }
                 }
+                if password_prompt_timed_out {
+                    eprintln!(
+                        "[{}] agent prompt expired kind=ssh_password conversation_id={} tool={}",
+                        chrono::Utc::now().to_rfc3339(),
+                        conv_id,
+                        call.tool
+                    );
+                }
 
                 if *stopped_early {
                     return ("cancelled", String::new(), String::new());
                 }
 
                 let Some(secret) = secret_opt.filter(|s| !s.is_empty()) else {
-                    let msg = format!("User cancelled SSH password prompt for `{host}`.");
+                    let (status, msg) = if password_prompt_timed_out {
+                        (
+                            "timeout",
+                            format!(
+                                "SSH password prompt for `{host}` expired after {AGENT_PROMPT_TIMEOUT_SECS}s without a response."
+                            ),
+                        )
+                    } else {
+                        (
+                            "cancelled",
+                            format!("User cancelled SSH password prompt for `{host}`."),
+                        )
+                    };
                     let xml = format!(
-                        "<tool_result tool=\"{}\" status=\"cancelled\">\n{msg}\n</tool_result>\n",
-                        call.tool
+                        "<tool_result tool=\"{}\" status=\"{status}\">\n{msg}\n</tool_result>\n",
+                        call.tool,
                     );
-                    return ("rejected", msg, xml);
+                    return (status, msg, xml);
                 };
 
                 outcome = tokio::select! {
@@ -2829,6 +2992,40 @@ pub fn stop_running_daemon_for_upgrade() {
     }
 }
 
+fn open_daemon_log(dir: &Path) -> Result<fs::File> {
+    fs::create_dir_all(&dir)?;
+    let path = dir.join("daemon.log");
+    if fs::metadata(&path).is_ok_and(|metadata| metadata.len() > MAX_DAEMON_LOG_BYTES) {
+        let backup = dir.join("daemon.log.1");
+        if backup.exists() {
+            fs::remove_file(&backup)?;
+        }
+        fs::rename(&path, backup)?;
+    }
+
+    let mut options = fs::OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let file = options
+        .open(&path)
+        .with_context(|| format!("failed to open daemon log {}", path.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(file)
+}
+
+fn daemon_log_stderr() -> Result<Stdio> {
+    let file = open_daemon_log(&crate::storage::config::state_dir())?;
+    Ok(Stdio::from(file))
+}
+
 fn spawn_daemon_process() -> Result<()> {
     let exe = std::env::current_exe()?;
     let daemon_name = crate::platform::fs::binary_filename("hyprpilotd");
@@ -2846,7 +3043,7 @@ fn spawn_daemon_process() -> Result<()> {
     };
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stderr(daemon_log_stderr()?);
     crate::platform::process::detach_command(&mut cmd);
     let mut child = cmd.spawn().context("failed to spawn hyprpilotd daemon")?;
     // Reap the child so a daemon that exits (e.g. because another one already holds the
@@ -2861,6 +3058,68 @@ fn spawn_daemon_process() -> Result<()> {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn daemon_log_is_private_and_rotates_above_the_size_limit() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "hyprpilot-daemon-log-{}-{unique}",
+            std::process::id()
+        ));
+        fs::create_dir(&dir).unwrap();
+        fs::write(
+            dir.join("daemon.log"),
+            vec![b'x'; MAX_DAEMON_LOG_BYTES as usize + 1],
+        )
+        .unwrap();
+
+        drop(open_daemon_log(&dir).unwrap());
+
+        assert_eq!(
+            fs::metadata(dir.join("daemon.log.1")).unwrap().len(),
+            MAX_DAEMON_LOG_BYTES + 1
+        );
+        assert_eq!(fs::metadata(dir.join("daemon.log")).unwrap().len(), 0);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(dir.join("daemon.log"))
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o600
+            );
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn agent_prompt_wait_times_out_without_a_response() {
+        let (_abort_tx, mut abort_rx) = oneshot::channel();
+        let (_response_tx, response_rx) = oneshot::channel::<bool>();
+
+        assert!(matches!(
+            wait_for_agent_prompt(&mut abort_rx, response_rx, Duration::from_millis(10)).await,
+            AgentPromptWait::TimedOut
+        ));
+    }
+
+    #[tokio::test]
+    async fn agent_prompt_wait_returns_a_response() {
+        let (_abort_tx, mut abort_rx) = oneshot::channel();
+        let (response_tx, response_rx) = oneshot::channel();
+        response_tx.send(true).unwrap();
+
+        assert!(matches!(
+            wait_for_agent_prompt(&mut abort_rx, response_rx, Duration::from_secs(1)).await,
+            AgentPromptWait::Response(true)
+        ));
+    }
 
     fn row(role: &str, content: &str) -> ChatMessage {
         ChatMessage {
@@ -2891,6 +3150,38 @@ mod tests {
     }
 
     #[test]
+    fn agent_routing_uses_only_configured_loopback_providers() {
+        let mut config = AppConfig::default();
+        config.active_provider_id = "openai".into();
+        assert_eq!(resolve_prompt_provider(&config).unwrap().id, "openai");
+
+        config.route_agent_tasks_to_local = true;
+        assert_eq!(
+            resolve_prompt_provider(&config).unwrap().id,
+            "openai",
+            "routing is only active in Agent Mode"
+        );
+        config.agent_mode = true;
+        assert_eq!(resolve_prompt_provider(&config).unwrap().id, "ollama");
+
+        config.local_agent_provider_id = "missing".into();
+        let error = resolve_prompt_provider(&config).unwrap_err();
+        assert!(error.contains("missing"));
+        assert!(!error.contains("openai"));
+
+        config.local_agent_provider_id = "ollama".into();
+        let ollama = config
+            .providers
+            .iter_mut()
+            .find(|provider| provider.id == "ollama")
+            .unwrap();
+        ollama.base_url = "https://api.example.com/v1".into();
+        let error = resolve_prompt_provider(&config).unwrap_err();
+        assert!(error.contains("loopback"));
+        assert!(error.contains("no cloud fallback"));
+    }
+
+    #[test]
     fn config_mutating_commands_are_flagged() {
         assert!(DaemonCmd::SelectModel { model: "m".into() }.mutates_config());
         assert!(DaemonCmd::ToggleZenMode.mutates_config());
@@ -2902,7 +3193,13 @@ mod tests {
     fn hello_without_replaceable_field_defaults_to_replaceable() {
         let ev: DaemonEvent =
             serde_json::from_str(r#"{"ev":"hello","build_id":"x"}"#).expect("old Hello parses");
-        assert!(matches!(ev, DaemonEvent::Hello { replaceable: true, .. }));
+        assert!(matches!(
+            ev,
+            DaemonEvent::Hello {
+                replaceable: true,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -2921,14 +3218,20 @@ mod tests {
             viewed_conversation_id: None,
             kind: None,
         });
-        assert!(quit_allowed(&core, 1), "sole idle client may stop the daemon");
+        assert!(
+            quit_allowed(&core, 1),
+            "sole idle client may stop the daemon"
+        );
         core.clients.push(ClientSlot {
             id: 2,
             tx: tx_b,
             viewed_conversation_id: None,
             kind: None,
         });
-        assert!(!quit_allowed(&core, 2), "another client is still using the daemon");
+        assert!(
+            !quit_allowed(&core, 2),
+            "another client is still using the daemon"
+        );
     }
 
     #[test]

@@ -119,7 +119,14 @@ fn render_scrollbar(
         width: area.width,
         height: area.height.saturating_sub(2),
     };
-    render_inner_scrollbar(frame, inner_area, total_items, viewport_len, position, thumb_color);
+    render_inner_scrollbar(
+        frame,
+        inner_area,
+        total_items,
+        viewport_len,
+        position,
+        thumb_color,
+    );
 }
 
 fn key_matches(code: KeyCode, binding: &str) -> bool {
@@ -265,8 +272,9 @@ use hyprpilot::daemon::{
     ClientKind, DaemonCmd, DaemonEvent, DaemonHandle, WireConversation, WireMessage,
     connect_or_spawn_daemon, run_daemon,
 };
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
-use hyprpilot::markdown::{render_markdown_ansi, render_markdown_lines, render_markdown_lines_cached};
+use hyprpilot::markdown::{
+    render_markdown_ansi, render_markdown_lines, render_markdown_lines_cached,
+};
 use hyprpilot::preview::{
     PreviewKind, detect_preview_kind, expand_user_path, extract_pdf_text,
     html_to_readable_markdown, inspect_pdf, render_pdf_page_png,
@@ -275,6 +283,7 @@ use hyprpilot::storage::config::{
     AppConfig, TuiKeybinds, daemon_socket_path, state_dir, tui_config_path,
 };
 use hyprpilot::storage::db::{HistoryDb, derive_title_from_prompt};
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct SessionSnapshot {
@@ -306,8 +315,6 @@ struct SessionSnapshot {
     history: Vec<WireConversation>,
     active_chat_ids: Vec<i64>,
 }
-
-
 
 // ---------------------------------------------------------------------------
 // Interactive Ratatui TUI Client
@@ -343,7 +350,11 @@ fn extract_copy_sections(markdown: &str) -> Vec<CopySection> {
         if !p.is_empty() {
             let first_line = p.lines().next().unwrap_or("").trim();
             let preview: String = first_line.chars().take(54).collect();
-            let ellipsis = if first_line.chars().count() > 54 { "…" } else { "" };
+            let ellipsis = if first_line.chars().count() > 54 {
+                "…"
+            } else {
+                ""
+            };
             let kind = if first_line.starts_with('#') {
                 "HEAD"
             } else {
@@ -363,7 +374,11 @@ fn extract_copy_sections(markdown: &str) -> Vec<CopySection> {
         if t.starts_with("```") {
             if in_code {
                 in_code = false;
-                let lang = if code_lang.is_empty() { "code" } else { &code_lang };
+                let lang = if code_lang.is_empty() {
+                    "code"
+                } else {
+                    &code_lang
+                };
                 let code_trimmed = code_buf.trim_end_matches('\n').to_string();
                 if !code_trimmed.is_empty() {
                     let first = code_trimmed
@@ -402,7 +417,11 @@ fn extract_copy_sections(markdown: &str) -> Vec<CopySection> {
         }
     }
     if in_code && !code_buf.trim().is_empty() {
-        let lang = if code_lang.is_empty() { "code" } else { &code_lang };
+        let lang = if code_lang.is_empty() {
+            "code"
+        } else {
+            &code_lang
+        };
         sections.push(CopySection {
             label: format!("[{lang}] (unclosed)"),
             kind: "CODE",
@@ -532,7 +551,10 @@ fn has_rich_md_artifact(messages: &[WireMessage]) -> bool {
         || lc.contains("```svg")
 }
 
-fn infer_model_specs(model: &str, provider_kind: &str) -> (&'static str, &'static str, &'static str) {
+fn infer_model_specs(
+    model: &str,
+    provider_kind: &str,
+) -> (&'static str, &'static str, &'static str) {
     let m = model.to_ascii_lowercase();
     let ctx = if m.contains("gemini") {
         "1M tokens"
@@ -672,12 +694,24 @@ fn base64_encode(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32;
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -832,6 +866,9 @@ struct TuiClient {
     installed_update_bin: Option<std::path::PathBuf>,
     restart_after_update: Option<std::path::PathBuf>,
     pending_attachments: Vec<hyprpilot::attachments::Attachment>,
+    attachment_jobs: Vec<
+        std::sync::mpsc::Receiver<std::result::Result<hyprpilot::attachments::Attachment, String>>,
+    >,
     configured_providers: Option<std::collections::HashSet<String>>,
     bug_action_rx: Option<std::sync::mpsc::Receiver<String>>,
     key_test_rx: Option<std::sync::mpsc::Receiver<String>>,
@@ -955,6 +992,7 @@ impl TuiClient {
             installed_update_bin: None,
             restart_after_update: None,
             pending_attachments: Vec::new(),
+            attachment_jobs: Vec::new(),
             configured_providers: hyprpilot::storage::config::AppConfig::load().ok().map(|c| {
                 c.providers
                     .into_iter()
@@ -1058,9 +1096,8 @@ impl TuiClient {
                             scroll: 0,
                         };
                     } else if self.update_check_manual {
-                        self.local_notice = Some(format!(
-                            "HyprPilot v{current_version} is up to date."
-                        ));
+                        self.local_notice =
+                            Some(format!("HyprPilot v{current_version} is up to date."));
                     }
                 }
                 TuiUpdateEvent::CheckFinished(Err(err)) => {
@@ -1117,6 +1154,30 @@ impl TuiClient {
     }
 
     fn poll_background_actions(&mut self) {
+        let mut job_index = 0;
+        while job_index < self.attachment_jobs.len() {
+            match self.attachment_jobs[job_index].try_recv() {
+                Ok(Ok(attachment)) => {
+                    let name = attachment.filename.clone();
+                    self.pending_attachments.push(attachment);
+                    self.local_notice = Some(format!(
+                        "Attached '{name}' ({} pending — sent with next prompt)",
+                        self.pending_attachments.len()
+                    ));
+                    self.attachment_jobs.swap_remove(job_index);
+                }
+                Ok(Err(error)) => {
+                    self.local_notice = Some(format!("Attach failed: {error}"));
+                    self.attachment_jobs.swap_remove(job_index);
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.local_notice =
+                        Some("Attachment parsing worker stopped unexpectedly".into());
+                    self.attachment_jobs.swap_remove(job_index);
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => job_index += 1,
+            }
+        }
         if let Some(rx) = self.bug_action_rx.as_ref() {
             match rx.try_recv() {
                 Ok(msg) => {
@@ -1281,7 +1342,8 @@ impl TuiClient {
                         {
                             self.history_state.select(Some(pos));
                         }
-                    } else if !self.snap.history.is_empty() && self.history_state.selected().is_none()
+                    } else if !self.snap.history.is_empty()
+                        && self.history_state.selected().is_none()
                     {
                         self.history_state.select(Some(0));
                     }
@@ -1510,25 +1572,23 @@ impl TuiClient {
             Modal::AgentPrompt { input, .. } => {
                 input.push_str(&single_line);
             }
-            Modal::None => {
-                match self.vim_mode {
-                    VimMode::Command => {
-                        self.command_buf.push_str(&single_line);
+            Modal::None => match self.vim_mode {
+                VimMode::Command => {
+                    self.command_buf.push_str(&single_line);
+                }
+                VimMode::Search => {
+                    self.search_query.push_str(&single_line);
+                    self.update_search_matches();
+                }
+                _ => {
+                    if self.vim_mode != VimMode::Insert {
+                        self.vim_mode = VimMode::Insert;
                     }
-                    VimMode::Search => {
-                        self.search_query.push_str(&single_line);
-                        self.update_search_matches();
-                    }
-                    _ => {
-                        if self.vim_mode != VimMode::Insert {
-                            self.vim_mode = VimMode::Insert;
-                        }
-                        for ch in normalized.chars() {
-                            self.insert_char_at_cursor(ch);
-                        }
+                    for ch in normalized.chars() {
+                        self.insert_char_at_cursor(ch);
                     }
                 }
-            }
+            },
             _ => {}
         }
     }
@@ -1635,7 +1695,11 @@ impl TuiClient {
             // No native clipboard helper (SSH, minimal setups): ask the terminal itself via OSC 52.
             let seq = format!("\x1b]52;c;{}\x07", base64_encode(text.as_bytes()));
             let mut out = io::stdout();
-            if out.write_all(seq.as_bytes()).and_then(|_| out.flush()).is_ok() {
+            if out
+                .write_all(seq.as_bytes())
+                .and_then(|_| out.flush())
+                .is_ok()
+            {
                 self.local_notice = Some(format!("{notice} (via terminal OSC 52)"));
             } else {
                 self.local_notice = Some("Clipboard unavailable".into());
@@ -1808,7 +1872,9 @@ impl TuiClient {
                                     self.handle_modal_key(KeyCode::Enter);
                                 }
                             }
-                            Modal::MarkdownPicker { files, list_state, .. } => {
+                            Modal::MarkdownPicker {
+                                files, list_state, ..
+                            } => {
                                 let idx = list_state.offset() + rel;
                                 if idx < files.len() {
                                     list_state.select(Some(idx));
@@ -1860,13 +1926,21 @@ impl TuiClient {
         };
         let tr = self.last_transcript_rect;
         let inner_x_min = tr.x.saturating_add(1);
-        let inner_x_max = tr.x.saturating_add(tr.width.saturating_sub(2)).max(inner_x_min);
+        let inner_x_max =
+            tr.x.saturating_add(tr.width.saturating_sub(2))
+                .max(inner_x_min);
         let inner_y_min = tr.y.saturating_add(1);
-        let inner_y_max = tr.y.saturating_add(tr.height.saturating_sub(2)).max(inner_y_min);
+        let inner_y_max =
+            tr.y.saturating_add(tr.height.saturating_sub(2))
+                .max(inner_y_min);
 
         let clamp_to_transcript = |col: u16, row: u16| -> (usize, usize) {
-            let cx = col.clamp(inner_x_min, inner_x_max).saturating_sub(inner_x_min) as usize;
-            let cy = row.clamp(inner_y_min, inner_y_max).saturating_sub(inner_y_min) as usize;
+            let cx = col
+                .clamp(inner_x_min, inner_x_max)
+                .saturating_sub(inner_x_min) as usize;
+            let cy = row
+                .clamp(inner_y_min, inner_y_max)
+                .saturating_sub(inner_y_min) as usize;
             (cy + self.scroll_offset as usize, cx)
         };
 
@@ -1914,15 +1988,22 @@ impl TuiClient {
                     if let Some(pbar) = self.last_preview_bar_rect {
                         if in_rect(pbar) {
                             if let Some((px0, px1)) = self.preview_prev_x_range {
-                                if me.column >= px0 && me.column < px1 && !self.preview_artifacts.is_empty() {
+                                if me.column >= px0
+                                    && me.column < px1
+                                    && !self.preview_artifacts.is_empty()
+                                {
                                     self.preview_idx = self.preview_idx.saturating_sub(1);
                                     self.preview_scroll = 0;
                                     return;
                                 }
                             }
                             if let Some((nx0, nx1)) = self.preview_next_x_range {
-                                if me.column >= nx0 && me.column < nx1 && !self.preview_artifacts.is_empty() {
-                                    self.preview_idx = (self.preview_idx + 1).min(self.preview_artifacts.len() - 1);
+                                if me.column >= nx0
+                                    && me.column < nx1
+                                    && !self.preview_artifacts.is_empty()
+                                {
+                                    self.preview_idx = (self.preview_idx + 1)
+                                        .min(self.preview_artifacts.len() - 1);
                                     self.preview_scroll = 0;
                                     return;
                                 }
@@ -1988,7 +2069,10 @@ impl TuiClient {
                         let col_idx = me.column.saturating_sub(tr.x + 1);
                         for &(r_idx, x0, x1, ref txt) in &self.copy_button_hitboxes.clone() {
                             if r_idx == row_idx && col_idx >= x0 && col_idx < x1 {
-                                self.copy_text_to_clipboard(txt, "Copied response/artifact to clipboard");
+                                self.copy_text_to_clipboard(
+                                    txt,
+                                    "Copied response/artifact to clipboard",
+                                );
                                 return;
                             }
                         }
@@ -2072,8 +2156,8 @@ impl TuiClient {
                         if me.row > mr.y && me.row + 1 < mr.y + mr.height {
                             // The list scrolls, so the clicked row is relative to the
                             // first visible item, not to the start of the model list.
-                            let idx = self.inspector_model_state.offset()
-                                + (me.row - mr.y - 1) as usize;
+                            let idx =
+                                self.inspector_model_state.offset() + (me.row - mr.y - 1) as usize;
                             if let Some(model) = self.snap.models.get(idx).cloned() {
                                 self.inspector_model_state.select(Some(idx));
                                 self.send_cmd(DaemonCmd::SelectModel { model });
@@ -2135,8 +2219,7 @@ impl TuiClient {
                     self.snap.pane_ratios = ratios;
                     self.send_cmd(DaemonCmd::SetPaneRatios { ratios });
                 } else {
-                    self.local_notice =
-                        Some(format!("Preview width: {}%", self.preview_split_pct));
+                    self.local_notice = Some(format!("Preview width: {}%", self.preview_split_pct));
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) if self.dragging => {
@@ -2155,8 +2238,7 @@ impl TuiClient {
                                 &format!("Copied {len} chars from chat (sidebars excluded)"),
                             );
                         }
-                    } else if let Some(Some(art)) =
-                        self.transcript_row_artifacts.get(a.0).cloned()
+                    } else if let Some(Some(art)) = self.transcript_row_artifacts.get(a.0).cloned()
                     {
                         // Single-click on an assistant Markdown/artifact section opens it on the RIGHT sidebar!
                         if self.snap.preview_side != "right" {
@@ -2336,7 +2418,9 @@ impl TuiClient {
                 KeyCode::Char('a') if self.vim_mode == VimMode::Insert => {
                     self.input_cursor = 0;
                 }
-                KeyCode::Char('e') if self.vim_mode == VimMode::Insert && mods.contains(KeyModifiers::ALT) => {
+                KeyCode::Char('e')
+                    if self.vim_mode == VimMode::Insert && mods.contains(KeyModifiers::ALT) =>
+                {
                     self.input_cursor = self.input_char_len();
                 }
                 KeyCode::Char('x') if self.snap.streaming => {
@@ -2349,7 +2433,8 @@ impl TuiClient {
                 KeyCode::Char('c') => {
                     if let (Some(a), Some(b)) = (self.drag_anchor, self.drag_cursor) {
                         if a != b {
-                            let text = extract_pane_selection(&self.rendered_transcript_lines, a, b);
+                            let text =
+                                extract_pane_selection(&self.rendered_transcript_lines, a, b);
                             if !text.trim().is_empty() {
                                 let len = text.chars().count();
                                 self.copy_text_to_clipboard(
@@ -2366,7 +2451,8 @@ impl TuiClient {
                     self.search_query.clear();
                     self.search_matches.clear();
                     self.command_buf.clear();
-                    self.local_notice = Some("Normal mode (press i to type, q or Ctrl+Q to hide)".into());
+                    self.local_notice =
+                        Some("Normal mode (press i to type, q or Ctrl+Q to hide)".into());
                 }
                 KeyCode::Char('p') => self.open_provider_modal(),
                 KeyCode::Char('m') => self.open_model_modal(),
@@ -2439,7 +2525,9 @@ impl TuiClient {
                 KeyCode::Enter if self.vim_mode == VimMode::Insert => {
                     self.insert_char_at_cursor('\n');
                 }
-                KeyCode::Up if self.vim_mode == VimMode::Insert && !self.prompt_history.is_empty() => {
+                KeyCode::Up
+                    if self.vim_mode == VimMode::Insert && !self.prompt_history.is_empty() =>
+                {
                     let next = match self.prompt_history_idx {
                         None => self.prompt_history.len().saturating_sub(1),
                         Some(i) => i.saturating_sub(1),
@@ -2466,7 +2554,10 @@ impl TuiClient {
             return;
         }
 
-        if mods.contains(KeyModifiers::SHIFT) && code == KeyCode::Enter && self.vim_mode == VimMode::Insert {
+        if mods.contains(KeyModifiers::SHIFT)
+            && code == KeyCode::Enter
+            && self.vim_mode == VimMode::Insert
+        {
             self.insert_char_at_cursor('\n');
             return;
         }
@@ -3023,7 +3114,8 @@ impl TuiClient {
             ));
             return;
         };
-        let parsed = hyprpilot::attachments::extract_prompt_parts(&self.snap.messages[msg_i].content);
+        let parsed =
+            hyprpilot::attachments::extract_prompt_parts(&self.snap.messages[msg_i].content);
         let text = parsed.text;
         self.pending_attachments = parsed
             .images
@@ -3046,8 +3138,9 @@ impl TuiClient {
         self.branch_target = Some((cid, keep));
         self.vim_mode = VimMode::Insert;
         self.focus = FocusPane::Chat;
-        self.local_notice =
-            Some(format!("Editing prompt {n} — Enter sends it as a new branch (Esc to keep editing)"));
+        self.local_notice = Some(format!(
+            "Editing prompt {n} — Enter sends it as a new branch (Esc to keep editing)"
+        ));
     }
 
     fn regenerate_last(&mut self) {
@@ -3101,11 +3194,7 @@ impl TuiClient {
                 }
             }
             "export" => {
-                let target = raw
-                    .trim_start()
-                    .strip_prefix("export")
-                    .unwrap_or("")
-                    .trim();
+                let target = raw.trim_start().strip_prefix("export").unwrap_or("").trim();
                 if let Some(cid) = self.snap.active_conversation_id {
                     let path = if target.is_empty() {
                         let chat_title = self
@@ -3125,10 +3214,8 @@ impl TuiClient {
                         hyprpilot::export::export_conversation_to_path(&db, cid, &path)
                     }) {
                         Ok(n) => {
-                            self.local_notice = Some(format!(
-                                "Exported {n} messages to {}",
-                                path.display()
-                            ));
+                            self.local_notice =
+                                Some(format!("Exported {n} messages to {}", path.display()));
                         }
                         Err(e) => self.local_notice = Some(format!("Export failed: {e}")),
                     }
@@ -3137,36 +3224,27 @@ impl TuiClient {
                 }
             }
             "import" => {
-                let target = raw
-                    .trim_start()
-                    .strip_prefix("import")
-                    .unwrap_or("")
-                    .trim();
+                let target = raw.trim_start().strip_prefix("import").unwrap_or("").trim();
                 if target.is_empty() {
                     self.local_notice = Some("Usage: :import <path/to/chat.json>".into());
                 } else {
                     let path = expand_user_path(target);
-                    match hyprpilot::storage::db::HistoryDb::open_default().and_then(|db| {
-                        hyprpilot::export::import_conversation_from_json(&db, &path)
-                    }) {
+                    match hyprpilot::storage::db::HistoryDb::open_default()
+                        .and_then(|db| hyprpilot::export::import_conversation_from_json(&db, &path))
+                    {
                         Ok((cid, title, n)) => {
                             self.send_cmd(DaemonCmd::GetState);
                             self.send_cmd(DaemonCmd::SelectConversation {
                                 conversation_id: Some(cid),
                             });
-                            self.local_notice =
-                                Some(format!("Imported '{title}' ({n} messages)"));
+                            self.local_notice = Some(format!("Imported '{title}' ({n} messages)"));
                         }
                         Err(e) => self.local_notice = Some(format!("Import failed: {e}")),
                     }
                 }
             }
             "attach" => {
-                let target = raw
-                    .trim_start()
-                    .strip_prefix("attach")
-                    .unwrap_or("")
-                    .trim();
+                let target = raw.trim_start().strip_prefix("attach").unwrap_or("").trim();
                 if target.is_empty() {
                     self.local_notice = Some(format!(
                         "{} attachment(s) pending. Usage: :attach <file|image> or :attach clear",
@@ -3177,19 +3255,20 @@ impl TuiClient {
                     self.local_notice = Some("Cleared pending attachments".into());
                 } else {
                     let expanded = expand_user_path(target);
-                    match hyprpilot::attachments::load_attachment(&expanded) {
-                        Ok(att) => {
-                            let name = att.filename.clone();
-                            self.pending_attachments.push(att);
-                            self.local_notice = Some(format!(
-                                "Attached '{name}' ({} pending — sent with next prompt)",
-                                self.pending_attachments.len()
-                            ));
-                        }
-                        Err(e) => {
-                            self.local_notice = Some(format!("Attach failed: {e}"));
-                        }
-                    }
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        let result = hyprpilot::storage::config::AppConfig::load()
+                            .and_then(|config| {
+                                hyprpilot::attachments::load_attachment_with_ocria(
+                                    &expanded,
+                                    config.use_ocria_for_attachments,
+                                )
+                            })
+                            .map_err(|error| format!("{error:#}"));
+                        let _ = tx.send(result);
+                    });
+                    self.attachment_jobs.push(rx);
+                    self.local_notice = Some("Preparing attachment in the background...".into());
                 }
             }
             "agent" => {
@@ -3198,93 +3277,94 @@ impl TuiClient {
             "web" => {
                 self.send_cmd(DaemonCmd::ToggleWebSearch);
             }
-            "telemetry" => {
-                match arg.to_ascii_lowercase().as_str() {
-                    "on" | "enable" => {
-                        match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
-                            cfg.telemetry_enabled = true;
-                            cfg.ensure_telemetry_install_id();
-                            let id = cfg.telemetry_install_id.clone();
-                            cfg.save()?;
-                            Ok(id)
-                        }) {
-                            Ok(id) => {
-                                self.send_cmd(DaemonCmd::ReloadConfig);
-                                self.local_notice = Some(format!(
-                                    "Anonymous telemetry ON (ID: {}...) — no prompts/paths/keys sent.",
-                                    &id[..8.min(id.len())]
-                                ));
-                            }
-                            Err(e) => self.local_notice = Some(format!("Telemetry update failed: {e}")),
+            "telemetry" => match arg.to_ascii_lowercase().as_str() {
+                "on" | "enable" => {
+                    match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
+                        cfg.telemetry_enabled = true;
+                        cfg.ensure_telemetry_install_id();
+                        let id = cfg.telemetry_install_id.clone();
+                        cfg.save()?;
+                        Ok(id)
+                    }) {
+                        Ok(id) => {
+                            self.send_cmd(DaemonCmd::ReloadConfig);
+                            self.local_notice = Some(format!(
+                                "Anonymous telemetry ON (ID: {}...) — no prompts/paths/keys sent.",
+                                &id[..8.min(id.len())]
+                            ));
                         }
+                        Err(e) => self.local_notice = Some(format!("Telemetry update failed: {e}")),
                     }
-                    "off" | "disable" => {
+                }
+                "off" | "disable" => {
+                    match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
+                        cfg.telemetry_enabled = false;
+                        cfg.save()?;
+                        Ok(())
+                    }) {
+                        Ok(()) => {
+                            self.send_cmd(DaemonCmd::ReloadConfig);
+                            self.local_notice = Some("Anonymous telemetry disabled.".into());
+                        }
+                        Err(e) => self.local_notice = Some(format!("Telemetry update failed: {e}")),
+                    }
+                }
+                "reset" => {
+                    match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
+                        cfg.telemetry_install_id = hyprpilot::telemetry::generate_uuid_v4();
+                        let id = cfg.telemetry_install_id.clone();
+                        cfg.save()?;
+                        Ok(id)
+                    }) {
+                        Ok(id) => {
+                            self.send_cmd(DaemonCmd::ReloadConfig);
+                            self.local_notice = Some(format!(
+                                "Generated fresh anonymous UUIDv4: {}",
+                                &id[..13.min(id.len())]
+                            ));
+                        }
+                        Err(e) => self.local_notice = Some(format!("Telemetry reset failed: {e}")),
+                    }
+                }
+                "url" => {
+                    let url_val = parts.next().unwrap_or("").trim().to_string();
+                    if url_val.is_empty() {
+                        self.local_notice =
+                            Some("Usage: :telemetry url <https://your-server>".into());
+                    } else {
                         match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
-                            cfg.telemetry_enabled = false;
+                            cfg.telemetry_endpoint = url_val.clone();
                             cfg.save()?;
                             Ok(())
                         }) {
                             Ok(()) => {
                                 self.send_cmd(DaemonCmd::ReloadConfig);
-                                self.local_notice = Some("Anonymous telemetry disabled.".into());
+                                self.local_notice =
+                                    Some(format!("Telemetry server set to {url_val}"));
                             }
-                            Err(e) => self.local_notice = Some(format!("Telemetry update failed: {e}")),
-                        }
-                    }
-                    "reset" => {
-                        match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
-                            cfg.telemetry_install_id = hyprpilot::telemetry::generate_uuid_v4();
-                            let id = cfg.telemetry_install_id.clone();
-                            cfg.save()?;
-                            Ok(id)
-                        }) {
-                            Ok(id) => {
-                                self.send_cmd(DaemonCmd::ReloadConfig);
-                                self.local_notice = Some(format!(
-                                    "Generated fresh anonymous UUIDv4: {}",
-                                    &id[..13.min(id.len())]
-                                ));
+                            Err(e) => {
+                                self.local_notice = Some(format!("Telemetry URL save failed: {e}"))
                             }
-                            Err(e) => self.local_notice = Some(format!("Telemetry reset failed: {e}")),
-                        }
-                    }
-                    "url" => {
-                        let url_val = parts.next().unwrap_or("").trim().to_string();
-                        if url_val.is_empty() {
-                            self.local_notice = Some("Usage: :telemetry url <https://your-server>".into());
-                        } else {
-                            match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
-                                cfg.telemetry_endpoint = url_val.clone();
-                                cfg.save()?;
-                                Ok(())
-                            }) {
-                                Ok(()) => {
-                                    self.send_cmd(DaemonCmd::ReloadConfig);
-                                    self.local_notice = Some(format!("Telemetry server set to {url_val}"));
-                                }
-                                Err(e) => self.local_notice = Some(format!("Telemetry URL save failed: {e}")),
-                            }
-                        }
-                    }
-                    "flush" => {
-                        self.send_cmd(DaemonCmd::FlushTelemetry);
-                        self.local_notice = Some("Flushing queued telemetry batch in background...".into());
-                    }
-                    _ => {
-                        match hyprpilot::storage::config::AppConfig::load() {
-                            Ok(cfg) => {
-                                let state = if cfg.telemetry_enabled { "ON" } else { "OFF" };
-                                let ep = hyprpilot::telemetry::resolve_endpoint(&cfg.telemetry_endpoint)
-                                    .unwrap_or_else(|| "(none configured)".into());
-                                self.local_notice = Some(format!(
-                                    "Telemetry: {state} | Endpoint: {ep}  (:telemetry on|off|flush|reset|url <U>)"
-                                ));
-                            }
-                            Err(e) => self.local_notice = Some(format!("Failed to read config: {e}")),
                         }
                     }
                 }
-            }
+                "flush" => {
+                    self.send_cmd(DaemonCmd::FlushTelemetry);
+                    self.local_notice =
+                        Some("Flushing queued telemetry batch in background...".into());
+                }
+                _ => match hyprpilot::storage::config::AppConfig::load() {
+                    Ok(cfg) => {
+                        let state = if cfg.telemetry_enabled { "ON" } else { "OFF" };
+                        let ep = hyprpilot::telemetry::resolve_endpoint(&cfg.telemetry_endpoint)
+                            .unwrap_or_else(|| "(none configured)".into());
+                        self.local_notice = Some(format!(
+                            "Telemetry: {state} | Endpoint: {ep}  (:telemetry on|off|flush|reset|url <U>)"
+                        ));
+                    }
+                    Err(e) => self.local_notice = Some(format!("Failed to read config: {e}")),
+                },
+            },
             "sync" => {
                 let sub = arg.to_ascii_lowercase();
                 let p1 = parts.next().unwrap_or("").trim().to_string();
@@ -3298,16 +3378,22 @@ impl TuiClient {
                             ));
                         } else {
                             let is_reg = sub == "register";
-                            match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
-                                if is_reg {
-                                    hyprpilot::sync::register_account_blocking(&mut cfg, &p1, &p2, &p3)?;
-                                } else {
-                                    hyprpilot::sync::login_account_blocking(&mut cfg, &p1, &p2, &p3)?;
-                                }
-                                let db = hyprpilot::storage::db::HistoryDb::open_default()?;
-                                let rep = hyprpilot::sync::sync_now_blocking(&db, &mut cfg)?;
-                                Ok((cfg.sync_username, rep))
-                            }) {
+                            match hyprpilot::storage::config::AppConfig::load().and_then(
+                                |mut cfg| {
+                                    if is_reg {
+                                        hyprpilot::sync::register_account_blocking(
+                                            &mut cfg, &p1, &p2, &p3,
+                                        )?;
+                                    } else {
+                                        hyprpilot::sync::login_account_blocking(
+                                            &mut cfg, &p1, &p2, &p3,
+                                        )?;
+                                    }
+                                    let db = hyprpilot::storage::db::HistoryDb::open_default()?;
+                                    let rep = hyprpilot::sync::sync_now_blocking(&db, &mut cfg)?;
+                                    Ok((cfg.sync_username, rep))
+                                },
+                            ) {
                                 Ok((user, rep)) => {
                                     self.send_cmd(DaemonCmd::ReloadConfig);
                                     self.send_cmd(DaemonCmd::GetState);
@@ -3316,7 +3402,9 @@ impl TuiClient {
                                         rep.pushed, rep.pulled
                                     ));
                                 }
-                                Err(e) => self.local_notice = Some(format!("Sync auth failed: {e}")),
+                                Err(e) => {
+                                    self.local_notice = Some(format!("Sync auth failed: {e}"))
+                                }
                             }
                         }
                     }
@@ -3344,7 +3432,8 @@ impl TuiClient {
                         }
                         _ => {
                             self.local_notice = Some(
-                                "E2EE Sync OFF | :sync register|login <user> <pass> [phrase]".into(),
+                                "E2EE Sync OFF | :sync register|login <user> <pass> [phrase]"
+                                    .into(),
                             );
                         }
                     },
@@ -3587,14 +3676,18 @@ impl TuiClient {
                     .skip(1)
                     .filter_map(|s| s.parse::<u16>().ok())
                     .collect();
-                if nums.len() == 3 && nums.iter().sum::<u16>() == 100 && nums.iter().all(|&n| n >= 10)
+                if nums.len() == 3
+                    && nums.iter().sum::<u16>() == 100
+                    && nums.iter().all(|&n| n >= 10)
                 {
                     self.send_cmd(DaemonCmd::SetPaneRatios {
                         ratios: [nums[0], nums[1], nums[2]],
                     });
                 } else {
-                    self.local_notice =
-                        Some("Usage: :layout <left> <center> <right> (sum=100, e.g. :layout 20 60 20)".into());
+                    self.local_notice = Some(
+                        "Usage: :layout <left> <center> <right> (sum=100, e.g. :layout 20 60 20)"
+                            .into(),
+                    );
                 }
             }
             "panes" => {
@@ -3770,7 +3863,8 @@ impl TuiClient {
             }
             Err(e) => {
                 self.modal = Modal::None;
-                self.local_notice = Some(format!("Preview failed for {}: {e:#}", expanded.display()));
+                self.local_notice =
+                    Some(format!("Preview failed for {}: {e:#}", expanded.display()));
             }
         }
     }
@@ -3824,9 +3918,7 @@ impl TuiClient {
         }
 
         if let Modal::PreviewFull {
-            content,
-            scroll,
-            ..
+            content, scroll, ..
         } = &mut self.modal
         {
             let max_s = self.modal_max_scroll;
@@ -3875,7 +3967,10 @@ impl TuiClient {
                 }
                 KeyCode::Up if path_input.is_empty() => {
                     if !files.is_empty() {
-                        let next = list_state.selected().map(|i| i.saturating_sub(1)).unwrap_or(0);
+                        let next = list_state
+                            .selected()
+                            .map(|i| i.saturating_sub(1))
+                            .unwrap_or(0);
                         list_state.select(Some(next));
                     }
                     return;
@@ -4001,7 +4096,10 @@ impl TuiClient {
                         KeyCode::Esc | KeyCode::Char('q') => close = true,
                         KeyCode::Up | KeyCode::Char('k') => {
                             if !entries.is_empty() {
-                                let next = list_state.selected().map(|i| i.saturating_sub(1)).unwrap_or(0);
+                                let next = list_state
+                                    .selected()
+                                    .map(|i| i.saturating_sub(1))
+                                    .unwrap_or(0);
                                 list_state.select(Some(next));
                             }
                         }
@@ -4102,15 +4200,16 @@ impl TuiClient {
             }
             if let Some((pid, new_token)) = save_pair {
                 let outcome = hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
-                    let active_unconfigured = !cfg
-                        .active_provider()
-                        .is_some_and(|p| p.is_configured());
+                    let active_unconfigured =
+                        !cfg.active_provider().is_some_and(|p| p.is_configured());
                     if let Some(p) = cfg.providers.iter_mut().find(|p| p.id == pid) {
                         p.token = new_token.clone();
                         let masked = p.masked_token();
                         let pname = p.name.clone();
                         let mut switched = false;
-                        if !new_token.is_empty() && active_unconfigured && cfg.active_provider_id != pid
+                        if !new_token.is_empty()
+                            && active_unconfigured
+                            && cfg.active_provider_id != pid
                         {
                             cfg.active_provider_id = pid.clone();
                             switched = true;
@@ -4213,7 +4312,10 @@ impl TuiClient {
                 }
                 KeyCode::Up | KeyCode::Char('k') => {
                     if !prompts.is_empty() {
-                        let next = list_state.selected().map(|i| i.saturating_sub(1)).unwrap_or(0);
+                        let next = list_state
+                            .selected()
+                            .map(|i| i.saturating_sub(1))
+                            .unwrap_or(0);
                         list_state.select(Some(next));
                     }
                 }
@@ -4260,7 +4362,10 @@ impl TuiClient {
                 }
                 KeyCode::Up | KeyCode::Char('k') => {
                     if !sections.is_empty() {
-                        let next = list_state.selected().map(|i| i.saturating_sub(1)).unwrap_or(0);
+                        let next = list_state
+                            .selected()
+                            .map(|i| i.saturating_sub(1))
+                            .unwrap_or(0);
                         list_state.select(Some(next));
                         self.modal_copy_preview_scroll = 0;
                     }
@@ -4280,7 +4385,8 @@ impl TuiClient {
                         (self.modal_copy_preview_scroll + 4).min(self.modal_max_scroll);
                 }
                 KeyCode::PageUp | KeyCode::Char('[') => {
-                    self.modal_copy_preview_scroll = self.modal_copy_preview_scroll.saturating_sub(4);
+                    self.modal_copy_preview_scroll =
+                        self.modal_copy_preview_scroll.saturating_sub(4);
                 }
                 KeyCode::Char('a') => {
                     let text = raw_reply.trim().to_string();
@@ -4363,7 +4469,11 @@ impl TuiClient {
                     }
                 }
                 KeyCode::Char(' ') | KeyCode::Char('v') => {
-                    *anchor = if anchor.is_some() { None } else { Some(*cursor) };
+                    *anchor = if anchor.is_some() {
+                        None
+                    } else {
+                        Some(*cursor)
+                    };
                 }
                 KeyCode::Enter | KeyCode::Char('y') => {
                     let (lo, hi) = if let Some(a) = *anchor {
@@ -4617,7 +4727,9 @@ impl TuiClient {
                 self.send_cmd(DaemonCmd::FetchModels);
                 return;
             }
-            KeyCode::Char('m') if matches!(self.modal, Modal::History(_)) && self.history_search_has_more => {
+            KeyCode::Char('m')
+                if matches!(self.modal, Modal::History(_)) && self.history_search_has_more =>
+            {
                 let offset = self.filtered_history().len();
                 self.send_cmd(DaemonCmd::SearchConversations {
                     query: self.modal_filter.clone(),
@@ -4651,7 +4763,11 @@ impl TuiClient {
                         if let Some(conv) = hist.get(idx) {
                             del_cid = Some(conv.id);
                             let rem = hist.len().saturating_sub(1);
-                            st.select(if rem == 0 { None } else { Some(idx.min(rem - 1)) });
+                            st.select(if rem == 0 {
+                                None
+                            } else {
+                                Some(idx.min(rem - 1))
+                            });
                         }
                     }
                 }
@@ -4781,7 +4897,11 @@ impl TuiClient {
         let spinner = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"][(self.tick / 2) % 10];
         let live_count = self.snap.active_chat_ids.len();
         let raw_title = if live_count > 0 {
-            format!(" Chats ({}) • {} live ", self.snap.history.len(), live_count)
+            format!(
+                " Chats ({}) • {} live ",
+                self.snap.history.len(),
+                live_count
+            )
         } else {
             format!(" Chats ({}) ", self.snap.history.len())
         };
@@ -4863,8 +4983,7 @@ impl TuiClient {
         };
         let hint_budget = parts[0].width.saturating_sub(new_w + 1) as usize;
         let hint_txt = truncate_ellipsis(&right_hint, hint_budget);
-        let pad_w = (parts[0].width as usize)
-            .saturating_sub(new_w as usize + hint_txt.width());
+        let pad_w = (parts[0].width as usize).saturating_sub(new_w as usize + hint_txt.width());
         let top_bar = Paragraph::new(Line::from(vec![
             Span::styled(
                 new_lbl,
@@ -4961,13 +5080,15 @@ impl TuiClient {
                         theme::TEXT_PRIMARY
                     };
                     let raw_title = if c.is_branch {
-                        format!("⑂ {}", c.title.strip_suffix(" (branch)").unwrap_or(&c.title))
+                        format!(
+                            "⑂ {}",
+                            c.title.strip_suffix(" (branch)").unwrap_or(&c.title)
+                        )
                     } else {
                         c.title.clone()
                     };
                     let title_txt = truncate_ellipsis(&raw_title, text_max);
-                    let title_pad = card_w
-                        .saturating_sub(gutter.width() + title_txt.width());
+                    let title_pad = card_w.saturating_sub(gutter.width() + title_txt.width());
 
                     let sub_raw = if is_live {
                         format!("generating · {}", c.model)
@@ -4979,8 +5100,7 @@ impl TuiClient {
                         c.model.clone()
                     };
                     let sub_txt = truncate_ellipsis(&sub_raw, text_max);
-                    let sub_pad = card_w
-                        .saturating_sub(sub_gutter.0.width() + sub_txt.width());
+                    let sub_pad = card_w.saturating_sub(sub_gutter.0.width() + sub_txt.width());
                     let sub_fg = if is_live {
                         pulse_color
                     } else if is_active || is_selected {
@@ -5001,19 +5121,21 @@ impl TuiClient {
                             ),
                             Span::styled(
                                 title_txt,
-                                Style::default()
-                                    .fg(title_fg)
-                                    .bg(card_bg)
-                                    .add_modifier(if is_active || is_live || is_selected {
+                                Style::default().fg(title_fg).bg(card_bg).add_modifier(
+                                    if is_active || is_live || is_selected {
                                         Modifier::BOLD
                                     } else {
                                         Modifier::empty()
-                                    }),
+                                    },
+                                ),
                             ),
                             Span::styled(" ".repeat(title_pad), Style::default().bg(card_bg)),
                         ]),
                         Line::from(vec![
-                            Span::styled(sub_gutter.0, Style::default().fg(sub_gutter.1).bg(card_bg)),
+                            Span::styled(
+                                sub_gutter.0,
+                                Style::default().fg(sub_gutter.1).bg(card_bg),
+                            ),
                             Span::styled(sub_txt, Style::default().fg(sub_fg).bg(card_bg)),
                             Span::styled(" ".repeat(sub_pad), Style::default().bg(card_bg)),
                         ]),
@@ -5167,7 +5289,10 @@ impl TuiClient {
             let hint_pad = gap.saturating_sub(hint_txt.width() + 1);
             if !hint_txt.is_empty() {
                 bar_spans.push(Span::raw(" "));
-                bar_spans.push(Span::styled(hint_txt, Style::default().fg(theme::TEXT_MUTED)));
+                bar_spans.push(Span::styled(
+                    hint_txt,
+                    Style::default().fg(theme::TEXT_MUTED),
+                ));
                 bar_spans.push(Span::raw(" ".repeat(hint_pad)));
             } else {
                 bar_spans.push(Span::raw(" ".repeat(gap)));
@@ -5212,8 +5337,9 @@ impl TuiClient {
 
         let body_lines = prewrap_lines(body_lines, parts[2].width.saturating_sub(1) as usize);
         let body_len = body_lines.len();
-        self.last_preview_max_scroll =
-            u16::try_from(body_len).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
+        self.last_preview_max_scroll = u16::try_from(body_len)
+            .unwrap_or(u16::MAX)
+            .saturating_sub(parts[2].height);
         self.preview_scroll = self.preview_scroll.min(self.last_preview_max_scroll);
         let p = Paragraph::new(body_lines)
             .wrap(Wrap { trim: false })
@@ -5539,46 +5665,48 @@ impl TuiClient {
         let full_area = frame.area();
         self.last_full_area = full_area;
         // Zen Mode (enabled by default) keeps only the chat window unless Preview is open or Zen is toggled off.
-        let wide_mode =
-            !self.snap.zen_mode && !self.chat_zoomed && self.force_panes.unwrap_or(full_area.width >= 150);
+        let wide_mode = !self.snap.zen_mode
+            && !self.chat_zoomed
+            && self.force_panes.unwrap_or(full_area.width >= 150);
         let [r_left, r_center, r_right] = self.live_pane_ratios.unwrap_or(self.snap.pane_ratios);
         let pv_pct = self.preview_split_pct.clamp(20, 70);
 
-        let (left_area, center_area, right_area): (Option<Rect>, Rect, Option<Rect>) = if self.chat_zoomed {
-            (None, full_area, None)
-        } else if wide_mode {
-            let cols = Layout::default()
-                .direction(Direction::Horizontal)
-                .constraints([
-                    Constraint::Percentage(r_left),
-                    Constraint::Percentage(r_center),
-                    Constraint::Percentage(r_right),
-                ])
-                .split(full_area);
-            (Some(cols[0]), cols[1], Some(cols[2]))
-        } else if self.preview_open {
-            if self.snap.preview_side == "left" {
+        let (left_area, center_area, right_area): (Option<Rect>, Rect, Option<Rect>) =
+            if self.chat_zoomed {
+                (None, full_area, None)
+            } else if wide_mode {
                 let cols = Layout::default()
                     .direction(Direction::Horizontal)
                     .constraints([
-                        Constraint::Percentage(pv_pct),
-                        Constraint::Percentage(100 - pv_pct),
+                        Constraint::Percentage(r_left),
+                        Constraint::Percentage(r_center),
+                        Constraint::Percentage(r_right),
                     ])
                     .split(full_area);
-                (Some(cols[0]), cols[1], None)
+                (Some(cols[0]), cols[1], Some(cols[2]))
+            } else if self.preview_open {
+                if self.snap.preview_side == "left" {
+                    let cols = Layout::default()
+                        .direction(Direction::Horizontal)
+                        .constraints([
+                            Constraint::Percentage(pv_pct),
+                            Constraint::Percentage(100 - pv_pct),
+                        ])
+                        .split(full_area);
+                    (Some(cols[0]), cols[1], None)
+                } else {
+                    let cols = Layout::default()
+                        .direction(Direction::Horizontal)
+                        .constraints([
+                            Constraint::Percentage(100 - pv_pct),
+                            Constraint::Percentage(pv_pct),
+                        ])
+                        .split(full_area);
+                    (None, cols[0], Some(cols[1]))
+                }
             } else {
-                let cols = Layout::default()
-                    .direction(Direction::Horizontal)
-                    .constraints([
-                        Constraint::Percentage(100 - pv_pct),
-                        Constraint::Percentage(pv_pct),
-                    ])
-                    .split(full_area);
-                (None, cols[0], Some(cols[1]))
-            }
-        } else {
-            (None, full_area, None)
-        };
+                (None, full_area, None)
+            };
 
         self.last_left_rect = left_area;
         self.last_right_rect = right_area;
@@ -5655,7 +5783,10 @@ impl TuiClient {
                     .add_modifier(Modifier::BOLD),
             )];
             if self.vim_mode == VimMode::Insert {
-                spans.push(Span::styled("▎", Style::default().fg(theme::ACCENT_PRIMARY)));
+                spans.push(Span::styled(
+                    "▎",
+                    Style::default().fg(theme::ACCENT_PRIMARY),
+                ));
             }
             let ph = truncate_ellipsis(
                 "Ask anything… (Shift+Enter: newline, Esc: Normal)",
@@ -5688,11 +5819,20 @@ impl TuiClient {
                     let before: String = seg_chars[..rel].iter().collect();
                     let after: String = seg_chars[rel..].iter().collect();
                     if !before.is_empty() {
-                        line_spans.push(Span::styled(before, Style::default().fg(theme::TEXT_PRIMARY)));
+                        line_spans.push(Span::styled(
+                            before,
+                            Style::default().fg(theme::TEXT_PRIMARY),
+                        ));
                     }
-                    line_spans.push(Span::styled("▎", Style::default().fg(theme::ACCENT_PRIMARY)));
+                    line_spans.push(Span::styled(
+                        "▎",
+                        Style::default().fg(theme::ACCENT_PRIMARY),
+                    ));
                     if !after.is_empty() {
-                        line_spans.push(Span::styled(after, Style::default().fg(theme::TEXT_PRIMARY)));
+                        line_spans.push(Span::styled(
+                            after,
+                            Style::default().fg(theme::TEXT_PRIMARY),
+                        ));
                     }
                 } else {
                     line_spans.push(Span::styled(
@@ -5700,11 +5840,8 @@ impl TuiClient {
                         Style::default().fg(theme::TEXT_PRIMARY),
                     ));
                 }
-                let mut seg_wrapped = wrap_styled_line_preserving_prefix(
-                    Line::from(line_spans),
-                    1,
-                    input_inner_w,
-                );
+                let mut seg_wrapped =
+                    wrap_styled_line_preserving_prefix(Line::from(line_spans), 1, input_inner_w);
                 for cont in seg_wrapped.iter_mut().skip(1) {
                     if let Some(first) = cont.spans.first_mut() {
                         first.content = "   ".into();
@@ -5716,7 +5853,8 @@ impl TuiClient {
         }
         let max_input_h = (center_area.height / 3).clamp(4, 12);
         let input_height = ((wrapped_input.len() as u16) + 2).clamp(3, max_input_h);
-        let input_scroll = (wrapped_input.len() as u16).saturating_sub(input_height.saturating_sub(2));
+        let input_scroll =
+            (wrapped_input.len() as u16).saturating_sub(input_height.saturating_sub(2));
 
         let chunks = Layout::default()
             .direction(Direction::Vertical)
@@ -5956,8 +6094,8 @@ impl TuiClient {
         header_spans.push(Span::styled(ver_text, ver_style));
         header_spans.push(status_span);
 
-        let header = Paragraph::new(Line::from(header_spans))
-            .style(Style::default().bg(theme::BG_HEADER));
+        let header =
+            Paragraph::new(Line::from(header_spans)).style(Style::default().bg(theme::BG_HEADER));
         frame.render_widget(header, chunks[0]);
 
         // Chat Transcript (pre-wrapped so prefixes & span styles never break across lines)
@@ -6057,10 +6195,7 @@ impl TuiClient {
                             .spans
                             .iter()
                             .any(|s| s.style.bg == Some(Color::Rgb(34, 46, 66)));
-                        let is_code_row = line
-                            .spans
-                            .iter()
-                            .any(|s| s.content.as_ref() == "▍ ");
+                        let is_code_row = line.spans.iter().any(|s| s.content.as_ref() == "▍ ");
                         if in_code_box && !is_code_row && !is_code_hdr {
                             in_code_box = false;
                             code_idx += 1;
@@ -6098,7 +6233,8 @@ impl TuiClient {
                         self.transcript_row_artifacts.push(art);
                     }
                 } else {
-                    self.transcript_row_artifacts.extend(std::iter::repeat_n(None, added));
+                    self.transcript_row_artifacts
+                        .extend(std::iter::repeat_n(None, added));
                 }
             }
             if self.snap.streaming {
@@ -6118,7 +6254,8 @@ impl TuiClient {
                     None,
                 );
                 let added = lines.len() - start;
-                self.transcript_row_artifacts.extend(std::iter::repeat_n(None, added));
+                self.transcript_row_artifacts
+                    .extend(std::iter::repeat_n(None, added));
             }
         }
 
@@ -6185,32 +6322,32 @@ impl TuiClient {
         } else {
             format!(" {conv_title} ")
         };
-        let transcript_title =
-            truncate_ellipsis(&transcript_title_raw, chunks[1].width.saturating_sub(4) as usize);
-        let mut transcript = Paragraph::new(lines)
-            .scroll((self.scroll_offset, 0))
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .border_style(Style::default().fg(if chat_focused {
-                        theme::BORDER_ACTIVE
-                    } else {
-                        theme::BORDER_IDLE
-                    }))
-                    .title(Span::styled(
-                        transcript_title,
-                        Style::default()
-                            .fg(if !self.auto_scroll && self.snap.streaming {
-                                theme::ACCENT_WARM
-                            } else if chat_focused {
-                                theme::ACCENT_PRIMARY
-                            } else {
-                                theme::TEXT_SECONDARY
-                            })
-                            .add_modifier(Modifier::BOLD),
-                    )),
-            );
+        let transcript_title = truncate_ellipsis(
+            &transcript_title_raw,
+            chunks[1].width.saturating_sub(4) as usize,
+        );
+        let mut transcript = Paragraph::new(lines).scroll((self.scroll_offset, 0)).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(if chat_focused {
+                    theme::BORDER_ACTIVE
+                } else {
+                    theme::BORDER_IDLE
+                }))
+                .title(Span::styled(
+                    transcript_title,
+                    Style::default()
+                        .fg(if !self.auto_scroll && self.snap.streaming {
+                            theme::ACCENT_WARM
+                        } else if chat_focused {
+                            theme::ACCENT_PRIMARY
+                        } else {
+                            theme::TEXT_SECONDARY
+                        })
+                        .add_modifier(Modifier::BOLD),
+                )),
+        );
         if is_empty_chat {
             transcript = transcript.alignment(Alignment::Center);
         }
@@ -6341,7 +6478,8 @@ impl TuiClient {
                     fx += 1;
                 }
                 let more_w = 6u16;
-                self.footer_hitboxes.push((fx, fx + more_w, MouseAction::OpenHelp));
+                self.footer_hitboxes
+                    .push((fx, fx + more_w, MouseAction::OpenHelp));
                 spans.push(Span::styled(
                     " +",
                     Style::default()
@@ -6364,7 +6502,11 @@ impl TuiClient {
             (kb.search.as_str(), "Search", MouseAction::EnterSearch),
             (kb.command.as_str(), "Cmd", MouseAction::EnterCommand),
             ("Ctrl+K", "Keys", MouseAction::OpenApiKeys),
-            (kb.toggle_preview.as_str(), "Preview", MouseAction::TogglePreview),
+            (
+                kb.toggle_preview.as_str(),
+                "Preview",
+                MouseAction::TogglePreview,
+            ),
             (kb.copy_section.as_str(), "Copy", MouseAction::OpenCopy),
             (kb.help.as_str(), "Help", MouseAction::OpenHelp),
         ];
@@ -6432,7 +6574,11 @@ impl TuiClient {
                 let inner = render_modal_shell(
                     frame,
                     area,
-                    concat!(" HyprPilot TUI v", env!("CARGO_PKG_VERSION"), " Manual & Configurator "),
+                    concat!(
+                        " HyprPilot TUI v",
+                        env!("CARGO_PKG_VERSION"),
+                        " Manual & Configurator "
+                    ),
                     theme::BORDER_ACTIVE,
                     theme::ACCENT_PRIMARY,
                 );
@@ -6551,7 +6697,12 @@ impl TuiClient {
                         ),
                         (
                             "Auto-Preview MD Artifacts",
-                            if self.snap.auto_preview_md { "ON" } else { "OFF" }.into(),
+                            if self.snap.auto_preview_md {
+                                "ON"
+                            } else {
+                                "OFF"
+                            }
+                            .into(),
                         ),
                         (
                             "Startup Vim Mode",
@@ -6644,7 +6795,8 @@ impl TuiClient {
                     );
                 } else {
                     let doc_md = match *tab {
-                        0 => "# HyprPilot TUI — Overview & Modal Architecture\n\n\
+                        0 => {
+                            "# HyprPilot TUI — Overview & Modal Architecture\n\n\
                               HyprPilot TUI combines **Neovim-style modal editing** with **Emacs-friendly Ctrl/Alt chords**.\n\n\
                               ## Modes\n\
                               - **INSERT** (`i` / `a` / `o` or startup default): Type prompts directly, `Enter` sends, `Ctrl+Backspace`/`Ctrl+W` deletes previous word, `Ctrl+U` clears line.\n\
@@ -6653,8 +6805,10 @@ impl TuiClient {
                               - **COMMAND** (`:` in Normal): Ex-style command line (`:new`, `:p`, `:layout 20 60 20`, `:config`, `:q`).\n\n\
                               ## Adaptive Window Geometry\n\
                               - **50% Floating Popup** (`Alt+Shift+Space`): Shows **Chat only** for distraction-free speed.\n\
-                              - **Fullscreen / Wide** (`width >= 150`): Expands to **20% Recent Chats | 60% Center Chat | 20% Model Specs & Tips** (configurable).",
-                        1 => "# Neovim & Emacs Motions, Editing & Search\n\n\
+                              - **Fullscreen / Wide** (`width >= 150`): Expands to **20% Recent Chats | 60% Center Chat | 20% Model Specs & Tips** (configurable)."
+                        }
+                        1 => {
+                            "# Neovim & Emacs Motions, Editing & Search\n\n\
                               ## Scrolling & Jumping (Normal Mode)\n\
                               - `j` / `Down` : Scroll down 2 lines (or move list cursor in sidebars)\n\
                               - `k` / `Up`   : Scroll up 2 lines\n\
@@ -6671,8 +6825,10 @@ impl TuiClient {
                               ## Incremental Search\n\
                               - `/`          : Enter Search mode and type pattern\n\
                               - `Enter`      : Lock pattern and jump to first match\n\
-                              - `n` / `N`    : Jump to next / previous match with `[i/N]` counter",
-                        2 => "# 3-Pane Workspace, Artifact Preview & Clean Copy\n\n\
+                              - `n` / `N`    : Jump to next / previous match with `[i/N]` counter"
+                        }
+                        2 => {
+                            "# 3-Pane Workspace, Artifact Preview & Clean Copy\n\n\
                               ## Switching Panes (Works in Insert & Normal)\n\
                               - `Alt+1` / `Alt+2` / `Alt+3` : Focus Left (History), Center (Chat), or Right (Specs/Preview)\n\
                               - `F6` / `Ctrl+Left` / `Ctrl+Right` : Cycle pane focus\n\
@@ -6685,8 +6841,10 @@ impl TuiClient {
                               - `s`            : Swap Preview side (`left` <-> `right`, saved to `tui.toml`)\n\
                               - `[` / `]`      : Cycle between artifacts in current reply; `x` closes preview\n\n\
                               ## Clean Clipboard Copy (Zero TUI Borders)\n\
-                              - `Ctrl+Y` / `y` : Open Section Picker (`1-9` quick copy, `a` full reply, `v` Visual Line-Range mode)",
-                        _ => "# `:ex` Command-Line Reference\n\n\
+                              - `Ctrl+Y` / `y` : Open Section Picker (`1-9` quick copy, `a` full reply, `v` Visual Line-Range mode)"
+                        }
+                        _ => {
+                            "# `:ex` Command-Line Reference\n\n\
                               Press `:` in Normal mode to run any command:\n\n\
                               - `:new` / `:clear`        Start a fresh conversation\n\
                               - `:p` / `:preview`        Toggle live Artifact Preview pane\n\
@@ -6711,7 +6869,8 @@ impl TuiClient {
                               - `:refresh`               Fetch latest models from active provider API\n\
                               - `:config` / `:cfg`       Open TUI-only Configurator (`tui.toml`)\n\
                               - `:edit-config`           View raw `~/.config/hyprpilot/tui.toml`\n\
-                              - `:q` / `:quit`           Hide / Exit HyprPilot TUI",
+                              - `:q` / `:quit`           Hide / Exit HyprPilot TUI"
+                        }
                     };
                     let doc_w = parts[2].width.saturating_sub(2).max(24) as usize;
                     let doc_lines = prewrap_lines(
@@ -6719,8 +6878,9 @@ impl TuiClient {
                         parts[2].width.saturating_sub(1) as usize,
                     );
                     let total_doc = doc_lines.len();
-                    self.modal_max_scroll =
-                        u16::try_from(total_doc).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
+                    self.modal_max_scroll = u16::try_from(total_doc)
+                        .unwrap_or(u16::MAX)
+                        .saturating_sub(parts[2].height);
                     *scroll = (*scroll).min(self.modal_max_scroll);
                     let doc_view = Paragraph::new(doc_lines)
                         .wrap(Wrap { trim: false })
@@ -6985,13 +7145,7 @@ impl TuiClient {
                     hints.push(("m", "More"));
                 }
                 hints.push(("Esc/q", "Close"));
-                let list_rect = render_modal_list(
-                    frame,
-                    &title,
-                    items,
-                    &mut st_owned,
-                    &hints,
-                );
+                let list_rect = render_modal_list(frame, &title, items, &mut st_owned, &hints);
                 *st = st_owned;
                 self.last_modal_list_rect = Some(list_rect);
             }
@@ -7032,10 +7186,7 @@ impl TuiClient {
                             .add_modifier(Modifier::BOLD),
                     ),
                     Span::raw(" "),
-                    Span::styled(
-                        path_input.clone(),
-                        Style::default().fg(theme::TEXT_PRIMARY),
-                    ),
+                    Span::styled(path_input.clone(), Style::default().fg(theme::TEXT_PRIMARY)),
                     Span::styled("█", Style::default().fg(theme::ACCENT_PRIMARY)),
                 ]));
                 frame.render_widget(path_box, parts[0]);
@@ -7146,7 +7297,10 @@ impl TuiClient {
                     ])
                 };
                 let rule_line = Line::from(Span::styled(
-                    format!("  {}", "─".repeat(parts[0].width.saturating_sub(4) as usize)),
+                    format!(
+                        "  {}",
+                        "─".repeat(parts[0].width.saturating_sub(4) as usize)
+                    ),
                     Style::default().fg(theme::RULE_SUBTLE),
                 ));
                 let spec_lines = vec![
@@ -7157,14 +7311,34 @@ impl TuiClient {
                             .add_modifier(Modifier::BOLD),
                     )),
                     rule_line.clone(),
-                    kv("Provider", self.snap.provider_name.clone(), theme::ACCENT_PRIMARY),
+                    kv(
+                        "Provider",
+                        self.snap.provider_name.clone(),
+                        theme::ACCENT_PRIMARY,
+                    ),
                     kv("Model ID", self.snap.model.clone(), theme::ACCENT_WARM),
                     kv("Context Window", ctx_win.to_string(), theme::ACCENT_OK),
-                    kv("Speed / Cost Tier", tier.to_string(), theme::ACCENT_SECONDARY),
+                    kv(
+                        "Speed / Cost Tier",
+                        tier.to_string(),
+                        theme::ACCENT_SECONDARY,
+                    ),
                     kv("API Protocol", api_proto.to_string(), theme::TEXT_PRIMARY),
-                    kv("Auth Mode", self.snap.provider_auth.clone(), theme::TEXT_SECONDARY),
-                    kv("Endpoint URL", self.snap.provider_base_url.clone(), theme::TEXT_SECONDARY),
-                    kv("Cached Models", format!("{} available", self.snap.models.len()), theme::ACCENT_WARM),
+                    kv(
+                        "Auth Mode",
+                        self.snap.provider_auth.clone(),
+                        theme::TEXT_SECONDARY,
+                    ),
+                    kv(
+                        "Endpoint URL",
+                        self.snap.provider_base_url.clone(),
+                        theme::TEXT_SECONDARY,
+                    ),
+                    kv(
+                        "Cached Models",
+                        format!("{} available", self.snap.models.len()),
+                        theme::ACCENT_WARM,
+                    ),
                     Line::from(""),
                     Line::from(Span::styled(
                         "  Current Session Telemetry",
@@ -7173,7 +7347,11 @@ impl TuiClient {
                             .add_modifier(Modifier::BOLD),
                     )),
                     rule_line,
-                    kv("Messages", format!("{}", self.snap.messages.len()), theme::TEXT_PRIMARY),
+                    kv(
+                        "Messages",
+                        format!("{}", self.snap.messages.len()),
+                        theme::TEXT_PRIMARY,
+                    ),
                     kv("Input Tokens", format!("{total_in}"), theme::ACCENT_PRIMARY),
                     kv("Output Tokens", format!("{total_out}"), theme::ACCENT_OK),
                     kv("Total Tokens", format!("{total_tok}"), theme::ACCENT_WARM),
@@ -7181,8 +7359,9 @@ impl TuiClient {
                 ];
 
                 let spec_total = spec_lines.len();
-                self.modal_max_scroll =
-                    u16::try_from(spec_total).unwrap_or(u16::MAX).saturating_sub(parts[0].height);
+                self.modal_max_scroll = u16::try_from(spec_total)
+                    .unwrap_or(u16::MAX)
+                    .saturating_sub(parts[0].height);
                 *scroll = (*scroll).min(self.modal_max_scroll);
                 let p = Paragraph::new(spec_lines).scroll((*scroll, 0));
                 frame.render_widget(p, parts[0]);
@@ -7273,8 +7452,9 @@ impl TuiClient {
 
                 let lines = prewrap_lines(lines.clone(), parts[2].width.saturating_sub(1) as usize);
                 let total_pv = lines.len();
-                self.modal_max_scroll =
-                    u16::try_from(total_pv).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
+                self.modal_max_scroll = u16::try_from(total_pv)
+                    .unwrap_or(u16::MAX)
+                    .saturating_sub(parts[2].height);
                 *scroll = (*scroll).min(self.modal_max_scroll);
                 let viewer = Paragraph::new(lines.clone())
                     .wrap(Wrap { trim: false })
@@ -7327,8 +7507,9 @@ impl TuiClient {
                     .split(inner);
                 let lines = prewrap_lines(lines.clone(), parts[0].width.saturating_sub(1) as usize);
                 let total_mv = lines.len();
-                self.modal_max_scroll =
-                    u16::try_from(total_mv).unwrap_or(u16::MAX).saturating_sub(parts[0].height);
+                self.modal_max_scroll = u16::try_from(total_mv)
+                    .unwrap_or(u16::MAX)
+                    .saturating_sub(parts[0].height);
                 *scroll = (*scroll).min(self.modal_max_scroll);
                 let viewer = Paragraph::new(lines.clone())
                     .wrap(Wrap { trim: false })
@@ -7481,7 +7662,9 @@ impl TuiClient {
                         vec![
                             Line::from(""),
                             Line::from(Span::styled(
-                                format!("  ✓ HyprPilot v{current} is up to date (latest: v{latest})."),
+                                format!(
+                                    "  ✓ HyprPilot v{current} is up to date (latest: v{latest})."
+                                ),
                                 Style::default()
                                     .fg(theme::ACCENT_OK)
                                     .add_modifier(Modifier::BOLD),
@@ -7497,7 +7680,10 @@ impl TuiClient {
                                     format!("v{}", info.current_version),
                                     Style::default().fg(theme::TEXT_SECONDARY),
                                 ),
-                                Span::styled("   →   Latest: ", Style::default().fg(theme::TEXT_MUTED)),
+                                Span::styled(
+                                    "   →   Latest: ",
+                                    Style::default().fg(theme::TEXT_MUTED),
+                                ),
                                 Span::styled(
                                     info.tag_name.clone(),
                                     Style::default()
@@ -7595,13 +7781,11 @@ impl TuiClient {
                 };
 
                 let total_rows = body_lines.len();
-                self.modal_max_scroll =
-                    u16::try_from(total_rows).unwrap_or(u16::MAX).saturating_sub(parts[0].height);
+                self.modal_max_scroll = u16::try_from(total_rows)
+                    .unwrap_or(u16::MAX)
+                    .saturating_sub(parts[0].height);
                 *scroll = (*scroll).min(self.modal_max_scroll);
-                frame.render_widget(
-                    Paragraph::new(body_lines).scroll((*scroll, 0)),
-                    parts[0],
-                );
+                frame.render_widget(Paragraph::new(body_lines).scroll((*scroll, 0)), parts[0]);
                 render_inner_scrollbar(
                     frame,
                     parts[0],
@@ -7664,11 +7848,19 @@ impl TuiClient {
                     .map(|(id, name, req, masked)| {
                         let active = id == &self.snap.provider_id;
                         let (badge, badge_color, name_color) = if !*req {
-                            ("○ Local (no key needed)".to_string(), theme::ACCENT_PRIMARY, theme::TEXT_PRIMARY)
+                            (
+                                "○ Local (no key needed)".to_string(),
+                                theme::ACCENT_PRIMARY,
+                                theme::TEXT_PRIMARY,
+                            )
                         } else if !masked.is_empty() {
                             (format!("✓ {masked}"), theme::ACCENT_OK, theme::TEXT_PRIMARY)
                         } else {
-                            ("✗ No API key".to_string(), theme::TEXT_MUTED, theme::TEXT_MUTED)
+                            (
+                                "✗ No API key".to_string(),
+                                theme::TEXT_MUTED,
+                                theme::TEXT_MUTED,
+                            )
                         };
                         ListItem::new(Line::from(vec![
                             Span::styled(
@@ -7681,9 +7873,7 @@ impl TuiClient {
                             ),
                             Span::styled(
                                 format!("{name:<22}"),
-                                Style::default()
-                                    .fg(name_color)
-                                    .add_modifier(Modifier::BOLD),
+                                Style::default().fg(name_color).add_modifier(Modifier::BOLD),
                             ),
                             Span::styled("  ", Style::default()),
                             Span::styled(badge, Style::default().fg(badge_color)),
@@ -7783,17 +7973,15 @@ impl TuiClient {
                     ])
                     .split(inner);
 
-                let mut body_lines = vec![
-                    Line::from(vec![
-                        Span::styled("  Command: ", Style::default().fg(theme::TEXT_MUTED)),
-                        Span::styled(
-                            req.command.clone(),
-                            Style::default()
-                                .fg(theme::ACCENT_PRIMARY)
-                                .add_modifier(Modifier::BOLD),
-                        ),
-                    ]),
-                ];
+                let mut body_lines = vec![Line::from(vec![
+                    Span::styled("  Command: ", Style::default().fg(theme::TEXT_MUTED)),
+                    Span::styled(
+                        req.command.clone(),
+                        Style::default()
+                            .fg(theme::ACCENT_PRIMARY)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                ])];
                 if self.snap.active_conversation_id != Some(req.conversation_id)
                     && !req.conversation_title.trim().is_empty()
                 {
@@ -7810,8 +7998,7 @@ impl TuiClient {
                     format!("  {}", req.detail),
                     Style::default().fg(theme::TEXT_SECONDARY),
                 )));
-                let body = Paragraph::new(body_lines)
-                .wrap(Wrap { trim: false });
+                let body = Paragraph::new(body_lines).wrap(Wrap { trim: false });
                 frame.render_widget(body, parts[0]);
 
                 if is_ssh {
@@ -7841,7 +8028,11 @@ impl TuiClient {
                 }
 
                 let hints: &[(&str, &str)] = if is_ssh {
-                    &[("Enter", "Connect"), ("Tab", "Mask/Reveal"), ("Esc", "Cancel")]
+                    &[
+                        ("Enter", "Connect"),
+                        ("Tab", "Mask/Reveal"),
+                        ("Esc", "Cancel"),
+                    ]
                 } else {
                     &[("y / Enter", "Approve"), ("n / Esc", "Reject")]
                 };
@@ -7886,7 +8077,11 @@ impl TuiClient {
                             "ALL" => theme::ACCENT_PRIMARY,
                             _ => theme::ACCENT_WARM,
                         };
-                        let num = if i < 9 { format!(" {} ", i + 1) } else { "   ".into() };
+                        let num = if i < 9 {
+                            format!(" {} ", i + 1)
+                        } else {
+                            "   ".into()
+                        };
                         ListItem::new(Line::from(vec![
                             Span::styled(num, Style::default().fg(theme::TEXT_MUTED)),
                             Span::styled(
@@ -7923,7 +8118,8 @@ impl TuiClient {
                 let pv_label = " Clean Preview (PgUp/Dn or [ / ] to scroll) ";
                 let dash_rem = parts[1]
                     .width
-                    .saturating_sub(pv_label.chars().count() as u16 + 2) as usize;
+                    .saturating_sub(pv_label.chars().count() as u16 + 2)
+                    as usize;
                 let sep = Paragraph::new(Line::from(vec![
                     Span::styled("──", Style::default().fg(theme::RULE_SUBTLE)),
                     Span::styled(
@@ -7944,9 +8140,11 @@ impl TuiClient {
                     .and_then(|idx| sections.get(idx))
                     .map(|s| s.content.as_str())
                     .unwrap_or("");
-                let pv_lines = wrapped_row_count(preview_text, parts[2].width.saturating_sub(1) as usize);
-                self.modal_max_scroll =
-                    u16::try_from(pv_lines).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
+                let pv_lines =
+                    wrapped_row_count(preview_text, parts[2].width.saturating_sub(1) as usize);
+                self.modal_max_scroll = u16::try_from(pv_lines)
+                    .unwrap_or(u16::MAX)
+                    .saturating_sub(parts[2].height);
                 self.modal_copy_preview_scroll =
                     self.modal_copy_preview_scroll.min(self.modal_max_scroll);
                 let preview = Paragraph::new(preview_text)
@@ -8093,8 +8291,9 @@ impl TuiClient {
 
                 let total_cl = rendered.len();
                 self.modal_body_height = parts[2].height;
-                self.modal_max_scroll =
-                    u16::try_from(total_cl).unwrap_or(u16::MAX).saturating_sub(parts[2].height);
+                self.modal_max_scroll = u16::try_from(total_cl)
+                    .unwrap_or(u16::MAX)
+                    .saturating_sub(parts[2].height);
                 *scroll = (*scroll).min(self.modal_max_scroll);
                 // No wrapping: one row per source line keeps the cursor, the selection range
                 // and the scroll limit in step (long lines are clipped, not wrapped).
@@ -8128,7 +8327,6 @@ impl TuiClient {
     }
 }
 
-
 fn highlight_line_range(line: &mut Line<'static>, lo: usize, hi: usize, bg: Color) {
     if lo >= hi {
         return;
@@ -8145,7 +8343,10 @@ fn highlight_line_range(line: &mut Line<'static>, lo: usize, hi: usize, bg: Colo
             let a = lo.saturating_sub(col);
             let b = (hi - col).min(len);
             if a > 0 {
-                new_spans.push(Span::styled(chars[..a].iter().collect::<String>(), sp.style));
+                new_spans.push(Span::styled(
+                    chars[..a].iter().collect::<String>(),
+                    sp.style,
+                ));
             }
             if b > a {
                 new_spans.push(Span::styled(
@@ -8154,7 +8355,10 @@ fn highlight_line_range(line: &mut Line<'static>, lo: usize, hi: usize, bg: Colo
                 ));
             }
             if b < len {
-                new_spans.push(Span::styled(chars[b..].iter().collect::<String>(), sp.style));
+                new_spans.push(Span::styled(
+                    chars[b..].iter().collect::<String>(),
+                    sp.style,
+                ));
             }
         }
         col = end;
@@ -8170,7 +8374,12 @@ fn highlight_line_substring(line: &mut Line<'static>, query: &str, bg: Color) {
     let plain_lc: Vec<char> = line
         .spans
         .iter()
-        .flat_map(|s| s.content.to_ascii_lowercase().chars().collect::<Vec<char>>())
+        .flat_map(|s| {
+            s.content
+                .to_ascii_lowercase()
+                .chars()
+                .collect::<Vec<char>>()
+        })
         .collect();
     if plain_lc.len() < q_chars.len() {
         return;
@@ -8195,7 +8404,12 @@ fn wrap_styled_line_preserving_prefix(
     prefix_spans_count: usize,
     max_width: usize,
 ) -> Vec<Line<'static>> {
-    let prefix: Vec<Span<'static>> = line.spans.iter().take(prefix_spans_count).cloned().collect();
+    let prefix: Vec<Span<'static>> = line
+        .spans
+        .iter()
+        .take(prefix_spans_count)
+        .cloned()
+        .collect();
     let prefix_w: usize = prefix.iter().map(|s| s.content.width()).sum();
     let avail = max_width.saturating_sub(prefix_w).max(12);
 
@@ -8225,7 +8439,10 @@ fn wrap_styled_line_preserving_prefix(
                     cur_spans.push(Span::styled(std::mem::take(&mut chunk), style));
                 }
                 if cur_w > 0 && tok_len <= avail {
-                    rows.push(Line::from(std::mem::replace(&mut cur_spans, prefix.clone())));
+                    rows.push(Line::from(std::mem::replace(
+                        &mut cur_spans,
+                        prefix.clone(),
+                    )));
                     cur_w = 0;
                     let trimmed = token.trim_start();
                     let tlen = trimmed.width();
@@ -8239,7 +8456,10 @@ fn wrap_styled_line_preserving_prefix(
                             if !chunk.is_empty() {
                                 cur_spans.push(Span::styled(std::mem::take(&mut chunk), style));
                             }
-                            rows.push(Line::from(std::mem::replace(&mut cur_spans, prefix.clone())));
+                            rows.push(Line::from(std::mem::replace(
+                                &mut cur_spans,
+                                prefix.clone(),
+                            )));
                             cur_w = 0;
                         }
                         chunk.push(ch);
@@ -8317,7 +8537,11 @@ fn extract_pane_selection(
     let mut out = Vec::new();
     for (idx, row) in rows.iter().enumerate().take(r_end + 1).skip(r_start) {
         let chars: Vec<char> = row.chars().collect();
-        let lo = if idx == r_start { c0.min(chars.len()) } else { 0 };
+        let lo = if idx == r_start {
+            c0.min(chars.len())
+        } else {
+            0
+        };
         let hi = if idx == r_end {
             c1.saturating_add(1).min(chars.len())
         } else {
@@ -8364,7 +8588,10 @@ fn render_styled_message(
             ];
             for (idx, img) in parsed.images.iter().enumerate() {
                 if idx > 0 {
-                    chip_spans.push(Span::styled(" ", Style::default().bg(theme::BG_SURFACE_SUBTLE)));
+                    chip_spans.push(Span::styled(
+                        " ",
+                        Style::default().bg(theme::BG_SURFACE_SUBTLE),
+                    ));
                 }
                 chip_spans.push(Span::styled(
                     format!(" 📎 {} ", truncate_ellipsis(&img.filename, 28)),
@@ -8409,7 +8636,8 @@ fn render_styled_message(
             let mut wrapped = wrap_styled_line_preserving_prefix(raw, 2, max_width);
             for cont in wrapped.iter_mut().skip(1) {
                 if cont.spans.len() > 1 {
-                    cont.spans[1] = Span::styled("  ", Style::default().bg(theme::BG_SURFACE_SUBTLE));
+                    cont.spans[1] =
+                        Span::styled("  ", Style::default().bg(theme::BG_SURFACE_SUBTLE));
                 }
             }
             out.extend(wrapped);
@@ -8442,9 +8670,7 @@ fn render_styled_message(
             hyprpilot::ai::ErrorRecoveryHint::OpenSettings => {
                 ":keys (check API key)  •  R / :retry"
             }
-            hyprpilot::ai::ErrorRecoveryHint::SwitchModel => {
-                "Ctrl+M (switch model)  •  R / :retry"
-            }
+            hyprpilot::ai::ErrorRecoveryHint::SwitchModel => "Ctrl+M (switch model)  •  R / :retry",
             hyprpilot::ai::ErrorRecoveryHint::CheckNetwork => {
                 ":keys (verify endpoint)  •  R / :retry"
             }
@@ -8658,7 +8884,8 @@ fn run_oneshot(prompt: String) -> Result<()> {
     let db = HistoryDb::open_default().ok();
     let conv_id = db.as_ref().and_then(|d| {
         let title = derive_title_from_prompt(&prompt);
-        d.create_conversation(&title, &provider.id, &provider.model).ok()
+        d.create_conversation(&title, &provider.id, &provider.model)
+            .ok()
     });
     if let (Some(d), Some(cid)) = (&db, conv_id) {
         let _ = d.add_message(cid, "user", &prompt);
@@ -8712,7 +8939,14 @@ fn discover_previewable_files() -> Vec<String> {
                     let e = ext.to_ascii_lowercase();
                     if matches!(
                         e.as_str(),
-                        "md" | "markdown" | "html" | "htm" | "pdf" | "svg" | "txt" | "json" | "toml"
+                        "md" | "markdown"
+                            | "html"
+                            | "htm"
+                            | "pdf"
+                            | "svg"
+                            | "txt"
+                            | "json"
+                            | "toml"
                     ) {
                         if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
                             out.push(name.to_string());
@@ -8734,10 +8968,18 @@ fn load_preview_lines_for_tui(path: &std::path::Path, width: usize) -> Result<Ve
             let info = inspect_pdf(path)?;
             let text = extract_pdf_text(path, None)?;
             let title = info.title.unwrap_or_else(|| path.display().to_string());
-            format!("# {title}\n\n*PDF — {} page(s)*\n\n---\n\n{text}", info.pages)
+            format!(
+                "# {title}\n\n*PDF — {} page(s)*\n\n---\n\n{text}",
+                info.pages
+            )
         }
         PreviewKind::Image => {
-            format!("# Image Preview\n\nPath: `{}`\n\nRun `hyprpilot --preview {}` for GUI or `hyprpilot-tui --preview {}` in kitty for inline graphics.", path.display(), path.display(), path.display())
+            format!(
+                "# Image Preview\n\nPath: `{}`\n\nRun `hyprpilot --preview {}` for GUI or `hyprpilot-tui --preview {}` in kitty for inline graphics.",
+                path.display(),
+                path.display(),
+                path.display()
+            )
         }
         PreviewKind::Svg | PreviewKind::CodeOrText => {
             let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("txt");
@@ -8763,10 +9005,16 @@ fn read_stdin_or_path_markdown(target: &str) -> Result<String> {
             let info = inspect_pdf(&path)?;
             let text = extract_pdf_text(&path, None)?;
             let title = info.title.unwrap_or_else(|| path.display().to_string());
-            Ok(format!("# {title}\n\n*PDF — {} page(s)*\n\n---\n\n{text}", info.pages))
+            Ok(format!(
+                "# {title}\n\n*PDF — {} page(s)*\n\n---\n\n{text}",
+                info.pages
+            ))
         }
         PreviewKind::Markdown => Ok(fs::read_to_string(&path)?),
-        PreviewKind::Image => Ok(format!("Image: `{}` (use `--preview` in Kitty or GUI)", path.display())),
+        PreviewKind::Image => Ok(format!(
+            "Image: `{}` (use `--preview` in Kitty or GUI)",
+            path.display()
+        )),
         PreviewKind::Svg | PreviewKind::CodeOrText => {
             let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("txt");
             let body = fs::read_to_string(&path)?;
@@ -8914,21 +9162,28 @@ fn main() -> Result<()> {
             "--daemon" => return run_daemon(),
             "--quit" => {
                 if let Ok(mut s) = LocalStream::connect(&daemon_socket_path()) {
-                    let line = serde_json::to_string(&DaemonCmd::QuitDaemon { force: true })? + "\n";
+                    let line =
+                        serde_json::to_string(&DaemonCmd::QuitDaemon { force: true })? + "\n";
                     let _ = s.write_all(line.as_bytes());
                 }
                 return Ok(());
             }
             "--render" => {
-                let target = args.get(1).context("usage: hyprpilot-tui --render <file | ->")?;
+                let target = args
+                    .get(1)
+                    .context("usage: hyprpilot-tui --render <file | ->")?;
                 return render_file_stdout(target);
             }
             "--preview" => {
-                let target = args.get(1).context("usage: hyprpilot-tui --preview <file>")?;
+                let target = args
+                    .get(1)
+                    .context("usage: hyprpilot-tui --preview <file>")?;
                 return preview_file_terminal(target);
             }
             "--view" => {
-                let target = args.get(1).context("usage: hyprpilot-tui --view <file | ->")?;
+                let target = args
+                    .get(1)
+                    .context("usage: hyprpilot-tui --view <file | ->")?;
                 return run_file_viewer(target);
             }
             "--check-update" => return hyprpilot::updater::run_cli_check_update(),
@@ -9272,6 +9527,7 @@ mod tests {
             installed_update_bin: None,
             restart_after_update: None,
             pending_attachments: Vec::new(),
+            attachment_jobs: Vec::new(),
             configured_providers: None,
             bug_action_rx: None,
             key_test_rx: None,
@@ -9415,20 +9671,33 @@ mod tests {
                 conversation_id,
                 keep_messages,
                 prompt,
-            } => assert_eq!((conversation_id, keep_messages, prompt.as_str()), (7, 2, "second")),
+            } => assert_eq!(
+                (conversation_id, keep_messages, prompt.as_str()),
+                (7, 2, "second")
+            ),
             other => panic!("expected BranchFrom, got {other:?}"),
         }
         assert!(client.branch_target.is_none());
 
         client.execute_vim_command("edit 9");
-        assert!(client.local_notice.as_deref().unwrap_or("").starts_with("Usage: :edit"));
+        assert!(
+            client
+                .local_notice
+                .as_deref()
+                .unwrap_or("")
+                .starts_with("Usage: :edit")
+        );
 
         client.execute_vim_command("layout save focus");
-        assert!(matches!(cmd_rx.try_recv().unwrap(), DaemonCmd::SaveLayout { name } if name == "focus"));
+        assert!(
+            matches!(cmd_rx.try_recv().unwrap(), DaemonCmd::SaveLayout { name } if name == "focus")
+        );
         client.execute_vim_command("layout 30 40 30");
         assert!(matches!(
             cmd_rx.try_recv().unwrap(),
-            DaemonCmd::SetPaneRatios { ratios: [30, 40, 30] }
+            DaemonCmd::SetPaneRatios {
+                ratios: [30, 40, 30]
+            }
         ));
     }
 
@@ -9490,12 +9759,20 @@ mod tests {
         let hdr = client.last_header_rect;
         assert!(!client.header_hitboxes.is_empty());
         for &(x0, x1, _) in &client.header_hitboxes {
-            assert!(x0 >= hdr.x && x1 <= hdr.x + hdr.width, "header hitbox ({x0}..{x1}) outside {:?}", hdr);
+            assert!(
+                x0 >= hdr.x && x1 <= hdr.x + hdr.width,
+                "header hitbox ({x0}..{x1}) outside {:?}",
+                hdr
+            );
         }
         let ftr = client.last_footer_rect;
         assert!(!client.footer_hitboxes.is_empty());
         for &(x0, x1, _) in &client.footer_hitboxes {
-            assert!(x0 >= ftr.x && x1 <= ftr.x + ftr.width, "footer hitbox ({x0}..{x1}) outside {:?}", ftr);
+            assert!(
+                x0 >= ftr.x && x1 <= ftr.x + ftr.width,
+                "footer hitbox ({x0}..{x1}) outside {:?}",
+                ftr
+            );
         }
         assert!(client.copy_button_hitboxes.len() >= 2);
 
@@ -9506,7 +9783,9 @@ mod tests {
         let mut term_wide = ratatui::Terminal::new(backend_wide).unwrap();
         term_wide.draw(|f| client.render(f)).unwrap();
 
-        let rr = client.last_right_rect.expect("right inspector pane visible");
+        let rr = client
+            .last_right_rect
+            .expect("right inspector pane visible");
         let pbar = client.last_preview_bar_rect.expect("preview bar rect set");
         assert!(pbar.x >= rr.x && pbar.x + pbar.width <= rr.x + rr.width);
         let (cx0, cx1) = client.preview_copy_x_range.expect("copy x range set");
@@ -9612,7 +9891,8 @@ mod tests {
                     current_version: "0.14.0".into(),
                     latest_version: "0.21.0".into(),
                     tag_name: "v0.21.0".into(),
-                    release_url: "https://github.com/noorulislam770/hyprpilot/releases/tag/v0.21.0".into(),
+                    release_url: "https://github.com/noorulislam770/hyprpilot/releases/tag/v0.21.0"
+                        .into(),
                     release_notes: "- Live Web Browsing".into(),
                     skipped_releases: vec![hyprpilot::updater::ReleaseNoteEntry {
                         tag_name: "v0.21.0".into(),
@@ -9620,7 +9900,8 @@ mod tests {
                         published_at: "2026-12-12T03:00:00Z".into(),
                         body: "- Live Web Browsing".into(),
                     }],
-                    cumulative_changelog: "## v0.21.0\n- Live Web Browsing\n\n## v0.20.0\n- Visual Overhaul".into(),
+                    cumulative_changelog:
+                        "## v0.21.0\n- Live Web Browsing\n\n## v0.20.0\n- Visual Overhaul".into(),
                     tarball_url: None,
                     tarball_name: None,
                     checksums_url: None,
@@ -9640,29 +9921,31 @@ mod tests {
         let (mut client, tx, mut cmd_rx) = make_test_client();
 
         // 1. start_mode="normal" applies on first GlobalSnapshot
-        tx.send(DaemonEvent::GlobalSnapshot(hyprpilot::daemon::GlobalState {
-            active_provider_id: "p1".into(),
-            provider_name: "Test".into(),
-            provider_kind: "openai".into(),
-            provider_auth: "api".into(),
-            provider_base_url: "http://localhost".into(),
-            model: "test-model".into(),
-            linux_quick_mode: false,
-            agent_mode: false,
-            web_search_enabled: false,
-            smart_context: false,
-            pending_agent_prompt: None,
-            providers: Vec::new(),
-            models: Vec::new(),
-            history: Vec::new(),
-            tui_config: hyprpilot::storage::config::TuiConfig {
-                start_mode: "normal".into(),
-                show_tips: false,
-                ..hyprpilot::storage::config::TuiConfig::default()
+        tx.send(DaemonEvent::GlobalSnapshot(
+            hyprpilot::daemon::GlobalState {
+                active_provider_id: "p1".into(),
+                provider_name: "Test".into(),
+                provider_kind: "openai".into(),
+                provider_auth: "api".into(),
+                provider_base_url: "http://localhost".into(),
+                model: "test-model".into(),
+                linux_quick_mode: false,
+                agent_mode: false,
+                web_search_enabled: false,
+                smart_context: false,
+                pending_agent_prompt: None,
+                providers: Vec::new(),
+                models: Vec::new(),
+                history: Vec::new(),
+                tui_config: hyprpilot::storage::config::TuiConfig {
+                    start_mode: "normal".into(),
+                    show_tips: false,
+                    ..hyprpilot::storage::config::TuiConfig::default()
+                },
+                active_streams: Vec::new(),
+                status: "Ready".into(),
             },
-            active_streams: Vec::new(),
-            status: "Ready".into(),
-        }))
+        ))
         .unwrap();
         client.poll_server();
         assert_eq!(client.vim_mode, VimMode::Normal);
@@ -9708,7 +9991,10 @@ mod tests {
             .iter()
             .map(|(_, _, _, txt)| txt.as_str())
             .collect();
-        assert!(copies.contains(&"echo hi"), "missing short block copy: {copies:?}");
+        assert!(
+            copies.contains(&"echo hi"),
+            "missing short block copy: {copies:?}"
+        );
         assert!(copies.iter().any(|c| c.contains("fn four()")));
 
         // 5. Search Enter lands on match 1/N (index 0), not match 2/N

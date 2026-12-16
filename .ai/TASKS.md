@@ -1,6 +1,6 @@
 # Active Tasks & Roadmap
 
-## Current Status (`v0.29.1` released)
+## Current Status (`v0.29.1` released; `v0.30.0` prepared, publishing pending)
 - [x] **Public Documentation Portal**: Added searchable user/maintainer docs, linked Rust source references, interactive diagrams, and `/docs/` static serving from the telemetry server image.
 - [x] **Cycle 1–3 Fixes** committed (`5cc8e28`) across backend daemon, TUI, Markdown, and GTK4 GUI
 - [x] **Maintainer Docs** verified (`./scripts/docs.sh check`)
@@ -14,16 +14,16 @@ See [`.ai/UX_CHECKLIST.md`](UX_CHECKLIST.md) for the active prioritized cross-pl
 ## Prioritized User Reports (2026-12-16)
 
 ### P1 — Reliability & installation
-- [ ] **#13 Ubuntu 22 package compatibility**: Current GUI requires GTK 4.14, Libadwaita 1.5, and WebKitGTK 6.0; Ubuntu 22 does not provide these baseline runtimes. Package metadata now rejects incompatible versions, but Ubuntu 22 GUI support remains unresolved.
-- [ ] **#10 Windows GUI console lifetime**: GUI binary now uses the Windows GUI subsystem; verify native launch/close behavior in Windows CI or a release candidate.
-- [ ] **#11 Windows installer PATH failure**: PATH registration now reports an actionable warning instead of aborting an otherwise successful install; verify on Windows, especially with a near-limit PATH.
-- [ ] **#14 TUI active conversation restore**: Daemon now retains the last selected TUI conversation across client relaunch; unit coverage added.
-- [ ] **#15 Daemon outage after an agent command**: Local-shell and SSH output capture is now memory-bounded and regression-tested; this is a mitigation, not a confirmed root-cause fix. Need a reproduction command and daemon diagnostics to determine why both frontends lost the shared daemon.
+- [ ] **#13 Ubuntu 22 package compatibility**: Current GUI requires GTK 4.14, Libadwaita 1.5, and WebKitGTK 6.0; Ubuntu 22 does not provide these baseline runtimes. Package metadata rejects incompatible versions; broader support is deferred at the user's request.
+- [ ] **#10 Windows GUI console lifetime**: GUI binary uses the Windows GUI subsystem; Windows GTK CI now runs `hyprpilot.exe --self-test` to validate startup/shutdown. Await that native run.
+- [ ] **#11 Windows installer PATH failure**: PATH read, normalization, size-check, and write failures now produce a non-fatal warning with manual instructions; native PowerShell / near-limit PATH verification remains.
+- [x] **#14 TUI active conversation restore**: Daemon retains the last selected TUI conversation across client relaunch; regression unit test passes.
+- [ ] **#15 Daemon outage after an agent command**: Local history points to an SSH check for `libpcap` on `server128` followed by two unanswered “do it” prompts around the report time. This version had no daemon log (spawn redirected stderr to null); added five-minute expiry for approval/SSH-password waits and private rotating stderr logs. Root cause still needs verification against a reproduction.
 
 ### P2 — Usability & model support
-- [ ] **#8 Agent execution details**: Existing live step narration and tool result cards partially cover this request; confirm whether more detail or completed-step collapsing is still missing.
-- [ ] **#9 GUI zoom**: PDF/image preview zoom exists; app-wide text/layout zoom remains unimplemented.
-- [ ] **#12 Local models**: Ollama and custom OpenAI-compatible endpoints already support local models; determine whether the requested OCRia runtime needs a different API/protocol.
+- [x] **#8 Agent execution details**: Existing live step narration and expandable tool-result cards cover the reported progress/history behavior.
+- [x] **#9 GUI zoom**: Added persistent app UI zoom (70–180%) via Ctrl/Cmd + `+` / `-` / `0`, Ctrl/Cmd + mouse wheel, and overflow-menu controls.
+- [x] **#12 Local models**: Settings can route Agent Mode exclusively to a selected loopback OpenAI-compatible provider (opt-in, no cloud fallback) and can parse PDF/image attachments locally through LiteParse's OCRia Nano-1 backend.
 
 ## Known Issues Backlog (from the 2026-11-29 full-code review) — completed
 ### P1

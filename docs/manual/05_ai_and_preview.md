@@ -26,6 +26,11 @@ The shared HTTP client ([`build_http_client`](crate::ai::build_http_client)) use
 
 [`fetch_available_models`](crate::ai::models::fetch_available_models) queries provider model-list endpoints (`/models` for OpenAI/Anthropic/OpenRouter/Groq/DeepSeek, `/api/tags` for Ollama, `/models?key=...` for Gemini), filters out non-chat models (embeddings, TTS, whisper, moderation), and selects a fast lightweight default via [`pick_lightweight_model`](crate::ai::models::pick_lightweight_model) (e.g. `:free` models on OpenRouter, `flash-lite` on Gemini, `mini`/`nano`/`haiku` on OpenAI/Anthropic).
 
+### Local Agent Routing & OCRia Attachments
+
+- **Agent routing**: Settings → General → Assistant Behavior can route Agent Mode requests to a selected local OpenAI-compatible profile. Only `http(s)` loopback endpoints (`localhost`, `127.0.0.0/8`, or `[::1]`) are accepted. Ordinary chat remains on the active provider; when local routing is enabled but the endpoint is invalid or unavailable, HyprPilot reports the error and does not fall back to a cloud provider. The feature is opt-in and defaults off.
+- **Document parsing**: The optional OCRia setting parses PDF and supported image attachments on the user's machine through LiteParse. Install `lit` (`cargo install liteparse`) and download the model once with `lit models pull ocria-nano`. HyprPilot runs `lit parse` with the OCRia backend, Markdown output, and a 10-page limit; the result is attached as text rather than sending the original image payload. Local extraction does not make the subsequent cloud reasoning request local; enable Agent routing separately to use a local chat model.
+
 ## Document Preview & Markdown Engines
 
 - **Format Classification ([`detect_preview_kind`](crate::preview::detect_preview_kind))**: Maps extensions to [`PreviewKind`](crate::preview::PreviewKind): `Html` (`html`/`htm`/`xhtml`), `Svg`, `Markdown` (`md`/`markdown`/`mdx`), `Pdf`, `Image` (`png`/`jpg`/`jpeg`/`webp`/`gif`/`bmp`/`ico`/`avif`), and `CodeOrText`.

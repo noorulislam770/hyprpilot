@@ -172,5 +172,6 @@ jobs:
       - name: Build & bundle self-contained Windows GTK4 GUI + TUI + Daemon
         run: |
           cargo build --release --locked --no-default-features --features gui --bins
+          target/release/hyprpilot.exe --self-test
           ./scripts/bundle-windows-gtk.sh target/release dist/windows-bundle-test
           ls -lh dist/windows-bundle-test/*.exe

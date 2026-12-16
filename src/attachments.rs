@@ -7,10 +7,14 @@
 
 use anyhow::{Context, Result, bail};
 use std::fs;
+use std::io::Read;
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 const MAX_IMAGE_BYTES: u64 = 12 * 1024 * 1024;
 const MAX_TEXT_BYTES: u64 = 512 * 1024;
+const MAX_OCR_OUTPUT_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_OCR_TEXT_CHARS: usize = 120_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AttachmentKind {
@@ -74,6 +78,11 @@ fn image_mime_for_ext(ext: &str) -> Option<&'static str> {
 
 /// Loads a local file or image as an [`Attachment`], enforcing safe size limits.
 pub fn load_attachment(path: &Path) -> Result<Attachment> {
+    load_attachment_with_ocria(path, false)
+}
+
+/// Loads an attachment, optionally parsing PDFs and images locally with LiteParse/OCRia.
+pub fn load_attachment_with_ocria(path: &Path, use_ocria: bool) -> Result<Attachment> {
     let meta = fs::metadata(path)
         .with_context(|| format!("cannot read attachment '{}'", path.display()))?;
     if !meta.is_file() {
@@ -84,10 +93,7 @@ pub fn load_attachment(path: &Path) -> Result<Attachment> {
         .and_then(|n| n.to_str())
         .unwrap_or("attachment")
         .replace([':', '\n', '\r'], "_");
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("");
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
 
     if let Some(mime) = image_mime_for_ext(ext) {
         if meta.len() > MAX_IMAGE_BYTES {
@@ -96,6 +102,13 @@ pub fn load_attachment(path: &Path) -> Result<Attachment> {
                 filename,
                 meta.len() as f64 / (1024.0 * 1024.0)
             );
+        }
+        if use_ocria {
+            let content = parse_with_ocria(path, &filename)?;
+            return Ok(Attachment {
+                filename,
+                kind: AttachmentKind::Text { content },
+            });
         }
         let bytes = fs::read(path)?;
         return Ok(Attachment {
@@ -108,6 +121,13 @@ pub fn load_attachment(path: &Path) -> Result<Attachment> {
     }
 
     if ext.eq_ignore_ascii_case("pdf") {
+        if use_ocria {
+            let content = parse_with_ocria(path, &filename)?;
+            return Ok(Attachment {
+                filename,
+                kind: AttachmentKind::Text { content },
+            });
+        }
         let extracted = crate::preview::extract_pdf_text_range(path, 1, 10)
             .with_context(|| format!("failed to extract text from PDF '{filename}'"))?;
         let trimmed: String = extracted.chars().take(120_000).collect();
@@ -132,12 +152,91 @@ pub fn load_attachment(path: &Path) -> Result<Attachment> {
     }
     let bytes = fs::read(path)?;
     let text = String::from_utf8(bytes).with_context(|| {
-        format!("'{}' is not a supported image, PDF, or UTF-8 text file", filename)
+        format!(
+            "'{}' is not a supported image, PDF, or UTF-8 text file",
+            filename
+        )
     })?;
     Ok(Attachment {
         filename,
         kind: AttachmentKind::Text { content: text },
     })
+}
+
+fn parse_with_ocria(path: &Path, filename: &str) -> Result<String> {
+    let help = Command::new("lit")
+        .args(["parse", "--help"])
+        .output()
+        .context("OCRia parsing requires LiteParse (`cargo install liteparse`)")?;
+    let help_text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&help.stdout),
+        String::from_utf8_lossy(&help.stderr)
+    );
+    if !help.status.success() || !is_liteparse_cli_help(&help_text) {
+        bail!(
+            "The `lit` command is not the LiteParse CLI. Install LiteParse (`cargo install liteparse`) and ensure its `lit` executable is first on PATH."
+        );
+    }
+
+    let mut child = Command::new("lit")
+        .args([
+            "parse",
+            "--format",
+            "markdown",
+            "--ocr-backend",
+            "ocria-nano",
+            "--max-pages",
+            "10",
+            "--quiet",
+        ])
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .with_context(|| {
+            "OCRia parsing requires LiteParse (`cargo install liteparse`) and its model files (`lit models pull ocria-nano`)"
+        })?;
+
+    let mut output = Vec::new();
+    let Some(stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        bail!("LiteParse did not provide an output stream");
+    };
+    let read_result = stdout
+        .take(MAX_OCR_OUTPUT_BYTES + 1)
+        .read_to_end(&mut output);
+    if let Err(error) = read_result {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error).context("failed to read LiteParse output");
+    }
+    if output.len() as u64 > MAX_OCR_OUTPUT_BYTES {
+        let _ = child.kill();
+        let _ = child.wait();
+        bail!(
+            "OCRia output for '{filename}' exceeded the 2 MB safety limit; attach a smaller document"
+        );
+    }
+    let status = child.wait().context("failed to wait for LiteParse")?;
+    if !status.success() {
+        bail!(
+            "LiteParse could not parse '{filename}' (exit status {}). Check the file and run `lit models pull ocria-nano`.",
+            status
+        );
+    }
+
+    let parsed = String::from_utf8_lossy(&output);
+    if parsed.trim().is_empty() {
+        bail!("OCRia found no readable content in '{filename}'");
+    }
+    Ok(parsed.chars().take(MAX_OCR_TEXT_CHARS).collect())
+}
+
+fn is_liteparse_cli_help(help: &str) -> bool {
+    help.contains("--ocr-backend") && help.contains("--max-pages")
 }
 
 /// Composes a user prompt string with all attached files and images embedded cleanly.
@@ -228,6 +327,16 @@ pub fn format_prompt_for_display(content: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn identifies_liteparse_cli_help_and_rejects_other_lit_binaries() {
+        assert!(is_liteparse_cli_help(
+            "lit parse [options] <file>\n--ocr-backend <engine>\n--max-pages <n>"
+        ));
+        assert!(!is_liteparse_cli_help(
+            "usage: lit [options] TEST_PATH [TEST_PATH...]"
+        ));
+    }
 
     #[test]
     fn roundtrips_image_and_text_attachments_cleanly() {

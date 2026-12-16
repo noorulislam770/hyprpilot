@@ -19,6 +19,47 @@ use crate::hyprland::snapshot_and_save_geometry;
 use crate::preview::expand_user_path;
 use crate::storage::config::{AppConfig, socket_path};
 
+fn persist_pending_zoom(
+    pending: Rc<RefCell<Option<u16>>>,
+    saving: Rc<Cell<bool>>,
+    config: Rc<RefCell<AppConfig>>,
+    pane: NativeChatPane,
+) {
+    if saving.replace(true) {
+        return;
+    }
+    let Some(zoom) = pending.borrow_mut().take() else {
+        saving.set(false);
+        return;
+    };
+
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let result = AppConfig::load()
+            .and_then(|mut disk_config| {
+                disk_config.gui_zoom_percent = zoom;
+                disk_config.save()
+            })
+            .map_err(|err| format!("{err:#}"));
+        let _ = tx.send(result);
+    });
+
+    gtk4::glib::MainContext::default().spawn_local(async move {
+        let error = match rx.await {
+            Ok(Ok(())) => None,
+            Ok(Err(err)) => Some(err),
+            Err(err) => Some(format!("{err}")),
+        };
+        if pending.borrow().is_none() {
+            if let Some(err) = error {
+                pane.show_status_banner(&format!("Could not save interface zoom: {err}"));
+            }
+        }
+        saving.set(false);
+        persist_pending_zoom(pending, saving, config, pane);
+    });
+}
+
 #[derive(Clone)]
 struct OverlayGuard {
     portal_pane: Rc<WebPortalPane>,
@@ -104,7 +145,11 @@ fn build_main_window_inner(
     enable_ipc: bool,
     initial_preview: Option<&str>,
 ) -> adw::ApplicationWindow {
-    let config = Rc::new(RefCell::new(AppConfig::load_or_recover()));
+    let mut loaded_config = AppConfig::load_or_recover();
+    loaded_config.gui_zoom_percent =
+        super::normalize_gui_zoom_percent(loaded_config.gui_zoom_percent);
+    let config = Rc::new(RefCell::new(loaded_config));
+    super::set_gui_zoom_percent(config.borrow().gui_zoom_percent);
     super::apply_theme_mode(&config.borrow().theme_mode);
     let runtime = Rc::new(
         tokio::runtime::Builder::new_multi_thread()
@@ -276,6 +321,17 @@ fn build_main_window_inner(
     settings_btn.set_tooltip_text(Some("Open Settings (Ctrl+,)"));
     let shortcuts_btn = menu_row("hp-code-symbolic", "Keyboard Shortcuts", "F1");
     shortcuts_btn.set_tooltip_text(Some("View all keyboard shortcuts (F1)"));
+    menu_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+    let zoom_in_btn = menu_row("hp-plus-symbolic", "Zoom in", "Ctrl + +");
+    let zoom_out_btn = menu_row("hp-minus-symbolic", "Zoom out", "Ctrl + -");
+    let zoom_reset_btn = menu_row("hp-refresh-symbolic", "Reset zoom", "Ctrl + 0");
+    zoom_in_btn.set_tooltip_text(Some(
+        "Increase interface size (Ctrl/Cmd + + or Ctrl/Cmd + scroll up)",
+    ));
+    zoom_out_btn.set_tooltip_text(Some(
+        "Decrease interface size (Ctrl/Cmd + - or Ctrl/Cmd + scroll down)",
+    ));
+    zoom_reset_btn.set_tooltip_text(Some("Reset interface size to 100%"));
     let guide_btn = menu_row("hp-sparkle-symbolic", "Setup & API Key Guide", "");
     guide_btn.set_tooltip_text(Some("Step-by-step guide to getting and adding AI API keys"));
     menu_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
@@ -1118,6 +1174,47 @@ fn build_main_window_inner(
         quit_btn.connect_clicked(move |_| quit_app(&app_ref));
     }
 
+    let apply_zoom = {
+        let cfg = config.clone();
+        let np = native_pane.clone();
+        let pending = Rc::new(RefCell::new(None));
+        let saving = Rc::new(Cell::new(false));
+        Rc::new(move |zoom: u16| {
+            let zoom = super::normalize_gui_zoom_percent(zoom);
+            let mut current = cfg.borrow_mut();
+            let previous = current.gui_zoom_percent;
+            if previous == zoom {
+                return;
+            }
+            current.gui_zoom_percent = zoom;
+            drop(current);
+            super::set_gui_zoom_percent(zoom);
+            np.show_status_banner(&format!("Interface zoom: {zoom}%"));
+            *pending.borrow_mut() = Some(zoom);
+            persist_pending_zoom(pending.clone(), saving.clone(), cfg.clone(), np.clone());
+        })
+    };
+    {
+        let apply = apply_zoom.clone();
+        let cfg = config.clone();
+        zoom_in_btn.connect_clicked(move |_| {
+            let current = cfg.borrow().gui_zoom_percent;
+            apply(super::step_gui_zoom_percent(current, true));
+        });
+    }
+    {
+        let apply = apply_zoom.clone();
+        let cfg = config.clone();
+        zoom_out_btn.connect_clicked(move |_| {
+            let current = cfg.borrow().gui_zoom_percent;
+            apply(super::step_gui_zoom_percent(current, false));
+        });
+    }
+    {
+        let apply = apply_zoom.clone();
+        zoom_reset_btn.connect_clicked(move |_| apply(100));
+    }
+
     // Settings launchers (headerbar + sidebar + onboarding)
     let open_settings_tab: Rc<dyn Fn(Option<&'static str>)> = Rc::new({
         let win = window.clone();
@@ -1196,11 +1293,37 @@ fn build_main_window_inner(
         let pp_key = preview_pane.clone();
         let spo_key = set_preview_open.clone();
         let og_key = overlay_guard;
+        let apply_zoom_key = apply_zoom.clone();
         key_ctrl.connect_key_pressed(move |_, key, _, mods| {
             let has_ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK)
                 || (cfg!(target_os = "macos") && mods.contains(gdk::ModifierType::META_MASK));
             let has_shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
             let has_alt = mods.contains(gdk::ModifierType::ALT_MASK);
+
+            if has_ctrl {
+                match key {
+                    gdk::Key::plus | gdk::Key::KP_Add => {
+                        let current = cfg.borrow().gui_zoom_percent;
+                        apply_zoom_key(super::step_gui_zoom_percent(current, true));
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::equal if has_shift => {
+                        let current = cfg.borrow().gui_zoom_percent;
+                        apply_zoom_key(super::step_gui_zoom_percent(current, true));
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::minus | gdk::Key::KP_Subtract => {
+                        let current = cfg.borrow().gui_zoom_percent;
+                        apply_zoom_key(super::step_gui_zoom_percent(current, false));
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    gdk::Key::_0 | gdk::Key::KP_0 => {
+                        apply_zoom_key(100);
+                        return gtk4::glib::Propagation::Stop;
+                    }
+                    _ => {}
+                }
+            }
 
             match key {
                 gdk::Key::F1 => {
@@ -1399,6 +1522,25 @@ fn build_main_window_inner(
         });
     }
     window.add_controller(key_ctrl);
+
+    let zoom_scroll = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::VERTICAL);
+    zoom_scroll.set_propagation_phase(gtk4::PropagationPhase::Capture);
+    {
+        let cfg = config.clone();
+        let apply = apply_zoom.clone();
+        zoom_scroll.connect_scroll(move |controller, _, dy| {
+            let state = controller.current_event_state();
+            let has_zoom_modifier = state.contains(gdk::ModifierType::CONTROL_MASK)
+                || (cfg!(target_os = "macos") && state.contains(gdk::ModifierType::META_MASK));
+            if !has_zoom_modifier || dy == 0.0 {
+                return gtk4::glib::Propagation::Proceed;
+            }
+            let current = cfg.borrow().gui_zoom_percent;
+            apply(super::step_gui_zoom_percent(current, dy < 0.0));
+            gtk4::glib::Propagation::Stop
+        });
+    }
+    window.add_controller(zoom_scroll);
 
     // Focus composer when window becomes active
     {
@@ -1611,6 +1753,14 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) -> adw::Window {
             ("Toggle fullscreen", "F11"),
             ("Close sheet / Hide to background", "Esc"),
             ("Quit HyprPilot", "Ctrl + Q"),
+        ],
+    );
+    add_group(
+        "Interface",
+        &[
+            ("Zoom in", "Ctrl + +  /  Ctrl + scroll up"),
+            ("Zoom out", "Ctrl + -  /  Ctrl + scroll down"),
+            ("Reset zoom to 100%", "Ctrl + 0"),
         ],
     );
 
@@ -2204,6 +2354,9 @@ fn show_whats_new_dialog(
 }
 
 pub fn run_gui_self_test(app: &adw::Application) {
+    super::set_gui_zoom_percent(150);
+    super::set_gui_zoom_percent(100);
+
     let config = Rc::new(RefCell::new(AppConfig::load_or_recover()));
     let runtime = Rc::new(
         tokio::runtime::Builder::new_multi_thread()

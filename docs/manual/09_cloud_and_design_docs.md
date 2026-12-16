@@ -1,4 +1,4 @@
-# Cloud Server, Security & Design Documents (v0.29.1)
+# Cloud Server, Security & Design Documents (v0.30.0)
 
 This chapter is automatically generated from `docs/design/architecture_spec.json` via `scripts/gen_design_docs.py`. It connects the live codebase metrics with our downloadable Word (`.docx`) architecture suite and Cloud Telemetry server design.
 
@@ -12,9 +12,9 @@ Each `.docx` document bundles 2x high-DPI renders of the shared SVG diagrams in 
 | **High-Level Design (HLD)** | Component layers, cross-platform matrix, cloud topology & ADRs | [HyprPilot_HLD.docx](../design/HyprPilot_HLD.docx) |
 | **Low-Level Design (LLD)** | NDJSON wire schemas, SQLite WAL / Cloud DDL, watchdogs & agent tiers | [HyprPilot_LLD.docx](../design/HyprPilot_LLD.docx) |
 
-## Live Repository Metrics (`v0.29.1`)
+## Live Repository Metrics (`v0.30.0`)
 
-- **Desktop Crate (`src/`)**: 43 Rust source files (37,893 lines)
+- **Desktop Crate (`src/`)**: 43 Rust source files (39,136 lines)
 - **Cloud Server (`server/src/`)**: 8 Rust source files (3,863 lines)
 - **Integration Suites (`tests/`)**: 1 test files (314 lines)
 

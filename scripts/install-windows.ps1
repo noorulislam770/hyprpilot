@@ -90,27 +90,26 @@ Invoke-InstallStep -Percent 55 -Label 'Copying binaries & GTK4 runtime' -Action 
 }
 
 Invoke-InstallStep -Percent 75 -Label 'Adding HyprPilot to PATH' -Action {
-    $cur = [Environment]::GetEnvironmentVariable('Path', $scope)
-    if (-not $cur) { $cur = '' }
-    $parts = @($cur -split ';' | Where-Object { $_.Trim() -ne '' })
-    $alreadyPresent = $parts | Where-Object {
-        $_.Trim().TrimEnd('\') -ieq $installDir.TrimEnd('\')
-    }
-    if (-not $alreadyPresent) {
-        $newPath = ($parts + $installDir) -join ';'
-        if ($newPath.Length -ge 32767) {
-            $script:pathUpdateWarning = 'The Windows PATH is at its size limit.'
-            return $false
-        } else {
-            try {
-                [Environment]::SetEnvironmentVariable('Path', $newPath, $scope)
-            } catch {
-                $script:pathUpdateWarning = $_.Exception.Message
+    try {
+        $cur = [Environment]::GetEnvironmentVariable('Path', $scope)
+        if (-not $cur) { $cur = '' }
+        $parts = @($cur -split ';' | Where-Object { $_.Trim() -ne '' })
+        $alreadyPresent = $parts | Where-Object {
+            $_.Trim().TrimEnd('\') -ieq $installDir.TrimEnd('\')
+        }
+        if (-not $alreadyPresent) {
+            $newPath = ($parts + $installDir) -join ';'
+            if ($newPath.Length -ge 32767) {
+                $script:pathUpdateWarning = 'The Windows PATH is at its size limit.'
                 return $false
             }
+            [Environment]::SetEnvironmentVariable('Path', $newPath, $scope)
         }
+        return $true
+    } catch {
+        $script:pathUpdateWarning = $_.Exception.Message
+        return $false
     }
-    return $true
 }
 
 Invoke-InstallStep -Percent 100 -Label 'Creating shortcuts & hotkey helper' -Action {

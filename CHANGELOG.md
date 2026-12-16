@@ -8,6 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-16
+
+Feature and reliability release for local AI workflows, accessible GUI scaling, and daemon diagnostics.
+
+### Added
+- **GUI zoom controls (`src/ui/{mod,window}.rs`, `src/storage/config.rs`)**: Scale the GTK interface from 70% to 180% using Ctrl/Cmd + `+`/`-`, Ctrl/Cmd + mouse wheel, or the overflow menu; Ctrl/Cmd + `0` restores 100%, and the preference persists in `config.toml`.
+- **Local AI offload (`src/daemon.rs`, `src/attachments.rs`, Settings)**: Optionally route Agent Mode to a configured loopback OpenAI-compatible provider without cloud fallback, and parse PDF/image attachments locally with LiteParse's OCRia Nano-1 backend (first 10 pages, bounded output).
+- **Daemon diagnostics (`src/daemon.rs`)**: Capture daemon stderr in a private, 2 MB rotating state log and expire unattended approval/SSH-password prompts after five minutes.
+
+### Fixed
+- **Windows GUI and installer follow-up (`.github/workflows/ci.yml`, `scripts/install-windows.ps1`)**: Run the GTK GUI self-test on the native Windows runner and convert any PATH read/write/limit error into a non-fatal install warning.
+- **Telemetry deployment (`server/`, `.github/workflows/deploy-server.yml`)**: Bump the server to v0.3.1 for the current release fallback and use the repository-root-relative Dockerfile path in Fly.io auto-deploys.
+
 ## [0.29.1] - 2026-12-16
 
 Patch release for the public documentation portal, agent output safety, and cross-platform reliability.

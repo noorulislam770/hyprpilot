@@ -1,6 +1,6 @@
-# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.29.1)
+# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.30.0)
 
-This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **42 tagged releases** (**181 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
+This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **43 tagged releases** (**186 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
 
 ## Release Evolution Roadmap
 
@@ -14,6 +14,7 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 
 | Version | Date | Era | Primary Feature Focus | Components Touched | +Add / ~Chg / !Fix |
 | --- | --- | --- | --- | --- | --- |
+| [`v0.30.0`](#v0300) | 2026-12-16 | Release | Feature and reliability release for local AI workflows, accessible GUI scaling,  | `src/` | +3 / ~0 / !2 |
 | [`v0.29.1`](#v0291) | 2026-12-16 | Release | Patch release for the public documentation portal, agent output safety, and cros | `src/` | +1 / ~0 / !4 |
 | [`v0.29.0`](#v0290) | 2026-12-14 | Cloud & Architecture | Public HyprPilot Product Site, Dynamic Latest Release, Setup & Contribution Guide | `server/src/landing.rs, server/src/lib.rs, server/Cargo.toml, docs/design/architecture_spec.json` | +1 / ~0 / !0 |
 | [`v0.28.1`](#v0281) | 2026-12-13 | Cloud & Architecture | Analytics server version on /admin & health, 2-minute + per-reply client telemetry flushes | `server/src/{lib,schema,dashboard}.rs, src/daemon.rs` | +1 / ~1 / !0 |
@@ -60,6 +61,26 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 ---
 
 ## Per-Release Detailed Breakdown
+
+<a id="v0300"></a>
+
+### `v0.30.0` (2026-12-16) — Release
+
+- **Feature Focus**: Feature and reliability release for local AI workflows, accessible GUI scaling, and daemon diagnostics.
+- **Summary**: Feature and reliability release for local AI workflows, accessible GUI scaling, and daemon diagnostics.
+- **Components Touched**: `Core workspace`
+- **Change Counts**: 3 Added, 0 Changed, 2 Fixed/Security
+
+**Added**
+
+- **GUI zoom controls (`src/ui/{mod,window}.rs`, `src/storage/config.rs`)**: Scale the GTK interface from 70% to 180% using Ctrl/Cmd + `+`/`-`, Ctrl/Cmd + mouse wheel, or the overflow menu; Ctrl/Cmd + `0` restores 100%, and the preference persists in `config.toml`.
+- **Local AI offload (`src/daemon.rs`, `src/attachments.rs`, Settings)**: Optionally route Agent Mode to a configured loopback OpenAI-compatible provider without cloud fallback, and parse PDF/image attachments locally with LiteParse's OCRia Nano-1 backend (first 10 pages, bounded output).
+- **Daemon diagnostics (`src/daemon.rs`)**: Capture daemon stderr in a private, 2 MB rotating state log and expire unattended approval/SSH-password prompts after five minutes.
+
+**Fixed**
+
+- **Windows GUI and installer follow-up (`.github/workflows/ci.yml`, `scripts/install-windows.ps1`)**: Run the GTK GUI self-test on the native Windows runner and convert any PATH read/write/limit error into a non-fatal install warning.
+- **Telemetry deployment (`server/`, `.github/workflows/deploy-server.yml`)**: Bump the server to v0.3.1 for the current release fallback and use the repository-root-relative Dockerfile path in Fly.io auto-deploys.
 
 <a id="v0291"></a>
 

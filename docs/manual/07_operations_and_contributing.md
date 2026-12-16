@@ -9,7 +9,7 @@ This chapter documents verification suites, release deployment, operational trou
 | Library unit tests (`cargo test --offline --lib`) | `src/` | Daemon concurrent multi-chat & idle auto-follow (`daemon::tests`), SSE parsers (`ai::*`), model auto-pick, SQLite CRUD/search (`storage::db`), config hotkeys, Hyprland Lua/conf rendering & monitor clamping, Poppler & HTML preview helpers, GTK Markdown parser, Ratatui ANSI renderer |
 | TUI client unit tests (`cargo test --offline --bin hyprpilot-tui`) | `src/bin/hyprpilot-tui.rs` | Scroll-lock during streaming (`scrolling_up_during_stream_keeps_scroll_position`, `scrolling_down_to_bottom_re_enables_auto_scroll`), idle auto-follow & non-blocking chat switch (`client_mirrors_idle_stream_and_allows_switching_chats`), long prompt wrapping, pane-clamped selection, copy extraction, artifact extraction |
 | Integration tests (`tests/behavior_integration.rs`) | End-to-end | Local mock HTTP/SSE servers for OpenAI, Gemini, and Anthropic streaming + model discovery; SQLite regenerate + Markdown pipeline; Preview format detection & HTML/SVG helpers |
-| GUI live widget smoke test (`./target/release/hyprpilot --self-test`) | `run_gui_self_test` | Exercises CSS dark/light loading, `adw::OverlaySplitView`, `PreviewPane`, `NativeChatPane` Markdown rendering & reset, and Settings open/close (requires Wayland/X11 display) |
+| GUI live widget smoke test (`./target/release/hyprpilot --self-test`) | `run_gui_self_test` | Exercises CSS dark/light and zoom loading, `adw::OverlaySplitView`, `PreviewPane`, `NativeChatPane` Markdown rendering & reset, and Settings open/close (requires a graphical desktop; also run by Windows GTK CI) |
 
 ## Build, Install & Upgrade Runbook
 
@@ -43,6 +43,10 @@ HyprPilot follows **Semantic Versioning (`Cargo.toml`)** paired with **`CHANGELO
 - **GUI or TUI won't sync after an upgrade**: Check running processes (`ps -ef | grep hyprpilot`). While `hyprpilotd` auto-upgrades via `BUILD_ID` on new client connections, a long-lived background `hyprpilot` GUI process must be restarted (`hyprpilot --quit`) so it loads the new client code.
 - **Stale socket prevents startup**: Remove leftover Unix sockets in `$XDG_RUNTIME_DIR/` (`hyprpilotd.sock`, `hyprpilot.sock`, `hyprpilot-kitty.sock`) and re-toggle.
 - **PDF preview fails in GUI or TUI**: Confirm `poppler` (`pdfinfo`, `pdftoppm`, `pdftotext`) is installed (`pacman -S poppler`).
+- **OCRia attachment parsing fails**: Install LiteParse (`cargo install liteparse`) and download its OCRia model (`lit models pull ocria-nano`); local parsing is limited to the first 10 pages. Disable OCRia in Settings to use the standard PDF text extraction / image attachment path.
+- **Agent requests do not reach the local model**: Enable Agent Mode and “Route Agent Mode to a local model” in Settings. The selected OpenAI-compatible provider must use a loopback URL; there is deliberately no cloud fallback.
+- **Agent task appears stuck waiting for approval or an SSH password**: Agent prompts expire after five minutes. Check `~/.local/state/hyprpilot/daemon.log` (previous rotated log: `daemon.log.1`); logs are private and capped by rotation. The SSH password itself is never logged.
+- **No daemon log exists**: New daemon launches write stderr diagnostics to `daemon.log`; an already-running daemon must be restarted/upgraded before it can create this file. GUI startup panics are separately recorded in `gui-startup.log`.
 - **Copy buttons do nothing on Wayland**: Confirm `wl-clipboard` (`wl-copy`) is installed (`pacman -S wl-clipboard`).
 - **Window opens on wrong monitor or off-screen**: Run `hyprctl -j monitors` and verify one monitor reports `"focused": true`; re-run `hyprpilot --install-hyprland` if rules are outdated.
 - **`cargo test` or `--self-test` fails with `Failed to open display`**: Ensure `WAYLAND_DISPLAY` or `DISPLAY` is exported in the session (not inside a headless/sandboxed shell).

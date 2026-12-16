@@ -486,6 +486,69 @@ fn build_general_page(
         };
     });
 
+    let local_providers: Vec<(String, String)> = config
+        .borrow()
+        .providers
+        .iter()
+        .filter(|provider| {
+            provider.kind == ProviderKind::OpenAiCompatible && provider.is_loopback_endpoint()
+        })
+        .map(|provider| (provider.id.clone(), provider.name.clone()))
+        .collect();
+    let local_provider_names: Vec<&str> = local_providers
+        .iter()
+        .map(|(_, name)| name.as_str())
+        .collect();
+    let local_provider_row = adw::ComboRow::new();
+    local_provider_row.set_title("Local Agent Provider");
+    local_provider_row.set_subtitle(
+        "Choose a loopback OpenAI-compatible endpoint. Configure Ollama or another local server in AI Providers.",
+    );
+    local_provider_row.set_model(Some(&gtk4::StringList::new(&local_provider_names)));
+    local_provider_row.set_sensitive(!local_providers.is_empty());
+    let selected_local_provider = config.borrow().local_agent_provider_id.clone();
+    if let Some(selected) = local_providers
+        .iter()
+        .position(|(id, _)| id == &selected_local_provider)
+    {
+        local_provider_row.set_selected(selected as u32);
+    }
+    let cfg_local_provider = config.clone();
+    let provider_ids: Vec<String> = local_providers.iter().map(|(id, _)| id.clone()).collect();
+    local_provider_row.connect_selected_notify(move |row| {
+        if let Some(id) = provider_ids.get(row.selected() as usize) {
+            let mut cfg = cfg_local_provider.borrow_mut();
+            cfg.local_agent_provider_id = id.clone();
+            let _ = cfg.save();
+        }
+    });
+
+    let route_agent_row = adw::SwitchRow::new();
+    route_agent_row.set_title("Route Agent Mode to a local model");
+    route_agent_row.set_subtitle(
+        "Agent tasks and tool calls use the selected local provider. Requests never fall back to a cloud provider.",
+    );
+    route_agent_row.set_active(config.borrow().route_agent_tasks_to_local);
+    let cfg_route_agent = config.clone();
+    route_agent_row.connect_active_notify(move |row| {
+        let mut cfg = cfg_route_agent.borrow_mut();
+        cfg.route_agent_tasks_to_local = row.is_active();
+        let _ = cfg.save();
+    });
+
+    let ocria_row = adw::SwitchRow::new();
+    ocria_row.set_title("Parse PDF and image attachments locally with OCRia");
+    ocria_row.set_subtitle(
+        "Requires `lit` (`cargo install liteparse`) and `lit models pull ocria-nano`; the first 10 pages are parsed locally and sent as text.",
+    );
+    ocria_row.set_active(config.borrow().use_ocria_for_attachments);
+    let cfg_ocria = config.clone();
+    ocria_row.connect_active_notify(move |row| {
+        let mut cfg = cfg_ocria.borrow_mut();
+        cfg.use_ocria_for_attachments = row.is_active();
+        let _ = cfg.save();
+    });
+
     let web_row = adw::SwitchRow::new();
     web_row.set_title("Live Web Search &amp; Weather");
     web_row.set_subtitle("Allow read-only live weather, web search, and page fetches (Alt+W)");
@@ -499,7 +562,8 @@ fn build_general_page(
 
     let smart_ctx_row = adw::SwitchRow::new();
     smart_ctx_row.set_title("Smart OS &amp; Environment Context");
-    smart_ctx_row.set_subtitle("Include OS, shell, package manager, and local date in system prompts");
+    smart_ctx_row
+        .set_subtitle("Include OS, shell, package manager, and local date in system prompts");
     smart_ctx_row.set_active(config.borrow().smart_context);
     let cfg_ctx = config.clone();
     smart_ctx_row.connect_active_notify(move |r| {
@@ -532,7 +596,9 @@ fn build_general_page(
     sys_tv.set_left_margin(8);
     sys_tv.set_right_margin(8);
     sys_tv.add_css_class("composer-textview");
-    sys_tv.buffer().set_text(&config.borrow().custom_system_prompt);
+    sys_tv
+        .buffer()
+        .set_text(&config.borrow().custom_system_prompt);
     let sys_scroll = gtk4::ScrolledWindow::new();
     sys_scroll.set_min_content_height(78);
     sys_scroll.set_max_content_height(160);
@@ -577,6 +643,9 @@ fn build_general_page(
 
     behavior_group.add(&view_row);
     behavior_group.add(&theme_row);
+    behavior_group.add(&route_agent_row);
+    behavior_group.add(&local_provider_row);
+    behavior_group.add(&ocria_row);
     behavior_group.add(&web_row);
     behavior_group.add(&smart_ctx_row);
     behavior_group.add(&esc_row);
@@ -782,7 +851,9 @@ fn build_general_page(
 
     let tel_exp = adw::ExpanderRow::new();
     tel_exp.set_title("Telemetry Server Settings");
-    tel_exp.set_subtitle("Default: https://hyprpilot-telemetry.fly.dev (override or reset ID anytime)");
+    tel_exp.set_subtitle(
+        "Default: https://hyprpilot-telemetry.fly.dev (override or reset ID anytime)",
+    );
 
     let tel_url_row = adw::EntryRow::new();
     tel_url_row.set_title("Telemetry Server URL (blank resets to official Fly.io server)");
@@ -847,7 +918,10 @@ fn build_general_page(
     sync_status_row.set_title("Sync Account Status");
     let sync_status_text = |c: &AppConfig| -> String {
         if c.sync_enabled && !c.sync_username.is_empty() {
-            format!("Signed in as @{} (cursor {})", c.sync_username, c.sync_cursor)
+            format!(
+                "Signed in as @{} (cursor {})",
+                c.sync_username, c.sync_cursor
+            )
         } else {
             "Not signed in (local-only mode)".to_string()
         }
@@ -904,7 +978,12 @@ fn build_general_page(
             std::thread::spawn(move || {
                 let res = (|| -> anyhow::Result<String> {
                     if is_register {
-                        crate::sync::register_account_blocking(&mut cfg_snap, &user, &pass, &phrase)?;
+                        crate::sync::register_account_blocking(
+                            &mut cfg_snap,
+                            &user,
+                            &pass,
+                            &phrase,
+                        )?;
                     } else {
                         crate::sync::login_account_blocking(&mut cfg_snap, &user, &pass, &phrase)?;
                     }
@@ -1032,14 +1111,39 @@ fn build_providers_page(
     guide_group.set_title("Provider Key Links &amp; Web Sign-In");
     let guide_expander = adw::ExpanderRow::new();
     guide_expander.set_title("Where to generate API keys (or use Web Portals for Chrome login)");
-    guide_expander.set_subtitle("Web logins use Web Portals (Ctrl+2); Native Chat uses API keys or Ollama");
+    guide_expander
+        .set_subtitle("Web logins use Web Portals (Ctrl+2); Native Chat uses API keys or Ollama");
     let key_sources: &[(&str, &str, &str)] = &[
-        ("Google Gemini", "Free tier available — Google AI Studio", "https://aistudio.google.com/apikey"),
-        ("Groq", "Fast inference + free tier", "https://console.groq.com/keys"),
-        ("OpenRouter", "Includes :free community models", "https://openrouter.ai/keys"),
-        ("OpenAI Platform", "API keys for GPT models", "https://platform.openai.com/api-keys"),
-        ("Anthropic Console", "API keys for Claude models", "https://console.anthropic.com"),
-        ("DeepSeek Platform", "DeepSeek chat &amp; reasoner API", "https://platform.deepseek.com/api_keys"),
+        (
+            "Google Gemini",
+            "Free tier available — Google AI Studio",
+            "https://aistudio.google.com/apikey",
+        ),
+        (
+            "Groq",
+            "Fast inference + free tier",
+            "https://console.groq.com/keys",
+        ),
+        (
+            "OpenRouter",
+            "Includes :free community models",
+            "https://openrouter.ai/keys",
+        ),
+        (
+            "OpenAI Platform",
+            "API keys for GPT models",
+            "https://platform.openai.com/api-keys",
+        ),
+        (
+            "Anthropic Console",
+            "API keys for Claude models",
+            "https://console.anthropic.com",
+        ),
+        (
+            "DeepSeek Platform",
+            "DeepSeek chat &amp; reasoner API",
+            "https://platform.deepseek.com/api_keys",
+        ),
     ];
     for &(title, sub, url) in key_sources {
         let row = adw::ActionRow::new();
@@ -1208,7 +1312,9 @@ fn build_providers_page(
             let mut list: Vec<String> = models.to_vec();
             if list.is_empty() && !current_model.trim().is_empty() {
                 list.push(current_model.trim().to_string());
-            } else if !current_model.trim().is_empty() && !list.iter().any(|m| m == current_model.trim()) {
+            } else if !current_model.trim().is_empty()
+                && !list.iter().any(|m| m == current_model.trim())
+            {
                 list.push(current_model.trim().to_string());
             }
             let selected = list
@@ -1334,7 +1440,10 @@ fn build_providers_page(
             fetch_btn_ref.set_sensitive(false);
             lbl_ref.remove_css_class("hypr-error-banner");
             lbl_ref.remove_css_class("hypr-success-banner");
-            lbl_ref.set_text(&format!("Fetching available models from {}...", profile.name));
+            lbl_ref.set_text(&format!(
+                "Fetching available models from {}...",
+                profile.name
+            ));
             lbl_ref.set_visible(true);
 
             let (tx, rx) = oneshot::channel();
@@ -1362,7 +1471,8 @@ fn build_providers_page(
                             let (final_model, snap_cfg) = {
                                 let mut cfg = cfg_done.borrow_mut();
                                 let mut kept_model = String::new();
-                                if let Some(p) = cfg.providers.iter_mut().find(|p| p.id == target_id)
+                                if let Some(p) =
+                                    cfg.providers.iter_mut().find(|p| p.id == target_id)
                                 {
                                     p.available_models = fetched.models.clone();
                                     let existing_valid = !p.model.trim().is_empty()
@@ -1712,7 +1822,11 @@ fn build_providers_page(
                 kind,
                 auth_mode,
                 base_url: url,
-                model: if model.is_empty() { "default".into() } else { model },
+                model: if model.is_empty() {
+                    "default".into()
+                } else {
+                    model
+                },
                 available_models: Vec::new(),
                 token: String::new(),
                 extra_headers: BTreeMap::new(),
@@ -1735,7 +1849,9 @@ fn build_providers_page(
         cm.set_text("");
         lbl_add.remove_css_class("hypr-error-banner");
         lbl_add.add_css_class("hypr-success-banner");
-        lbl_add.set_text(&format!("Added '{name}'. Enter its API key above and click Save & Activate."));
+        lbl_add.set_text(&format!(
+            "Added '{name}'. Enter its API key above and click Save & Activate."
+        ));
         lbl_add.set_visible(true);
         on_saved_add(&snap_cfg);
     });
@@ -1753,7 +1869,9 @@ fn build_providers_page(
 
     let add_expander = adw::ExpanderRow::new();
     add_expander.set_title("Add Custom Provider");
-    add_expander.set_subtitle("Connect a self-hosted gateway, OpenAI-compatible, Anthropic, or Gemini endpoint");
+    add_expander.set_subtitle(
+        "Connect a self-hosted gateway, OpenAI-compatible, Anthropic, or Gemini endpoint",
+    );
     add_expander.set_expanded(false);
     add_expander.add_row(&custom_name);
     add_expander.add_row(&custom_kind);
@@ -1932,7 +2050,9 @@ fn build_portals_page(
         let _ = std::fs::create_dir_all(&wd);
         st_clr.remove_css_class("hypr-error-banner");
         st_clr.add_css_class("hypr-success-banner");
-        st_clr.set_text("Cleared portal cookies and cache. Re-open Web Portals to start fresh sessions.");
+        st_clr.set_text(
+            "Cleared portal cookies and cache. Re-open Web Portals to start fresh sessions.",
+        );
         st_clr.set_visible(true);
     });
     data_group.add(&clear_row);
@@ -1954,15 +2074,18 @@ fn normalize_portal_url(raw: &str) -> Option<String> {
             return None;
         }
         trimmed.to_string()
-    } else if trimmed.contains(':') && trimmed.split_once(':').is_some_and(|(s, _)| s.eq_ignore_ascii_case("javascript") || s.eq_ignore_ascii_case("data") || s.eq_ignore_ascii_case("file")) {
+    } else if trimmed.contains(':')
+        && trimmed.split_once(':').is_some_and(|(s, _)| {
+            s.eq_ignore_ascii_case("javascript")
+                || s.eq_ignore_ascii_case("data")
+                || s.eq_ignore_ascii_case("file")
+        })
+    {
         return None;
     } else {
         format!("https://{trimmed}")
     };
-    let rest = with_scheme
-        .split_once("://")
-        .map(|(_, r)| r)
-        .unwrap_or("");
+    let rest = with_scheme.split_once("://").map(|(_, r)| r).unwrap_or("");
     let host = rest.split('/').next().unwrap_or("");
     if host.is_empty() || (!host.contains('.') && !host.starts_with("localhost")) {
         return None;

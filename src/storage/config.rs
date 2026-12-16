@@ -67,6 +67,19 @@ impl ProviderProfile {
         !self.auth_mode.requires_token() || !self.token.trim().is_empty()
     }
 
+    pub fn is_loopback_endpoint(&self) -> bool {
+        let Ok(url) = reqwest::Url::parse(self.base_url.trim()) else {
+            return false;
+        };
+        matches!(url.scheme(), "http" | "https")
+            && url.host_str().is_some_and(|host| {
+                host.eq_ignore_ascii_case("localhost")
+                    || host
+                        .parse::<std::net::IpAddr>()
+                        .is_ok_and(|address| address.is_loopback())
+            })
+    }
+
     /// Returns a safely masked preview of the stored API key for UI display.
     pub fn masked_token(&self) -> String {
         let t = self.token.trim();
@@ -134,6 +147,10 @@ pub struct AppConfig {
     pub smart_context: bool,
     pub hide_on_escape: bool,
     pub theme_mode: String,
+    pub gui_zoom_percent: u16,
+    pub route_agent_tasks_to_local: bool,
+    pub local_agent_provider_id: String,
+    pub use_ocria_for_attachments: bool,
     pub tui_preview_side: String,
     pub tui_pane_ratios: [u16; 3],
     pub tui_keybinds: TuiKeybinds,
@@ -167,6 +184,10 @@ impl Default for AppConfig {
             smart_context: true,
             hide_on_escape: false,
             theme_mode: "system".to_string(),
+            gui_zoom_percent: 100,
+            route_agent_tasks_to_local: false,
+            local_agent_provider_id: "ollama".to_string(),
+            use_ocria_for_attachments: false,
             tui_preview_side: "right".to_string(),
             tui_pane_ratios: [20, 60, 20],
             tui_keybinds: TuiKeybinds::default(),
@@ -323,9 +344,7 @@ pub fn data_dir() -> PathBuf {
 }
 
 pub fn state_dir() -> PathBuf {
-    dirs::state_dir()
-        .unwrap_or_else(data_dir)
-        .join("hyprpilot")
+    dirs::state_dir().unwrap_or_else(data_dir).join("hyprpilot")
 }
 
 pub fn socket_path() -> PathBuf {
@@ -383,7 +402,8 @@ impl TuiConfig {
         let n = name.trim().to_ascii_lowercase();
         (!n.is_empty()
             && n.len() <= 32
-            && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+            && n.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
         .then_some(n)
     }
 
@@ -440,8 +460,8 @@ impl TuiConfig {
         }
         let raw = fs::read_to_string(&path)
             .with_context(|| format!("failed to read {}", path.display()))?;
-        let cfg: TuiConfig = toml::from_str(&raw)
-            .with_context(|| format!("failed to parse {}", path.display()))?;
+        let cfg: TuiConfig =
+            toml::from_str(&raw).with_context(|| format!("failed to parse {}", path.display()))?;
         if !raw.contains("zen_mode") || !raw.contains("start_mode") || !raw.contains("show_tips") {
             let _ = cfg.save();
         }
@@ -481,8 +501,8 @@ impl AppConfig {
         }
         let raw = fs::read_to_string(&path)
             .with_context(|| format!("failed to read {}", path.display()))?;
-        let mut cfg: AppConfig = toml::from_str(&raw)
-            .with_context(|| format!("failed to parse {}", path.display()))?;
+        let mut cfg: AppConfig =
+            toml::from_str(&raw).with_context(|| format!("failed to parse {}", path.display()))?;
         let mut dirty = false;
         if cfg.telemetry_enabled && !crate::telemetry::is_valid_uuid_v4(&cfg.telemetry_install_id) {
             cfg.ensure_telemetry_install_id();
@@ -675,7 +695,10 @@ mod tests {
 
     #[test]
     fn layout_presets_validate_names_and_ratios() {
-        assert_eq!(TuiConfig::normalize_layout_name(" Focus_1 ").as_deref(), Some("focus_1"));
+        assert_eq!(
+            TuiConfig::normalize_layout_name(" Focus_1 ").as_deref(),
+            Some("focus_1")
+        );
         assert_eq!(TuiConfig::normalize_layout_name("bad name"), None);
         assert_eq!(TuiConfig::normalize_layout_name(""), None);
         let mut cfg = TuiConfig::default();
@@ -685,11 +708,17 @@ mod tests {
             preview_side: "LEFT".into(),
             zen_mode: false,
         });
-        assert_eq!(cfg.pane_ratios, saved.pane_ratios, "invalid ratios are ignored");
+        assert_eq!(
+            cfg.pane_ratios, saved.pane_ratios,
+            "invalid ratios are ignored"
+        );
         assert_eq!(cfg.preview_side, "left");
         assert!(!cfg.zen_mode);
         let raw = toml::to_string_pretty(&cfg).unwrap();
-        assert!(!raw.contains("layouts"), "empty preset table is not written");
+        assert!(
+            !raw.contains("layouts"),
+            "empty preset table is not written"
+        );
     }
 
     #[test]
@@ -700,7 +729,10 @@ mod tests {
         );
         assert_eq!(
             format_hyprland_hotkey("SUPER SHIFT A"),
-            ("SUPER + SHIFT + A".to_string(), "SUPER SHIFT, A".to_string())
+            (
+                "SUPER + SHIFT + A".to_string(),
+                "SUPER SHIFT, A".to_string()
+            )
         );
         assert_eq!(
             format_hyprland_hotkey("Ctrl,Return"),
@@ -713,11 +745,31 @@ mod tests {
     }
 
     #[test]
+    fn older_app_config_defaults_gui_zoom_to_one_hundred_percent() {
+        let cfg: AppConfig = toml::from_str("").unwrap();
+        assert_eq!(cfg.gui_zoom_percent, 100);
+        assert!(!cfg.route_agent_tasks_to_local);
+        assert_eq!(cfg.local_agent_provider_id, "ollama");
+        assert!(!cfg.use_ocria_for_attachments);
+    }
+
+    #[test]
+    fn local_provider_endpoint_must_be_loopback() {
+        let mut provider = default_providers()
+            .into_iter()
+            .find(|p| p.id == "ollama")
+            .unwrap();
+        assert!(provider.is_loopback_endpoint());
+        provider.base_url = "http://192.168.1.12:11434/v1".into();
+        assert!(!provider.is_loopback_endpoint());
+        provider.base_url = "not a URL".into();
+        assert!(!provider.is_loopback_endpoint());
+    }
+
+    #[test]
     fn unloadable_config_is_backed_up_privately_before_defaults_are_used() {
-        let dir = std::env::temp_dir().join(format!(
-            "hyprpilot-cfg-backup-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("hyprpilot-cfg-backup-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.toml");
@@ -729,7 +781,11 @@ mod tests {
         let backups: Vec<_> = fs::read_dir(&dir)
             .unwrap()
             .filter_map(|e| e.ok())
-            .filter(|e| e.file_name().to_string_lossy().starts_with("config.toml.broken-"))
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("config.toml.broken-")
+            })
             .collect();
         assert_eq!(backups.len(), 1, "exactly one backup should be written");
         let backup_path = backups[0].path();
