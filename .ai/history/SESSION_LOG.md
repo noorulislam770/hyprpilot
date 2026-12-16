@@ -4,9 +4,10 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
-## Unreleased — Public Documentation Portal
+## `v0.29.1` — Public Documentation Portal & Reliability Fixes (2026-12-16)
 
 - **Static docs portal (`docs/site_gen/`, `/docs/`)**: Built a dependency-free generator over the product README, maintainer manual, code-reference chapters, live Rust source, and shared SVGs. Added keyboard-searchable docs, symbol/source navigation, responsive theme-aware UI, interactive architecture flows, and server-container generation/deployment.
+- **Issue follow-ups (#10, #11, #13, #14, #15)**: Marked the Windows GUI as a GUI-subsystem executable, made Windows PATH registration a reported non-fatal installer step, tightened `.deb` runtime dependency minimums to match GTK4/Libadwaita/WebKitGTK APIs, retained the last TUI conversation across client relaunches, and capped shell/SSH subprocess output memory. Issue #15's daemon-crash root cause is not confirmed; more reproduction/log evidence is still needed.
 
 ## `v0.29.0` — Public Product Landing Page (2026-12-14)
 

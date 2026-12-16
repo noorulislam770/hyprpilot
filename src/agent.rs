@@ -20,6 +20,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt};
 
 /// Maximum number of agentic tool steps per user prompt.
 pub const MAX_AGENT_STEPS: usize = 8;
@@ -1713,7 +1714,12 @@ async fn run_local_shell(cmd: &str, cwd: Option<&Path>) -> ToolOutcome {
         .stderr(Stdio::piped())
         .kill_on_drop(true);
 
-    match tokio::time::timeout(Duration::from_secs(COMMAND_TIMEOUT_SECS), command.output()).await {
+    match tokio::time::timeout(
+        Duration::from_secs(COMMAND_TIMEOUT_SECS),
+        command_output_capped(&mut command),
+    )
+    .await
+    {
         Ok(Ok(out)) => {
             let stdout = String::from_utf8_lossy(&out.stdout);
             let stderr = String::from_utf8_lossy(&out.stderr);
@@ -1733,7 +1739,7 @@ async fn run_local_shell(cmd: &str, cwd: Option<&Path>) -> ToolOutcome {
             }
             ToolOutcome::Completed {
                 ok: out.status.success(),
-                output: truncate_output(combined),
+                output: truncate_output_with_flag(combined, out.truncated),
             }
         }
         Ok(Err(e)) => ToolOutcome::Completed {
@@ -1745,6 +1751,55 @@ async fn run_local_shell(cmd: &str, cwd: Option<&Path>) -> ToolOutcome {
             output: format!("Command timed out after {COMMAND_TIMEOUT_SECS}s"),
         },
     }
+}
+
+struct CappedCommandOutput {
+    status: std::process::ExitStatus,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+    truncated: bool,
+}
+
+async fn read_output_capped<R: AsyncRead + Unpin>(
+    mut reader: R,
+) -> std::io::Result<(Vec<u8>, bool)> {
+    let mut output = Vec::with_capacity(MAX_TOOL_OUTPUT_BYTES.min(8192));
+    let mut buffer = [0; 8192];
+    let mut truncated = false;
+    loop {
+        let read = reader.read(&mut buffer).await?;
+        if read == 0 {
+            break;
+        }
+        let remaining = MAX_TOOL_OUTPUT_BYTES.saturating_sub(output.len());
+        let keep = read.min(remaining);
+        output.extend_from_slice(&buffer[..keep]);
+        truncated |= keep < read;
+    }
+    Ok((output, truncated))
+}
+
+async fn command_output_capped(
+    command: &mut tokio::process::Command,
+) -> std::io::Result<CappedCommandOutput> {
+    let mut child = command.spawn()?;
+    let stdout = child.stdout.take().ok_or_else(|| {
+        std::io::Error::other("command stdout was not configured as a pipe")
+    })?;
+    let stderr = child.stderr.take().ok_or_else(|| {
+        std::io::Error::other("command stderr was not configured as a pipe")
+    })?;
+    let (status, (stdout, stdout_truncated), (stderr, stderr_truncated)) = tokio::try_join!(
+        child.wait(),
+        read_output_capped(stdout),
+        read_output_capped(stderr)
+    )?;
+    Ok(CappedCommandOutput {
+        status,
+        stdout,
+        stderr,
+        truncated: stdout_truncated || stderr_truncated,
+    })
 }
 
 struct TempSecretFileGuard(PathBuf);
@@ -1833,8 +1888,11 @@ async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -
         .stderr(Stdio::piped())
         .kill_on_drop(true);
 
-    let result =
-        tokio::time::timeout(Duration::from_secs(COMMAND_TIMEOUT_SECS), cmd.output()).await;
+    let result = tokio::time::timeout(
+        Duration::from_secs(COMMAND_TIMEOUT_SECS),
+        command_output_capped(&mut cmd),
+    )
+    .await;
     drop(_askpass_guard);
 
     match result {
@@ -1844,7 +1902,7 @@ async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -
             if out.status.success() {
                 return ToolOutcome::Completed {
                     ok: true,
-                    output: truncate_output(stdout),
+                    output: truncate_output_with_flag(stdout, out.truncated),
                 };
             }
             let lower_err = stderr.to_lowercase();
@@ -1877,7 +1935,7 @@ async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -
             };
             ToolOutcome::Completed {
                 ok: false,
-                output: truncate_output(msg),
+                output: truncate_output_with_flag(msg, out.truncated),
             }
         }
         Ok(Err(e)) => ToolOutcome::Completed {
@@ -1942,14 +2000,19 @@ pub fn compute_unified_diff(label_a: &str, text_a: &str, label_b: &str, text_b: 
     out
 }
 
-fn truncate_output(mut s: String) -> String {
-    if s.len() > MAX_TOOL_OUTPUT_BYTES {
-        let mut cut = MAX_TOOL_OUTPUT_BYTES;
+fn truncate_output(s: String) -> String {
+    truncate_output_with_flag(s, false)
+}
+
+fn truncate_output_with_flag(mut s: String, truncated: bool) -> String {
+    const MARKER: &str = "\n...[output truncated]";
+    if truncated || s.len() > MAX_TOOL_OUTPUT_BYTES {
+        let mut cut = MAX_TOOL_OUTPUT_BYTES.saturating_sub(MARKER.len());
         while cut > 0 && !s.is_char_boundary(cut) {
             cut -= 1;
         }
         s.truncate(cut);
-        s.push_str("\n...[output truncated]");
+        s.push_str(MARKER);
     }
     s
 }
@@ -1972,6 +2035,18 @@ fn human_bytes(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn local_shell_output_is_capped_while_the_process_is_drained() {
+        let outcome = run_local_shell("yes x | head -c 1048576", None).await;
+        let ToolOutcome::Completed { ok, output } = outcome else {
+            panic!("local shell should complete");
+        };
+        assert!(ok);
+        assert!(output.len() <= MAX_TOOL_OUTPUT_BYTES);
+        assert!(output.contains("[output truncated]"));
+    }
 
     #[test]
     fn blocks_catastrophic_commands_permanently() {

@@ -78,7 +78,7 @@ Architecture: ${DEB_ARCH}
 Installed-Size: ${INSTALLED_SIZE}
 Maintainer: Noorul Islam <noorulislam770@users.noreply.github.com>
 Homepage: https://github.com/noorulislam770/hyprpilot
-Depends: libgtk-4-1, libadwaita-1-0, libwebkitgtk-6.0-4, libsqlite3-0
+Depends: libgtk-4-1 (>= 4.14.0), libadwaita-1-0 (>= 1.5.0), libwebkitgtk-6.0-4 (>= 2.46.0), libsqlite3-0
 Recommends: poppler-utils, wl-clipboard | xclip | xsel
 Description: Lightweight AI assistant (GTK4 GUI + Ratatui TUI + shared daemon)
  HyprPilot provides a fast native GTK4/Libadwaita desktop GUI, a Ratatui

@@ -1,6 +1,6 @@
-# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.29.0)
+# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.29.1)
 
-This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **41 tagged releases** (**176 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
+This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **42 tagged releases** (**181 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
 
 ## Release Evolution Roadmap
 
@@ -14,6 +14,7 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 
 | Version | Date | Era | Primary Feature Focus | Components Touched | +Add / ~Chg / !Fix |
 | --- | --- | --- | --- | --- | --- |
+| [`v0.29.1`](#v0291) | 2026-12-16 | Release | Patch release for the public documentation portal, agent output safety, and cros | `src/` | +1 / ~0 / !4 |
 | [`v0.29.0`](#v0290) | 2026-12-14 | Cloud & Architecture | Public HyprPilot Product Site, Dynamic Latest Release, Setup & Contribution Guide | `server/src/landing.rs, server/src/lib.rs, server/Cargo.toml, docs/design/architecture_spec.json` | +1 / ~0 / !0 |
 | [`v0.28.1`](#v0281) | 2026-12-13 | Cloud & Architecture | Analytics server version on /admin & health, 2-minute + per-reply client telemetry flushes | `server/src/{lib,schema,dashboard}.rs, src/daemon.rs` | +1 / ~1 / !0 |
 | [`v0.28.0`](#v0280) | 2026-12-13 | Cloud & Architecture | Issue #7 Tool Card & Chat Layout Polish, Cloud Phase 2 E2EE Sync (Server + Client) & Checksum Automation | `src/sync.rs, src/ui/markdown_gtk.rs, src/ui/native_chat.rs, assets/style*.css, server/src/*, scripts/gen-packaging.sh` | +3 / ~0 / !1 |
@@ -59,6 +60,26 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 ---
 
 ## Per-Release Detailed Breakdown
+
+<a id="v0291"></a>
+
+### `v0.29.1` (2026-12-16) — Release
+
+- **Feature Focus**: Patch release for the public documentation portal, agent output safety, and cross-platform reliability.
+- **Summary**: Patch release for the public documentation portal, agent output safety, and cross-platform reliability.
+- **Components Touched**: `Core workspace`
+- **Change Counts**: 1 Added, 0 Changed, 4 Fixed/Security
+
+**Added**
+
+- **Public documentation portal (`docs/site_gen/`, `/docs/`)**: Added a generated, responsive documentation site with searchable guides and Rust symbols, line-addressable source pages, interactive architecture flows, and the shared SVG atlas. The server image builds the site from repository sources and serves it alongside the product landing page.
+
+**Fixed**
+
+- **Windows GUI and installer (`src/main.rs`, `scripts/install-windows.ps1`)**: Build the GUI executable without opening a console window; keep installation successful when Windows cannot extend an already-full PATH, with a clear manual PATH warning.
+- **TUI conversation restore (`src/daemon.rs`)**: Restore the last selected TUI conversation when the terminal client closes and is relaunched while the shared daemon remains running.
+- **Linux package compatibility (`scripts/build-deb.sh`, `README.md`, `server/src/landing.rs`)**: Require the GTK4, Libadwaita, and WebKitGTK versions the GUI uses, and state Ubuntu 24.04 / Debian 13 minimums instead of allowing an incompatible Ubuntu 22 package install.
+- **Agent subprocess output (`src/agent.rs`)**: Drain local-shell and SSH subprocess output with a fixed memory cap, preventing verbose command output from being fully buffered in the shared daemon before truncation.
 
 <a id="v0290"></a>
 

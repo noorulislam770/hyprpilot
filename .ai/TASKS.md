@@ -1,15 +1,29 @@
 # Active Tasks & Roadmap
 
-## Current Status (`v0.29.0` released)
+## Current Status (`v0.29.1` released)
 - [x] **Public Documentation Portal**: Added searchable user/maintainer docs, linked Rust source references, interactive diagrams, and `/docs/` static serving from the telemetry server image.
 - [x] **Cycle 1–3 Fixes** committed (`5cc8e28`) across backend daemon, TUI, Markdown, and GTK4 GUI
 - [x] **Maintainer Docs** verified (`./scripts/docs.sh check`)
 - [x] **Live QA** verified (`--self-test`, live PTY `hyprpilot-tui`, multi-client `hyprpilotd` probe)
 - [x] **`.ai/` Workspace**, `CHANGELOG.md`, versioning + `--version` flags, and GitHub Release pipeline
-- [x] **Releases** `v0.2.0` – `v0.29.0` (Latest **`v0.29.0`**: Added the public HyprPilot product landing page to the server root while keeping `/admin` protected; expanded setup, release, privacy, and contribution guidance.)
+- [x] **Releases** `v0.2.0` – `v0.29.1` (Latest **`v0.29.1`**: Added the public documentation portal and reliability fixes for agent output, TUI restore, Windows launch/install, and Linux package compatibility.)
 
 See [`.ai/UX_CHECKLIST.md`](UX_CHECKLIST.md) for the active prioritized cross-platform UX backlog and [`.ai/CLOUD_SERVER_ARCHITECTURE.md`](CLOUD_SERVER_ARCHITECTURE.md) for the free-tier telemetry/sync backend blueprint.
 - [x] **2026-11-29 Known Issues Backlog — all items closed** (60/60 tests, zero compiler warnings; see `CHANGELOG.md` → `[0.5.0]`)
+
+## Prioritized User Reports (2026-12-16)
+
+### P1 — Reliability & installation
+- [ ] **#13 Ubuntu 22 package compatibility**: Current GUI requires GTK 4.14, Libadwaita 1.5, and WebKitGTK 6.0; Ubuntu 22 does not provide these baseline runtimes. Package metadata now rejects incompatible versions, but Ubuntu 22 GUI support remains unresolved.
+- [ ] **#10 Windows GUI console lifetime**: GUI binary now uses the Windows GUI subsystem; verify native launch/close behavior in Windows CI or a release candidate.
+- [ ] **#11 Windows installer PATH failure**: PATH registration now reports an actionable warning instead of aborting an otherwise successful install; verify on Windows, especially with a near-limit PATH.
+- [ ] **#14 TUI active conversation restore**: Daemon now retains the last selected TUI conversation across client relaunch; unit coverage added.
+- [ ] **#15 Daemon outage after an agent command**: Local-shell and SSH output capture is now memory-bounded and regression-tested; this is a mitigation, not a confirmed root-cause fix. Need a reproduction command and daemon diagnostics to determine why both frontends lost the shared daemon.
+
+### P2 — Usability & model support
+- [ ] **#8 Agent execution details**: Existing live step narration and tool result cards partially cover this request; confirm whether more detail or completed-step collapsing is still missing.
+- [ ] **#9 GUI zoom**: PDF/image preview zoom exists; app-wide text/layout zoom remains unimplemented.
+- [ ] **#12 Local models**: Ollama and custom OpenAI-compatible endpoints already support local models; determine whether the requested OCRia runtime needs a different API/protocol.
 
 ## Known Issues Backlog (from the 2026-11-29 full-code review) — completed
 ### P1

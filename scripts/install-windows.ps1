@@ -27,6 +27,7 @@ $startMenu = if ($isAdmin) {
     Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\HyprPilot'
 }
 $scope = if ($isAdmin) { 'Machine' } else { 'User' }
+$script:pathUpdateWarning = $null
 
 function Stop-HyprPilotProcesses {
     foreach ($proc in @('hyprpilot', 'hyprpilotd', 'hyprpilot-tui', 'hyprpilot-toggle')) {
@@ -69,8 +70,12 @@ function Invoke-InstallStep {
     $filled = [int]($Percent * $width / 100)
     $bar = ('#' * $filled) + ('-' * ($width - $filled))
     Write-Host -NoNewline ("`r  [$bar] {0,3}%  {1}..." -f $Percent, $Label) -ForegroundColor Cyan
-    & $Action
-    Write-Host ("`r  [$bar] {0,3}%  {1} [OK]" -f $Percent, $Label) -ForegroundColor Green
+    $result = & $Action
+    if ($result -eq $false) {
+        Write-Host ("`r  [$bar] {0,3}%  {1} [WARNING]" -f $Percent, $Label) -ForegroundColor Yellow
+    } else {
+        Write-Host ("`r  [$bar] {0,3}%  {1} [OK]" -f $Percent, $Label) -ForegroundColor Green
+    }
 }
 
 Invoke-InstallStep -Percent 25 -Label 'Stopping running processes & preparing directory' -Action {
@@ -87,11 +92,25 @@ Invoke-InstallStep -Percent 55 -Label 'Copying binaries & GTK4 runtime' -Action 
 Invoke-InstallStep -Percent 75 -Label 'Adding HyprPilot to PATH' -Action {
     $cur = [Environment]::GetEnvironmentVariable('Path', $scope)
     if (-not $cur) { $cur = '' }
-    $parts = $cur -split ';' | Where-Object { $_ -ne '' }
-    if ($parts -notcontains $installDir) {
-        $newPath = ($parts + $installDir) -join ';'
-        [Environment]::SetEnvironmentVariable('Path', $newPath, $scope)
+    $parts = @($cur -split ';' | Where-Object { $_.Trim() -ne '' })
+    $alreadyPresent = $parts | Where-Object {
+        $_.Trim().TrimEnd('\') -ieq $installDir.TrimEnd('\')
     }
+    if (-not $alreadyPresent) {
+        $newPath = ($parts + $installDir) -join ';'
+        if ($newPath.Length -ge 32767) {
+            $script:pathUpdateWarning = 'The Windows PATH is at its size limit.'
+            return $false
+        } else {
+            try {
+                [Environment]::SetEnvironmentVariable('Path', $newPath, $scope)
+            } catch {
+                $script:pathUpdateWarning = $_.Exception.Message
+                return $false
+            }
+        }
+    }
+    return $true
 }
 
 Invoke-InstallStep -Percent 100 -Label 'Creating shortcuts & hotkey helper' -Action {
@@ -131,4 +150,8 @@ Write-Host '  [OK] HyprPilot installed successfully!' -ForegroundColor Green
 Write-Host ("  Location:   $installDir") -ForegroundColor Gray
 Write-Host '  Shortcuts:  Start Menu (Ctrl+Alt+G GUI, Ctrl+Alt+T TUI)' -ForegroundColor Gray
 Write-Host ("  Win+Space / Alt+Space: run $(Join-Path $installDir 'hyprpilot-hotkeys.ahk') with AutoHotkey v2") -ForegroundColor Yellow
+if ($script:pathUpdateWarning) {
+    Write-Warning "HyprPilot installed, but PATH could not be updated: $script:pathUpdateWarning"
+    Write-Host "  Launch from the Start Menu or add this directory to PATH manually: $installDir" -ForegroundColor Yellow
+}
 Write-Host ''

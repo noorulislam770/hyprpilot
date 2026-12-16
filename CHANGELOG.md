@@ -8,8 +8,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-16
+
+Patch release for the public documentation portal, agent output safety, and cross-platform reliability.
+
 ### Added
 - **Public documentation portal (`docs/site_gen/`, `/docs/`)**: Added a generated, responsive documentation site with searchable guides and Rust symbols, line-addressable source pages, interactive architecture flows, and the shared SVG atlas. The server image builds the site from repository sources and serves it alongside the product landing page.
+
+### Fixed
+- **Windows GUI and installer (`src/main.rs`, `scripts/install-windows.ps1`)**: Build the GUI executable without opening a console window; keep installation successful when Windows cannot extend an already-full PATH, with a clear manual PATH warning.
+- **TUI conversation restore (`src/daemon.rs`)**: Restore the last selected TUI conversation when the terminal client closes and is relaunched while the shared daemon remains running.
+- **Linux package compatibility (`scripts/build-deb.sh`, `README.md`, `server/src/landing.rs`)**: Require the GTK4, Libadwaita, and WebKitGTK versions the GUI uses, and state Ubuntu 24.04 / Debian 13 minimums instead of allowing an incompatible Ubuntu 22 package install.
+- **Agent subprocess output (`src/agent.rs`)**: Drain local-shell and SSH subprocess output with a fixed memory cap, preventing verbose command output from being fully buffered in the shared daemon before truncation.
 
 ---
 

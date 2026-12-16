@@ -343,6 +343,7 @@ struct ClientSlot {
     id: u64,
     tx: mpsc::UnboundedSender<DaemonEvent>,
     viewed_conversation_id: Option<i64>,
+    kind: Option<ClientKind>,
 }
 
 struct DaemonCore {
@@ -354,6 +355,7 @@ struct DaemonCore {
     clients: Vec<ClientSlot>,
     next_client_id: u64,
     next_agent_prompt_id: u64,
+    last_tui_conversation_id: Option<i64>,
     pending_agent_prompts: Vec<(
         crate::agent::AgentPromptRequest,
         oneshot::Sender<(bool, Option<String>)>,
@@ -415,6 +417,7 @@ impl DaemonCore {
             clients: Vec::new(),
             next_client_id: 1,
             next_agent_prompt_id: 1,
+            last_tui_conversation_id: None,
             pending_agent_prompts: Vec::new(),
             // Unit tests drive a DaemonCore directly and must never touch the user's files.
             persist_config,
@@ -608,9 +611,29 @@ impl DaemonCore {
     }
 
     fn set_client_view(&mut self, client_id: u64, conversation_id: Option<i64>) {
-        if let Some(c) = self.clients.iter_mut().find(|c| c.id == client_id) {
+        let is_tui = if let Some(c) = self.clients.iter_mut().find(|c| c.id == client_id) {
             c.viewed_conversation_id = conversation_id;
+            c.kind == Some(ClientKind::Tui)
+        } else {
+            false
+        };
+        if is_tui {
+            self.last_tui_conversation_id = conversation_id;
         }
+    }
+
+    fn restore_client_view(&mut self, client_id: u64, kind: ClientKind) -> Option<i64> {
+        let last_tui_conversation_id = self.last_tui_conversation_id;
+        let c = self.clients.iter_mut().find(|c| c.id == client_id)?;
+        c.kind = Some(kind);
+        if kind == ClientKind::Tui && c.viewed_conversation_id.is_none() {
+            c.viewed_conversation_id = last_tui_conversation_id;
+        }
+        let viewed = c.viewed_conversation_id;
+        if kind == ClientKind::Tui && viewed.is_some() {
+            self.last_tui_conversation_id = viewed;
+        }
+        viewed
     }
 }
 
@@ -904,6 +927,7 @@ pub fn run_daemon() -> Result<()> {
                     id: cid,
                     tx: tx.clone(),
                     viewed_conversation_id: auto_view,
+                    kind: None,
                 });
                 // Lockstep handshake: send ONLY Hello until client replies with DaemonCmd::Handshake
                 let _ = tx.send(DaemonEvent::Hello {
@@ -1071,11 +1095,7 @@ fn handle_daemon_cmd(
             let mut guard = core.lock().unwrap();
             guard.last_client_kind = Some(client_kind);
             let gs = guard.global_state();
-            let viewed = guard
-                .clients
-                .iter()
-                .find(|c| c.id == client_id)
-                .and_then(|c| c.viewed_conversation_id);
+            let viewed = guard.restore_client_view(client_id, client_kind);
             let cv = guard.conversation_view(viewed);
             guard.send_to_client(client_id, DaemonEvent::GlobalSnapshot(gs));
             guard.send_to_client(client_id, DaemonEvent::ConversationSync(cv));
@@ -1166,6 +1186,9 @@ fn handle_daemon_cmd(
                 if let Some(tx) = stream.abort_tx.take() {
                     let _ = tx.send(());
                 }
+            }
+            if guard.last_tui_conversation_id == Some(conversation_id) {
+                guard.last_tui_conversation_id = None;
             }
             if let Some(db) = &guard.db {
                 let _ = db.delete_conversation(conversation_id);
@@ -1663,6 +1686,13 @@ fn start_prompt_in_daemon(
                 c.viewed_conversation_id = Some(conv_id);
             }
         }
+        if guard
+            .clients
+            .iter()
+            .any(|c| c.kind == Some(ClientKind::Tui) && c.viewed_conversation_id == Some(conv_id))
+        {
+            guard.last_tui_conversation_id = Some(conv_id);
+        }
 
         let (abort_tx, abort_rx) = oneshot::channel();
         guard.active_streams.insert(
@@ -1746,6 +1776,13 @@ fn regenerate_in_daemon(
             if c.id == sender_client_id || c.viewed_conversation_id.is_none() {
                 c.viewed_conversation_id = Some(conv_id);
             }
+        }
+        if guard
+            .clients
+            .iter()
+            .any(|c| c.kind == Some(ClientKind::Tui) && c.viewed_conversation_id == Some(conv_id))
+        {
+            guard.last_tui_conversation_id = Some(conv_id);
         }
 
         let (abort_tx, abort_rx) = oneshot::channel();
@@ -2882,14 +2919,42 @@ mod tests {
             id: 1,
             tx: tx_a,
             viewed_conversation_id: None,
+            kind: None,
         });
         assert!(quit_allowed(&core, 1), "sole idle client may stop the daemon");
         core.clients.push(ClientSlot {
             id: 2,
             tx: tx_b,
             viewed_conversation_id: None,
+            kind: None,
         });
         assert!(!quit_allowed(&core, 2), "another client is still using the daemon");
+    }
+
+    #[test]
+    fn tui_relaunch_restores_last_selected_conversation() {
+        let mut core = DaemonCore::new(AppConfig::default(), TuiConfig::default(), None);
+        let last_conversation_id = 42;
+        core.last_tui_conversation_id = Some(last_conversation_id);
+        let (tx, _rx) = mpsc::unbounded_channel();
+        core.clients.push(ClientSlot {
+            id: 1,
+            tx,
+            viewed_conversation_id: None,
+            kind: None,
+        });
+
+        assert_eq!(
+            core.restore_client_view(1, ClientKind::Tui),
+            Some(last_conversation_id)
+        );
+        assert_eq!(
+            core.clients[0].viewed_conversation_id,
+            Some(last_conversation_id)
+        );
+
+        core.set_client_view(1, None);
+        assert_eq!(core.last_tui_conversation_id, None);
     }
 
     #[test]
@@ -2903,11 +2968,13 @@ mod tests {
             id: 1,
             tx: tx_tui,
             viewed_conversation_id: None,
+            kind: Some(ClientKind::Tui),
         });
         core.clients.push(ClientSlot {
             id: 2,
             tx: tx_gui,
             viewed_conversation_id: None,
+            kind: Some(ClientKind::Gui),
         });
 
         let c1 = core

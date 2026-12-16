@@ -1,6 +1,6 @@
 # HyprPilot
 
-A lightweight, cross-platform AI assistant built for **Arch Linux / Hyprland, Ubuntu / Debian, macOS, and Windows** in **Rust + GTK4 / Libadwaita + WebKitGTK 6.0 (Linux) / Edge WebView2 (Windows) + Ratatui TUI**.
+A lightweight, cross-platform AI assistant built for **Arch Linux / Hyprland, Ubuntu 24.04+ / Debian 13+, macOS, and Windows** in **Rust + GTK4 / Libadwaita + WebKitGTK 6.0 (Linux) / Edge WebView2 (Windows) + Ratatui TUI**.
 
 [Product site](https://hyprpilot-telemetry.fly.dev/) · [Documentation portal](https://hyprpilot-telemetry.fly.dev/docs/) · [Latest release](https://github.com/noorulislam770/hyprpilot/releases/latest)
 
@@ -87,15 +87,15 @@ HyprPilot ships as **four binaries** that must sit together in the same director
 
 ### Option A: Prebuilt Packages from GitHub Releases
 
-- **Ubuntu / Debian (`.deb`)**:
+- **Ubuntu 24.04+ / Debian 13+ (`.deb`)**:
   ```bash
-  VERSION=v0.29.0
+  VERSION=v0.29.1
   curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot_${VERSION#v}_amd64.deb"
   sudo apt install "./hyprpilot_${VERSION#v}_amd64.deb"
   ```
 - **Arch Linux (`x86_64`)**:
   ```bash
-  VERSION=v0.29.0   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
+  VERSION=v0.29.1   # or see https://github.com/noorulislam770/hyprpilot/releases/latest
   curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/hyprpilot-${VERSION}-linux-x86_64.tar.gz"
   curl -LO "https://github.com/noorulislam770/hyprpilot/releases/download/${VERSION}/SHA256SUMS.txt"
   sha256sum -c --ignore-missing SHA256SUMS.txt
