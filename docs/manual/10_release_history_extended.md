@@ -1,6 +1,6 @@
-# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.31.0)
+# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.32.0)
 
-This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **44 tagged releases** (**189 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
+This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **45 tagged releases** (**193 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
 
 ## Release Evolution Roadmap
 
@@ -14,6 +14,7 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 
 | Version | Date | Era | Primary Feature Focus | Components Touched | +Add / ~Chg / !Fix |
 | --- | --- | --- | --- | --- | --- |
+| [`v0.32.0`](#v0320) | 2026-12-17 | Release | Star Wars-style interactive Tactical Holotable and engineering telemetry inspect | `src/` | +3 / ~0 / !1 |
 | [`v0.31.0`](#v0310) | 2026-12-17 | Release | Cross-provider tool-call observability for Agent Mode and Web Search. | `src/` | +3 / ~0 / !0 |
 | [`v0.30.0`](#v0300) | 2026-12-16 | Release | Feature and reliability release for local AI workflows, accessible GUI scaling,  | `src/` | +3 / ~0 / !2 |
 | [`v0.29.1`](#v0291) | 2026-12-16 | Release | Patch release for the public documentation portal, agent output safety, and cros | `src/` | +1 / ~0 / !4 |
@@ -62,6 +63,25 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 ---
 
 ## Per-Release Detailed Breakdown
+
+<a id="v0320"></a>
+
+### `v0.32.0` (2026-12-17) — Release
+
+- **Feature Focus**: Star Wars-style interactive Tactical Holotable and engineering telemetry inspector across GTK4 GUI and Ratatui TUI.
+- **Summary**: Star Wars-style interactive Tactical Holotable and engineering telemetry inspector across GTK4 GUI and Ratatui TUI.
+- **Components Touched**: `Core workspace`
+- **Change Counts**: 3 Added, 0 Changed, 1 Fixed/Security
+
+**Added**
+
+- **Interactive Tactical Holotable (`src/ui/holotable.rs`, `src/ui/markdown_gtk.rs`, `src/ui/native_chat.rs`, `src/ui/window.rs`, `assets/style*.css`)**: Replaced the basic execution card with a Cairo vector holographic topology canvas supporting dark obsidian and light blueprint palettes, domain-colored hex emitters (`SYS`, `FS`, `WEB`, `SSH`, `DIFF`), animated cubic Bezier photon packets, sonar radar pulses, node selection and hover callouts, an Engineering Telemetry Inspector Deck (intent, invocation, redacted JSON arguments, bounded output preview, Copy Cmd / Copy Out), and a `Ctrl+T` / `Cmd+T` expandable `960×640` pan/zoom modal.
+- **TUI Tactical HUD & Braille Topology Modal (`src/markdown.rs`, `src/bin/hyprpilot-tui.rs`)**: Upgraded inline TUI traces to an animated `[AI CORE] ══▸ ...` schematic pipeline and added `Modal::HoloGraph` (`:holo` / `Ctrl+T`) with a Ratatui Braille canvas, domain filtering (`f`), node stepping (`←`/`→`), scrollable telemetry inspector, and command/output copy (`c`/`y`).
+- **Rich Trace Telemetry & Export Hygiene (`src/agent.rs`, `src/daemon.rs`, `src/export.rs`)**: Extended `ToolTraceNode` with backward-compatible fields (`turn`, `domain`, `risk`, `target`, `args_preview` with secret redaction, bounded `output_preview`, `output_bytes`, `truncated`, `started_at_ms`, `duration_ms`), populated across all live daemon lifecycle events, and stripped internal `hyprpilot-trace` fences from Markdown and HTML exports.
+
+**Fixed**
+
+- **GTK4 & TUI Holotable Rendering (`src/ui/holotable.rs`, `src/bin/hyprpilot-tui.rs`)**: Eliminated GTK4 font tofu in node status icons via pure-Cairo vector symbols, prevented blank completed Holotable cards via strong draw-func state ownership with weak widget references, prevented vertical label collisions and lock-bracket overlaps on stacked turns, and clamped TUI Braille node labels so right-column labels never clip into panel borders.
 
 <a id="v0310"></a>
 

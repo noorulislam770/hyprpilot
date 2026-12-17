@@ -1491,6 +1491,11 @@ fn build_main_window_inner(
                         np.open_find_bar();
                         return gtk4::glib::Propagation::Stop;
                     }
+                    gdk::Key::t | gdk::Key::T => {
+                        vs.set_visible_child_name("native");
+                        np.open_latest_holotable(Some(win.upcast_ref()));
+                        return gtk4::glib::Propagation::Stop;
+                    }
                     gdk::Key::g | gdk::Key::G | gdk::Key::k | gdk::Key::K => {
                         sp.set_show_sidebar(true);
                         vs.set_visible_child_name("native");
@@ -1747,6 +1752,7 @@ fn show_shortcuts_dialog(parent: &adw::ApplicationWindow) -> adw::Window {
         &[
             ("Chat view / Web Portals", "Ctrl + 1 (Alt + 1)  /  Ctrl + 2 (Alt + 2)"),
             ("Toggle preview viewer sheet", "Ctrl + E  /  Ctrl + 3"),
+            ("Open Tactical Holotable", "Ctrl + T"),
             ("Open local file in preview", "Ctrl + O"),
             ("Open Settings", "Ctrl + ,"),
             ("Keyboard shortcuts", "F1  /  Ctrl + ?"),

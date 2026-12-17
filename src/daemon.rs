@@ -2251,6 +2251,11 @@ fn spawn_stream_task(
             let mut combined_tool_results = String::new();
             let mut turn_ran_new_tool = false;
             for call in &calls {
+                let call_started = std::time::Instant::now();
+                let started_at_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0);
                 let mut trace_node = crate::agent::ToolTraceNode {
                     step: next_trace_step,
                     tool: call.tool.chars().take(64).collect(),
@@ -2269,12 +2274,30 @@ fn spawn_stream_task(
                         .take(180)
                         .collect(),
                     status: "preparing".to_string(),
+                    turn: step_idx + 1,
+                    domain: crate::agent::classify_tool_domain(&call.tool, &call.args).to_string(),
+                    risk: String::new(),
+                    target: crate::agent::extract_tool_target(&call.tool, &call.args),
+                    args_preview: crate::agent::format_args_preview(&call.args),
+                    output_preview: String::new(),
+                    output_bytes: 0,
+                    truncated: false,
+                    started_at_ms,
+                    duration_ms: None,
                 };
                 next_trace_step += 1;
                 publish_tool_trace(&st, conv_id, &trace_node);
                 let sig = format!("{}::{}", call.tool, call.args);
                 if seen_tool_signatures.contains(&sig) {
                     trace_node.status = "skipped".to_string();
+                    trace_node.risk = "auto".to_string();
+                    trace_node.duration_ms = Some(call_started.elapsed().as_millis() as u64);
+                    let skip_msg = "Duplicate invocation skipped — reusing prior output.";
+                    let (prev, bytes, trunc) =
+                        crate::agent::truncate_trace_output_preview(skip_msg);
+                    trace_node.output_preview = prev;
+                    trace_node.output_bytes = bytes;
+                    trace_node.truncated = trunc;
                     publish_tool_trace(&st, conv_id, &trace_node);
                     combined_tool_results.push_str(&format!(
                         "<tool_result tool=\"{}\" status=\"skipped\">\nYou already executed this exact tool call above. Use the previous output to give the user a complete final answer now.\n</tool_result>\n",
@@ -2290,10 +2313,22 @@ fn spawn_stream_task(
                     agent_mode,
                     web_search_enabled,
                 );
+                trace_node.risk = match &risk {
+                    crate::agent::CommandRisk::Blocked(_) => "blocked",
+                    crate::agent::CommandRisk::NeedsApproval(_) => "approval",
+                    crate::agent::CommandRisk::AutoAllow => "auto",
+                }
+                .to_string();
 
                 let outcome_str = match risk {
                     crate::agent::CommandRisk::Blocked(reason) => {
                         trace_node.status = "blocked".to_string();
+                        trace_node.duration_ms = Some(call_started.elapsed().as_millis() as u64);
+                        let (prev, bytes, trunc) =
+                            crate::agent::truncate_trace_output_preview(&reason);
+                        trace_node.output_preview = prev;
+                        trace_node.output_bytes = bytes;
+                        trace_node.truncated = trunc;
                         publish_tool_trace(&st, conv_id, &trace_node);
                         let card = crate::agent::format_tool_card_markdown(call, "blocked", &reason);
                         emit_delta(&st, &card);
@@ -2372,6 +2407,13 @@ fn spawn_stream_task(
 
                         if stopped_early {
                             trace_node.status = "stopped".to_string();
+                            trace_node.duration_ms =
+                                Some(call_started.elapsed().as_millis() as u64);
+                            let (prev, bytes, trunc) =
+                                crate::agent::truncate_trace_output_preview("Stopped by user.");
+                            trace_node.output_preview = prev;
+                            trace_node.output_bytes = bytes;
+                            trace_node.truncated = trunc;
                             publish_tool_trace(&st, conv_id, &trace_node);
                             break;
                         }
@@ -2392,6 +2434,13 @@ fn spawn_stream_task(
                             } else {
                                 "rejected".to_string()
                             };
+                            trace_node.duration_ms =
+                                Some(call_started.elapsed().as_millis() as u64);
+                            let (prev, bytes, trunc) =
+                                crate::agent::truncate_trace_output_preview(&reason);
+                            trace_node.output_preview = prev;
+                            trace_node.output_bytes = bytes;
+                            trace_node.truncated = trunc;
                             publish_tool_trace(&st, conv_id, &trace_node);
                             let card = crate::agent::format_tool_card_markdown(
                                 call,
@@ -2427,6 +2476,18 @@ fn spawn_stream_task(
                             } else {
                                 status_tag.to_string()
                             };
+                            trace_node.duration_ms =
+                                Some(call_started.elapsed().as_millis() as u64);
+                            let trace_out = if stopped_early && raw_out.is_empty() {
+                                "Stopped by user."
+                            } else {
+                                raw_out.as_str()
+                            };
+                            let (prev, bytes, trunc) =
+                                crate::agent::truncate_trace_output_preview(trace_out);
+                            trace_node.output_preview = prev;
+                            trace_node.output_bytes = bytes;
+                            trace_node.truncated = trunc;
                             publish_tool_trace(&st, conv_id, &trace_node);
                             if !stopped_early {
                                 if status_tag == "ok" {
@@ -2472,6 +2533,17 @@ fn spawn_stream_task(
                         } else {
                             status_tag.to_string()
                         };
+                        trace_node.duration_ms = Some(call_started.elapsed().as_millis() as u64);
+                        let trace_out = if stopped_early && raw_out.is_empty() {
+                            "Stopped by user."
+                        } else {
+                            raw_out.as_str()
+                        };
+                        let (prev, bytes, trunc) =
+                            crate::agent::truncate_trace_output_preview(trace_out);
+                        trace_node.output_preview = prev;
+                        trace_node.output_bytes = bytes;
+                        trace_node.truncated = trunc;
                         publish_tool_trace(&st, conv_id, &trace_node);
                         if !stopped_early {
                             if status_tag == "ok" {
@@ -3240,6 +3312,7 @@ mod tests {
             summary: "ls".into(),
             purpose: "Inspect the current directory".into(),
             status: "ok".into(),
+            ..Default::default()
         }])
         .unwrap();
         let out = history_for_model(vec![
@@ -3459,6 +3532,7 @@ mod tests {
             summary: "HyprPilot release".into(),
             purpose: "Find the latest release".into(),
             status: "running".into(),
+            ..Default::default()
         };
         core.update_tool_trace(c1, node.clone());
         node.status = "ok".into();

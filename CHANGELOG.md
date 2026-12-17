@@ -8,6 +8,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-17
+
+Star Wars-style interactive Tactical Holotable and engineering telemetry inspector across GTK4 GUI and Ratatui TUI.
+
+### Added
+- **Interactive Tactical Holotable (`src/ui/holotable.rs`, `src/ui/markdown_gtk.rs`, `src/ui/native_chat.rs`, `src/ui/window.rs`, `assets/style*.css`)**: Replaced the basic execution card with a Cairo vector holographic topology canvas supporting dark obsidian and light blueprint palettes, domain-colored hex emitters (`SYS`, `FS`, `WEB`, `SSH`, `DIFF`), animated cubic Bezier photon packets, sonar radar pulses, node selection and hover callouts, an Engineering Telemetry Inspector Deck (intent, invocation, redacted JSON arguments, bounded output preview, Copy Cmd / Copy Out), and a `Ctrl+T` / `Cmd+T` expandable `960×640` pan/zoom modal.
+- **TUI Tactical HUD & Braille Topology Modal (`src/markdown.rs`, `src/bin/hyprpilot-tui.rs`)**: Upgraded inline TUI traces to an animated `[AI CORE] ══▸ ...` schematic pipeline and added `Modal::HoloGraph` (`:holo` / `Ctrl+T`) with a Ratatui Braille canvas, domain filtering (`f`), node stepping (`←`/`→`), scrollable telemetry inspector, and command/output copy (`c`/`y`).
+- **Rich Trace Telemetry & Export Hygiene (`src/agent.rs`, `src/daemon.rs`, `src/export.rs`)**: Extended `ToolTraceNode` with backward-compatible fields (`turn`, `domain`, `risk`, `target`, `args_preview` with secret redaction, bounded `output_preview`, `output_bytes`, `truncated`, `started_at_ms`, `duration_ms`), populated across all live daemon lifecycle events, and stripped internal `hyprpilot-trace` fences from Markdown and HTML exports.
+
+### Fixed
+- **GTK4 & TUI Holotable Rendering (`src/ui/holotable.rs`, `src/bin/hyprpilot-tui.rs`)**: Eliminated GTK4 font tofu in node status icons via pure-Cairo vector symbols, prevented blank completed Holotable cards via strong draw-func state ownership with weak widget references, prevented vertical label collisions and lock-bracket overlaps on stacked turns, and clamped TUI Braille node labels so right-column labels never clip into panel borders.
+
 ## [0.31.0] - 2026-12-17
 
 Cross-provider tool-call observability for Agent Mode and Web Search.

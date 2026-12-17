@@ -504,7 +504,30 @@ pub fn render_markdown_widgets_with_preview(
     on_expand: Option<PreviewCallback>,
     live_artifacts: bool,
 ) {
-    for block in parse_markdown_blocks(content) {
+    render_markdown_widgets_opts(container, content, on_expand, live_artifacts, false);
+}
+
+/// Renders Markdown into GTK widgets, optionally suppressing redundant per-tool accordions when
+/// the interactive Tactical Holotable already represents those tool calls.
+pub fn render_markdown_widgets_opts(
+    container: &gtk4::Box,
+    content: &str,
+    on_expand: Option<PreviewCallback>,
+    live_artifacts: bool,
+    suppress_tool_cards: bool,
+) {
+    let blocks = parse_markdown_blocks(content);
+    let mut trace_blocks = Vec::new();
+    let mut body_blocks = Vec::new();
+    for block in blocks {
+        if matches!(block, MdBlock::ToolTraceGraph { .. }) {
+            trace_blocks.push(block);
+        } else {
+            body_blocks.push(block);
+        }
+    }
+    let hide_tool_cards = suppress_tool_cards || !trace_blocks.is_empty();
+    for block in trace_blocks.into_iter().chain(body_blocks) {
         match block {
             MdBlock::Heading { level, pango } => {
                 let lbl = gtk4::Label::new(None);
@@ -586,16 +609,18 @@ pub fn render_markdown_widgets_with_preview(
                 lang,
                 output,
             } => {
-                container.append(&build_tool_card(
-                    status,
-                    &verb,
-                    &summary,
-                    &lang,
-                    output.as_deref(),
-                ));
+                if !hide_tool_cards {
+                    container.append(&build_tool_card(
+                        status,
+                        &verb,
+                        &summary,
+                        &lang,
+                        output.as_deref(),
+                    ));
+                }
             }
             MdBlock::ToolTraceGraph { nodes } => {
-                container.append(&build_tool_trace_graph(&nodes));
+                container.append(&crate::ui::holotable::build_holotable_card(&nodes));
             }
             MdBlock::Table { headers, rows } => {
                 container.append(&build_table_card(&headers, &rows));
@@ -862,125 +887,7 @@ fn build_tool_card(
     card
 }
 
-fn build_tool_trace_graph(nodes: &[crate::agent::ToolTraceNode]) -> gtk4::Box {
-    let graph = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-    graph.add_css_class("hypr-trace-graph");
-    graph.set_overflow(gtk4::Overflow::Hidden);
-
-    let latest = nodes.last();
-    let active = latest.is_some_and(|node| {
-        matches!(
-            node.status.as_str(),
-            "preparing" | "running" | "awaiting_approval" | "awaiting_password"
-        )
-    });
-    let heading = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    heading.add_css_class("hypr-trace-heading");
-    let glyph = gtk4::Label::new(Some("✦"));
-    glyph.add_css_class("hypr-trace-glyph");
-    let title = gtk4::Label::new(Some(&format!(
-        "EXECUTION GRAPH  ·  {} STEP{}",
-        nodes.len(),
-        if nodes.len() == 1 { "" } else { "S" }
-    )));
-    title.add_css_class("hypr-trace-title");
-    title.set_hexpand(true);
-    title.set_xalign(0.0);
-    let state_text = if active { "LIVE" } else { "COMPLETE" };
-    let state = gtk4::Label::new(Some(state_text));
-    state.add_css_class("hypr-trace-state");
-    if active {
-        state.add_css_class("hypr-trace-live");
-    }
-
-    let toggle = gtk4::ToggleButton::with_label("Inspect");
-    toggle.add_css_class("flat");
-    toggle.add_css_class("hypr-trace-toggle");
-    toggle.set_tooltip_text(Some("Expand the execution path and decision cues"));
-    heading.append(&glyph);
-    heading.append(&title);
-    heading.append(&state);
-    heading.append(&toggle);
-
-    let subtitle_text = latest
-        .map(|node| format!("{} · {}", node.tool, node.purpose))
-        .unwrap_or_default();
-    let subtitle = gtk4::Label::new(Some(&subtitle_text));
-    subtitle.add_css_class("hypr-trace-subtitle");
-    subtitle.set_xalign(0.0);
-    subtitle.set_wrap(true);
-    subtitle.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
-    subtitle.set_margin_start(30);
-    subtitle.set_margin_end(12);
-    subtitle.set_margin_bottom(8);
-
-    let body = gtk4::Box::new(gtk4::Orientation::Vertical, 7);
-    body.add_css_class("hypr-trace-body");
-    for (index, node) in nodes.iter().enumerate() {
-        let step = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
-        step.add_css_class("hypr-trace-step");
-        let marker = gtk4::Label::new(Some(&format!("{:02}", node.step)));
-        marker.add_css_class("hypr-trace-marker");
-        marker.set_valign(gtk4::Align::Start);
-        let content = gtk4::Box::new(gtk4::Orientation::Vertical, 3);
-        content.set_hexpand(true);
-        let top = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        let tool = gtk4::Label::new(Some(&node.tool));
-        tool.add_css_class("hypr-trace-tool");
-        tool.set_xalign(0.0);
-        let status = gtk4::Label::new(Some(&node.status.replace('_', " ").to_ascii_uppercase()));
-        status.add_css_class("hypr-trace-status");
-        status.add_css_class(match node.status.as_str() {
-            "ok" => "hypr-trace-ok",
-            "blocked" | "rejected" | "timed_out" | "timeout" => "hypr-trace-warn",
-            "error" | "failed" | "stopped" | "cancelled" => "hypr-trace-failed",
-            _ => "hypr-trace-active",
-        });
-        top.append(&tool);
-        top.append(&status);
-        let summary = gtk4::Label::new(Some(&node.summary));
-        summary.add_css_class("hypr-trace-summary");
-        summary.set_xalign(0.0);
-        summary.set_wrap(true);
-        summary.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
-        let purpose = gtk4::Label::new(Some(&format!("PURPOSE  {}", node.purpose)));
-        purpose.add_css_class("hypr-trace-purpose");
-        purpose.set_xalign(0.0);
-        purpose.set_wrap(true);
-        purpose.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
-        content.append(&top);
-        content.append(&summary);
-        content.append(&purpose);
-        step.append(&marker);
-        step.append(&content);
-        body.append(&step);
-        if index + 1 < nodes.len() {
-            let connector = gtk4::Label::new(Some("│"));
-            connector.add_css_class("hypr-trace-connector");
-            connector.set_halign(gtk4::Align::Start);
-            connector.set_margin_start(8);
-            body.append(&connector);
-        }
-    }
-
-    let revealer = gtk4::Revealer::new();
-    revealer.set_transition_type(gtk4::RevealerTransitionType::SlideDown);
-    revealer.set_transition_duration(160);
-    revealer.set_reveal_child(false);
-    revealer.set_child(Some(&body));
-    let revealer_ref = revealer.clone();
-    toggle.connect_toggled(move |button| {
-        revealer_ref.set_reveal_child(button.is_active());
-        button.set_label(if button.is_active() { "Collapse" } else { "Inspect" });
-    });
-
-    graph.append(&heading);
-    graph.append(&subtitle);
-    graph.append(&revealer);
-    graph
-}
-
-fn render_diff_pango(diff: &str) -> String {
+pub(crate) fn render_diff_pango(diff: &str) -> String {
     let dark = !gtk4::is_initialized() || libadwaita::StyleManager::default().is_dark();
     let (add_fg, add_bg, del_fg, del_bg, hunk_fg) = if dark {
         ("#76D098", "#162A22", "#F5B8B0", "#2E1A1C", "#69BEE1")
@@ -1445,6 +1352,7 @@ mod tests {
             summary: "HyprPilot release".into(),
             purpose: "Find the latest release".into(),
             status: "running".into(),
+            ..Default::default()
         }];
         let json = serde_json::to_string(&nodes).unwrap();
         let blocks = parse_markdown_blocks(&format!("```hyprpilot-trace\n{json}\n```\n"));

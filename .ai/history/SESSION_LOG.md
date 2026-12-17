@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## v0.32.0 — Star Wars Tactical Holotable & Engineering Telemetry Inspector (2026-12-17)
+
+- **GTK4 Tactical Holotable (`src/ui/holotable.rs`, `src/ui/markdown_gtk.rs`, `src/ui/native_chat.rs`, `src/ui/window.rs`, `assets/style*.css`)**: Replaced the basic trace card with a Cairo vector holographic canvas (`SYS`, `FS`, `WEB`, `SSH`, `DIFF` hex emitters, animated cubic Bezier photon packets, sonar radar rings, pure-Cairo vector status icons, hover callouts, inline Engineering Telemetry Inspector Deck, and `Ctrl+T`/`Cmd+T` `960×640` pan/zoom modal) with strong draw-func state ownership + weak widget refs.
+- **Ratatui TUI HUD & Braille Topology (`src/markdown.rs`, `src/bin/hyprpilot-tui.rs`)**: Upgraded inline traces to an animated `[AI CORE] ══▸ ...` schematic pipeline and added `Modal::HoloGraph` (`:holo` / `Ctrl+T`) with Braille topology, domain filtering (`f`), node stepping (`←`/`→`), scrollable telemetry inspector, and command/output copy (`c`/`y`).
+- **Telemetry & Exports (`src/agent.rs`, `src/daemon.rs`, `src/export.rs`)**: Extended `ToolTraceNode` with backward-compatible fields (`turn`, `domain`, `risk`, `target`, `args_preview`, `output_preview`, `output_bytes`, `truncated`, `started_at_ms`, `duration_ms`), populated across all daemon lifecycle events, and stripped internal `hyprpilot-trace` fences from Markdown/HTML exports.
+- **Validation & live fixes**: Tested both GUI and TUI end-to-end against an isolated live daemon + mock SSE backend (`GUI_TEST_CAPTURE_OK`, zero `Gtk-WARNING`s; `TUI_TEST_CAPTURE_OK`), fixing stacked-turn vertical spacing (`pad_y = 34.0`), lock-bracket clearance, and TUI Braille right-border label clamping. `cargo test --offline --locked` (99 lib, 21 TUI, 5 integration), `cargo check --offline --locked --no-default-features`, `./scripts/docs.sh check`, `python3 docs/site_gen/gen_site.py --check`, and `hyprpilot --self-test` all pass.
+
 ## v0.31.0 — Cross-Provider Tool Execution Graph (2026-12-17)
 
 - **Agent and Web Search observability (`src/agent.rs`, `src/daemon.rs`)**: Added structured per-call trace nodes and live lifecycle events, including approval/password waits, execution, and terminal outcomes. Purpose labels are user-facing task cues, not hidden reasoning.

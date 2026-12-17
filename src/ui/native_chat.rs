@@ -8,7 +8,8 @@ use std::time::Duration;
 use tokio::runtime::Runtime;
 
 use super::markdown_gtk::{
-    PreviewCallback, copy_button, icon_action_button, render_markdown_widgets_with_preview,
+    PreviewCallback, copy_button, icon_action_button, render_markdown_widgets_opts,
+    render_markdown_widgets_with_preview,
 };
 use crate::ai::ResponseStats;
 use crate::daemon::{
@@ -117,6 +118,9 @@ struct ChatState {
     attach_chips_box: gtk4::FlowBox,
     live_text: String,
     tool_trace: Vec<crate::agent::ToolTraceNode>,
+    live_holotable: Option<crate::ui::holotable::HolotableHandle>,
+    live_holo_slot: Option<gtk4::Box>,
+    live_model: String,
     live_label: Option<gtk4::Label>,
     /// A throttled live Markdown render of the streaming reply is already scheduled.
     live_render_pending: bool,
@@ -970,6 +974,9 @@ impl NativeChatPane {
             attach_chips_box,
             live_text: String::new(),
             tool_trace: Vec::new(),
+            live_holotable: None,
+            live_holo_slot: None,
+            live_model: String::new(),
             live_label: None,
             live_render_pending: false,
             syncing: false,
@@ -1694,6 +1701,37 @@ impl NativeChatPane {
         find_entry.grab_focus();
         find_entry.select_region(0, -1);
         self.run_find_in_thread();
+    }
+
+    pub fn open_latest_holotable(&self, parent: Option<&gtk4::Window>) {
+        let (nodes, model, live) = {
+            let st = self.state.borrow();
+            if !st.tool_trace.is_empty() {
+                (st.tool_trace.clone(), st.live_model.clone(), st.current_streaming)
+            } else {
+                let mut found = None;
+                for msg in st.messages.iter().rev() {
+                    let parsed = crate::agent::parse_tool_trace_blocks(&msg.content);
+                    if !parsed.is_empty() {
+                        found = Some((
+                            parsed,
+                            msg.model.clone().unwrap_or_default(),
+                            false,
+                        ));
+                        break;
+                    }
+                }
+                match found {
+                    Some(v) => v,
+                    None => (Vec::new(), String::new(), false),
+                }
+            }
+        };
+        if nodes.is_empty() {
+            self.show_status_banner("No tool executions in this chat yet to open in Tactical Holotable.");
+            return;
+        }
+        crate::ui::holotable::show_tactical_holotable_modal(parent, &nodes, &model, live);
     }
 
     pub fn close_find_bar(&self) {
@@ -3008,6 +3046,9 @@ impl NativeChatPane {
             st.current_streaming = cv.streaming;
             st.live_text = cv.streaming_reply.clone();
             st.tool_trace = cv.tool_trace.clone();
+            st.live_holotable = None;
+            st.live_holo_slot = None;
+            st.live_model = cv.streaming_model.clone().unwrap_or_default();
             st.live_label = None;
             clear_box(&st.msg_box);
             if cv.conversation_id.is_none() && cv.messages.is_empty() && !cv.streaming {
@@ -3035,15 +3076,19 @@ impl NativeChatPane {
         if cv.streaming {
             let model_name = cv.streaming_model.as_deref().unwrap_or("...");
             let live_lbl = self.append_streaming_placeholder("HyprPilot", model_name);
-            let has_partial = !cv.streaming_reply.is_empty();
+            let has_partial = !cv.streaming_reply.is_empty() || !cv.tool_trace.is_empty();
             {
                 let mut st = self.state.borrow_mut();
                 st.live_label = Some(live_lbl);
+                st.live_model = model_name.to_string();
                 st.send_btn.set_visible(false);
                 st.stop_btn.set_visible(true);
                 st.status_lbl
                     .set_text(&format!("Streaming ({model_name})..."));
                 st.status_lbl.set_visible(true);
+            }
+            if !cv.tool_trace.is_empty() {
+                self.sync_live_holotable();
             }
             if has_partial {
                 self.render_live_now();
@@ -3154,6 +3199,9 @@ impl NativeChatPane {
                         st.current_streaming = true;
                         st.live_text.clear();
                         st.tool_trace.clear();
+                        st.live_holotable = None;
+                        st.live_holo_slot = None;
+                        st.live_model = model.clone();
                         st.content_stack.set_visible_child_name("thread");
                         if regenerate {
                             if st.messages.last().is_some_and(|m| m.role == "assistant") {
@@ -3228,7 +3276,7 @@ impl NativeChatPane {
                     }
                 };
                 if updated {
-                    self.schedule_live_render();
+                    self.sync_live_holotable();
                 }
             }
             DaemonEvent::StreamFinished {
@@ -3248,6 +3296,8 @@ impl NativeChatPane {
                         st.current_streaming = false;
                         st.live_text.clear();
                         st.tool_trace.clear();
+                        st.live_holotable = None;
+                        st.live_holo_slot = None;
                         (true, st.live_label.take(), completed_trace)
                     } else {
                         (false, None, Vec::new())
@@ -3344,6 +3394,10 @@ impl NativeChatPane {
         card.add_css_class("hypr-reply-streaming");
         card.append(&Self::assistant_header(Some(model)));
 
+        // Persistent live Tactical Holotable mount (never torn down by text delta updates)
+        let holo_slot = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        holo_slot.set_visible(false);
+
         // DeepSeek-style animated "Thinking" indicator until the first token arrives.
         let thinking = gtk4::Box::new(gtk4::Orientation::Horizontal, 3);
         thinking.add_css_class("hypr-thinking");
@@ -3364,11 +3418,47 @@ impl NativeChatPane {
         live_md.add_css_class("hypr-reply-body");
         live_md.set_visible(false);
 
+        card.append(&holo_slot);
         card.append(&thinking);
         card.append(&anchor);
         card.append(&live_md);
+        self.state.borrow_mut().live_holo_slot = Some(holo_slot);
         self.state.borrow().msg_box.append(&card);
         anchor
+    }
+
+    fn sync_live_holotable(&self) {
+        let (trace, model, slot, existing, anchor) = {
+            let st = self.state.borrow();
+            (
+                st.tool_trace.clone(),
+                st.live_model.clone(),
+                st.live_holo_slot.clone(),
+                st.live_holotable.clone(),
+                st.live_label.clone(),
+            )
+        };
+        if trace.is_empty() {
+            return;
+        }
+        let Some(slot) = slot else { return };
+        if let Some(handle) = existing {
+            handle.update(&trace, Some(&model), true);
+        } else {
+            clear_box(&slot);
+            let handle = crate::ui::holotable::build_live_holotable_card(&trace, &model);
+            slot.append(&handle.root);
+            slot.set_visible(true);
+            self.state.borrow_mut().live_holotable = Some(handle);
+        }
+        if let Some(a) = anchor {
+            if let Some(thinking) = a.prev_sibling() {
+                if thinking.is_visible() {
+                    thinking.set_visible(false);
+                }
+            }
+        }
+        self.scroll_to_bottom_if_following();
     }
 
     /// Schedules a throttled live Markdown render of the streaming reply.
@@ -3389,18 +3479,18 @@ impl NativeChatPane {
     }
 
     fn render_live_now(&self) {
-        let (anchor, text, trace) = {
+        let (anchor, text, has_trace) = {
             let mut st = self.state.borrow_mut();
             st.live_render_pending = false;
             (
                 st.live_label.clone(),
                 st.live_text.clone(),
-                st.tool_trace.clone(),
+                !st.tool_trace.is_empty(),
             )
         };
         let Some(anchor) = anchor else { return };
         if let Some(thinking) = anchor.prev_sibling() {
-            if thinking.is_visible() && (!text.is_empty() || !trace.is_empty()) {
+            if thinking.is_visible() && (!text.is_empty() || has_trace) {
                 thinking.set_visible(false);
             }
         }
@@ -3414,17 +3504,15 @@ impl NativeChatPane {
             live_md.remove(&child);
         }
         // Artifacts stay as plain code cards until the reply is complete.
-        let display_text = crate::agent::format_tool_trace_block(&trace)
-            .map(|block| format!("{text}{block}"))
-            .unwrap_or_else(|| text.clone());
-        render_markdown_widgets_with_preview(&live_md, &display_text, None, false);
+        // Live Holotable owns tool execution visualization in `live_holo_slot` above `live_md`.
+        render_markdown_widgets_opts(&live_md, &text, None, false, has_trace);
         if !text.is_empty() {
             let cursor = gtk4::Label::new(Some("▍"));
             cursor.add_css_class("hypr-stream-cursor");
             cursor.set_halign(gtk4::Align::Start);
             live_md.append(&cursor);
         }
-        live_md.set_visible(!display_text.is_empty());
+        live_md.set_visible(!text.is_empty());
         self.scroll_to_bottom_if_following();
     }
 
@@ -3669,11 +3757,20 @@ impl NativeChatPane {
     pub fn scroll_to_bottom_if_following(&self) {
         let scrolled = self.state.borrow().scrolled.clone();
         let adj = scrolled.vadjustment();
-        let near_bottom = adj.value() + adj.page_size() >= adj.upper() - 48.0;
+        let prev_upper = adj.upper();
+        let near_bottom = adj.value() + adj.page_size() >= prev_upper - 48.0;
         if near_bottom {
+            let sc_idle = scrolled.clone();
             gtk4::glib::idle_add_local_once(move || {
+                let adj = sc_idle.vadjustment();
+                adj.set_value((adj.upper() - adj.page_size()).max(0.0));
+            });
+            // Re-snap after GTK's layout pass when newly-revealed Holotable / tool cards grow `upper`.
+            gtk4::glib::timeout_add_local_once(Duration::from_millis(45), move || {
                 let adj = scrolled.vadjustment();
-                adj.set_value(adj.upper() - adj.page_size());
+                if adj.value() + adj.page_size() >= prev_upper - 48.0 {
+                    adj.set_value((adj.upper() - adj.page_size()).max(0.0));
+                }
             });
         }
     }
@@ -3684,9 +3781,68 @@ impl NativeChatPane {
             .content_stack
             .set_visible_child_name("thread");
         self.append_rendered_message("user", "how to find dir", None, None, false, Some(0));
+        let demo_trace = crate::agent::format_tool_trace_block(&[
+            crate::agent::ToolTraceNode {
+                step: 1,
+                tool: "run_shell".into(),
+                summary: "wg show".into(),
+                purpose: "Inspect active WireGuard tunnel".into(),
+                status: "ok".into(),
+                turn: 1,
+                domain: "sys".into(),
+                risk: "auto".into(),
+                target: "localhost".into(),
+                duration_ms: Some(48),
+                output_preview: "interface: wg0".into(),
+                output_bytes: 14,
+                ..Default::default()
+            },
+            crate::agent::ToolTraceNode {
+                step: 2,
+                tool: "web_search".into(),
+                summary: "Hyprland latest release".into(),
+                purpose: "Check latest release notes".into(),
+                status: "ok".into(),
+                turn: 1,
+                domain: "web".into(),
+                risk: "auto".into(),
+                target: "duckduckgo".into(),
+                duration_ms: Some(412),
+                ..Default::default()
+            },
+            crate::agent::ToolTraceNode {
+                step: 3,
+                tool: "ssh_run".into(),
+                summary: "SSH ops@node01: uname -a".into(),
+                purpose: "Verify remote kernel".into(),
+                status: "ok".into(),
+                turn: 2,
+                domain: "ssh".into(),
+                risk: "auto".into(),
+                target: "ops@node01".into(),
+                duration_ms: Some(320),
+                ..Default::default()
+            },
+            crate::agent::ToolTraceNode {
+                step: 4,
+                tool: "analyze_dir".into(),
+                summary: "Analyze directory ~/Downloads".into(),
+                purpose: "Summarize directory footprint".into(),
+                status: "ok".into(),
+                turn: 3,
+                domain: "fs".into(),
+                risk: "auto".into(),
+                target: "~/Downloads".into(),
+                duration_ms: Some(95),
+                ..Default::default()
+            },
+        ])
+        .unwrap_or_default();
         self.append_rendered_message(
             "assistant",
-            "# Directory Search\n\nUse **find** with `type <d>`:\n\n| Flag | Meaning |\n| --- | --- |\n| -type d | Directories |\n\n```bash\nfind . -type d -name foo\n```",
+            &format!(
+                "# Directory Search\n\nUse **find** with `type <d>`:\n\n| Flag | Meaning |\n| --- | --- |\n| -type d | Directories |\n\n```bash\nfind . -type d -name foo\n```{demo_trace}"
+            ),
             Some("test-model"),
             None,
             true,

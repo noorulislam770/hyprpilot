@@ -1,6 +1,7 @@
 //! GTK4 / Libadwaita desktop GUI visual engine: chat surface, Markdown widgets with inline
 //! artifacts, the in-chat preview viewer, bundled icons, and WebKit portals.
 
+pub mod holotable;
 pub mod icons;
 pub mod markdown_gtk;
 pub mod native_chat;

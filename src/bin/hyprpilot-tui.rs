@@ -12,7 +12,9 @@ use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
+use ratatui::symbols::Marker;
 use ratatui::text::{Line, Span};
+use ratatui::widgets::canvas::{Canvas, Circle as CanvasCircle, Line as CanvasLine, Points};
 use ratatui::widgets::{
     Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Scrollbar,
     ScrollbarOrientation, ScrollbarState, Wrap,
@@ -275,6 +277,7 @@ use hyprpilot::daemon::{
 };
 use hyprpilot::markdown::{
     render_markdown_ansi, render_markdown_lines, render_markdown_lines_cached_with_options,
+    render_markdown_lines_with_trace_anim,
 };
 use hyprpilot::preview::{
     PreviewKind, detect_preview_kind, expand_user_path, extract_pdf_text,
@@ -686,6 +689,13 @@ enum Modal {
         req: hyprpilot::agent::AgentPromptRequest,
         input: String,
         reveal: bool,
+    },
+    HoloGraph {
+        selected: usize,
+        domain_filter: usize,
+        output_scroll: u16,
+        snapshot_nodes: Vec<hyprpilot::agent::ToolTraceNode>,
+        model: String,
     },
 }
 
@@ -2499,6 +2509,7 @@ impl TuiClient {
                 KeyCode::Char('g') => self.open_history_modal(),
                 KeyCode::Char('o') => self.open_markdown_picker(),
                 KeyCode::Char('e') => self.toggle_artifact_preview(),
+                KeyCode::Char('t') => self.open_holo_modal(),
                 KeyCode::Char('R') => self.regenerate_last(),
                 KeyCode::Char('r') => self.send_cmd(DaemonCmd::FetchModels),
                 KeyCode::Char('n') => {
@@ -3034,9 +3045,9 @@ impl TuiClient {
             && (!self.snap.streaming_reply.is_empty() || !self.snap.tool_trace.is_empty())
         {
             let live_content = hyprpilot::agent::format_tool_trace_block(&self.snap.tool_trace)
-                .map(|block| format!("{}{block}", self.snap.streaming_reply))
+                .map(|block| format!("{block}\n{}", self.snap.streaming_reply))
                 .unwrap_or_else(|| self.snap.streaming_reply.clone());
-            render_styled_message(
+            render_styled_message_with_anim(
                 &mut lines,
                 "assistant",
                 &live_content,
@@ -3045,6 +3056,7 @@ impl TuiClient {
                 w,
                 None,
                 self.compact_tool_outputs,
+                (!self.snap.tool_trace.is_empty()).then_some(self.tick),
             );
         }
         for (row, line) in lines.iter().enumerate() {
@@ -3527,6 +3539,7 @@ impl TuiClient {
                      - `Ctrl+M` — Switch model\n\
                      - `Ctrl+G` — Search chat history\n\
                      - `Ctrl+E` — Toggle artifact preview pane\n\
+                     - `:holo` / `Ctrl+T` — Open interactive Tactical Holotable\n\
                      - `:trace` — Expand or compact tool calls and decision cues\n\
                      - `:update` — Check for & install HyprPilot updates\n\
                      - `:bug <title>` / `:bugs track <N>` — Report & track GitHub bugs\n\
@@ -3741,6 +3754,9 @@ impl TuiClient {
                 self.force_panes = Some(!self.force_panes.unwrap_or(false));
                 self.chat_zoomed = false;
             }
+            "holo" | "graph" | "holotable" => {
+                self.open_holo_modal();
+            }
             "trace" => {
                 self.compact_tool_outputs = !self.compact_tool_outputs;
                 self.local_notice = Some(if self.compact_tool_outputs {
@@ -3951,7 +3967,167 @@ impl TuiClient {
         };
     }
 
+    fn open_holo_modal(&mut self) {
+        let (nodes, model) = if self.snap.streaming && !self.snap.tool_trace.is_empty() {
+            (self.snap.tool_trace.clone(), self.snap.model.clone())
+        } else {
+            let mut found = None;
+            for msg in self.snap.messages.iter().rev() {
+                let parsed = hyprpilot::agent::parse_tool_trace_blocks(&msg.content);
+                if !parsed.is_empty() {
+                    found = Some((
+                        parsed,
+                        msg.model
+                            .clone()
+                            .unwrap_or_else(|| self.snap.model.clone()),
+                    ));
+                    break;
+                }
+            }
+            match found {
+                Some(pair) => pair,
+                None => {
+                    self.local_notice = Some(
+                        "No tool executions in this chat yet — run an Agent or Web Search prompt first"
+                            .into(),
+                    );
+                    return;
+                }
+            }
+        };
+        let initial_selected = nodes.len();
+        self.modal = Modal::HoloGraph {
+            selected: initial_selected,
+            domain_filter: 0,
+            output_scroll: 0,
+            snapshot_nodes: nodes,
+            model,
+        };
+    }
+
     fn handle_modal_key(&mut self, code: KeyCode) {
+        if matches!(self.modal, Modal::HoloGraph { .. }) {
+            const FILTERS: [Option<&str>; 6] = [
+                None,
+                Some("sys"),
+                Some("ssh"),
+                Some("web"),
+                Some("fs"),
+                Some("diff"),
+            ];
+            let live_active = self.snap.streaming && !self.snap.tool_trace.is_empty();
+            let (cur_selected, cur_filter, total_filtered, cmd_to_copy, out_to_copy) = {
+                let Modal::HoloGraph {
+                    selected,
+                    domain_filter,
+                    snapshot_nodes,
+                    ..
+                } = &self.modal
+                else {
+                    unreachable!();
+                };
+                let source = if live_active {
+                    &self.snap.tool_trace
+                } else {
+                    snapshot_nodes
+                };
+                let filt = FILTERS[*domain_filter % FILTERS.len()];
+                let visible: Vec<&hyprpilot::agent::ToolTraceNode> = source
+                    .iter()
+                    .filter(|n| {
+                        filt.is_none_or(|f| {
+                            hyprpilot::agent::effective_domain(n).eq_ignore_ascii_case(f)
+                        })
+                    })
+                    .collect();
+                let sel_node = selected
+                    .checked_sub(1)
+                    .and_then(|idx| visible.get(idx).copied());
+                let cmd = sel_node.map(|n| n.summary.clone());
+                let out = sel_node.map(|n| {
+                    if n.output_preview.trim().is_empty() {
+                        n.summary.clone()
+                    } else {
+                        n.output_preview.clone()
+                    }
+                });
+                (*selected, *domain_filter, visible.len(), cmd, out)
+            };
+
+            let mut copy_action: Option<(String, &'static str)> = None;
+            if let Modal::HoloGraph {
+                selected,
+                domain_filter,
+                output_scroll,
+                ..
+            } = &mut self.modal
+            {
+                let max_idx = total_filtered;
+                match code {
+                    KeyCode::Esc | KeyCode::Char('q') => {
+                        self.modal = Modal::None;
+                        return;
+                    }
+                    KeyCode::Left | KeyCode::Char('h') | KeyCode::Char('k') => {
+                        *selected = if cur_selected == 0 {
+                            max_idx
+                        } else {
+                            cur_selected - 1
+                        };
+                        *output_scroll = 0;
+                    }
+                    KeyCode::Right | KeyCode::Char('l') | KeyCode::Char('j') | KeyCode::Tab => {
+                        *selected = if cur_selected >= max_idx {
+                            0
+                        } else {
+                            cur_selected + 1
+                        };
+                        *output_scroll = 0;
+                    }
+                    KeyCode::Home | KeyCode::Char('0') => {
+                        *selected = 0;
+                        *output_scroll = 0;
+                    }
+                    KeyCode::End => {
+                        *selected = max_idx;
+                        *output_scroll = 0;
+                    }
+                    KeyCode::Up | KeyCode::Char('K') => {
+                        *output_scroll = output_scroll.saturating_sub(2);
+                    }
+                    KeyCode::Down | KeyCode::Char('J') => {
+                        *output_scroll = (*output_scroll + 2).min(self.modal_max_scroll);
+                    }
+                    KeyCode::PageUp => {
+                        *output_scroll = output_scroll.saturating_sub(10);
+                    }
+                    KeyCode::PageDown => {
+                        *output_scroll = (*output_scroll + 10).min(self.modal_max_scroll);
+                    }
+                    KeyCode::Char('f') => {
+                        *domain_filter = (cur_filter + 1) % FILTERS.len();
+                        *selected = (*selected).min(max_idx);
+                        *output_scroll = 0;
+                    }
+                    KeyCode::Char('c') => {
+                        if let Some(cmd) = cmd_to_copy {
+                            copy_action = Some((cmd, "Copied command to clipboard"));
+                        }
+                    }
+                    KeyCode::Char('y') => {
+                        if let Some(out) = out_to_copy {
+                            copy_action = Some((out, "Copied telemetry output to clipboard"));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if let Some((txt, msg)) = copy_action {
+                self.copy_text_to_clipboard(&txt, msg);
+            }
+            return;
+        }
+
         if let Modal::ModelSpecs { scroll } = &mut self.modal {
             let max_s = self.modal_max_scroll;
             match code {
@@ -4898,7 +5074,8 @@ impl TuiClient {
             | Modal::EditPicker { .. }
             | Modal::Update { .. }
             | Modal::ApiKeys { .. }
-            | Modal::AgentPrompt { .. } => {}
+            | Modal::AgentPrompt { .. }
+            | Modal::HoloGraph { .. } => {}
         }
     }
 
@@ -4911,7 +5088,8 @@ impl TuiClient {
             | Modal::ModelSpecs { .. }
             | Modal::CopyLines { .. }
             | Modal::Update { .. }
-            | Modal::AgentPrompt { .. } => 0,
+            | Modal::AgentPrompt { .. }
+            | Modal::HoloGraph { .. } => 0,
             Modal::ApiKeys { entries, .. } => entries.len(),
             Modal::Provider(_) => self.filtered_providers().len(),
             Modal::Model(_) => self.filtered_models().len(),
@@ -4931,7 +5109,8 @@ impl TuiClient {
             | Modal::ModelSpecs { .. }
             | Modal::CopyLines { .. }
             | Modal::Update { .. }
-            | Modal::AgentPrompt { .. } => None,
+            | Modal::AgentPrompt { .. }
+            | Modal::HoloGraph { .. } => None,
             Modal::Provider(s)
             | Modal::Model(s)
             | Modal::History(s)
@@ -6306,9 +6485,9 @@ impl TuiClient {
                     self.snap.streaming_reply.clone()
                 };
                 let text = hyprpilot::agent::format_tool_trace_block(&self.snap.tool_trace)
-                    .map(|block| format!("{text}{block}"))
+                    .map(|block| format!("{block}\n{text}"))
                     .unwrap_or(text);
-                render_styled_message(
+                render_styled_message_with_anim(
                     &mut lines,
                     "assistant",
                     &text,
@@ -6317,6 +6496,7 @@ impl TuiClient {
                     inner_width,
                     None,
                     self.compact_tool_outputs,
+                    (!self.snap.tool_trace.is_empty()).then_some(self.tick),
                 );
                 let added = lines.len() - start;
                 self.transcript_row_artifacts
@@ -6922,6 +7102,7 @@ impl TuiClient {
                               - `:agent`                 Toggle System Agent Mode (local/SSH tools + diffs)\n\
                               - `:web`                   Toggle Live Web Search & Weather (`Alt+W`)\n\
                               - `:retry` / `:regen`      Regenerate last reply (`R` in Normal mode)\n\
+                              - `:holo` / `Ctrl+T`       Open interactive Star Wars Tactical Holotable\n\
                               - `:trace`                 Expand or compact tool outputs and execution graph\n\
                               - `:telemetry [args]`      Opt-in anonymous analytics (`on|off|status|reset|url`)\n\
                               - `:keys` / `:apikey`      Open interactive API Key Manager (shows `config.toml` path)\n\
@@ -7301,6 +7482,478 @@ impl TuiClient {
                     parts[3],
                     parts[4],
                     &[("Enter", "Open"), ("j/k", "Select"), ("Esc", "Cancel")],
+                );
+            }
+            Modal::HoloGraph {
+                selected,
+                domain_filter,
+                output_scroll,
+                snapshot_nodes,
+                model,
+            } => {
+                const FILTERS: [Option<&str>; 6] = [
+                    None,
+                    Some("sys"),
+                    Some("ssh"),
+                    Some("web"),
+                    Some("fs"),
+                    Some("diff"),
+                ];
+                let live_active = self.snap.streaming && !self.snap.tool_trace.is_empty();
+                let all_nodes = if live_active {
+                    self.snap.tool_trace.clone()
+                } else {
+                    snapshot_nodes.clone()
+                };
+                let filter_opt = FILTERS[*domain_filter % FILTERS.len()];
+                let filter_lbl = filter_opt.unwrap_or("all").to_ascii_uppercase();
+                let visible_nodes: Vec<hyprpilot::agent::ToolTraceNode> = all_nodes
+                    .iter()
+                    .filter(|n| {
+                        filter_opt.is_none_or(|f| {
+                            hyprpilot::agent::effective_domain(n).eq_ignore_ascii_case(f)
+                        })
+                    })
+                    .cloned()
+                    .collect();
+                let sel_clamped = (*selected).min(visible_nodes.len());
+
+                let area = centered_rect(90, 84, frame.area());
+                self.last_modal_rect = Some(area);
+                let title = format!(
+                    " ✦ TACTICAL HOLOTABLE [{}] · FILTER: {} · {} OPS ",
+                    if live_active { "LIVE" } else { "ARCHIVE" },
+                    filter_lbl,
+                    visible_nodes.len()
+                );
+                let inner = render_modal_shell(
+                    frame,
+                    area,
+                    &title,
+                    Color::Rgb(77, 217, 255),
+                    Color::Rgb(143, 228, 255),
+                );
+                if inner.height < 8 || inner.width < 32 {
+                    return;
+                }
+                let rows = Layout::default()
+                    .direction(Direction::Vertical)
+                    .constraints([
+                        Constraint::Min(6),
+                        Constraint::Length(1),
+                        Constraint::Length(1),
+                    ])
+                    .split(inner);
+
+                let panes = if rows[0].width >= 92 {
+                    Layout::default()
+                        .direction(Direction::Horizontal)
+                        .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
+                        .split(rows[0])
+                } else {
+                    Layout::default()
+                        .direction(Direction::Vertical)
+                        .constraints([Constraint::Percentage(52), Constraint::Percentage(48)])
+                        .split(rows[0])
+                };
+
+                // Group visible nodes by reasoning turn for Braille tactical topology
+                let mut turn_groups: std::collections::BTreeMap<
+                    usize,
+                    Vec<(usize, hyprpilot::agent::ToolTraceNode)>,
+                > = std::collections::BTreeMap::new();
+                for (vidx, node) in visible_nodes.iter().enumerate() {
+                    turn_groups
+                        .entry(node.turn.max(1))
+                        .or_default()
+                        .push((vidx + 1, node.clone()));
+                }
+                let tick = self.tick;
+                let phase = ((tick % 40) as f64) / 40.0;
+                let mut node_coords: Vec<(usize, f64, f64, hyprpilot::agent::ToolTraceNode)> =
+                    Vec::new();
+                let num_cols = turn_groups.len().max(1);
+                for (col_idx, (_, group)) in turn_groups.into_iter().enumerate() {
+                    let cx = if num_cols == 1 {
+                        54.0
+                    } else {
+                        32.0 + (col_idx as f64 / (num_cols - 1) as f64) * 40.0
+                    };
+                    let n_in_col = group.len();
+                    for (slot, (vnum, node)) in group.into_iter().enumerate() {
+                        let cy = 16.0
+                            + ((slot as f64 + 0.5) / n_in_col as f64) * 68.0;
+                        node_coords.push((vnum, cx, cy, node));
+                    }
+                }
+                node_coords.sort_by_key(|item| item.0);
+
+                let core_xy = (13.0, 50.0);
+                let holo_canvas = Canvas::default()
+                    .block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .border_type(BorderType::Rounded)
+                            .border_style(Style::default().fg(Color::Rgb(42, 92, 128)))
+                            .title(" ◈ HOLOGRAPHIC TOPOLOGY ")
+                            .style(Style::default().bg(Color::Rgb(7, 13, 24))),
+                    )
+                    .background_color(Color::Rgb(7, 13, 24))
+                    .marker(Marker::Braille)
+                    .x_bounds([0.0, 100.0])
+                    .y_bounds([0.0, 100.0])
+                    .paint(|ctx| {
+                        // Outer HUD corner frames
+                        let hud_c = Color::Rgb(56, 138, 178);
+                        ctx.draw(&CanvasLine {
+                            x1: 3.0,
+                            y1: 94.0,
+                            x2: 12.0,
+                            y2: 94.0,
+                            color: hud_c,
+                        });
+                        ctx.draw(&CanvasLine {
+                            x1: 3.0,
+                            y1: 94.0,
+                            x2: 3.0,
+                            y2: 85.0,
+                            color: hud_c,
+                        });
+                        ctx.draw(&CanvasLine {
+                            x1: 88.0,
+                            y1: 6.0,
+                            x2: 97.0,
+                            y2: 6.0,
+                            color: hud_c,
+                        });
+                        ctx.draw(&CanvasLine {
+                            x1: 97.0,
+                            y1: 6.0,
+                            x2: 97.0,
+                            y2: 15.0,
+                            color: hud_c,
+                        });
+
+                        // Conduits & traveling photon packets
+                        let mut prev_turn_pts: Vec<(f64, f64)> = vec![core_xy];
+                        let mut by_t: std::collections::BTreeMap<
+                            usize,
+                            Vec<(usize, f64, f64, &hyprpilot::agent::ToolTraceNode)>,
+                        > = std::collections::BTreeMap::new();
+                        for (vnum, x, y, n) in &node_coords {
+                            by_t.entry(n.turn.max(1))
+                                .or_default()
+                                .push((*vnum, *x, *y, n));
+                        }
+                        for (_t, grp) in by_t {
+                            let mut next_prev = Vec::new();
+                            for &(_vn, nx, ny, node) in &grp {
+                                let dom = hyprpilot::agent::effective_domain(node);
+                                let d_col = match dom {
+                                    "ssh" => Color::Rgb(196, 148, 232),
+                                    "web" => Color::Rgb(56, 217, 192),
+                                    "fs" => Color::Rgb(232, 186, 98),
+                                    "diff" => Color::Rgb(118, 208, 152),
+                                    _ => Color::Rgb(77, 217, 255),
+                                };
+                                for &(px, py) in &prev_turn_pts {
+                                    ctx.draw(&CanvasLine {
+                                        x1: px,
+                                        y1: py,
+                                        x2: nx,
+                                        y2: ny,
+                                        color: d_col,
+                                    });
+                                    if live_active
+                                        || hyprpilot::agent::is_trace_node_active(&node.status)
+                                    {
+                                        let pkt_x = px + (nx - px) * phase;
+                                        let pkt_y = py + (ny - py) * phase;
+                                        ctx.draw(&Points {
+                                            coords: &[(pkt_x, pkt_y)],
+                                            color: Color::Rgb(236, 248, 255),
+                                        });
+                                    }
+                                }
+                                next_prev.push((nx, ny));
+                            }
+                            prev_turn_pts = next_prev;
+                        }
+
+                        // Pulsing radar ring on selected/active target
+                        let (pulse_x, pulse_y, pulse_col) = if sel_clamped == 0 {
+                            (core_xy.0, core_xy.1, Color::Rgb(105, 190, 225))
+                        } else if let Some((_, x, y, n)) = node_coords.get(sel_clamped - 1) {
+                            let c = match hyprpilot::agent::effective_domain(n) {
+                                "ssh" => Color::Rgb(196, 148, 232),
+                                "web" => Color::Rgb(56, 217, 192),
+                                "fs" => Color::Rgb(232, 186, 98),
+                                "diff" => Color::Rgb(118, 208, 152),
+                                _ => Color::Rgb(77, 217, 255),
+                            };
+                            (*x, *y, c)
+                        } else {
+                            (core_xy.0, core_xy.1, Color::Rgb(105, 190, 225))
+                        };
+                        let radar_r = 6.5 + (phase * 7.0);
+                        ctx.draw(&CanvasCircle {
+                            x: pulse_x,
+                            y: pulse_y,
+                            radius: radar_r,
+                            color: pulse_col,
+                        });
+
+                        // AI CORE diamond + label
+                        let core_r = 5.5;
+                        for (ax, ay, bx, by) in [
+                            (core_xy.0, core_xy.1 + core_r, core_xy.0 + core_r, core_xy.1),
+                            (core_xy.0 + core_r, core_xy.1, core_xy.0, core_xy.1 - core_r),
+                            (core_xy.0, core_xy.1 - core_r, core_xy.0 - core_r, core_xy.1),
+                            (core_xy.0 - core_r, core_xy.1, core_xy.0, core_xy.1 + core_r),
+                        ] {
+                            ctx.draw(&CanvasLine {
+                                x1: ax,
+                                y1: ay,
+                                x2: bx,
+                                y2: by,
+                                color: if sel_clamped == 0 {
+                                    Color::Rgb(236, 248, 255)
+                                } else {
+                                    Color::Rgb(105, 190, 225)
+                                },
+                            });
+                        }
+                        let core_lbl = if sel_clamped == 0 {
+                            "[AI CORE]"
+                        } else {
+                            "AI CORE"
+                        };
+                        ctx.print(
+                            core_xy.0 - 5.0,
+                            core_xy.1 - 10.0,
+                            Span::styled(
+                                core_lbl,
+                                Style::default()
+                                    .fg(Color::Rgb(143, 228, 255))
+                                    .add_modifier(Modifier::BOLD),
+                            ),
+                        );
+
+                        // Tool emitter nodes
+                        for (vnum, nx, ny, node) in &node_coords {
+                            let dom = hyprpilot::agent::effective_domain(node);
+                            let d_col = match dom {
+                                "ssh" => Color::Rgb(196, 148, 232),
+                                "web" => Color::Rgb(56, 217, 192),
+                                "fs" => Color::Rgb(232, 186, 98),
+                                "diff" => Color::Rgb(118, 208, 152),
+                                _ => Color::Rgb(77, 217, 255),
+                            };
+                            let is_sel = *vnum == sel_clamped;
+                            let r = if is_sel { 5.2 } else { 4.0 };
+                            let ring_col = if is_sel {
+                                Color::Rgb(236, 248, 255)
+                            } else {
+                                d_col
+                            };
+                            for (ax, ay, bx, by) in [
+                                (*nx, *ny + r, *nx + r, *ny),
+                                (*nx + r, *ny, *nx, *ny - r),
+                                (*nx, *ny - r, *nx - r, *ny),
+                                (*nx - r, *ny, *nx, *ny + r),
+                            ] {
+                                ctx.draw(&CanvasLine {
+                                    x1: ax,
+                                    y1: ay,
+                                    x2: bx,
+                                    y2: by,
+                                    color: ring_col,
+                                });
+                            }
+                            let tag = if is_sel {
+                                format!("[{:02} {}]", node.step, truncate_ellipsis(&node.tool, 10))
+                            } else {
+                                format!("{:02} {}", node.step, truncate_ellipsis(&node.tool, 10))
+                            };
+                            ctx.print(
+                                (nx - 6.0).clamp(4.0, 74.0),
+                                (ny + 6.5).clamp(6.0, 92.0),
+                                Span::styled(
+                                    tag,
+                                    Style::default().fg(d_col).add_modifier(if is_sel {
+                                        Modifier::BOLD
+                                    } else {
+                                        Modifier::empty()
+                                    }),
+                                ),
+                            );
+                        }
+                    });
+                frame.render_widget(holo_canvas, panes[0]);
+
+                // Engineering Telemetry Inspector pane
+                let insp_block = Block::default()
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Rounded)
+                    .border_style(Style::default().fg(Color::Rgb(58, 92, 128)))
+                    .title(" ✦ TELEMETRY INSPECTOR ")
+                    .style(Style::default().bg(theme::BG_MODAL));
+                let insp_inner = insp_block.inner(panes[1]);
+                frame.render_widget(insp_block, panes[1]);
+
+                let mut insp_lines: Vec<Line<'static>> = Vec::new();
+                if sel_clamped == 0 || visible_nodes.is_empty() {
+                    let total_ms: u64 = all_nodes.iter().filter_map(|n| n.duration_ms).sum();
+                    let ok_cnt = all_nodes.iter().filter(|n| n.status == "ok").count();
+                    let turns = all_nodes.iter().map(|n| n.turn.max(1)).max().unwrap_or(0);
+                    insp_lines.push(Line::from(Span::styled(
+                        "AI CORE · MISSION OVERVIEW",
+                        Style::default()
+                            .fg(Color::Rgb(143, 228, 255))
+                            .add_modifier(Modifier::BOLD),
+                    )));
+                    insp_lines.push(Line::from(Span::styled(
+                        format!("Model:       {}", if model.is_empty() { "active" } else { model }),
+                        Style::default().fg(theme::TEXT_PRIMARY),
+                    )));
+                    insp_lines.push(Line::from(Span::styled(
+                        format!("Operations:  {ok_cnt}/{} succeeded ({turns} turns)", all_nodes.len()),
+                        Style::default().fg(theme::ACCENT_OK),
+                    )));
+                    insp_lines.push(Line::from(Span::styled(
+                        format!("Tool Time:   {total_ms}ms total"),
+                        Style::default().fg(theme::ACCENT_WARM),
+                    )));
+                    insp_lines.push(Line::from(Span::styled(
+                        format!("Filter:      {filter_lbl} ({} visible)", visible_nodes.len()),
+                        Style::default().fg(theme::TEXT_SECONDARY),
+                    )));
+                    insp_lines.push(Line::raw(""));
+                    insp_lines.push(Line::from(Span::styled(
+                        "Press → or l / j to step into emitter nodes 01..N.",
+                        Style::default().fg(theme::TEXT_MUTED),
+                    )));
+                } else if let Some(node) = visible_nodes.get(sel_clamped - 1) {
+                    let dom = hyprpilot::agent::effective_domain(node).to_ascii_uppercase();
+                    let dur = node
+                        .duration_ms
+                        .map(|ms| format!("{ms}ms"))
+                        .unwrap_or_else(|| "live".into());
+                    insp_lines.push(Line::from(vec![
+                        Span::styled(
+                            format!("STEP {:02} ", node.step),
+                            Style::default()
+                                .fg(Color::Rgb(77, 217, 255))
+                                .add_modifier(Modifier::BOLD),
+                        ),
+                        Span::styled(
+                            node.tool.clone(),
+                            Style::default()
+                                .fg(theme::TEXT_PRIMARY)
+                                .add_modifier(Modifier::BOLD),
+                        ),
+                        Span::styled(
+                            format!("  [{dom}] · {} · {dur}", node.status.to_ascii_uppercase()),
+                            Style::default().fg(theme::ACCENT_WARM),
+                        ),
+                    ]));
+                    if !node.risk.is_empty() || !node.target.is_empty() {
+                        insp_lines.push(Line::from(Span::styled(
+                            format!(
+                                "Risk: {}   Target: {}",
+                                if node.risk.is_empty() { "auto" } else { &node.risk },
+                                if node.target.is_empty() { "localhost" } else { &node.target }
+                            ),
+                            Style::default().fg(theme::TEXT_SECONDARY),
+                        )));
+                    }
+                    insp_lines.push(Line::raw(""));
+                    insp_lines.push(Line::from(Span::styled(
+                        "INTENT",
+                        Style::default()
+                            .fg(Color::Rgb(105, 190, 225))
+                            .add_modifier(Modifier::BOLD),
+                    )));
+                    insp_lines.push(Line::from(Span::styled(
+                        node.purpose.clone(),
+                        Style::default().fg(theme::TEXT_PRIMARY),
+                    )));
+                    insp_lines.push(Line::raw(""));
+                    insp_lines.push(Line::from(Span::styled(
+                        "INVOCATION",
+                        Style::default()
+                            .fg(Color::Rgb(105, 190, 225))
+                            .add_modifier(Modifier::BOLD),
+                    )));
+                    insp_lines.push(Line::from(Span::styled(
+                        format!("$ {}", node.summary),
+                        Style::default().fg(Color::Rgb(150, 215, 245)),
+                    )));
+                    if !node.args_preview.trim().is_empty() {
+                        insp_lines.push(Line::raw(""));
+                        insp_lines.push(Line::from(Span::styled(
+                            "ARGUMENTS",
+                            Style::default()
+                                .fg(Color::Rgb(105, 190, 225))
+                                .add_modifier(Modifier::BOLD),
+                        )));
+                        for l in node.args_preview.lines() {
+                            insp_lines.push(Line::from(Span::styled(
+                                l.to_string(),
+                                Style::default().fg(theme::TEXT_SECONDARY),
+                            )));
+                        }
+                    }
+                    if !node.output_preview.trim().is_empty() {
+                        insp_lines.push(Line::raw(""));
+                        let cap = if node.truncated { " · TRUNCATED" } else { "" };
+                        insp_lines.push(Line::from(Span::styled(
+                            format!("OUTPUT TELEMETRY ({} B{cap})", node.output_bytes),
+                            Style::default()
+                                .fg(Color::Rgb(105, 190, 225))
+                                .add_modifier(Modifier::BOLD),
+                        )));
+                        for l in node.output_preview.lines() {
+                            insp_lines.push(Line::from(Span::styled(
+                                l.to_string(),
+                                Style::default().fg(theme::TEXT_PRIMARY),
+                            )));
+                        }
+                    }
+                }
+
+                let insp_w = insp_inner.width.saturating_sub(2).max(16) as usize;
+                let wrapped_insp = prewrap_lines(insp_lines, insp_w);
+                let total_insp = wrapped_insp.len();
+                self.modal_max_scroll = u16::try_from(total_insp)
+                    .unwrap_or(u16::MAX)
+                    .saturating_sub(insp_inner.height);
+                let scroll_y = (*output_scroll).min(self.modal_max_scroll);
+                let insp_para = Paragraph::new(wrapped_insp)
+                    .wrap(Wrap { trim: false })
+                    .scroll((scroll_y, 0));
+                frame.render_widget(insp_para, insp_inner);
+                render_inner_scrollbar(
+                    frame,
+                    insp_inner,
+                    total_insp,
+                    insp_inner.height as usize,
+                    scroll_y as usize,
+                    Color::Rgb(77, 217, 255),
+                );
+
+                render_modal_footer(
+                    frame,
+                    rows[1],
+                    rows[2],
+                    &[
+                        ("←/→", "Node"),
+                        ("↑/↓", "Scroll"),
+                        ("f", "Filter"),
+                        ("c", "Copy Cmd"),
+                        ("y", "Copy Out"),
+                        ("Esc", "Close"),
+                    ],
                 );
             }
             Modal::ModelSpecs { scroll } => {
@@ -8640,6 +9293,31 @@ fn render_styled_message(
     stats: Option<&ResponseStats>,
     compact_tool_cards: bool,
 ) {
+    render_styled_message_with_anim(
+        out,
+        role,
+        content,
+        model_name,
+        is_streaming,
+        max_width,
+        stats,
+        compact_tool_cards,
+        None,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_styled_message_with_anim(
+    out: &mut Vec<Line<'static>>,
+    role: &str,
+    content: &str,
+    model_name: &str,
+    is_streaming: bool,
+    max_width: usize,
+    stats: Option<&ResponseStats>,
+    compact_tool_cards: bool,
+    anim_tick: Option<usize>,
+) {
     if role == "user" {
         let parsed = hyprpilot::attachments::extract_prompt_parts(content);
         if !parsed.images.is_empty() {
@@ -8842,12 +9520,23 @@ fn render_styled_message(
     out.push(Line::from(header_spans));
 
     let indent = Span::raw("  ");
-    let md_lines = render_markdown_lines_cached_with_options(
-        content,
-        Some(indent),
-        max_width.saturating_sub(3).max(30),
-        compact_tool_cards,
-    );
+    let md_w = max_width.saturating_sub(3).max(30);
+    let md_lines = if let Some(tick) = anim_tick {
+        render_markdown_lines_with_trace_anim(
+            content,
+            Some(indent),
+            md_w,
+            compact_tool_cards,
+            Some(tick),
+        )
+    } else {
+        render_markdown_lines_cached_with_options(
+            content,
+            Some(indent),
+            md_w,
+            compact_tool_cards,
+        )
+    };
     for line in md_lines {
         let pfx_tok = line.spans.get(1).map(|s| s.content.as_ref());
         let is_end_connector = pfx_tok == Some("└ ");
@@ -9403,6 +10092,7 @@ mod tests {
             summary: "latest release".into(),
             purpose: "Find the latest release".into(),
             status: "running".into(),
+            ..Default::default()
         };
         tx.send(DaemonEvent::ToolTraceUpdated {
             conversation_id: 42,
@@ -10111,5 +10801,84 @@ mod tests {
         client.handle_key(KeyCode::Char('v'), KeyModifiers::NONE);
         assert!(client.preview_open);
         while cmd_rx.try_recv().is_ok() {}
+    }
+
+    #[test]
+    fn holo_modal_opens_filters_navigates_and_renders_braille_canvas() {
+        let (mut client, _, _) = make_test_client();
+        let backend = ratatui::backend::TestBackend::new(112, 34);
+        let mut term = ratatui::Terminal::new(backend).unwrap();
+
+        let nodes = vec![
+            hyprpilot::agent::ToolTraceNode {
+                step: 1,
+                tool: "run_shell".into(),
+                summary: "wg show".into(),
+                purpose: "Inspect WireGuard tunnel".into(),
+                status: "ok".into(),
+                turn: 1,
+                domain: "sys".into(),
+                risk: "auto".into(),
+                target: "localhost".into(),
+                args_preview: "{\"command\":\"wg show\"}".into(),
+                output_preview: "interface: wg0".into(),
+                output_bytes: 14,
+                duration_ms: Some(42),
+                ..Default::default()
+            },
+            hyprpilot::agent::ToolTraceNode {
+                step: 2,
+                tool: "ssh_run".into(),
+                summary: "SSH ops@10.0.0.5: uname -a".into(),
+                purpose: "Verify remote kernel".into(),
+                status: "running".into(),
+                turn: 2,
+                domain: "ssh".into(),
+                risk: "approval".into(),
+                target: "ops@10.0.0.5".into(),
+                duration_ms: None,
+                ..Default::default()
+            },
+        ];
+        let trace_block = hyprpilot::agent::format_tool_trace_block(&nodes).unwrap();
+        client.snap.messages = vec![WireMessage {
+            role: "assistant".into(),
+            content: format!("Completed inspection.{trace_block}"),
+            model: Some("test-model".into()),
+            stats: None,
+        }];
+
+        client.execute_vim_command("holo");
+        assert!(matches!(client.modal, Modal::HoloGraph { selected: 2, .. }));
+        term.draw(|f| client.render(f)).unwrap();
+
+        let buf_text: String = term
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(buf_text.contains("TACTICAL HOLOTABLE"));
+        assert!(buf_text.contains("TELEMETRY INSPECTOR"));
+        assert!(buf_text.contains("Verify remote kernel"));
+
+        // Step left back to node 1 then AI CORE, cycle filter, close
+        client.handle_key(KeyCode::Left, KeyModifiers::NONE);
+        assert!(matches!(client.modal, Modal::HoloGraph { selected: 1, .. }));
+        client.handle_key(KeyCode::Left, KeyModifiers::NONE);
+        assert!(matches!(client.modal, Modal::HoloGraph { selected: 0, .. }));
+        term.draw(|f| client.render(f)).unwrap();
+
+        client.handle_key(KeyCode::Char('f'), KeyModifiers::NONE);
+        assert!(matches!(client.modal, Modal::HoloGraph { domain_filter: 1, .. }));
+        client.handle_key(KeyCode::Esc, KeyModifiers::NONE);
+        assert!(matches!(client.modal, Modal::None));
+
+        // Ctrl+T works from Insert mode cleanly without typing 't'
+        client.vim_mode = VimMode::Insert;
+        client.handle_key(KeyCode::Char('t'), KeyModifiers::CONTROL);
+        assert!(matches!(client.modal, Modal::HoloGraph { .. }));
+        assert!(client.input.is_empty());
     }
 }

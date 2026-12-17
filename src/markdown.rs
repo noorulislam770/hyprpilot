@@ -68,6 +68,16 @@ pub fn render_markdown_lines_with_options(
     max_width: usize,
     compact_tool_cards: bool,
 ) -> Vec<Line<'static>> {
+    render_markdown_lines_with_trace_anim(input, line_prefix, max_width, compact_tool_cards, None)
+}
+
+pub fn render_markdown_lines_with_trace_anim(
+    input: &str,
+    line_prefix: Option<Span<'static>>,
+    max_width: usize,
+    compact_tool_cards: bool,
+    anim_tick: Option<usize>,
+) -> Vec<Line<'static>> {
     let opts_all = {
         let mut opts = Options::empty();
         opts.insert(Options::ENABLE_TABLES);
@@ -100,6 +110,7 @@ pub fn render_markdown_lines_with_options(
         in_table_head: false,
         link_url: None,
         compact_tool_cards,
+        anim_tick,
     };
 
     let mut i = 0;
@@ -378,6 +389,7 @@ struct Renderer {
     in_table_head: bool,
     link_url: Option<String>,
     compact_tool_cards: bool,
+    anim_tick: Option<usize>,
 }
 
 impl Renderer {
@@ -828,32 +840,123 @@ impl Renderer {
 
     fn emit_tool_trace(&mut self, nodes: &[crate::agent::ToolTraceNode], compact: bool) {
         self.flush_line();
-        self.emit_line(vec![
-            Span::styled("✦ ", Style::default().fg(Color::Rgb(105, 190, 225))),
+        let any_active = nodes
+            .iter()
+            .any(|n| crate::agent::is_trace_node_active(&n.status));
+        let total_ms: u64 = nodes.iter().filter_map(|n| n.duration_ms).sum();
+        let dur_label = if total_ms > 0 {
+            if total_ms < 1_000 {
+                format!(" · {total_ms}ms")
+            } else {
+                format!(" · {:.1}s", total_ms as f64 / 1_000.0)
+            }
+        } else {
+            String::new()
+        };
+
+        let mut hdr = vec![
+            Span::styled("✦ ", Style::default().fg(Color::Rgb(77, 217, 255))),
             Span::styled(
                 format!(
-                    "EXECUTION GRAPH  ·  {} STEP{}",
+                    "TACTICAL HOLOTABLE · {} STEP{}{}",
                     nodes.len(),
-                    if nodes.len() == 1 { "" } else { "S" }
+                    if nodes.len() == 1 { "" } else { "S" },
+                    dur_label,
                 ),
                 Style::default()
-                    .fg(Color::Rgb(105, 190, 225))
+                    .fg(Color::Rgb(143, 228, 255))
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(
-                if compact {
-                    "  :trace to inspect"
-                } else {
-                    "  ·  decision path"
-                },
-                Style::default().fg(Color::Rgb(124, 138, 162)),
-            ),
-        ]);
-        let connector = Style::default().fg(Color::Rgb(82, 110, 150));
+        ];
+        if any_active || self.anim_tick.is_some() {
+            let tick = self.anim_tick.unwrap_or(0);
+            const FRAMES: [&str; 6] = [
+                "▓▒░░░",
+                "░▓▒░░",
+                "░░▓▒░",
+                "░░░▓▒",
+                "░░▓▒░",
+                "░▓▒░░",
+            ];
+            let bar = FRAMES[(tick / 2) % FRAMES.len()];
+            hdr.push(Span::styled(
+                format!("  {bar}"),
+                Style::default().fg(Color::Rgb(77, 217, 255)),
+            ));
+        }
+        hdr.push(Span::styled(
+            if compact {
+                "  [:holo / Ctrl+T · :trace]"
+            } else {
+                "  [:holo / Ctrl+T · expanded]"
+            },
+            Style::default().fg(Color::Rgb(124, 138, 162)),
+        ));
+        self.emit_line(hdr);
+
+        // Horizontal schematic pipeline row(s): [AI CORE] ══▸ [01 SYS wg_show ✓] ...
+        let arrow_tok = if any_active {
+            let t = self.anim_tick.unwrap_or(0);
+            if (t / 3).is_multiple_of(2) {
+                " ═▸ "
+            } else {
+                " ▸═ "
+            }
+        } else {
+            " ══▸ "
+        };
+        let pipe_conn = Style::default().fg(Color::Rgb(72, 120, 162));
+        for (chunk_idx, chunk) in nodes.chunks(3).enumerate() {
+            let mut pipe_spans = if chunk_idx == 0 {
+                vec![Span::styled(
+                    "  [AI CORE]",
+                    Style::default()
+                        .fg(Color::Rgb(105, 190, 225))
+                        .add_modifier(Modifier::BOLD),
+                )]
+            } else {
+                vec![Span::styled("           ", pipe_conn)]
+            };
+            for node in chunk {
+                let dom = crate::agent::effective_domain(node).to_ascii_uppercase();
+                let d_col = match dom.as_str() {
+                    "SSH" => Color::Rgb(196, 148, 232),
+                    "WEB" => Color::Rgb(56, 217, 192),
+                    "FS" => Color::Rgb(232, 186, 98),
+                    "DIFF" => Color::Rgb(118, 208, 152),
+                    _ => Color::Rgb(77, 217, 255),
+                };
+                let s_glyph = match node.status.as_str() {
+                    "ok" => "✓",
+                    "blocked" => "⛔",
+                    "rejected" | "timed_out" | "timeout" => "!",
+                    "error" | "failed" | "stopped" | "cancelled" => "✕",
+                    _ => "◈",
+                };
+                pipe_spans.push(Span::styled(arrow_tok, pipe_conn));
+                pipe_spans.push(Span::styled(
+                    format!("[{:02} {dom} {} {s_glyph}]", node.step, node.tool),
+                    Style::default().fg(d_col),
+                ));
+            }
+            self.emit_line(pipe_spans);
+        }
+
+        let connector = Style::default().fg(Color::Rgb(70, 108, 148));
         for (index, node) in nodes.iter().enumerate() {
+            let dom = crate::agent::effective_domain(node).to_ascii_uppercase();
+            let dom_color = match dom.as_str() {
+                "SSH" => Color::Rgb(196, 148, 232),
+                "WEB" => Color::Rgb(56, 217, 192),
+                "FS" => Color::Rgb(232, 186, 98),
+                "DIFF" => Color::Rgb(118, 208, 152),
+                _ => Color::Rgb(77, 217, 255),
+            };
             let status_color = match node.status.as_str() {
                 "ok" => Color::Rgb(118, 208, 152),
-                "blocked" | "rejected" | "timed_out" | "timeout" => Color::Rgb(232, 186, 98),
+                "blocked" | "rejected" | "timed_out" | "timeout" | "skipped" => {
+                    Color::Rgb(232, 186, 98)
+                }
                 "error" | "failed" | "stopped" | "cancelled" => Color::Rgb(244, 168, 142),
                 "preparing" | "running" | "awaiting_approval" | "awaiting_password" => {
                     Color::Rgb(105, 190, 225)
@@ -861,11 +964,15 @@ impl Renderer {
                 _ => Color::Rgb(140, 152, 174),
             };
             let status = node.status.replace('_', " ").to_ascii_uppercase();
-            self.emit_line(vec![
+            let mut row = vec![
                 Span::styled(if index + 1 == nodes.len() { "└ " } else { "├ " }, connector),
                 Span::styled(
                     format!("{:02} ", node.step),
                     Style::default().fg(Color::Rgb(130, 195, 240)),
+                ),
+                Span::styled(
+                    format!("[{dom}] "),
+                    Style::default().fg(dom_color).add_modifier(Modifier::BOLD),
                 ),
                 Span::styled(
                     format!("{} ", node.tool),
@@ -873,21 +980,58 @@ impl Renderer {
                         .fg(Color::Rgb(236, 240, 246))
                         .add_modifier(Modifier::BOLD),
                 ),
-                Span::styled("· ", Style::default().fg(Color::Rgb(124, 138, 162))),
-                Span::styled(
-                    node.purpose.clone(),
-                    Style::default().fg(Color::Rgb(220, 227, 238)),
-                ),
-                Span::styled(format!("  [{status}]"), Style::default().fg(status_color)),
-            ]);
+            ];
+            if !node.risk.is_empty() {
+                let rk = match node.risk.as_str() {
+                    "approval" => "APPR",
+                    "blocked" => "BLKD",
+                    _ => "AUTO",
+                };
+                row.push(Span::styled(
+                    format!("[{rk}] "),
+                    Style::default().fg(Color::Rgb(124, 138, 162)),
+                ));
+            }
+            if !node.target.trim().is_empty() {
+                row.push(Span::styled(
+                    format!("@{} ", node.target),
+                    Style::default().fg(Color::Rgb(138, 160, 188)),
+                ));
+            }
+            row.push(Span::styled("· ", Style::default().fg(Color::Rgb(124, 138, 162))));
+            row.push(Span::styled(
+                node.purpose.clone(),
+                Style::default().fg(Color::Rgb(220, 227, 238)),
+            ));
+            if let Some(ms) = node.duration_ms {
+                row.push(Span::styled(
+                    format!("  {ms}ms"),
+                    Style::default().fg(Color::Rgb(124, 138, 162)),
+                ));
+            }
+            row.push(Span::styled(format!("  [{status}]"), Style::default().fg(status_color)));
+            self.emit_line(row);
+
             if !compact {
+                let branch = if index + 1 == nodes.len() { "   " } else { "│  " };
                 self.emit_line(vec![
-                    Span::styled(if index + 1 == nodes.len() { "   " } else { "│  " }, connector),
+                    Span::styled(branch, connector),
                     Span::styled(
-                        node.summary.clone(),
-                        Style::default().fg(Color::Rgb(168, 180, 198)),
+                        format!("$ {}", node.summary),
+                        Style::default().fg(Color::Rgb(150, 205, 235)),
                     ),
                 ]);
+                if !node.output_preview.trim().is_empty() {
+                    for out_line in node.output_preview.lines().take(4) {
+                        self.emit_line(vec![
+                            Span::styled(branch, connector),
+                            Span::styled(
+                                format!("  {out_line}"),
+                                Style::default().fg(Color::Rgb(168, 180, 198)),
+                            ),
+                        ]);
+                    }
+                }
             }
         }
         self.emit_blank();
@@ -1161,6 +1305,7 @@ mod tests {
             summary: "ls -la".into(),
             purpose: "Inspect the current directory".into(),
             status: "ok".into(),
+            ..Default::default()
         }];
         let trace = crate::agent::format_tool_trace_block(&nodes).unwrap();
         let card = crate::agent::format_tool_card_markdown(
@@ -1179,12 +1324,13 @@ mod tests {
             .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
             .collect::<Vec<_>>()
             .join("\n");
-        assert!(compact_text.contains("EXECUTION GRAPH"));
+        assert!(compact_text.contains("TACTICAL HOLOTABLE"));
+        assert!(compact_text.contains("[SYS]"));
         assert!(compact_text.contains("Inspect the current directory"));
         assert!(compact_text.contains("Output compacted"));
         assert!(!compact_text.contains("file-a"));
 
-        let expanded = render_markdown_lines_with_options(&md, None, 100, false);
+        let expanded = render_markdown_lines_with_trace_anim(&md, None, 100, false, Some(4));
         let expanded_text: String = expanded
             .iter()
             .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())

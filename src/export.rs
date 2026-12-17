@@ -115,7 +115,7 @@ pub fn render_markdown(title: &str, messages: &[ChatMessage]) -> String {
         let text = if m.role == "user" {
             format_prompt_for_display(&m.content)
         } else {
-            m.content.clone()
+            crate::agent::strip_tool_trace_blocks(&m.content)
         };
         out.push_str(text.trim());
         out.push_str("\n\n---\n\n");
@@ -139,7 +139,7 @@ pub fn render_html(title: &str, messages: &[ChatMessage]) -> String {
         let display = if is_user {
             format_prompt_for_display(&m.content)
         } else {
-            m.content.clone()
+            crate::agent::strip_tool_trace_blocks(&m.content)
         };
         let rendered = if is_user {
             format!("<pre class=\"msg\">{}</pre>", html_escape(display.trim()))
@@ -318,5 +318,34 @@ mod tests {
         assert_eq!(imported_msgs[1].model.as_deref(), Some("gpt-4o-mini"));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_strips_internal_tool_trace_blocks() {
+        let trace = crate::agent::format_tool_trace_block(&[crate::agent::ToolTraceNode {
+            step: 1,
+            tool: "run_shell".into(),
+            summary: "df -h".into(),
+            purpose: "Check disk usage".into(),
+            status: "ok".into(),
+            ..Default::default()
+        }])
+        .unwrap();
+        let msg = ChatMessage {
+            id: 1,
+            conversation_id: 1,
+            role: "assistant".into(),
+            content: format!("Disk looks healthy.{trace}"),
+            model: Some("test-model".into()),
+            stats_json: None,
+            created_at: String::new(),
+        };
+        let md = render_markdown("Disk Check", &[msg.clone()]);
+        assert!(md.contains("Disk looks healthy."));
+        assert!(!md.contains("hyprpilot-trace"));
+
+        let html = render_html("Disk Check", &[msg]);
+        assert!(html.contains("Disk looks healthy."));
+        assert!(!html.contains("hyprpilot-trace"));
     }
 }

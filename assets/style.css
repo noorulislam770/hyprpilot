@@ -1809,82 +1809,217 @@ menubutton.hypr-header-action > button:focus-visible,
   color: #DCE3EE;
 }
 
-.hypr-trace-graph {
-  background-color: #111925;
-  border: 1px solid rgba(105, 190, 225, 0.26);
-  border-left: 2px solid #69BEE1;
+/* ---- Star Wars Tactical Holotable & Engineering Inspector ---------------- */
+.hypr-holo-card {
+  background-color: #070E1A;
+  border: 1px solid rgba(77, 217, 255, 0.30);
+  border-left: 2px solid #4DD9FF;
   border-radius: 12px;
-  box-shadow: 0 0 18px rgba(105, 190, 225, 0.06);
-  margin-top: 8px;
-  margin-bottom: 10px;
+  box-shadow: 0 0 22px rgba(77, 217, 255, 0.08);
+  margin-top: 6px;
+  margin-bottom: 12px;
 }
 
-.hypr-trace-heading {
-  padding: 9px 12px 3px;
+.hypr-holo-modal-root {
+  margin: 0;
+  border-radius: 0;
+  border: none;
+  border-left: none;
 }
 
-.hypr-trace-glyph,
-.hypr-trace-live {
-  color: #8FE0FF;
+.hypr-holo-header {
+  background: linear-gradient(90deg, rgba(16, 36, 62, 0.92), rgba(10, 20, 36, 0.88));
+  border-bottom: 1px solid rgba(77, 217, 255, 0.16);
+  padding: 7px 10px 7px 12px;
 }
 
-.hypr-trace-live {
+.hypr-holo-glyph {
+  color: #4DD9FF;
+  font-size: 13px;
+}
+
+.hypr-holo-title {
+  color: #8FE4FF;
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.10em;
+}
+
+.hypr-holo-stats {
+  color: #8AA0BC;
+  font-family: monospace;
+  font-size: 10.5px;
+  margin-left: 4px;
+}
+
+.hypr-holo-phase {
+  border-radius: 999px;
+  font-family: monospace;
+  font-size: 9.5px;
+  font-weight: 750;
+  padding: 2px 8px;
+}
+
+.hypr-holo-phase-live {
+  background-color: rgba(77, 217, 255, 0.16);
+  border: 1px solid rgba(77, 217, 255, 0.36);
+  color: #8FE4FF;
   animation: hyprpilot-dot-pulse 1.0s ease-in-out infinite;
 }
 
-.hypr-trace-title {
-  color: #8FE0FF;
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.08em;
+.hypr-holo-phase-done {
+  background-color: rgba(118, 208, 152, 0.13);
+  border: 1px solid rgba(118, 208, 152, 0.28);
+  color: #76D098;
 }
 
-.hypr-trace-state {
-  color: #8C98AE;
-  font-size: 9px;
+.hypr-holo-btn {
+  color: #8FE4FF;
+  font-size: 10.5px;
+  font-weight: 650;
+  min-height: 24px;
+  padding: 2px 7px;
+  border-radius: 7px;
+}
+
+.hypr-holo-btn:hover {
+  background-color: rgba(77, 217, 255, 0.14);
+}
+
+.hypr-holo-canvas-frame {
+  background-color: #050A12;
+}
+
+.hypr-holo-filters {
+  background-color: rgba(8, 16, 30, 0.85);
+  border-bottom: 1px solid rgba(77, 217, 255, 0.12);
+  padding: 4px 10px;
+}
+
+.hypr-holo-filter {
+  color: #8AA0BC;
+  font-family: monospace;
+  font-size: 9.5px;
   font-weight: 700;
+  min-height: 20px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(77, 217, 255, 0.18);
 }
 
-.hypr-trace-toggle {
-  color: #8FE0FF;
-  font-size: 11px;
-  padding: 4px 8px;
+.hypr-holo-filter:checked {
+  background-color: rgba(77, 217, 255, 0.20);
+  border-color: rgba(77, 217, 255, 0.58);
+  color: #ECF8FF;
 }
 
-.hypr-trace-subtitle {
-  color: #B4C0D2;
-  font-size: 11px;
-}
-
-.hypr-trace-body {
-  background-color: rgba(8, 13, 22, 0.72);
-  border-top: 1px solid rgba(105, 190, 225, 0.13);
+.hypr-holo-inspector {
+  background-color: #0A111D;
+  border-top: 1px solid rgba(77, 217, 255, 0.18);
   padding: 10px 12px;
 }
 
-.hypr-trace-step {
-  padding: 3px 0;
+.hypr-holo-insp-nav {
+  margin-bottom: 4px;
 }
 
-.hypr-trace-marker {
+.hypr-holo-pos {
+  color: #8FE4FF;
+  font-family: monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.hypr-holo-badge {
+  border-radius: 999px;
+  font-family: monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  background-color: rgba(148, 175, 220, 0.10);
+  color: #B8C6DA;
+}
+
+.hypr-holo-badge-tool {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ECF0F6;
+}
+
+.hypr-holo-badge-sys {
+  background-color: rgba(77, 217, 255, 0.15);
+  color: #4DD9FF;
+}
+
+.hypr-holo-badge-ssh {
+  background-color: rgba(196, 148, 232, 0.16);
+  color: #C494E8;
+}
+
+.hypr-holo-badge-web {
+  background-color: rgba(56, 217, 192, 0.15);
+  color: #38D9C0;
+}
+
+.hypr-holo-badge-fs {
+  background-color: rgba(232, 186, 98, 0.16);
+  color: #E8BA62;
+}
+
+.hypr-holo-badge-diff {
+  background-color: rgba(118, 208, 152, 0.16);
+  color: #76D098;
+}
+
+.hypr-holo-risk-auto {
+  background-color: rgba(118, 208, 152, 0.12);
+  color: #76D098;
+}
+
+.hypr-holo-risk-approval {
+  background-color: rgba(232, 186, 98, 0.15);
+  color: #E8BA62;
+}
+
+.hypr-holo-risk-blocked {
+  background-color: rgba(217, 119, 87, 0.18);
+  color: #F4A88E;
+}
+
+.hypr-holo-sec-lbl {
   color: #69BEE1;
   font-family: monospace;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+  margin-top: 4px;
 }
 
-.hypr-trace-tool {
-  color: #ECF0F6;
+.hypr-holo-kv {
+  color: #DCE5F2;
+  font-size: 11.5px;
+}
+
+.hypr-holo-kv-mono {
+  color: #9EE2FF;
   font-family: monospace;
   font-size: 11px;
-  font-weight: 700;
+  background-color: rgba(6, 11, 20, 0.85);
+  border: 1px solid rgba(77, 217, 255, 0.14);
+  border-radius: 7px;
+  padding: 6px 8px;
 }
 
-.hypr-trace-status {
-  border-radius: 999px;
-  font-size: 9px;
-  font-weight: 700;
-  padding: 2px 6px;
+.hypr-holo-output-wrap {
+  background-color: #050911;
+  border: 1px solid rgba(77, 217, 255, 0.16);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.hypr-holo-output {
+  color: #DCE3EE;
+  font-family: monospace;
+  font-size: 11px;
 }
 
 .hypr-trace-ok {
@@ -1905,23 +2040,6 @@ menubutton.hypr-header-action > button:focus-visible,
 .hypr-trace-active {
   background-color: rgba(105, 190, 225, 0.15);
   color: #8FE0FF;
-}
-
-.hypr-trace-summary {
-  color: #AEBBD0;
-  font-family: monospace;
-  font-size: 10px;
-}
-
-.hypr-trace-purpose {
-  color: #8C98AE;
-  font-size: 10px;
-}
-
-.hypr-trace-connector {
-  color: #42637F;
-  font-family: monospace;
-  font-size: 12px;
 }
 
 /* ---- In-Thread Find Bar & Highlights ------------------------------------- */

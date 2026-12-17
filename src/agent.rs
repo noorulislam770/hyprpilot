@@ -75,14 +75,269 @@ pub struct ToolCall {
     pub purpose: Option<String>,
 }
 
-/// User-facing lifecycle summary for one tool invocation in an execution graph.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// User-facing lifecycle and telemetry node for one tool invocation in the Tactical Holotable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct ToolTraceNode {
     pub step: usize,
     pub tool: String,
     pub summary: String,
     pub purpose: String,
     pub status: String,
+    #[serde(default)]
+    pub turn: usize,
+    #[serde(default)]
+    pub domain: String,
+    #[serde(default)]
+    pub risk: String,
+    #[serde(default)]
+    pub target: String,
+    #[serde(default)]
+    pub args_preview: String,
+    #[serde(default)]
+    pub output_preview: String,
+    #[serde(default)]
+    pub output_bytes: usize,
+    #[serde(default)]
+    pub truncated: bool,
+    #[serde(default)]
+    pub started_at_ms: u64,
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+}
+
+const MAX_TRACE_ARGS_CHARS: usize = 800;
+const MAX_TRACE_OUTPUT_CHARS: usize = 8_000;
+
+/// Classifies a tool invocation into a canonical Holotable domain (`sys`, `ssh`, `web`, `fs`, `diff`).
+pub fn classify_tool_domain(tool: &str, args: &Value) -> &'static str {
+    match tool {
+        "ssh_run" | "ssh_read_file" => "ssh",
+        "diff_files" => {
+            let has_remote_host = ["host", "remote_host", "target", "hostname"]
+                .iter()
+                .any(|k| args.get(*k).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty()));
+            let has_remote_spec = ["other_path", "local_path"]
+                .iter()
+                .filter_map(|k| args.get(*k).and_then(Value::as_str))
+                .any(|s| s.contains('@') && s.contains(':'));
+            if has_remote_host || has_remote_spec {
+                "ssh"
+            } else {
+                "diff"
+            }
+        }
+        "get_weather" | "web_search" | "web_fetch" => "web",
+        "analyze_dir" | "find_largest_files" | "list_dir" | "read_file" | "write_new_file" => "fs",
+        "run_shell" => "sys",
+        _ => "sys",
+    }
+}
+
+/// Returns the normalized domain for `node`, falling back to `node.tool` inference for legacy v0.31.0 JSON.
+pub fn effective_domain(node: &ToolTraceNode) -> &str {
+    let d = node.domain.trim();
+    if !d.is_empty() {
+        return d;
+    }
+    match node.tool.as_str() {
+        "ssh_run" | "ssh_read_file" => "ssh",
+        "diff_files" => {
+            if node.summary.contains('@') && node.summary.contains(':') {
+                "ssh"
+            } else {
+                "diff"
+            }
+        }
+        "get_weather" | "web_search" | "web_fetch" => "web",
+        "analyze_dir" | "find_largest_files" | "list_dir" | "read_file" | "write_new_file" => "fs",
+        _ => "sys",
+    }
+}
+
+fn cap_chars(s: &str, max_chars: usize) -> String {
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i >= max_chars {
+            out.push('…');
+            break;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Extracts a short execution target (`localhost`, `user@host`, URL host, query, or path) capped at 80 chars.
+pub fn extract_tool_target(tool: &str, args: &Value) -> String {
+    let raw = match tool {
+        "ssh_run" | "ssh_read_file" => {
+            let h = arg_str(args, &["host", "target", "hostname"]);
+            if h.is_empty() {
+                "ssh-remote".to_string()
+            } else {
+                h.to_string()
+            }
+        }
+        "diff_files" => {
+            let remote = arg_str(args, &["remote_host", "host"]);
+            if !remote.is_empty() {
+                remote.to_string()
+            } else {
+                let other = arg_str(args, &["other_path", "local_path"]);
+                if other.is_empty() {
+                    "localhost".to_string()
+                } else {
+                    other.to_string()
+                }
+            }
+        }
+        "get_weather" => {
+            let loc = arg_str(args, &["location", "city"]);
+            if loc.is_empty() {
+                "wttr.in · local".to_string()
+            } else {
+                format!("wttr.in · {loc}")
+            }
+        }
+        "web_search" => {
+            let q = arg_str(args, &["query", "q"]);
+            if q.is_empty() {
+                "duckduckgo".to_string()
+            } else {
+                q.to_string()
+            }
+        }
+        "web_fetch" => {
+            let url_str = arg_str(args, &["url"]);
+            reqwest::Url::parse(url_str)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_string))
+                .filter(|h| !h.is_empty())
+                .unwrap_or_else(|| {
+                    if url_str.is_empty() {
+                        "web".to_string()
+                    } else {
+                        url_str.to_string()
+                    }
+                })
+        }
+        "analyze_dir" | "find_largest_files" | "list_dir" | "read_file" | "write_new_file" => {
+            let p = arg_str(args, &["path", "dir", "directory"]);
+            if p.is_empty() {
+                ".".to_string()
+            } else {
+                p.to_string()
+            }
+        }
+        "run_shell" => {
+            let cwd = arg_str(args, &["cwd"]);
+            if cwd.is_empty() {
+                "localhost".to_string()
+            } else {
+                format!("localhost ({cwd})")
+            }
+        }
+        _ => "localhost".to_string(),
+    };
+    let collapsed = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    cap_chars(&collapsed, 80)
+}
+
+fn redact_value_for_trace(val: &Value) -> Value {
+    match val {
+        Value::Object(map) => {
+            let mut out = serde_json::Map::with_capacity(map.len());
+            for (k, v) in map {
+                let lower = k.to_ascii_lowercase();
+                if lower.contains("pass")
+                    || lower.contains("secret")
+                    || lower.contains("token")
+                    || lower.contains("key")
+                    || lower.contains("auth")
+                {
+                    out.insert(k.clone(), Value::String("[REDACTED]".to_string()));
+                } else {
+                    out.insert(k.clone(), redact_value_for_trace(v));
+                }
+            }
+            Value::Object(out)
+        }
+        Value::Array(items) => Value::Array(items.iter().map(redact_value_for_trace).collect()),
+        other => other.clone(),
+    }
+}
+
+/// Formats sanitized compact JSON arguments (redacting secrets) capped at 800 UTF-8 chars.
+pub fn format_args_preview(args: &Value) -> String {
+    if args.is_null() || args.as_object().is_some_and(|m| m.is_empty()) {
+        return String::new();
+    }
+    let redacted = redact_value_for_trace(args);
+    let raw = serde_json::to_string_pretty(&redacted).unwrap_or_default();
+    if raw.chars().count() <= MAX_TRACE_ARGS_CHARS {
+        return raw;
+    }
+    let mut clipped = String::with_capacity(MAX_TRACE_ARGS_CHARS + 16);
+    for (i, ch) in raw.chars().enumerate() {
+        if i >= MAX_TRACE_ARGS_CHARS {
+            break;
+        }
+        clipped.push(ch);
+    }
+    clipped.push_str("\n…[truncated]");
+    clipped
+}
+
+/// Caps raw tool output for instant Holotable inspection and reports total byte count.
+pub fn truncate_trace_output_preview(raw: &str) -> (String, usize, bool) {
+    let total_bytes = raw.len();
+    let trimmed = raw.trim_end();
+    let char_count = trimmed.chars().count();
+    if char_count <= MAX_TRACE_OUTPUT_CHARS {
+        return (trimmed.to_string(), total_bytes, false);
+    }
+    let mut out = String::with_capacity(MAX_TRACE_OUTPUT_CHARS + 32);
+    for (i, ch) in trimmed.chars().enumerate() {
+        if i >= MAX_TRACE_OUTPUT_CHARS {
+            break;
+        }
+        out.push(ch);
+    }
+    out.push_str("\n…[truncated]");
+    (out, total_bytes, true)
+}
+
+/// Returns `true` when a Holotable trace node is actively preparing, executing, or waiting on input.
+pub fn is_trace_node_active(status: &str) -> bool {
+    matches!(
+        status,
+        "preparing" | "running" | "awaiting_approval" | "awaiting_password"
+    )
+}
+
+/// Extracts all parsed `ToolTraceNode` vectors from fenced ```` ```hyprpilot-trace ```` blocks in `text`.
+pub fn parse_tool_trace_blocks(text: &str) -> Vec<ToolTraceNode> {
+    let mut nodes = Vec::new();
+    let mut in_trace = false;
+    let mut buf = String::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if in_trace {
+            if trimmed == "```" {
+                in_trace = false;
+                if let Ok(parsed) = serde_json::from_str::<Vec<ToolTraceNode>>(&buf) {
+                    nodes.extend(parsed);
+                }
+                buf.clear();
+            } else {
+                buf.push_str(line);
+                buf.push('\n');
+            }
+        } else if line.trim_start().starts_with("```hyprpilot-trace") {
+            in_trace = true;
+            buf.clear();
+        }
+    }
+    nodes
 }
 
 /// Formats persisted execution metadata as a private-to-the-UI Markdown block.
@@ -2265,10 +2520,51 @@ mod tests {
             summary: "ls".into(),
             purpose: "Inspect the current directory".into(),
             status: "ok".into(),
+            ..Default::default()
         }];
         let trace = format_tool_trace_block(&nodes).unwrap();
         assert_eq!(strip_tool_trace_blocks(&format!("Done.{trace}")), "Done.");
         assert_eq!(strip_tool_trace_blocks(" keep spacing \n"), " keep spacing \n");
+        assert_eq!(parse_tool_trace_blocks(&format!("Done.{trace}")), nodes);
+    }
+
+    #[test]
+    fn tool_trace_telemetry_helpers_and_legacy_deserialization() {
+        let legacy_json = r#"[{"step":1,"tool":"ssh_run","summary":"SSH ops@10.0.0.5: uname -a","purpose":"Check host kernel","status":"ok"}]"#;
+        let parsed: Vec<ToolTraceNode> = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(effective_domain(&parsed[0]), "ssh");
+        assert_eq!(parsed[0].duration_ms, None);
+
+        let args = serde_json::json!({
+            "host": "ops@server128",
+            "command": "uname -a",
+            "password": "super-secret-value",
+            "nested": {"api_key": "abc123", "mode": "safe"}
+        });
+        assert_eq!(classify_tool_domain("ssh_run", &args), "ssh");
+        assert_eq!(extract_tool_target("ssh_run", &args), "ops@server128");
+        let redacted = format_args_preview(&args);
+        assert!(!redacted.contains("super-secret-value"));
+        assert!(!redacted.contains("abc123"));
+        assert!(redacted.contains("[REDACTED]"));
+
+        let diff_remote = serde_json::json!({
+            "local_path": "~/a.conf",
+            "remote_host": "10.0.0.1",
+            "other_path": "/etc/a.conf"
+        });
+        assert_eq!(classify_tool_domain("diff_files", &diff_remote), "ssh");
+        let diff_local = serde_json::json!({"local_path": "a.txt", "other_path": "b.txt"});
+        assert_eq!(classify_tool_domain("diff_files", &diff_local), "diff");
+
+        let long_out = "a".repeat(9_000);
+        let (preview, bytes, truncated) = truncate_trace_output_preview(&long_out);
+        assert_eq!(bytes, 9_000);
+        assert!(truncated);
+        assert!(preview.ends_with("…[truncated]"));
+        assert!(is_trace_node_active("awaiting_password"));
+        assert!(!is_trace_node_active("ok"));
     }
 
     #[test]
