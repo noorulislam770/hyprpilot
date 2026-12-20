@@ -289,6 +289,10 @@ use hyprpilot::storage::config::{
 use hyprpilot::storage::db::{HistoryDb, derive_title_from_prompt};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
+fn default_true_tui() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct SessionSnapshot {
     provider_id: String,
@@ -300,6 +304,12 @@ struct SessionSnapshot {
     linux_quick_mode: bool,
     agent_mode: bool,
     web_search_enabled: bool,
+    #[serde(default)]
+    auto_failover: bool,
+    #[serde(default = "default_true_tui")]
+    adaptive_profile: bool,
+    #[serde(default)]
+    user_profile_summary: String,
     preview_side: String,
     pane_ratios: [u16; 3],
     keybinds: TuiKeybinds,
@@ -457,6 +467,7 @@ enum MouseAction {
     OpenApiKeys,
     ToggleWeb,
     ToggleAgent,
+    ToggleFailover,
     TogglePreview,
     SwapSide,
     OpenHistory,
@@ -903,6 +914,9 @@ impl TuiClient {
             linux_quick_mode: true,
             agent_mode: false,
             web_search_enabled: true,
+            auto_failover: false,
+            adaptive_profile: true,
+            user_profile_summary: String::new(),
             preview_side: "right".into(),
             pane_ratios: [20, 60, 20],
             keybinds: TuiKeybinds::default(),
@@ -1316,6 +1330,9 @@ impl TuiClient {
                     self.snap.linux_quick_mode = gs.linux_quick_mode;
                     self.snap.agent_mode = gs.agent_mode;
                     self.snap.web_search_enabled = gs.web_search_enabled;
+                    self.snap.auto_failover = gs.auto_failover;
+                    self.snap.adaptive_profile = gs.adaptive_profile;
+                    self.snap.user_profile_summary = gs.user_profile_summary;
                     self.refresh_configured_providers();
                     if let Some(req) = gs.pending_agent_prompt {
                         let already_open = matches!(
@@ -1445,6 +1462,10 @@ impl TuiClient {
                         self.snap.status = format!("Streaming ({model})...");
                     }
                 }
+                DaemonEvent::ProfileUpdated { message, summary } => {
+                    self.snap.user_profile_summary = summary;
+                    self.local_notice = Some(message);
+                }
                 DaemonEvent::StreamDelta {
                     conversation_id,
                     chunk,
@@ -1453,6 +1474,17 @@ impl TuiClient {
                         self.was_streaming = true;
                         self.snap.streaming_reply.push_str(&chunk);
                         self.snap.streaming = true;
+                    }
+                }
+                DaemonEvent::StreamProviderSwitched {
+                    conversation_id,
+                    provider_name,
+                    model,
+                    ..
+                } => {
+                    if self.snap.active_conversation_id == Some(conversation_id) {
+                        self.snap.streaming = true;
+                        self.snap.status = format!("Failover → {provider_name} ({model})...");
                     }
                 }
                 DaemonEvent::ToolTraceUpdated {
@@ -1770,6 +1802,7 @@ impl TuiClient {
             MouseAction::OpenApiKeys => self.open_api_keys_modal(),
             MouseAction::ToggleWeb => self.send_cmd(DaemonCmd::ToggleWebSearch),
             MouseAction::ToggleAgent => self.send_cmd(DaemonCmd::ToggleAgentMode),
+            MouseAction::ToggleFailover => self.send_cmd(DaemonCmd::ToggleAutoFailover),
             MouseAction::TogglePreview => self.toggle_artifact_preview(),
             MouseAction::SwapSide => {
                 let next_side = if self.snap.preview_side == "left" {
@@ -2557,6 +2590,9 @@ impl TuiClient {
                 KeyCode::Char('w') => {
                     self.send_cmd(DaemonCmd::ToggleWebSearch);
                 }
+                KeyCode::Char('f') => {
+                    self.send_cmd(DaemonCmd::ToggleAutoFailover);
+                }
                 KeyCode::Char('1') => {
                     self.vim_mode = VimMode::Normal;
                     self.focus = FocusPane::History;
@@ -3335,6 +3371,33 @@ impl TuiClient {
             "web" => {
                 self.send_cmd(DaemonCmd::ToggleWebSearch);
             }
+            "failover" | "autofailover" => match arg.to_ascii_lowercase().as_str() {
+                "on" | "enable" => self.send_cmd(DaemonCmd::SetAutoFailover { enabled: true }),
+                "off" | "disable" => self.send_cmd(DaemonCmd::SetAutoFailover { enabled: false }),
+                _ => self.send_cmd(DaemonCmd::ToggleAutoFailover),
+            },
+            "profile" => match arg.to_ascii_lowercase().as_str() {
+                "on" | "enable" => self.send_cmd(DaemonCmd::SetAdaptiveProfile { enabled: true }),
+                "off" | "disable" => {
+                    self.send_cmd(DaemonCmd::SetAdaptiveProfile { enabled: false })
+                }
+                "refresh" | "update" => self.send_cmd(DaemonCmd::RefreshUserProfile),
+                "clear" | "reset" => self.send_cmd(DaemonCmd::ClearUserProfile),
+                _ => {
+                    let state = if self.snap.adaptive_profile {
+                        "ON"
+                    } else {
+                        "OFF"
+                    };
+                    let summary = if self.snap.user_profile_summary.trim().is_empty() {
+                        "No prompt profile built yet — updates automatically after a few chats."
+                            .to_string()
+                    } else {
+                        self.snap.user_profile_summary.clone()
+                    };
+                    self.local_notice = Some(format!("Profile {state}: {summary}"));
+                }
+            },
             "telemetry" => match arg.to_ascii_lowercase().as_str() {
                 "on" | "enable" => {
                     match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
@@ -6173,6 +6236,34 @@ impl TuiClient {
             )
         };
 
+        let failover_text = if compact_hdr {
+            if self.snap.auto_failover {
+                " FO:ON "
+            } else {
+                " FO:OFF "
+            }
+        } else if self.snap.auto_failover {
+            " Failover:ON "
+        } else {
+            " Failover:OFF "
+        };
+        let failover_badge = if self.snap.auto_failover {
+            Span::styled(
+                failover_text,
+                Style::default()
+                    .bg(theme::BG_COPY_PILL)
+                    .fg(theme::ACCENT_OK)
+                    .add_modifier(Modifier::BOLD),
+            )
+        } else {
+            Span::styled(
+                failover_text,
+                Style::default()
+                    .bg(theme::BG_CHIP_LABEL)
+                    .fg(theme::TEXT_MUTED),
+            )
+        };
+
         let bg_active_count = self
             .snap
             .active_chat_ids
@@ -6199,6 +6290,8 @@ impl TuiClient {
             + web_text.width()
             + 1
             + agent_text.width()
+            + 1
+            + failover_text.width()
             + if bg_text.is_empty() {
                 0
             } else {
@@ -6260,6 +6353,7 @@ impl TuiClient {
         push_hdr_hitbox(model_text.width(), Some(MouseAction::OpenModel));
         push_hdr_hitbox(web_text.width(), Some(MouseAction::ToggleWeb));
         push_hdr_hitbox(agent_text.width(), Some(MouseAction::ToggleAgent));
+        push_hdr_hitbox(failover_text.width(), Some(MouseAction::ToggleFailover));
         if !bg_text.is_empty() {
             push_hdr_hitbox(bg_text.width(), Some(MouseAction::OpenHistory));
         }
@@ -6313,6 +6407,8 @@ impl TuiClient {
             web_badge,
             Span::raw(" "),
             agent_badge,
+            Span::raw(" "),
+            failover_badge,
         ];
         if !bg_text.is_empty() {
             header_spans.push(Span::raw(" "));
@@ -7066,6 +7162,7 @@ impl TuiClient {
                               - `Ctrl+M` / `F3` : Switch Model\n\
                               - `Ctrl+K`        : Manage Provider API Keys (interactive modal + storage path)\n\
                               - `Alt+A`         : Toggle System Agent Mode (local/SSH tools + unified diffs)\n\
+                              - `Alt+F`         : Toggle Auto-Failover Mode (retry + switch provider on token limits)\n\
                               - `Ctrl+G` / `F4` : Browse SQLite Chat History\n\n\
                               ## Incremental Search\n\
                               - `/`          : Enter Search mode and type pattern\n\
@@ -7101,6 +7198,8 @@ impl TuiClient {
                               - `:panes`                 Force-toggle 3-pane mode\n\
                               - `:agent`                 Toggle System Agent Mode (local/SSH tools + diffs)\n\
                               - `:web`                   Toggle Live Web Search & Weather (`Alt+W`)\n\
+                              - `:failover [on|off]`     Toggle Auto-Failover Mode (`Alt+F`)\n\
+                              - `:profile [on|off|refresh|clear]` Manage adaptive prompt context\n\
                               - `:retry` / `:regen`      Regenerate last reply (`R` in Normal mode)\n\
                               - `:holo` / `Ctrl+T`       Open interactive Star Wars Tactical Holotable\n\
                               - `:trace`                 Expand or compact tool outputs and execution graph\n\
@@ -10209,6 +10308,9 @@ mod tests {
             linux_quick_mode: true,
             agent_mode: false,
             web_search_enabled: true,
+            auto_failover: false,
+            adaptive_profile: true,
+            user_profile_summary: String::new(),
             preview_side: "right".into(),
             pane_ratios: [20, 60, 20],
             keybinds: TuiKeybinds::default(),
@@ -10721,7 +10823,10 @@ mod tests {
                 linux_quick_mode: false,
                 agent_mode: false,
                 web_search_enabled: false,
+                auto_failover: false,
                 smart_context: false,
+                adaptive_profile: true,
+                user_profile_summary: String::new(),
                 pending_agent_prompt: None,
                 providers: Vec::new(),
                 models: Vec::new(),

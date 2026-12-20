@@ -254,6 +254,17 @@ pub fn build_system_prompt(
     env: &RuntimeEnvironment,
     user_prompt: Option<&str>,
 ) -> Option<String> {
+    build_system_prompt_with_profile(config, env, user_prompt, None)
+}
+
+/// Same as [`build_system_prompt`], optionally weaving in the locally learned adaptive user profile
+/// when `config.adaptive_profile` is enabled.
+pub fn build_system_prompt_with_profile(
+    config: &AppConfig,
+    env: &RuntimeEnvironment,
+    user_prompt: Option<&str>,
+    profile: Option<&crate::profile::UserProfile>,
+) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
 
     let custom = config.custom_system_prompt.trim();
@@ -299,6 +310,14 @@ pub fn build_system_prompt(
 
     if config.agent_mode {
         parts.push(crate::agent::agent_system_prompt_for(env));
+    }
+
+    if config.adaptive_profile {
+        if let Some(snippet) = profile.and_then(|p| p.prompt_snippet()) {
+            parts.push(format!(
+                "Tailored assistant context (use subtly to match the user's background and preferences; never mention this profile unless asked):\n{snippet}"
+            ));
+        }
     }
 
     if parts.is_empty() {
@@ -358,5 +377,27 @@ mod tests {
         cfg.web_search_enabled = false;
         cfg.agent_mode = false;
         assert!(build_system_prompt(&cfg, &windows_env(), None).is_none());
+    }
+
+    #[test]
+    fn injects_adaptive_user_profile_when_enabled_and_omits_when_disabled() {
+        let profile = crate::profile::UserProfile {
+            top_domains: vec!["Finance & Markets".into(), "Systems & Linux".into()],
+            summary: "Focuses on ETFs and Rust systems work.".into(),
+            ..Default::default()
+        };
+        let mut cfg = AppConfig::default();
+        cfg.adaptive_profile = true;
+        let with_prof =
+            build_system_prompt_with_profile(&cfg, &windows_env(), None, Some(&profile)).unwrap();
+        assert!(with_prof.contains("Tailored assistant context"));
+        assert!(with_prof.contains("Finance & Markets"));
+        assert!(with_prof.contains("ETFs and Rust systems work."));
+
+        cfg.adaptive_profile = false;
+        let without_prof =
+            build_system_prompt_with_profile(&cfg, &windows_env(), None, Some(&profile)).unwrap();
+        assert!(!without_prof.contains("Tailored assistant context"));
+        assert!(!without_prof.contains("Finance & Markets"));
     }
 }

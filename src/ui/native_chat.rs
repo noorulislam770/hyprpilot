@@ -121,6 +121,7 @@ struct ChatState {
     live_holotable: Option<crate::ui::holotable::HolotableHandle>,
     live_holo_slot: Option<gtk4::Box>,
     live_model: String,
+    live_model_chip: Option<gtk4::Label>,
     live_label: Option<gtk4::Label>,
     /// A throttled live Markdown render of the streaming reply is already scheduled.
     live_render_pending: bool,
@@ -158,6 +159,7 @@ struct ChatState {
     model_ids: Vec<String>,
     web_btn: gtk4::ToggleButton,
     agent_btn: gtk4::ToggleButton,
+    failover_btn: gtk4::ToggleButton,
     agent_prompt_banner: gtk4::Box,
     agent_prompt_icon: gtk4::Image,
     agent_prompt_title: gtk4::Label,
@@ -745,6 +747,15 @@ impl NativeChatPane {
         ));
         agent_btn.set_active(config.borrow().agent_mode);
 
+        let failover_btn = gtk4::ToggleButton::with_label("Failover");
+        failover_btn.add_css_class("hypr-mode-chip");
+        failover_btn.add_css_class("hypr-failover-chip");
+        failover_btn.set_valign(gtk4::Align::Center);
+        failover_btn.set_tooltip_text(Some(
+            "Auto-Failover Mode (Alt+F): retry the same model once on token/quota limits, then switch to another configured provider/model",
+        ));
+        failover_btn.set_active(config.borrow().auto_failover);
+
         let controls_spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         controls_spacer.set_hexpand(true);
 
@@ -766,6 +777,7 @@ impl NativeChatPane {
         controls.append(&attach_btn);
         controls.append(&web_btn);
         controls.append(&agent_btn);
+        controls.append(&failover_btn);
         controls.append(&controls_spacer);
         controls.append(&provider_dropdown);
         controls.append(&model_dropdown);
@@ -977,6 +989,7 @@ impl NativeChatPane {
             live_holotable: None,
             live_holo_slot: None,
             live_model: String::new(),
+            live_model_chip: None,
             live_label: None,
             live_render_pending: false,
             syncing: false,
@@ -1011,6 +1024,7 @@ impl NativeChatPane {
             model_ids: Vec::new(),
             web_btn: web_btn.clone(),
             agent_btn: agent_btn.clone(),
+            failover_btn: failover_btn.clone(),
             agent_prompt_banner,
             agent_prompt_icon,
             agent_prompt_title,
@@ -1099,6 +1113,21 @@ impl NativeChatPane {
                     pane_agent.send_daemon(DaemonCmd::SetAgentMode { enabled: active });
                 } else {
                     pane_agent.update_config_offline(|c| c.agent_mode = active);
+                }
+            });
+        }
+        {
+            let pane_fo = pane.clone();
+            failover_btn.connect_toggled(move |b| {
+                if pane_fo.state.borrow().syncing {
+                    return;
+                }
+                let active = b.is_active();
+                if pane_fo.state.borrow().daemon.is_some() {
+                    pane_fo.config.borrow_mut().auto_failover = active;
+                    pane_fo.send_daemon(DaemonCmd::SetAutoFailover { enabled: active });
+                } else {
+                    pane_fo.update_config_offline(|c| c.auto_failover = active);
                 }
             });
         }
@@ -1666,6 +1695,11 @@ impl NativeChatPane {
         btn.set_active(!btn.is_active());
     }
 
+    pub fn toggle_auto_failover(&self) {
+        let btn = self.state.borrow().failover_btn.clone();
+        btn.set_active(!btn.is_active());
+    }
+
     pub fn toggle_web_search(&self) {
         let btn = self.state.borrow().web_btn.clone();
         btn.set_active(!btn.is_active());
@@ -2039,9 +2073,20 @@ impl NativeChatPane {
 
     pub fn show_status_banner(&self, text: &str) {
         let mut st = self.state.borrow_mut();
-        st.toast_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(4));
+        st.toast_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(5));
         st.status_lbl.set_text(text);
         st.status_lbl.set_visible(true);
+        let pane_c = self.clone();
+        let expected = text.to_string();
+        gtk4::glib::timeout_add_local_once(std::time::Duration::from_secs(5), move || {
+            let st = pane_c.state.borrow();
+            let expired = st
+                .toast_until
+                .is_none_or(|t| t <= std::time::Instant::now());
+            if expired && !st.current_streaming && st.status_lbl.text() == expected {
+                st.status_lbl.set_visible(false);
+            }
+        });
     }
 
     pub fn set_on_open_settings<F: Fn() + 'static>(&self, cb: F) {
@@ -2063,7 +2108,7 @@ impl NativeChatPane {
 
     pub fn sync_providers_from_config(&self) {
         self.refresh_onboarding_cta();
-        let (labels, ids, active_idx, web_search, agent_mode) = {
+        let (labels, ids, active_idx, web_search, agent_mode, auto_failover) = {
             let cfg = self.config.borrow();
             let labels: Vec<String> = cfg.providers.iter().map(|p| p.name.clone()).collect();
             let ids: Vec<String> = cfg.providers.iter().map(|p| p.id.clone()).collect();
@@ -2077,12 +2122,13 @@ impl NativeChatPane {
                 active_idx,
                 cfg.web_search_enabled,
                 cfg.agent_mode,
+                cfg.auto_failover,
             )
         };
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         let prov_list = gtk4::StringList::new(&refs);
 
-        let (dropdown, web_btn, agent_btn) = {
+        let (dropdown, web_btn, agent_btn, failover_btn) = {
             let mut st = self.state.borrow_mut();
             st.syncing = true;
             st.provider_ids = ids;
@@ -2090,6 +2136,7 @@ impl NativeChatPane {
                 st.provider_dropdown.clone(),
                 st.web_btn.clone(),
                 st.agent_btn.clone(),
+                st.failover_btn.clone(),
             )
         };
 
@@ -2097,6 +2144,7 @@ impl NativeChatPane {
         dropdown.set_selected(active_idx as u32);
         web_btn.set_active(web_search);
         agent_btn.set_active(agent_mode);
+        failover_btn.set_active(auto_failover);
 
         self.state.borrow_mut().syncing = false;
         self.sync_models_from_active_provider();
@@ -2165,7 +2213,7 @@ impl NativeChatPane {
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         let prov_list = gtk4::StringList::new(&refs);
 
-        let (dropdown, web_btn, agent_btn, w_badge, hint_keys, status_lbl, current_streaming) = {
+        let (dropdown, web_btn, agent_btn, failover_btn, w_badge, hint_keys, status_lbl, current_streaming) = {
             let mut st = self.state.borrow_mut();
             st.syncing = true;
             st.provider_ids = ids;
@@ -2231,6 +2279,7 @@ impl NativeChatPane {
                 st.provider_dropdown.clone(),
                 st.web_btn.clone(),
                 st.agent_btn.clone(),
+                st.failover_btn.clone(),
                 st.w_badge.clone(),
                 st.hint_keys.clone(),
                 st.status_lbl.clone(),
@@ -2241,8 +2290,16 @@ impl NativeChatPane {
         if !labels.is_empty() {
             dropdown.set_selected(active_idx as u32);
         }
+        {
+            let mut cfg = self.config.borrow_mut();
+            cfg.web_search_enabled = gs.web_search_enabled;
+            cfg.agent_mode = gs.agent_mode;
+            cfg.auto_failover = gs.auto_failover;
+            cfg.adaptive_profile = gs.adaptive_profile;
+        }
         web_btn.set_active(gs.web_search_enabled);
         agent_btn.set_active(gs.agent_mode);
+        failover_btn.set_active(gs.auto_failover);
         self.refresh_onboarding_cta();
         let active_missing_key = {
             let cfg = self.config.borrow();
@@ -3049,6 +3106,7 @@ impl NativeChatPane {
             st.live_holotable = None;
             st.live_holo_slot = None;
             st.live_model = cv.streaming_model.clone().unwrap_or_default();
+            st.live_model_chip = None;
             st.live_label = None;
             clear_box(&st.msg_box);
             if cv.conversation_id.is_none() && cv.messages.is_empty() && !cv.streaming {
@@ -3237,6 +3295,9 @@ impl NativeChatPane {
                 }
                 self.refresh_history();
             }
+            DaemonEvent::ProfileUpdated { message, .. } => {
+                self.show_status_banner(&message);
+            }
             DaemonEvent::StreamDelta {
                 conversation_id,
                 chunk,
@@ -3254,6 +3315,38 @@ impl NativeChatPane {
                 };
                 if live_update.is_some() {
                     self.schedule_live_render();
+                }
+            }
+            DaemonEvent::StreamProviderSwitched {
+                conversation_id,
+                provider_id: _,
+                provider_name,
+                model,
+            } => {
+                let should_sync_holo = {
+                    let mut st = self.state.borrow_mut();
+                    if let Some(entry) = st
+                        .active_streams
+                        .iter_mut()
+                        .find(|s| s.conversation_id == conversation_id)
+                    {
+                        entry.model = model.clone();
+                    }
+                    if st.active_conversation_id == Some(conversation_id) {
+                        st.live_model = model.clone();
+                        if let Some(chip) = &st.live_model_chip {
+                            chip.set_text(&model);
+                        }
+                        st.status_lbl
+                            .set_text(&format!("Failover → {provider_name} ({model})..."));
+                        st.status_lbl.set_visible(true);
+                        !st.tool_trace.is_empty()
+                    } else {
+                        false
+                    }
+                };
+                if should_sync_holo {
+                    self.sync_live_holotable();
                 }
             }
             DaemonEvent::ToolTraceUpdated {
@@ -3298,6 +3391,7 @@ impl NativeChatPane {
                         st.tool_trace.clear();
                         st.live_holotable = None;
                         st.live_holo_slot = None;
+                        st.live_model_chip = None;
                         (true, st.live_label.take(), completed_trace)
                     } else {
                         (false, None, Vec::new())
@@ -3371,6 +3465,13 @@ impl NativeChatPane {
 
     /// Avatar + name + model chip row shown above every assistant reply.
     fn assistant_header(model: Option<&str>) -> gtk4::Box {
+        Self::assistant_header_with_chip(model, false).0
+    }
+
+    fn assistant_header_with_chip(
+        model: Option<&str>,
+        always_chip: bool,
+    ) -> (gtk4::Box, Option<gtk4::Label>) {
         let header = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         header.add_css_class("hypr-reply-header");
         let avatar = gtk4::Label::new(Some("✦"));
@@ -3381,22 +3482,27 @@ impl NativeChatPane {
         name.set_valign(gtk4::Align::Center);
         header.append(&avatar);
         header.append(&name);
-        if let Some(m) = model.filter(|m| !m.trim().is_empty()) {
-            let chip = gtk4::Label::new(Some(m));
+        let chip_opt = if always_chip || model.is_some_and(|m| !m.trim().is_empty()) {
+            let text = model.unwrap_or("").trim();
+            let chip = gtk4::Label::new(Some(text));
             chip.add_css_class("hypr-model-chip");
             chip.set_valign(gtk4::Align::Center);
             chip.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
             chip.set_max_width_chars(36);
             header.append(&chip);
-        }
-        header
+            Some(chip)
+        } else {
+            None
+        };
+        (header, chip_opt)
     }
 
     fn append_streaming_placeholder(&self, _provider_name: &str, model: &str) -> gtk4::Label {
         let card = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
         card.add_css_class("hypr-reply");
         card.add_css_class("hypr-reply-streaming");
-        card.append(&Self::assistant_header(Some(model)));
+        let (header, chip_opt) = Self::assistant_header_with_chip(Some(model), true);
+        card.append(&header);
 
         // Persistent live Tactical Holotable mount (never torn down by text delta updates)
         let holo_slot = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -3426,7 +3532,11 @@ impl NativeChatPane {
         card.append(&thinking);
         card.append(&anchor);
         card.append(&live_md);
-        self.state.borrow_mut().live_holo_slot = Some(holo_slot);
+        {
+            let mut st = self.state.borrow_mut();
+            st.live_holo_slot = Some(holo_slot);
+            st.live_model_chip = chip_opt;
+        }
         self.state.borrow().msg_box.append(&card);
         anchor
     }

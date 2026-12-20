@@ -28,6 +28,7 @@ pub mod manual;
 pub mod markdown;
 pub mod platform;
 pub mod preview;
+pub mod profile;
 pub mod storage;
 pub mod sync;
 pub mod telemetry;

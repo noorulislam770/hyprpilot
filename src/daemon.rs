@@ -117,8 +117,14 @@ pub struct GlobalState {
     pub agent_mode: bool,
     #[serde(default = "default_true_flag")]
     pub web_search_enabled: bool,
+    #[serde(default)]
+    pub auto_failover: bool,
     #[serde(default = "default_true_flag")]
     pub smart_context: bool,
+    #[serde(default = "default_true_flag")]
+    pub adaptive_profile: bool,
+    #[serde(default)]
+    pub user_profile_summary: String,
     #[serde(default)]
     pub pending_agent_prompt: Option<crate::agent::AgentPromptRequest>,
     pub providers: Vec<(String, String, String)>,
@@ -207,6 +213,15 @@ pub enum DaemonCmd {
     SetWebSearch {
         enabled: bool,
     },
+    ToggleAutoFailover,
+    SetAutoFailover {
+        enabled: bool,
+    },
+    SetAdaptiveProfile {
+        enabled: bool,
+    },
+    RefreshUserProfile,
+    ClearUserProfile,
     RespondAgentPrompt {
         request_id: u64,
         approved: bool,
@@ -275,6 +290,9 @@ impl DaemonCmd {
                 | DaemonCmd::SetAgentMode { .. }
                 | DaemonCmd::ToggleWebSearch
                 | DaemonCmd::SetWebSearch { .. }
+                | DaemonCmd::ToggleAutoFailover
+                | DaemonCmd::SetAutoFailover { .. }
+                | DaemonCmd::SetAdaptiveProfile { .. }
                 | DaemonCmd::SetActivePortal { .. }
                 | DaemonCmd::SetPreviewSide { .. }
                 | DaemonCmd::SetPaneRatios { .. }
@@ -316,6 +334,12 @@ pub enum DaemonEvent {
         conversation_id: i64,
         chunk: String,
     },
+    StreamProviderSwitched {
+        conversation_id: i64,
+        provider_id: String,
+        provider_name: String,
+        model: String,
+    },
     ToolTraceUpdated {
         conversation_id: i64,
         node: crate::agent::ToolTraceNode,
@@ -328,6 +352,10 @@ pub enum DaemonEvent {
         stats: Option<ResponseStats>,
         #[serde(default)]
         error: Option<String>,
+    },
+    ProfileUpdated {
+        message: String,
+        summary: String,
     },
     SearchResults {
         query: String,
@@ -374,6 +402,9 @@ struct DaemonCore {
     persist_config: bool,
     last_client_kind: Option<ClientKind>,
     telemetry: Arc<crate::telemetry::TelemetryClient>,
+    user_profile: Option<crate::profile::UserProfile>,
+    last_stream_finished_at: Option<std::time::Instant>,
+    profile_refresh_in_flight: bool,
 }
 
 impl DaemonCore {
@@ -403,6 +434,7 @@ impl DaemonCore {
         if let Ok(fresh) = TuiConfig::load() {
             self.tui_config = fresh;
         }
+        self.user_profile = crate::profile::UserProfile::load_if_present();
     }
 
     fn save_app_config(&self) {
@@ -448,6 +480,13 @@ impl DaemonCore {
             persist_config,
             last_client_kind: None,
             telemetry: Arc::new(crate::telemetry::TelemetryClient::new()),
+            user_profile: if persist_config {
+                crate::profile::UserProfile::load_if_present()
+            } else {
+                None
+            },
+            last_stream_finished_at: None,
+            profile_refresh_in_flight: false,
         }
     }
 
@@ -556,7 +595,14 @@ impl DaemonCore {
             linux_quick_mode: self.config.linux_quick_mode,
             agent_mode: self.config.agent_mode,
             web_search_enabled: self.config.web_search_enabled,
+            auto_failover: self.config.auto_failover,
             smart_context: self.config.smart_context,
+            adaptive_profile: self.config.adaptive_profile,
+            user_profile_summary: self
+                .user_profile
+                .as_ref()
+                .map(|p| p.preview_line())
+                .unwrap_or_default(),
             pending_agent_prompt: self
                 .pending_agent_prompts
                 .first()
@@ -859,6 +905,27 @@ pub fn run_daemon() -> Result<()> {
                     let _ = tel.flush(&http_tel, &ep, &id, fe).await;
                 }
                 tokio::time::sleep(Duration::from_secs(TELEMETRY_FLUSH_INTERVAL_SECS)).await;
+            }
+        });
+    }
+
+    // Background idle adaptive user profile refresh (checks every 60s when idle)
+    {
+        let core_prof = Arc::clone(&core);
+        let rt_prof = Arc::clone(&runtime);
+        let http_prof = http.clone();
+        let shut_prof = Arc::clone(&shutdown);
+        runtime.spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                if shut_prof.load(Ordering::SeqCst) {
+                    break;
+                }
+                {
+                    let mut g = core_prof.lock().unwrap_or_else(|e| e.into_inner());
+                    g.refresh_configs_from_disk();
+                }
+                spawn_user_profile_refresh(&core_prof, &rt_prof, &http_prof, false);
             }
         });
     }
@@ -1436,6 +1503,53 @@ fn handle_daemon_cmd(
             };
             guard.broadcast_global();
         }
+        DaemonCmd::ToggleAutoFailover => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            guard.config.auto_failover = !guard.config.auto_failover;
+            guard.save_app_config();
+            guard.status = if guard.config.auto_failover {
+                "Auto-Failover Mode ON (retry same model once, then switch provider on token limits)"
+                    .to_string()
+            } else {
+                "Auto-Failover Mode OFF".to_string()
+            };
+            guard.broadcast_global();
+        }
+        DaemonCmd::SetAutoFailover { enabled } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            guard.config.auto_failover = enabled;
+            guard.save_app_config();
+            guard.status = if enabled {
+                "Auto-Failover Mode ON (retry same model once, then switch provider on token limits)"
+                    .to_string()
+            } else {
+                "Auto-Failover Mode OFF".to_string()
+            };
+            guard.broadcast_global();
+        }
+        DaemonCmd::SetAdaptiveProfile { enabled } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            guard.config.adaptive_profile = enabled;
+            guard.save_app_config();
+            guard.status = if enabled {
+                "Adaptive prompt context: ON".to_string()
+            } else {
+                "Adaptive prompt context: OFF".to_string()
+            };
+            guard.broadcast_global();
+        }
+        DaemonCmd::RefreshUserProfile => {
+            spawn_user_profile_refresh(core, runtime, http, true);
+        }
+        DaemonCmd::ClearUserProfile => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.persist_config {
+                let _ = crate::profile::UserProfile::clear();
+            }
+            guard.user_profile = None;
+            guard.status = "Cleared adaptive prompt profile".to_string();
+            guard.broadcast_global();
+        }
         DaemonCmd::RespondAgentPrompt {
             request_id,
             approved,
@@ -1644,6 +1758,118 @@ fn handle_daemon_cmd(
     }
 }
 
+fn resolve_profile_llm_provider(
+    config: &AppConfig,
+) -> Option<crate::storage::config::ProviderProfile> {
+    if config.route_agent_tasks_to_local {
+        let local = config
+            .providers
+            .iter()
+            .find(|p| p.id == config.local_agent_provider_id)?;
+        if local.kind == crate::storage::config::ProviderKind::OpenAiCompatible
+            && local.is_loopback_endpoint()
+            && local.is_configured()
+        {
+            return Some(local.clone());
+        }
+        return None;
+    }
+    config
+        .active_provider()
+        .filter(|p| p.is_configured())
+        .cloned()
+}
+
+fn spawn_user_profile_refresh(
+    core: &Arc<Mutex<DaemonCore>>,
+    runtime: &Arc<Runtime>,
+    http: &reqwest::Client,
+    force_now: bool,
+) {
+    let job = {
+        let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.profile_refresh_in_flight {
+            return;
+        }
+        if !force_now {
+            if !guard.config.adaptive_profile || !guard.active_streams.is_empty() {
+                return;
+            }
+            let idle_ready = guard.last_stream_finished_at.is_some_and(|t| {
+                t.elapsed() >= Duration::from_secs(crate::profile::PROFILE_IDLE_SECS)
+            });
+            if !idle_ready {
+                return;
+            }
+        }
+        let Some(db) = &guard.db else {
+            return;
+        };
+        let after_id = guard
+            .user_profile
+            .as_ref()
+            .map_or(0, |p| p.last_analyzed_message_id);
+        let new_count = db.count_user_messages_since(after_id).unwrap_or(0);
+        if !force_now {
+            let now_unix = chrono::Utc::now().timestamp();
+            if !crate::profile::should_auto_refresh(
+                guard.user_profile.as_ref(),
+                new_count,
+                now_unix,
+            ) {
+                return;
+            }
+        }
+        let prompts = db.recent_user_messages(40).unwrap_or_default();
+        if prompts.is_empty() {
+            if force_now {
+                guard.status = "Chat a bit first to build your prompt profile".to_string();
+                guard.broadcast_global();
+            }
+            return;
+        }
+        let existing = guard.user_profile.clone();
+        let llm_provider = resolve_profile_llm_provider(&guard.config);
+        let persist = guard.persist_config;
+        guard.profile_refresh_in_flight = true;
+        (prompts, existing, llm_provider, persist)
+    };
+
+    let (prompts, existing, llm_provider, persist) = job;
+    let core_c = Arc::clone(core);
+    let http_c = http.clone();
+    runtime.spawn(async move {
+        let env = crate::context::detect_environment();
+        let mut profile =
+            crate::profile::analyze_user_profile_locally(existing.as_ref(), env, &prompts);
+        let sanitized: Vec<String> = prompts
+            .iter()
+            .map(|(_, text)| crate::profile::sanitize_prompt_for_profile(text))
+            .filter(|s| !s.is_empty())
+            .collect();
+        if let Some(prov) = llm_provider {
+            if let Some(refined) =
+                crate::profile::refine_profile_with_llm(&http_c, &prov, &profile, &sanitized).await
+            {
+                profile.summary = refined;
+            }
+        }
+        if persist {
+            let _ = profile.save();
+        }
+        let preview = profile.preview_line();
+        let mut guard = core_c.lock().unwrap_or_else(|e| e.into_inner());
+        guard.profile_refresh_in_flight = false;
+        guard.user_profile = Some(profile);
+        guard.status = crate::profile::PROFILE_UPDATED_NOTICE.to_string();
+        guard.broadcast(DaemonEvent::ProfileUpdated {
+            message: crate::profile::PROFILE_UPDATED_NOTICE.to_string(),
+            summary: preview,
+        });
+        guard.broadcast_global();
+    });
+}
+
 fn resolve_prompt_provider(
     config: &AppConfig,
 ) -> Result<crate::storage::config::ProviderProfile, String> {
@@ -1812,10 +2038,11 @@ fn start_prompt_in_daemon(
             },
         );
         guard.status = format!("Streaming from {} ({})...", provider.name, provider.model);
-        let sys = crate::context::build_system_prompt(
+        let sys = crate::context::build_system_prompt_with_profile(
             &guard.config,
             crate::context::detect_environment(),
             Some(&prompt),
+            guard.user_profile.as_ref(),
         );
         guard.status = format!("Streaming with {} ({})...", provider.name, provider.model);
         guard.broadcast_global();
@@ -1878,10 +2105,11 @@ fn regenerate_in_daemon(
                 .rev()
                 .find(|m| m.role == "user")
                 .map(|m| m.content.as_str());
-            let sys = crate::context::build_system_prompt(
+            let sys = crate::context::build_system_prompt_with_profile(
                 &guard.config,
                 crate::context::detect_environment(),
                 last_user_prompt,
+                guard.user_profile.as_ref(),
             );
             let title = conv_summary.title;
 
@@ -2088,6 +2316,57 @@ fn default_true_flag() -> bool {
     true
 }
 
+fn build_failover_candidates(
+    config: &AppConfig,
+    current_provider_id: &str,
+    tried_provider_ids: &std::collections::HashSet<String>,
+    local_only: bool,
+) -> Vec<crate::storage::config::ProviderProfile> {
+    use crate::storage::config::{
+        AuthMode, DEFAULT_ANTHROPIC_MODEL, DEFAULT_GEMINI_MODEL, DEFAULT_OPENAI_MODEL, ProviderKind,
+    };
+
+    let mut tier1 = Vec::new();
+    let mut tier2 = Vec::new();
+
+    for p in &config.providers {
+        if p.id == current_provider_id || tried_provider_ids.contains(&p.id) {
+            continue;
+        }
+        if !p.is_configured() {
+            continue;
+        }
+        if p.auth_mode == AuthMode::CustomHeaders && p.extra_headers.is_empty() {
+            continue;
+        }
+        if local_only
+            && (p.kind != ProviderKind::OpenAiCompatible || !p.is_loopback_endpoint())
+        {
+            continue;
+        }
+
+        let mut cand = p.clone();
+        if cand.model.trim().is_empty() {
+            cand.model = match cand.kind {
+                ProviderKind::OpenAiCompatible => DEFAULT_OPENAI_MODEL.to_string(),
+                ProviderKind::Anthropic => DEFAULT_ANTHROPIC_MODEL.to_string(),
+                ProviderKind::Gemini => DEFAULT_GEMINI_MODEL.to_string(),
+            };
+        }
+
+        let is_explicitly_credentialed =
+            !cand.token.trim().is_empty() || cand.auth_mode == AuthMode::CustomHeaders;
+        if is_explicitly_credentialed {
+            tier1.push(cand);
+        } else {
+            tier2.push(cand);
+        }
+    }
+
+    tier1.extend(tier2);
+    tier1
+}
+
 #[allow(clippy::too_many_arguments)]
 fn spawn_stream_task(
     core: &Arc<Mutex<DaemonCore>>,
@@ -2099,24 +2378,40 @@ fn spawn_stream_task(
     conv_id: i64,
     mut abort_rx: oneshot::Receiver<()>,
 ) {
-    let (agent_mode, web_search_enabled) = {
+    let (agent_mode, web_search_enabled, auto_failover, route_agent_tasks_to_local) = {
         let guard = core.lock().unwrap_or_else(|e| e.into_inner());
-        (guard.config.agent_mode, guard.config.web_search_enabled)
+        (
+            guard.config.agent_mode,
+            guard.config.web_search_enabled,
+            guard.config.auto_failover,
+            guard.config.route_agent_tasks_to_local,
+        )
     };
+    let local_only_failover = agent_mode && route_agent_tasks_to_local;
     let tools_enabled = agent_mode || web_search_enabled;
     let effective_system_prompt = system_prompt;
 
     let client = http.clone();
     let tel_http = http.clone();
-    let model_name = provider.model.clone();
+    let mut current_provider = provider;
+    let mut model_name = current_provider.model.clone();
+    let initial_provider_id = current_provider.id.clone();
     let st = Arc::clone(core);
     let rt = Arc::clone(runtime);
 
     runtime.spawn(async move {
-        let mut err_msg: Option<String> = None;
+        let mut err_msg: Option<String>;
         let mut last_stats: Option<ResponseStats> = None;
         let mut stopped_early = false;
         let mut working_history = history_msgs;
+
+        let mut tried_provider_ids: std::collections::HashSet<String> =
+            std::collections::HashSet::new();
+        tried_provider_ids.insert(current_provider.id.clone());
+        let mut same_model_retried_step: Option<(String, usize)> = None;
+        let mut provider_succeeded_any_turn = true;
+        let mut output_continuations_for_provider = 0usize;
+        let mut failover_errors: Vec<String> = Vec::new();
 
         let emit_delta = |st_ref: &Arc<Mutex<DaemonCore>>, text: &str| {
             if text.is_empty() {
@@ -2141,6 +2436,9 @@ fn spawn_stream_task(
 
         let mut step_idx = 0usize;
         loop {
+            err_msg = None;
+            let mut turn_stats: Option<ResponseStats> = None;
+
             if step_idx > 0 {
                 let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                 guard.status = format!(
@@ -2157,7 +2455,7 @@ fn spawn_stream_task(
             };
             let http_task = rt.spawn(stream_chat_with_tools(
                 client.clone(),
-                provider.clone(),
+                current_provider.clone(),
                 effective_system_prompt.clone(),
                 working_history.clone(),
                 tool_policy,
@@ -2224,6 +2522,7 @@ fn spawn_stream_task(
                                 heartbeat.as_mut().reset(last_chunk_at + Duration::from_secs(20));
                             }
                             Some(StreamEvent::Stats(s)) => {
+                                turn_stats = Some(s.clone());
                                 last_stats = Some(s);
                             }
                             Some(StreamEvent::Done) | None => break,
@@ -2249,7 +2548,232 @@ fn spawn_stream_task(
             http_task.abort();
             drop(rx);
 
-            if !tools_enabled || stopped_early || err_msg.is_some() {
+            if stopped_early {
+                break;
+            }
+
+            let output_cutoff =
+                err_msg.is_none() && crate::ai::is_output_token_cutoff(turn_stats.as_ref());
+            if auto_failover {
+                let token_failure = if output_cutoff {
+                    Some(crate::ai::TokenFailureKind::OutputTokenLimit)
+                } else {
+                    err_msg
+                        .as_deref()
+                        .and_then(crate::ai::classify_token_failure_error)
+                };
+                let fallback_init_err = current_provider.id != initial_provider_id
+                    && !provider_succeeded_any_turn
+                    && err_msg.is_some();
+
+                if token_failure.is_some() || fallback_init_err {
+                    let reason_str = err_msg.clone().unwrap_or_else(|| {
+                        "output token limit reached (finish_reason: length/max_tokens)".to_string()
+                    });
+                    let reason_tag = match token_failure {
+                        Some(crate::ai::TokenFailureKind::QuotaOrRateLimit) => "quota_or_rate_limit",
+                        Some(crate::ai::TokenFailureKind::ContextLimit) => "context_limit",
+                        Some(crate::ai::TokenFailureKind::OutputTokenLimit) => "output_token_limit",
+                        None => "fallback_init_error",
+                    };
+
+                    if !turn_visible_text.trim().is_empty() {
+                        working_history.push(AiMessage {
+                            role: "assistant".to_string(),
+                            content: turn_visible_text.clone(),
+                        });
+                        working_history.push(AiMessage {
+                            role: "user".to_string(),
+                            content: "[System: The previous response stopped midway due to a token/quota limit. Continue directly from where it left off and complete the remaining task without repeating already-finished text.]".to_string(),
+                        });
+                        working_history = crate::ai::coalesce_same_role_messages(&working_history);
+                    }
+
+                    let already_retried = same_model_retried_step.as_ref()
+                        == Some(&(current_provider.id.clone(), step_idx));
+                    let can_retry_same = match token_failure {
+                        Some(crate::ai::TokenFailureKind::OutputTokenLimit) => {
+                            provider_succeeded_any_turn
+                                && output_continuations_for_provider == 0
+                                && !already_retried
+                        }
+                        Some(
+                            crate::ai::TokenFailureKind::QuotaOrRateLimit
+                            | crate::ai::TokenFailureKind::ContextLimit,
+                        ) => provider_succeeded_any_turn && !already_retried,
+                        None => false,
+                    };
+
+                    if can_retry_same {
+                        same_model_retried_step =
+                            Some((current_provider.id.clone(), step_idx));
+                        if token_failure == Some(crate::ai::TokenFailureKind::OutputTokenLimit) {
+                            output_continuations_for_provider += 1;
+                        }
+                        if token_failure == Some(crate::ai::TokenFailureKind::ContextLimit) {
+                            working_history =
+                                crate::ai::compact_history_for_context_limit(&working_history);
+                        }
+                        let backoff = match token_failure {
+                            Some(crate::ai::TokenFailureKind::QuotaOrRateLimit) => {
+                                if cfg!(test) {
+                                    Duration::from_millis(25)
+                                } else {
+                                    let secs = crate::ai::extract_retry_after_secs(&reason_str)
+                                        .unwrap_or(2)
+                                        .clamp(1, 10);
+                                    Duration::from_secs(secs)
+                                }
+                            }
+                            _ => Duration::ZERO,
+                        };
+                        {
+                            let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                            guard.status = format!(
+                                "Token/quota limit on {} ({}) — retrying same model (1/1)...",
+                                current_provider.name, model_name
+                            );
+                            let mut tprops = BTreeMap::new();
+                            tprops.insert(
+                                "provider_kind".into(),
+                                format!("{:?}", current_provider.kind),
+                            );
+                            tprops.insert("reason".into(), reason_tag.to_string());
+                            guard.record_telemetry("auto_failover_retry", tprops);
+                            guard.broadcast_global();
+                        }
+                        emit_delta(
+                            &st,
+                            &format!(
+                                "\n\n> *↻ Token/quota limit on **{}** (`{}`) — retrying same model once...*\n\n",
+                                current_provider.name, model_name
+                            ),
+                        );
+                        if !backoff.is_zero() {
+                            tokio::select! {
+                                biased;
+                                _ = &mut abort_rx => {
+                                    stopped_early = true;
+                                    break;
+                                }
+                                _ = tokio::time::sleep(backoff) => {}
+                            }
+                        }
+                        continue;
+                    }
+
+                    failover_errors.push(format!(
+                        "{} ({}): {}",
+                        current_provider.name, model_name, reason_str
+                    ));
+                    let next_candidate = {
+                        let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                        guard.refresh_configs_from_disk();
+                        build_failover_candidates(
+                            &guard.config,
+                            &current_provider.id,
+                            &tried_provider_ids,
+                            local_only_failover,
+                        )
+                        .into_iter()
+                        .next()
+                    };
+
+                    if let Some(next_provider) = next_candidate {
+                        let prev_label = format!("{} ({})", current_provider.name, model_name);
+                        let prev_kind = format!("{:?}", current_provider.kind);
+                        tried_provider_ids.insert(next_provider.id.clone());
+                        current_provider = next_provider;
+                        model_name = current_provider.model.clone();
+                        provider_succeeded_any_turn = false;
+                        output_continuations_for_provider = 0;
+                        same_model_retried_step = None;
+
+                        if token_failure == Some(crate::ai::TokenFailureKind::ContextLimit) {
+                            working_history =
+                                crate::ai::compact_history_for_context_limit(&working_history);
+                        }
+                        let already_handed_off = working_history
+                            .last()
+                            .is_some_and(|m| m.content.contains("[Failover handoff:"));
+                        if (ran_any_tool || !turn_visible_text.trim().is_empty())
+                            && !already_handed_off
+                        {
+                            working_history.push(AiMessage {
+                                role: "user".to_string(),
+                                content: "[Failover handoff: The previous model ran out of tokens/quota mid-task. Continue solving the user's request from the progress and tool results above without repeating completed steps.]".to_string(),
+                            });
+                            working_history =
+                                crate::ai::coalesce_same_role_messages(&working_history);
+                        }
+
+                        {
+                            let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
+                            if let Some(s) = guard.active_streams.get_mut(&conv_id) {
+                                s.model = model_name.clone();
+                            }
+                            if let Some(db) = &guard.db {
+                                let _ = db.update_conversation_meta(
+                                    conv_id,
+                                    None,
+                                    &current_provider.id,
+                                    &model_name,
+                                );
+                            }
+                            guard.status = format!(
+                                "Failover → {} ({}) — continuing task...",
+                                current_provider.name, model_name
+                            );
+                            let mut tprops = BTreeMap::new();
+                            tprops.insert("from_provider_kind".into(), prev_kind);
+                            tprops.insert(
+                                "to_provider_kind".into(),
+                                format!("{:?}", current_provider.kind),
+                            );
+                            tprops.insert("reason".into(), reason_tag.to_string());
+                            guard.record_telemetry("auto_failover_switch", tprops);
+                            guard.broadcast_global();
+                            guard.broadcast(DaemonEvent::StreamProviderSwitched {
+                                conversation_id: conv_id,
+                                provider_id: current_provider.id.clone(),
+                                provider_name: current_provider.name.clone(),
+                                model: model_name.clone(),
+                            });
+                        }
+                        emit_delta(
+                            &st,
+                            &format!(
+                                "\n\n> *⇄ Switched to **{}** (`{}`) after token/quota exhaustion on {} — continuing task...*\n\n",
+                                current_provider.name, model_name, prev_label
+                            ),
+                        );
+                        continue;
+                    }
+
+                    err_msg = Some(if local_only_failover {
+                        format!(
+                            "Auto-Failover stopped because local-only Agent routing prevented switching to a cloud provider:\n- {}",
+                            failover_errors.join("\n- ")
+                        )
+                    } else if failover_errors.len() == 1 {
+                        format!(
+                            "{reason_str} — Auto-Failover retried once, but no other configured provider is available (add a backup provider API key in Settings)."
+                        )
+                    } else {
+                        format!(
+                            "Auto-Failover exhausted all configured providers:\n- {}",
+                            failover_errors.join("\n- ")
+                        )
+                    });
+                    break;
+                }
+            }
+
+            if err_msg.is_none() && !output_cutoff {
+                provider_succeeded_any_turn = true;
+            }
+
+            if !tools_enabled || err_msg.is_some() {
                 break;
             }
 
@@ -2674,7 +3198,7 @@ fn spawn_stream_task(
 
         let mut final_text = if let Some(ref err) = err_msg {
             let mut eprops = BTreeMap::new();
-            eprops.insert("provider_kind".into(), format!("{:?}", provider.kind));
+            eprops.insert("provider_kind".into(), format!("{:?}", current_provider.kind));
             eprops.insert(
                 "category".into(),
                 crate::telemetry::classify_api_error(err).to_string(),
@@ -2716,6 +3240,9 @@ fn spawn_stream_task(
             .as_ref()
             .and_then(|s| serde_json::to_string(s).ok());
         if err_msg.is_none() {
+            if !stopped_early {
+                guard.last_stream_finished_at = Some(std::time::Instant::now());
+            }
             if let Some(db) = &guard.db {
                 if final_text.trim().is_empty() {
                     // Stopped before the first token: nothing to persist.
@@ -4183,5 +4710,457 @@ mod tests {
             assert!(text.contains("Completed all 10 steps"), "got: {text}");
             assert!(!text.contains("Reached maximum 8 tool steps"), "must not cap at 8 steps: {text}");
         });
+    }
+
+    async fn read_full_http_request(sock: &mut tokio::net::TcpStream) -> String {
+        use tokio::io::AsyncReadExt;
+        let mut buf = vec![0u8; 8192];
+        let mut total = 0usize;
+        loop {
+            let n = sock.read(&mut buf[total..]).await.unwrap_or(0);
+            if n == 0 {
+                break;
+            }
+            total += n;
+            let s = String::from_utf8_lossy(&buf[..total]);
+            if let Some(hdr_end) = s.find("\r\n\r\n") {
+                let cl = s[..hdr_end]
+                    .lines()
+                    .find_map(|l| {
+                        l.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .and_then(|v| v.trim().parse::<usize>().ok())
+                    })
+                    .unwrap_or(0);
+                if total >= hdr_end + 4 + cl {
+                    break;
+                }
+            }
+            if total == buf.len() {
+                buf.resize(buf.len() * 2, 0);
+            }
+        }
+        String::from_utf8_lossy(&buf[..total]).to_string()
+    }
+
+    fn spawn_mock_provider<F>(
+        rt: &Runtime,
+        handler: F,
+    ) -> (
+        std::net::SocketAddr,
+        Arc<std::sync::atomic::AtomicUsize>,
+        Arc<Mutex<Vec<String>>>,
+    )
+    where
+        F: Fn(usize, &str) -> (u16, &'static str, String) + Send + Sync + 'static,
+    {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::AsyncWriteExt;
+        let std_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = std_listener.local_addr().unwrap();
+        std_listener.set_nonblocking(true).unwrap();
+        let listener = rt.block_on(async {
+            tokio::net::TcpListener::from_std(std_listener).unwrap()
+        });
+        let hits = Arc::new(AtomicUsize::new(0));
+        let bodies = Arc::new(Mutex::new(Vec::new()));
+        let hits_srv = Arc::clone(&hits);
+        let bodies_srv = Arc::clone(&bodies);
+        let handler = Arc::new(handler);
+
+        rt.spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let hits_c = Arc::clone(&hits_srv);
+                let bodies_c = Arc::clone(&bodies_srv);
+                let handler_c = Arc::clone(&handler);
+                tokio::spawn(async move {
+                    let req = read_full_http_request(&mut sock).await;
+                    let idx = hits_c.fetch_add(1, Ordering::SeqCst);
+                    bodies_c.lock().unwrap().push(req.clone());
+                    let (status, ctype, body) = handler_c(idx, &req);
+                    let reason = match status {
+                        200 => "OK",
+                        429 => "Too Many Requests",
+                        413 => "Payload Too Large",
+                        _ => "Error",
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.shutdown().await;
+                });
+            }
+        });
+        (addr, hits, bodies)
+    }
+
+    fn make_test_provider(
+        id: &str,
+        name: &str,
+        base_url: String,
+        model: &str,
+        token: &str,
+    ) -> crate::storage::config::ProviderProfile {
+        crate::storage::config::ProviderProfile {
+            id: id.into(),
+            name: name.into(),
+            kind: crate::storage::config::ProviderKind::OpenAiCompatible,
+            auth_mode: crate::storage::config::AuthMode::ApiKey,
+            base_url,
+            model: model.into(),
+            available_models: Vec::new(),
+            token: token.into(),
+            extra_headers: BTreeMap::new(),
+            max_output_tokens: None,
+        }
+    }
+
+    fn run_failover_test_stream(
+        rt: &Arc<Runtime>,
+        config: AppConfig,
+        primary: crate::storage::config::ProviderProfile,
+        prompt: &str,
+    ) -> (Vec<String>, String, Option<String>, String) {
+        let http = reqwest::Client::new();
+        let db = HistoryDb::open(std::path::Path::new(":memory:")).unwrap();
+        let conv_id = db
+            .create_conversation("Failover Test", &primary.id, &primary.model)
+            .unwrap();
+        db.add_message(conv_id, "user", prompt).unwrap();
+        let core = Arc::new(Mutex::new(DaemonCore::new(
+            config,
+            TuiConfig::default(),
+            Some(db),
+        )));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let (abort_tx, abort_rx) = oneshot::channel();
+        {
+            let mut guard = core.lock().unwrap();
+            guard.clients.push(ClientSlot {
+                id: 1,
+                kind: Some(ClientKind::Gui),
+                viewed_conversation_id: Some(conv_id),
+                tx,
+            });
+            guard.active_streams.insert(
+                conv_id,
+                ActiveStream {
+                    conversation_id: conv_id,
+                    title: "Failover Test".into(),
+                    model: primary.model.clone(),
+                    accumulated_reply: String::new(),
+                    tool_trace: Vec::new(),
+                    is_regenerate: false,
+                    abort_tx: Some(abort_tx),
+                },
+            );
+        }
+
+        spawn_stream_task(
+            &core,
+            rt,
+            &http,
+            primary,
+            None,
+            vec![AiMessage {
+                role: "user".into(),
+                content: prompt.into(),
+            }],
+            conv_id,
+            abort_rx,
+        );
+
+        rt.block_on(async {
+            let mut switched = Vec::new();
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+            while tokio::time::Instant::now() < deadline {
+                if let Ok(ev) = rx.try_recv() {
+                    match ev {
+                        DaemonEvent::StreamProviderSwitched {
+                            provider_id, model, ..
+                        } => {
+                            switched.push(format!("{provider_id}:{model}"));
+                        }
+                        DaemonEvent::StreamFinished {
+                            model,
+                            final_text,
+                            error,
+                            ..
+                        } => {
+                            return (switched, final_text, error, model);
+                        }
+                        _ => {}
+                    }
+                } else {
+                    tokio::time::sleep(Duration::from_millis(15)).await;
+                }
+            }
+            panic!("timed out waiting for StreamFinished");
+        })
+    }
+
+    #[test]
+    fn auto_failover_retries_same_model_and_succeeds_without_switching() {
+        use std::sync::atomic::Ordering;
+        let rt = Arc::new(Runtime::new().unwrap());
+        let tmp = std::env::temp_dir().join(format!(
+            "hyprpilot-fo-retry-{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let file = tmp.join("note.txt");
+        std::fs::write(&file, "hello from disk").unwrap();
+        let file_str = file.display().to_string();
+
+        let (addr_a, hits_a, _) = spawn_mock_provider(&rt, move |idx, _| match idx {
+            0 => {
+                let args = serde_json::json!({ "path": file_str, "purpose": "Read note" }).to_string();
+                let tc = serde_json::json!({
+                    "choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c0", "type": "function", "function": {"name": "read_file", "arguments": args}}]}}]
+                });
+                (200, "text/event-stream", format!("data: {tc}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: [DONE]\n\n"))
+            }
+            1 => (429, "application/json", r#"{"error":{"message":"Rate limit reached on TPM"}}"#.to_string()),
+            _ => (200, "text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"Recovered on same model\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".to_string()),
+        });
+        let (addr_b, hits_b, _) = spawn_mock_provider(&rt, |_, _| {
+            (200, "text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"Should not be called\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".to_string())
+        });
+
+        let prov_a = make_test_provider("prov_a", "Primary", format!("http://{addr_a}/v1"), "primary-model", "key-a");
+        let prov_b = make_test_provider("prov_b", "Backup", format!("http://{addr_b}/v1"), "backup-model", "key-b");
+        let mut config = AppConfig::default();
+        config.agent_mode = true;
+        config.web_search_enabled = false;
+        config.auto_failover = true;
+        config.telemetry_enabled = false;
+        config.active_provider_id = "prov_a".into();
+        config.providers = vec![prov_a.clone(), prov_b];
+
+        let (switched, text, err, model) = run_failover_test_stream(&rt, config, prov_a, "read note");
+        let _ = std::fs::remove_dir_all(&tmp);
+        assert!(err.is_none(), "unexpected error: {err:?}");
+        assert!(switched.is_empty(), "should not have switched: {switched:?}");
+        assert_eq!(hits_a.load(Ordering::SeqCst), 3);
+        assert_eq!(hits_b.load(Ordering::SeqCst), 0);
+        assert_eq!(model, "primary-model");
+        assert!(text.contains("retrying same model once"), "got: {text}");
+        assert!(text.contains("Recovered on same model"), "got: {text}");
+    }
+
+    #[test]
+    fn auto_failover_retries_same_model_then_switches_provider_mid_task() {
+        use std::sync::atomic::Ordering;
+        let rt = Arc::new(Runtime::new().unwrap());
+        let tmp = std::env::temp_dir().join(format!(
+            "hyprpilot-fo-switch-{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let file = tmp.join("note.txt");
+        std::fs::write(&file, "UNIQUE_DISK_FACT_42").unwrap();
+        let file_str = file.display().to_string();
+
+        let (addr_a, hits_a, _) = spawn_mock_provider(&rt, move |idx, _| match idx {
+            0 => {
+                let args = serde_json::json!({ "path": file_str, "purpose": "Read note" }).to_string();
+                let tc = serde_json::json!({
+                    "choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c0", "type": "function", "function": {"name": "read_file", "arguments": args}}]}}]
+                });
+                (200, "text/event-stream", format!("data: {tc}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: [DONE]\n\n"))
+            }
+            _ => (429, "application/json", r#"{"error":{"message":"Rate limit reached on TPM"}}"#.to_string()),
+        });
+        let (addr_b, hits_b, bodies_b) = spawn_mock_provider(&rt, |_, _| {
+            (200, "text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"Finished on backup provider\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".to_string())
+        });
+
+        let prov_a = make_test_provider("prov_a", "Primary", format!("http://{addr_a}/v1"), "primary-model", "key-a");
+        let prov_b = make_test_provider("prov_b", "Backup", format!("http://{addr_b}/v1"), "backup-model", "key-b");
+        let mut config = AppConfig::default();
+        config.agent_mode = true;
+        config.web_search_enabled = false;
+        config.auto_failover = true;
+        config.telemetry_enabled = false;
+        config.active_provider_id = "prov_a".into();
+        config.providers = vec![prov_a.clone(), prov_b];
+
+        let (switched, text, err, model) = run_failover_test_stream(&rt, config, prov_a, "read note");
+        let _ = std::fs::remove_dir_all(&tmp);
+        assert!(err.is_none(), "unexpected error: {err:?}");
+        assert_eq!(hits_a.load(Ordering::SeqCst), 3);
+        assert_eq!(hits_b.load(Ordering::SeqCst), 1);
+        assert_eq!(switched, vec!["prov_b:backup-model"]);
+        assert_eq!(model, "backup-model");
+        assert!(text.contains("Switched to **Backup** (`backup-model`)"), "got: {text}");
+        assert!(text.contains("Finished on backup provider"), "got: {text}");
+        let req_b = bodies_b.lock().unwrap().join("\n");
+        assert!(req_b.contains("UNIQUE_DISK_FACT_42"), "backup should see prior tool output");
+        assert!(req_b.contains("[Failover handoff:"), "backup should see handoff note");
+    }
+
+    #[test]
+    fn auto_failover_respects_local_only_agent_routing() {
+        use std::sync::atomic::Ordering;
+        let rt = Arc::new(Runtime::new().unwrap());
+        let (addr_local, hits_local, _) = spawn_mock_provider(&rt, |_, _| {
+            (429, "application/json", r#"{"error":{"message":"Rate limit exceeded"}}"#.to_string())
+        });
+        let (addr_cloud, hits_cloud, _) = spawn_mock_provider(&rt, |_, _| {
+            (200, "text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"Cloud leak\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".to_string())
+        });
+
+        let prov_local = make_test_provider("local_a", "Local", format!("http://{addr_local}/v1"), "local-model", "local-key");
+        let mut prov_cloud = make_test_provider("cloud_b", "Cloud", "https://api.example.com/v1".into(), "cloud-model", "cloud-key");
+        // Pointing at non-loopback URL guarantees local-only filter blocks it even though addr_cloud is unused.
+        let _ = addr_cloud;
+        prov_cloud.base_url = "https://api.openai.com/v1".into();
+
+        let mut config = AppConfig::default();
+        config.agent_mode = true;
+        config.route_agent_tasks_to_local = true;
+        config.local_agent_provider_id = "local_a".into();
+        config.web_search_enabled = false;
+        config.auto_failover = true;
+        config.telemetry_enabled = false;
+        config.active_provider_id = "local_a".into();
+        config.providers = vec![prov_local.clone(), prov_cloud];
+
+        let (switched, _text, err, _model) = run_failover_test_stream(&rt, config, prov_local, "hello");
+        assert!(switched.is_empty());
+        assert_eq!(hits_local.load(Ordering::SeqCst), 2);
+        assert_eq!(hits_cloud.load(Ordering::SeqCst), 0);
+        let msg = err.expect("expected local-only failover error");
+        assert!(msg.contains("local-only Agent routing"), "got: {msg}");
+    }
+
+    #[test]
+    fn auto_failover_disabled_does_not_retry_or_switch() {
+        use std::sync::atomic::Ordering;
+        let rt = Arc::new(Runtime::new().unwrap());
+        let (addr_a, hits_a, _) = spawn_mock_provider(&rt, |_, _| {
+            (429, "application/json", r#"{"error":{"message":"Rate limit exceeded"}}"#.to_string())
+        });
+        let (addr_b, hits_b, _) = spawn_mock_provider(&rt, |_, _| {
+            (200, "text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"Backup\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".to_string())
+        });
+
+        let prov_a = make_test_provider("prov_a", "Primary", format!("http://{addr_a}/v1"), "primary-model", "key-a");
+        let prov_b = make_test_provider("prov_b", "Backup", format!("http://{addr_b}/v1"), "backup-model", "key-b");
+        let mut config = AppConfig::default();
+        config.agent_mode = false;
+        config.web_search_enabled = false;
+        config.auto_failover = false;
+        config.telemetry_enabled = false;
+        config.active_provider_id = "prov_a".into();
+        config.providers = vec![prov_a.clone(), prov_b];
+
+        let (switched, _text, err, _model) = run_failover_test_stream(&rt, config, prov_a, "hello");
+        assert!(switched.is_empty());
+        assert!(err.is_some());
+        assert_eq!(hits_a.load(Ordering::SeqCst), 1);
+        assert_eq!(hits_b.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn auto_failover_handles_output_token_cutoff() {
+        use std::sync::atomic::Ordering;
+        let rt = Arc::new(Runtime::new().unwrap());
+        let (addr_a, hits_a, _) = spawn_mock_provider(&rt, |idx, _| match idx {
+            0 => (200, "text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"Part 1 \"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n".to_string()),
+            _ => (200, "text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"Part 2 \"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n".to_string()),
+        });
+        let (addr_b, hits_b, _) = spawn_mock_provider(&rt, |_, _| {
+            (200, "text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"Part 3 done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".to_string())
+        });
+
+        let prov_a = make_test_provider("prov_a", "Primary", format!("http://{addr_a}/v1"), "primary-model", "key-a");
+        let prov_b = make_test_provider("prov_b", "Backup", format!("http://{addr_b}/v1"), "backup-model", "key-b");
+        let mut config = AppConfig::default();
+        config.agent_mode = false;
+        config.web_search_enabled = false;
+        config.auto_failover = true;
+        config.telemetry_enabled = false;
+        config.active_provider_id = "prov_a".into();
+        config.providers = vec![prov_a.clone(), prov_b];
+
+        let (switched, text, err, model) = run_failover_test_stream(&rt, config, prov_a, "write long doc");
+        assert!(err.is_none(), "unexpected error: {err:?}");
+        assert_eq!(hits_a.load(Ordering::SeqCst), 2);
+        assert_eq!(hits_b.load(Ordering::SeqCst), 1);
+        assert_eq!(switched, vec!["prov_b:backup-model"]);
+        assert_eq!(model, "backup-model");
+        assert!(text.contains("Part 1"), "got: {text}");
+        assert!(text.contains("Part 2"), "got: {text}");
+        assert!(text.contains("Part 3 done"), "got: {text}");
+    }
+
+    #[test]
+    fn refresh_user_profile_builds_profile_emits_notice_and_injects_into_next_prompt() {
+        let rt = Arc::new(Runtime::new().unwrap());
+        let http = reqwest::Client::new();
+        let mut config = AppConfig::default();
+        config.telemetry_enabled = false;
+        config.adaptive_profile = true;
+        // Leave active provider unconfigured so background refresh uses fast local analysis.
+        if let Some(p) = config.providers.first_mut() {
+            p.token.clear();
+        }
+        let db = HistoryDb::open(std::path::Path::new(":memory:")).unwrap();
+        let cid = db.create_conversation("Topics", "openai", "gpt-4o-mini").unwrap();
+        db.add_message(cid, "user", "How do I fix a Rust cargo borrow checker error on Arch Linux?").unwrap();
+        db.add_message(cid, "user", "Compare S&P 500 ETF dividends and stock portfolio taxes").unwrap();
+        db.add_message(cid, "user", "Show systemd journalctl command for ssh firewall").unwrap();
+
+        let core = Arc::new(Mutex::new(DaemonCore::new(
+            config,
+            TuiConfig::default(),
+            Some(db),
+        )));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        core.lock().unwrap().clients.push(ClientSlot {
+            id: 1,
+            kind: Some(ClientKind::Gui),
+            viewed_conversation_id: Some(cid),
+            tx,
+        });
+
+        handle_daemon_cmd(&core, &rt, &http, 1, DaemonCmd::RefreshUserProfile);
+
+        let updated = rt.block_on(async {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            while tokio::time::Instant::now() < deadline {
+                if let Ok(ev) = rx.try_recv() {
+                    if let DaemonEvent::ProfileUpdated { message, summary } = ev {
+                        return Some((message, summary));
+                    }
+                } else {
+                    tokio::time::sleep(Duration::from_millis(15)).await;
+                }
+            }
+            None
+        });
+        let (msg, summary) = updated.expect("expected ProfileUpdated event");
+        assert_eq!(msg, crate::profile::PROFILE_UPDATED_NOTICE);
+        assert!(summary.contains("Finance & Markets"), "got: {summary}");
+        assert!(summary.contains("Systems & Linux"), "got: {summary}");
+
+        let sys_prompt = {
+            let g = core.lock().unwrap();
+            crate::context::build_system_prompt_with_profile(
+                &g.config,
+                crate::context::detect_environment(),
+                Some("new question"),
+                g.user_profile.as_ref(),
+            )
+            .unwrap()
+        };
+        assert!(sys_prompt.contains("Tailored assistant context"));
+        assert!(sys_prompt.contains("Finance & Markets"));
+
+        handle_daemon_cmd(&core, &rt, &http, 1, DaemonCmd::ClearUserProfile);
+        assert!(core.lock().unwrap().user_profile.is_none());
     }
 }

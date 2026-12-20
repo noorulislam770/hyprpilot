@@ -218,6 +218,193 @@ pub fn build_common_headers(provider: &ProviderProfile) -> Result<HeaderMap> {
     Ok(headers)
 }
 
+/// Categories of token, quota, or context exhaustion eligible for Auto-Failover recovery.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenFailureKind {
+    QuotaOrRateLimit,
+    ContextLimit,
+    OutputTokenLimit,
+}
+
+/// Returns `Some(TokenFailureKind)` when an error indicates token, quota, rate-limit, credit,
+/// or context-window exhaustion. Pure authentication or model-not-found errors return `None`
+/// unless they explicitly mention quota/credits/tokens.
+pub fn classify_token_failure_error(raw: &str) -> Option<TokenFailureKind> {
+    let lower = raw.to_ascii_lowercase();
+    let mentions_quota_or_tokens = [
+        "insufficient_quota",
+        "insufficient_credits",
+        "insufficient credits",
+        "insufficient balance",
+        "credit balance",
+        "out of credits",
+        "out of tokens",
+        "out of token",
+        "quota",
+    ]
+    .iter()
+    .any(|p| lower.contains(p));
+
+    let is_pure_auth_or_missing = [
+        "invalid api key",
+        "invalid x-api-key",
+        "api_key_invalid",
+        "unauthorized",
+        "authentication",
+        "http 401",
+        "http 404",
+        "model_not_found",
+        "unknown model",
+    ]
+    .iter()
+    .any(|p| lower.contains(p));
+
+    if is_pure_auth_or_missing && !mentions_quota_or_tokens {
+        return None;
+    }
+
+    const CONTEXT_PATTERNS: &[&str] = &[
+        "http 413",
+        "context_length_exceeded",
+        "maximum context length",
+        "context window",
+        "prompt is too long",
+        "input is too long",
+        "request too large",
+        "payload too large",
+        "request_too_large",
+        "too many tokens",
+        "token limit",
+        "tokens_exceeded",
+        "exceeds the maximum number of tokens",
+        "reduce the length of the messages",
+        "exceeds the context",
+    ];
+    if CONTEXT_PATTERNS.iter().any(|p| lower.contains(p)) {
+        return Some(TokenFailureKind::ContextLimit);
+    }
+
+    const QUOTA_PATTERNS: &[&str] = &[
+        "http 429",
+        "http 402",
+        "rate limit",
+        "rate_limit",
+        "tokens per min",
+        "tokens per day",
+        "tpm",
+        "tpd",
+        "too many requests",
+        "resource_exhausted",
+        "insufficient_quota",
+        "quota",
+        "insufficient balance",
+        "insufficient_credits",
+        "insufficient credits",
+        "credit balance",
+        "out of credits",
+        "out of tokens",
+        "out of token",
+        "payment required",
+        "billing",
+    ];
+    if QUOTA_PATTERNS.iter().any(|p| lower.contains(p)) {
+        return Some(TokenFailureKind::QuotaOrRateLimit);
+    }
+
+    None
+}
+
+/// Returns `true` when the provider stopped generation because the output token cap was reached.
+pub fn is_output_token_cutoff(stats: Option<&ResponseStats>) -> bool {
+    stats
+        .and_then(|s| s.finish_reason.as_deref())
+        .map(|r| r.trim().to_ascii_lowercase())
+        .is_some_and(|r| matches!(r.as_str(), "length" | "max_tokens"))
+}
+
+/// Extracts a positive `Retry-After` delay in seconds (rounding fractional seconds up).
+pub fn extract_retry_after_secs(raw: &str) -> Option<u64> {
+    let lower = raw.to_ascii_lowercase();
+    let idx = lower.find("retry-after:")?;
+    let rest = lower[idx + "retry-after:".len()..].trim_start();
+    let tok: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    if tok.is_empty() {
+        return None;
+    }
+    let val: f64 = tok.parse().ok()?;
+    if !val.is_finite() || val <= 0.0 {
+        return None;
+    }
+    Some(val.ceil() as u64)
+}
+
+fn truncate_chars_with_note(s: &str, max_chars: usize, note: &str) -> String {
+    if s.chars().count() <= max_chars {
+        return s.to_string();
+    }
+    let cut: String = s.chars().take(max_chars).collect();
+    format!("{cut}{note}")
+}
+
+/// Shrinks oversized conversation history (especially older `<tool_result>` blocks) so a
+/// context-window retry or provider switch can succeed without losing the user's goal or latest turns.
+pub fn compact_history_for_context_limit(messages: &[AiMessage]) -> Vec<AiMessage> {
+    if messages.is_empty() {
+        return Vec::new();
+    }
+    if messages.len() == 1 {
+        let mut out = vec![AiMessage {
+            role: messages[0].role.clone(),
+            content: truncate_chars_with_note(
+                &messages[0].content,
+                16_000,
+                "\n... [compacted for context window] ...",
+            ),
+        }];
+        return coalesce_same_role_messages(&std::mem::take(&mut out));
+    }
+
+    let tail_keep = 4usize.min(messages.len() - 1);
+    let tail_start = messages.len() - tail_keep;
+    let mut out = Vec::with_capacity(messages.len());
+
+    for (i, m) in messages.iter().enumerate() {
+        let content = if i == 0 {
+            truncate_chars_with_note(
+                &m.content,
+                6_000,
+                "\n... [compacted for context window] ...",
+            )
+        } else if i >= tail_start {
+            if m.content.contains("<tool_result") {
+                truncate_chars_with_note(
+                    &m.content,
+                    4_000,
+                    "\n... [compacted for context window] ...",
+                )
+            } else {
+                m.content.clone()
+            }
+        } else {
+            let cap = if m.content.contains("<tool_result") {
+                600
+            } else {
+                800
+            };
+            truncate_chars_with_note(&m.content, cap, "\n... [compacted for context window] ...")
+        };
+        out.push(AiMessage {
+            role: m.role.clone(),
+            content,
+        });
+    }
+
+    coalesce_same_role_messages(&out)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorRecoveryHint {
     OpenSettings,
@@ -268,6 +455,27 @@ pub fn classify_friendly_error(raw: &str) -> FriendlyApiError {
         return FriendlyApiError {
             headline: "Model or endpoint not found".into(),
             guidance: "The selected model ID is unavailable on this provider. Pick another model from the selector or refresh the model list.".into(),
+            hint: ErrorRecoveryHint::SwitchModel,
+        };
+    }
+    if lower.contains("http 413")
+        || lower.contains("context_length_exceeded")
+        || lower.contains("maximum context length")
+        || lower.contains("prompt is too long")
+    {
+        return FriendlyApiError {
+            headline: "Context or token limit exceeded".into(),
+            guidance: "This conversation exceeded the model's context window or request token limit. Enable Auto-Failover (Alt+F), start a new chat, or switch models.".into(),
+            hint: ErrorRecoveryHint::SwitchModel,
+        };
+    }
+    if lower.contains("http 402")
+        || lower.contains("insufficient_credits")
+        || lower.contains("insufficient balance")
+    {
+        return FriendlyApiError {
+            headline: "Account credits or quota exhausted".into(),
+            guidance: "Your provider account is out of credits or billing quota. Switch to another provider or enable Auto-Failover (Alt+F).".into(),
             hint: ErrorRecoveryHint::SwitchModel,
         };
     }
@@ -470,5 +678,130 @@ mod tests {
         let tool_err = classify_friendly_error("Tool choice is none, but model called a tool");
         assert!(matches!(tool_err.hint, ErrorRecoveryHint::SwitchModel));
         assert!(tool_err.headline.contains("incompatible tool call"));
+        let ctx_err = classify_friendly_error("HTTP 413: context_length_exceeded");
+        assert!(matches!(ctx_err.hint, ErrorRecoveryHint::SwitchModel));
+        assert!(ctx_err.headline.contains("Context or token limit"));
+        let pay_err = classify_friendly_error("HTTP 402 Payment Required: insufficient_credits");
+        assert!(matches!(pay_err.hint, ErrorRecoveryHint::SwitchModel));
+        assert!(pay_err.headline.contains("credits or quota"));
+    }
+
+    #[test]
+    fn classifies_token_failure_errors_and_excludes_auth_or_missing_models() {
+        assert_eq!(
+            classify_token_failure_error("HTTP 429 Too Many Requests: Rate limit reached on TPM"),
+            Some(TokenFailureKind::QuotaOrRateLimit)
+        );
+        assert_eq!(
+            classify_token_failure_error("HTTP 429: tokens per day (TPD) limit exceeded"),
+            Some(TokenFailureKind::QuotaOrRateLimit)
+        );
+        assert_eq!(
+            classify_token_failure_error("HTTP 402 Payment Required: insufficient credits"),
+            Some(TokenFailureKind::QuotaOrRateLimit)
+        );
+        assert_eq!(
+            classify_token_failure_error("RESOURCE_EXHAUSTED: quota exceeded"),
+            Some(TokenFailureKind::QuotaOrRateLimit)
+        );
+        assert_eq!(
+            classify_token_failure_error("HTTP 413 Payload Too Large: Request too large"),
+            Some(TokenFailureKind::ContextLimit)
+        );
+        assert_eq!(
+            classify_token_failure_error("context_length_exceeded: maximum context length is 8192"),
+            Some(TokenFailureKind::ContextLimit)
+        );
+        assert_eq!(
+            classify_token_failure_error("HTTP 401 Unauthorized: invalid api key"),
+            None
+        );
+        assert_eq!(
+            classify_token_failure_error("HTTP 404 Not Found: model_not_found"),
+            None
+        );
+        assert_eq!(
+            classify_token_failure_error("error sending request: dns error"),
+            None
+        );
+    }
+
+    #[test]
+    fn detects_output_token_cutoff_and_extracts_retry_after() {
+        let len_stats = ResponseStats {
+            finish_reason: Some("length".into()),
+            ..Default::default()
+        };
+        let max_stats = ResponseStats {
+            finish_reason: Some("max_tokens".into()),
+            ..Default::default()
+        };
+        let max_upper = ResponseStats {
+            finish_reason: Some("MAX_TOKENS".into()),
+            ..Default::default()
+        };
+        let stop_stats = ResponseStats {
+            finish_reason: Some("stop".into()),
+            ..Default::default()
+        };
+        assert!(is_output_token_cutoff(Some(&len_stats)));
+        assert!(is_output_token_cutoff(Some(&max_stats)));
+        assert!(is_output_token_cutoff(Some(&max_upper)));
+        assert!(!is_output_token_cutoff(Some(&stop_stats)));
+        assert!(!is_output_token_cutoff(None));
+
+        assert_eq!(
+            extract_retry_after_secs("HTTP 429 (retry-after: 15): slow down"),
+            Some(15)
+        );
+        assert_eq!(
+            extract_retry_after_secs("HTTP 429 (retry-after: 1.2): slow down"),
+            Some(2)
+        );
+        assert_eq!(extract_retry_after_secs("HTTP 429 (retry-after: 0)"), None);
+        assert_eq!(extract_retry_after_secs("HTTP 429: no header"), None);
+    }
+
+    #[test]
+    fn compacts_oversized_middle_tool_results_preserving_goal_and_tail() {
+        let msgs = vec![
+            AiMessage {
+                role: "user".into(),
+                content: "GOAL: fix the build failure".into(),
+            },
+            AiMessage {
+                role: "assistant".into(),
+                content: "Calling tool 1".into(),
+            },
+            AiMessage {
+                role: "user".into(),
+                content: format!("<tool_result tool=\"read_file\">{}</tool_result>", "x".repeat(5000)),
+            },
+            AiMessage {
+                role: "assistant".into(),
+                content: "Calling tool 2".into(),
+            },
+            AiMessage {
+                role: "user".into(),
+                content: "recent step A".into(),
+            },
+            AiMessage {
+                role: "assistant".into(),
+                content: "recent step B".into(),
+            },
+            AiMessage {
+                role: "user".into(),
+                content: "recent step C".into(),
+            },
+        ];
+        let compacted = compact_history_for_context_limit(&msgs);
+        assert_eq!(compacted.first().unwrap().content, "GOAL: fix the build failure");
+        assert_eq!(compacted.last().unwrap().content, "recent step C");
+        assert!(
+            compacted[2].content.contains("[compacted for context window]"),
+            "middle tool result should be compacted: {}",
+            compacted[2].content
+        );
+        assert!(compacted[2].content.chars().count() < 700);
     }
 }

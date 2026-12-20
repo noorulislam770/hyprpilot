@@ -8,6 +8,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-21
+
+Automatic token-limit failover across providers and quiet, local-only background prompt personalization.
+
+### Added
+- **Auto-Failover Mode (`src/storage/config.rs`, `src/ai/mod.rs`, `src/daemon.rs`, `src/ui/{native_chat,settings,window}.rs`, `src/bin/hyprpilot-tui.rs`, `assets/style*.css`)**:
+  - Toggleable via the `Failover` composer chip (`Alt+F`), **Settings → Assistant Behavior**, or TUI `:failover [on|off]` / clickable header badge (`auto_failover` defaults to `false`).
+  - Classifies token/rate-limit/quota (`429`, TPM/TPD, `resource_exhausted`), credit (`402`), context-window (`413`, `context_length_exceeded`), and output-token (`length`/`max_tokens`) failures while excluding pure auth (`401`) and missing-model (`404`) errors.
+  - Retries the **same model once** (with bounded `Retry-After` backoff for rate/quota limits, history compaction for context limits, or continuation prompt for output cutoffs); if it still fails, dynamically switches to another configured provider/model mid-task with handoff context preserving prior tool results. Strictly respects local-only Agent routing (`route_agent_tasks_to_local`) and never fails over to a cloud provider when local-only mode is active.
+  - Broadcasts `DaemonEvent::StreamProviderSwitched` to update live GUI/TUI headers and Tactical Holotable model labels immediately, alongside inline retry/switch notices.
+- **Adaptive Prompt Context (`src/profile.rs`, `src/context.rs`, `src/storage/{config,db}.rs`, `src/sync.rs`, `src/daemon.rs`, `src/ui/{native_chat,settings}.rs`, `src/bin/hyprpilot-tui.rs`)**:
+  - Quietly summarizes recurring domains (e.g., `Systems & Linux`, `Software Engineering`, `Finance & Markets`, `DevOps & Cloud`, `AI & Machine Learning`), OS/tooling, and preferred answer style into private `~/.config/hyprpilot/user_profile.toml` (atomic `0o600` permissions).
+  - Refreshes automatically in the background after ≥5 new user messages and 2 min idle time (30 min cooldown), stripping `<tool_call>`/`<tool_result>` payloads, attachments, emails, and secret-like tokens before analysis, with optional 20s-bounded LLM polish (falling back cleanly to the deterministic local summary and honoring `route_agent_tasks_to_local`).
+  - Shows a subtle, non-creepy notice (`"Updated your prompt preferences for better answers"`), weaves the profile subtly into future system prompts when `adaptive_profile` is enabled (default `true`, synced via E2EE `PortableSettingsSync`), and adds **Settings → Assistant Behavior** (`Refresh` / `Reset`) plus TUI `:profile [on|off|refresh|clear]` controls.
+
 ## [0.33.0] - 2026-12-21
 
 Unbounded multi-step agent execution and frictionless auto-approval for safe navigation, search, and local new-file creation.

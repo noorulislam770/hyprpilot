@@ -4,6 +4,12 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## v0.34.0 — Auto-Failover Mode & Adaptive Prompt Context (2026-12-21)
+
+- **Auto-Failover Mode (`src/storage/config.rs`, `src/ai/mod.rs`, `src/daemon.rs`, `src/ui/{native_chat,settings,window}.rs`, `src/bin/hyprpilot-tui.rs`, `assets/style*.css`)**: Added `AppConfig.auto_failover` (default `false`), token/quota/context/output-cutoff classification (`TokenFailureKind`, `compact_history_for_context_limit`, `extract_retry_after_secs`), `build_failover_candidates` (strictly honoring `route_agent_tasks_to_local`), one same-model retry followed by dynamic mid-task provider switching with handoff context, `StreamProviderSwitched`, GUI `Failover` chip (`Alt+F`) + Settings switch, and TUI header badge + `:failover [on|off]`.
+- **Adaptive Prompt Context (`src/profile.rs`, `src/context.rs`, `src/storage/{config,db}.rs`, `src/sync.rs`, `src/daemon.rs`, `src/ui/{native_chat,settings}.rs`, `src/bin/hyprpilot-tui.rs`)**: Added local `0o600` `~/.config/hyprpilot/user_profile.toml` summarizing OS/tooling, recurring topics (tech, Linux, finance, etc.), and answer style after ≥5 new user messages + 2 min idle (30 min cooldown) with secret/attachment redaction, optional 20s-bounded LLM refinement, subtle notice (`"Updated your prompt preferences for better answers"`), system prompt injection via `build_system_prompt_with_profile`, E2EE sync, Settings `Refresh`/`Reset`, and TUI `:profile [on|off|refresh|clear]`.
+- **Validation**: `cargo test --offline --locked` passed (`121` lib + `21` TUI + `6` integration = `148 passed`), zero compiler/doc warnings, `python3 docs/site_gen/gen_site.py --check` (`77 HTML pages`), and `hyprpilot --self-test` (`GUI_SELF_TEST_OK`).
+
 ## v0.33.0 — Unbounded Agent Steps & Auto-Allow Safe Navigation/Search/New Files (2026-12-21)
 
 - **Removed 8-step ceiling (`src/agent.rs`, `src/daemon.rs`, `scripts/gen_design_docs.py`)**: Replaced `MAX_AGENT_STEPS = 8` loop with an unbounded step counter (status shows `Running (step N): ...` / `Analyzing tool results (step N • ...)`), kept Stop/stall-watchdog/duplicate-loop protections, and added `tool_call_may_mutate_state` so successful mutations clear `seen_tool_signatures` for follow-up reads.

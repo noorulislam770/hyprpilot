@@ -1410,6 +1410,10 @@ fn build_main_window_inner(
                         np.toggle_web_search();
                         return gtk4::glib::Propagation::Stop;
                     }
+                    gdk::Key::f | gdk::Key::F => {
+                        np.toggle_auto_failover();
+                        return gtk4::glib::Propagation::Stop;
+                    }
                     _ => {}
                 }
             }

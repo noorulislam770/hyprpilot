@@ -560,6 +560,19 @@ fn build_general_page(
         let _ = c.save();
     });
 
+    let failover_row = adw::SwitchRow::new();
+    failover_row.set_title("Auto-Failover on token/quota limits");
+    failover_row.set_subtitle(
+        "Retry the same model once on token or quota exhaustion, then switch to another configured provider (Alt+F)",
+    );
+    failover_row.set_active(config.borrow().auto_failover);
+    let cfg_fo = config.clone();
+    failover_row.connect_active_notify(move |r| {
+        let mut c = cfg_fo.borrow_mut();
+        c.auto_failover = r.is_active();
+        let _ = c.save();
+    });
+
     let smart_ctx_row = adw::SwitchRow::new();
     smart_ctx_row.set_title("Smart OS &amp; Environment Context");
     smart_ctx_row
@@ -571,6 +584,89 @@ fn build_general_page(
         c.smart_context = r.is_active();
         let _ = c.save();
     });
+
+    let adaptive_profile_row = adw::SwitchRow::new();
+    adaptive_profile_row.set_title("Adaptive Prompt Context");
+    adaptive_profile_row.set_subtitle(
+        "Quietly learn your OS, common topics, and preferred answer style in the background to tailor future answers (stored locally only)",
+    );
+    adaptive_profile_row.set_active(config.borrow().adaptive_profile);
+    let cfg_ap = config.clone();
+    adaptive_profile_row.connect_active_notify(move |r| {
+        let mut c = cfg_ap.borrow_mut();
+        c.adaptive_profile = r.is_active();
+        let _ = c.save();
+    });
+
+    let profile_row = adw::ActionRow::new();
+    profile_row.set_use_markup(false);
+    profile_row.set_title("Learned Prompt Profile");
+    let initial_profile_text = crate::profile::UserProfile::load_if_present()
+        .map(|p| p.preview_line())
+        .unwrap_or_else(|| {
+            "No prompt profile built yet — updates automatically after a few chats.".to_string()
+        });
+    profile_row.set_subtitle(&initial_profile_text);
+
+    let profile_actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    profile_actions.set_valign(gtk4::Align::Center);
+    let refresh_profile_btn = gtk4::Button::with_label("Refresh");
+    refresh_profile_btn.add_css_class("flat");
+    let reset_profile_btn = gtk4::Button::with_label("Reset");
+    reset_profile_btn.add_css_class("flat");
+    profile_actions.append(&refresh_profile_btn);
+    profile_actions.append(&reset_profile_btn);
+    profile_row.add_suffix(&profile_actions);
+
+    {
+        let row_c = profile_row.clone();
+        let btn_c = refresh_profile_btn.clone();
+        refresh_profile_btn.connect_clicked(move |_| {
+            btn_c.set_sensitive(false);
+            row_c.set_subtitle("Updating prompt preferences…");
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let res = crate::profile::refresh_profile_locally_from_default_db()
+                    .map(|p| p.preview_line())
+                    .map_err(|e| format!("{e:#}"));
+                let _ = tx.send(res);
+            });
+            let row_done = row_c.clone();
+            let btn_done = btn_c.clone();
+            gtk4::glib::MainContext::default().spawn_local(async move {
+                loop {
+                    match rx.try_recv() {
+                        Ok(Ok(preview)) => {
+                            row_done.set_subtitle(&preview);
+                            btn_done.set_sensitive(true);
+                            break;
+                        }
+                        Ok(Err(err)) => {
+                            row_done.set_subtitle(&err);
+                            btn_done.set_sensitive(true);
+                            break;
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Empty) => {
+                            gtk4::glib::timeout_future(std::time::Duration::from_millis(50)).await;
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            btn_done.set_sensitive(true);
+                            break;
+                        }
+                    }
+                }
+            });
+        });
+    }
+    {
+        let row_c = profile_row.clone();
+        reset_profile_btn.connect_clicked(move |_| {
+            let _ = crate::profile::UserProfile::clear();
+            row_c.set_subtitle(
+                "No prompt profile built yet — updates automatically after a few chats.",
+            );
+        });
+    }
 
     let esc_row = adw::SwitchRow::new();
     esc_row.set_title("Hide on Escape");
@@ -647,7 +743,10 @@ fn build_general_page(
     behavior_group.add(&local_provider_row);
     behavior_group.add(&ocria_row);
     behavior_group.add(&web_row);
+    behavior_group.add(&failover_row);
     behavior_group.add(&smart_ctx_row);
+    behavior_group.add(&adaptive_profile_row);
+    behavior_group.add(&profile_row);
     behavior_group.add(&esc_row);
     behavior_group.add(&sys_row);
 

@@ -350,6 +350,31 @@ impl HistoryDb {
         Ok(out)
     }
 
+    /// Returns up to `limit` most recent user messages in chronological `(id, content)` order.
+    pub fn recent_user_messages(&self, limit: usize) -> Result<Vec<(i64, String)>> {
+        let lim = limit.clamp(1, 500) as i64;
+        let mut stmt = self.conn.prepare(
+            "SELECT id, content FROM messages WHERE role = 'user' ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![lim], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        out.reverse();
+        Ok(out)
+    }
+
+    /// Counts user messages stored with `id > after_id`.
+    pub fn count_user_messages_since(&self, after_id: i64) -> Result<usize> {
+        let count: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM messages WHERE role = 'user' AND id > ?1",
+            params![after_id],
+            |row| row.get(0),
+        )?;
+        Ok(count.max(0) as usize)
+    }
+
     /// Copies the first `keep` messages of `source` into a new conversation titled `title`
     /// (one transaction) and returns its id. The original chat is left untouched, so editing an
     /// earlier prompt never destroys the replies that followed it.
@@ -756,5 +781,25 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].id, old);
         assert!(!more_found);
+    }
+
+    #[test]
+    fn recent_user_messages_and_counts_since_id() {
+        let db = HistoryDb::open(Path::new(":memory:")).unwrap();
+        let c = db.create_conversation("Chat", "p", "m").unwrap();
+        db.add_message(c, "user", "first").unwrap();
+        db.add_message(c, "assistant", "reply 1").unwrap();
+        db.add_message(c, "user", "second").unwrap();
+        db.add_message(c, "user", "third").unwrap();
+
+        let recent = db.recent_user_messages(2).unwrap();
+        assert_eq!(recent.len(), 2);
+        assert_eq!(recent[0].1, "second");
+        assert_eq!(recent[1].1, "third");
+        assert!(recent[0].0 < recent[1].0);
+
+        assert_eq!(db.count_user_messages_since(0).unwrap(), 3);
+        assert_eq!(db.count_user_messages_since(recent[0].0).unwrap(), 1);
+        assert_eq!(db.count_user_messages_since(recent[1].0).unwrap(), 0);
     }
 }

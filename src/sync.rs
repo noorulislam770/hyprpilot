@@ -25,6 +25,10 @@ use crate::storage::db::{HistoryDb, SyncedConversation};
 const KDF_ROUNDS: u32 = 210_000;
 const PORTABLE_SETTINGS_RECORD_ID: &str = "portable_prefs";
 
+fn default_true_sync() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PortableSettingsSync {
     pub default_view: String,
@@ -32,6 +36,8 @@ pub struct PortableSettingsSync {
     pub active_portal_id: String,
     pub web_search_enabled: bool,
     pub smart_context: bool,
+    #[serde(default = "default_true_sync")]
+    pub adaptive_profile: bool,
     pub theme_mode: String,
     pub custom_system_prompt: String,
     pub portals: Vec<PortalEntry>,
@@ -45,6 +51,7 @@ impl PortableSettingsSync {
             active_portal_id: cfg.active_portal_id.clone(),
             web_search_enabled: cfg.web_search_enabled,
             smart_context: cfg.smart_context,
+            adaptive_profile: cfg.adaptive_profile,
             theme_mode: cfg.theme_mode.clone(),
             custom_system_prompt: cfg.custom_system_prompt.clone(),
             portals: cfg.portals.clone(),
@@ -57,6 +64,7 @@ impl PortableSettingsSync {
         cfg.active_portal_id = self.active_portal_id.clone();
         cfg.web_search_enabled = self.web_search_enabled;
         cfg.smart_context = self.smart_context;
+        cfg.adaptive_profile = self.adaptive_profile;
         cfg.theme_mode = self.theme_mode.clone();
         cfg.custom_system_prompt = self.custom_system_prompt.clone();
         if !self.portals.is_empty() {

@@ -1,6 +1,6 @@
-# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.33.0)
+# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.34.0)
 
-This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **47 tagged releases** (**200 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
+This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **48 tagged releases** (**202 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
 
 ## Release Evolution Roadmap
 
@@ -14,6 +14,7 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 
 | Version | Date | Era | Primary Feature Focus | Components Touched | +Add / ~Chg / !Fix |
 | --- | --- | --- | --- | --- | --- |
+| [`v0.34.0`](#v0340) | 2026-12-21 | Release | Automatic token-limit failover across providers and quiet, local-only background | `src/` | +2 / ~0 / !0 |
 | [`v0.33.0`](#v0330) | 2026-12-21 | Release | Unbounded multi-step agent execution and frictionless auto-approval for safe nav | `src/` | +0 / ~2 / !0 |
 | [`v0.32.1`](#v0321) | 2026-12-20 | Release | Reliability release fixing Groq native tool calling, silent empty/blocked turns, | `src/` | +0 / ~0 / !5 |
 | [`v0.32.0`](#v0320) | 2026-12-17 | Release | Star Wars-style interactive Tactical Holotable and engineering telemetry inspect | `src/` | +3 / ~0 / !1 |
@@ -65,6 +66,20 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 ---
 
 ## Per-Release Detailed Breakdown
+
+<a id="v0340"></a>
+
+### `v0.34.0` (2026-12-21) — Release
+
+- **Feature Focus**: Automatic token-limit failover across providers and quiet, local-only background prompt personalization.
+- **Summary**: Automatic token-limit failover across providers and quiet, local-only background prompt personalization.
+- **Components Touched**: `Core workspace`
+- **Change Counts**: 2 Added, 0 Changed, 0 Fixed/Security
+
+**Added**
+
+- **Auto-Failover Mode (`src/storage/config.rs`, `src/ai/mod.rs`, `src/daemon.rs`, `src/ui/{native_chat,settings,window}.rs`, `src/bin/hyprpilot-tui.rs`, `assets/style*.css`)**: — Toggleable via the `Failover` composer chip (`Alt+F`), **Settings → Assistant Behavior**, or TUI `:failover [on|off]` / clickable header badge (`auto_failover` defaults to `false`). — Classifies token/rate-limit/quota (`429`, TPM/TPD, `resource_exhausted`), credit (`402`), context-window (`413`, `context_length_exceeded`), and output-token (`length`/`max_tokens`) failures while excluding pure auth (`401`) and missing-model (`404`) errors. — Retries the **same model once** (with bounded `Retry-After` backoff for rate/quota limits, history compaction for context limits, or continuation prompt for output cutoffs); if it still fails, dynamically switches to another configured provider/model mid-task with handoff context preserving prior tool results. Strictly respects local-only Agent routing (`route_agent_tasks_to_local`) and never fails over to a cloud provider when local-only mode is active. — Broadcasts `DaemonEvent::StreamProviderSwitched` to update live GUI/TUI headers and Tactical Holotable model labels immediately, alongside inline retry/switch notices.
+- **Adaptive Prompt Context (`src/profile.rs`, `src/context.rs`, `src/storage/{config,db}.rs`, `src/sync.rs`, `src/daemon.rs`, `src/ui/{native_chat,settings}.rs`, `src/bin/hyprpilot-tui.rs`)**: — Quietly summarizes recurring domains (e.g., `Systems & Linux`, `Software Engineering`, `Finance & Markets`, `DevOps & Cloud`, `AI & Machine Learning`), OS/tooling, and preferred answer style into private `~/.config/hyprpilot/user_profile.toml` (atomic `0o600` permissions). — Refreshes automatically in the background after ≥5 new user messages and 2 min idle time (30 min cooldown), stripping `<tool_call>`/`<tool_result>` payloads, attachments, emails, and secret-like tokens before analysis, with optional 20s-bounded LLM polish (falling back cleanly to the deterministic local summary and honoring `route_agent_tasks_to_local`). — Shows a subtle, non-creepy notice (`"Updated your prompt preferences for better answers"`), weaves the profile subtly into future system prompts when `adaptive_profile` is enabled (default `true`, synced via E2EE `PortableSettingsSync`), and adds **Settings → Assistant Behavior** (`Refresh` / `Reset`) plus TUI `:profile [on|off|refresh|clear]` controls.
 
 <a id="v0330"></a>
 
