@@ -2,10 +2,10 @@
 
 This index is automatically generated from the live Rust source tree (`scripts/gen_code_index.py`) every time `./scripts/docs.sh` builds or checks documentation.
 
-- **Total Files Indexed**: 26 (`33687` lines of Rust)
+- **Total Files Indexed**: 26 (`33861` lines of Rust)
 - **Data Types / Enums / Constants**: 134
 - **Production Functions & Methods**: 514
-- **Automated Tests**: 90
+- **Automated Tests**: 91
 
 ## Subsystem Code Reference Chapters
 
@@ -36,7 +36,7 @@ This index is automatically generated from the live Rust source tree (`scripts/g
 
 | File | Lines | Types | Functions/Methods | Tests | Reference Chapter |
 | --- | ---: | ---: | ---: | ---: | --- |
-| [`src/daemon.rs`](../code_ref/daemon/index.html#file-src-daemon-rs) ([src](../../../src/hyprpilot/daemon.rs.html)) | 4013 | 20 | 54 | 15 | [`daemon`](crate::manual::code_ref::daemon) |
+| [`src/daemon.rs`](../code_ref/daemon/index.html#file-src-daemon-rs) ([src](../../../src/hyprpilot/daemon.rs.html)) | 4187 | 20 | 54 | 16 | [`daemon`](crate::manual::code_ref::daemon) |
 | [`src/bin/hyprpilotd.rs`](../code_ref/daemon/index.html#file-src-bin-hyprpilotd-rs) ([src](../../../src/hyprpilotd/hyprpilotd.rs.html)) | 26 | 0 | 1 | 0 | [`daemon`](crate::manual::code_ref::daemon) |
 | [`build.rs`](../code_ref/daemon/index.html#file-build-rs) ([src](../../../src/hyprpilot_build/build.rs.html)) | 46 | 0 | 3 | 0 | [`daemon`](crate::manual::code_ref::daemon) |
 | [`src/main.rs`](../code_ref/gui/index.html#file-src-main-rs) ([src](../../../src/hyprpilot_bin/main.rs.html)) | 216 | 0 | 2 | 0 | [`gui`](crate::manual::code_ref::gui) |
@@ -75,9 +75,9 @@ This index is automatically generated from the live Rust source tree (`scripts/g
 | [`NativeChatPane::new_with_sync`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-190) | `src/ui/native_chat.rs:190` | 22 | 2 |
 | [`run_daemon`](../code_ref/daemon/index.html#fn-src-daemon-rs-run_daemon-788) | `src/daemon.rs:788` | 19 | 1 |
 | [`TuiClient::render`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-5898) | `src/bin/hyprpilot-tui.rs:5898` | 14 | 5 |
+| [`spawn_stream_task`](../code_ref/daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2092) | `src/daemon.rs:2092` | 14 | 5 |
 | [`TuiClient::render_active_modal`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-6808) | `src/bin/hyprpilot-tui.rs:6808` | 17 | 1 |
 | [`start_prompt_in_daemon`](../code_ref/daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1682) | `src/daemon.rs:1682` | 16 | 2 |
-| [`spawn_stream_task`](../code_ref/daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2092) | `src/daemon.rs:2092` | 14 | 4 |
 | [`AppConfig::load`](../code_ref/storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-495) | `src/storage/config.rs:495` | 5 | 13 |
 | [`PreviewPane::open_file`](../code_ref/gui/index.html#fn-src-ui-preview-rs-previewpane-open_file-522) | `src/ui/preview.rs:522` | 14 | 3 |
 | [`main`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-9918) | `src/bin/hyprpilot-tui.rs:9918` | 16 | 0 |

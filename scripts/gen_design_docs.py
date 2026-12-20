@@ -469,7 +469,7 @@ def gen_lld_daemon_ipc_svg() -> str:
         (416, 790, 1000, "#059669", "9a. AutoAllow: analyze_dir (250k/15s) / read_file / web_search / diff"),
         (450, 790, 110, "#E11D48", "9b. NeedsApproval / SshPassword -> AgentPromptRequest banner (Esc/Approve)"),
         (484, 110, 790, "#E11D48", "10. RespondAgentPrompt { approved, secret } -> Execute (30s timeout)"),
-        (518, 790, 560, "#D97706", "11. Inject <tool_result> -> Loop up to MAX_AGENT_STEPS = 8"),
+        (518, 790, 560, "#D97706", "11. Inject <tool_result> -> Loop until task complete"),
         (552, 560, 330, "#0284C7", "12. Final SSE Synthesis (120s idle / 180s stall watchdog active)"),
         (586, 330, 1000, "#0D9488", "13. Persist assistant reply + stats_json -> StreamFinished -> Telemetry"),
     ]

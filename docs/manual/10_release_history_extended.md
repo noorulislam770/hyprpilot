@@ -1,6 +1,6 @@
-# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.32.1)
+# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.33.0)
 
-This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **46 tagged releases** (**198 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
+This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **47 tagged releases** (**200 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
 
 ## Release Evolution Roadmap
 
@@ -14,6 +14,7 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 
 | Version | Date | Era | Primary Feature Focus | Components Touched | +Add / ~Chg / !Fix |
 | --- | --- | --- | --- | --- | --- |
+| [`v0.33.0`](#v0330) | 2026-12-21 | Release | Unbounded multi-step agent execution and frictionless auto-approval for safe nav | `src/` | +0 / ~2 / !0 |
 | [`v0.32.1`](#v0321) | 2026-12-20 | Release | Reliability release fixing Groq native tool calling, silent empty/blocked turns, | `src/` | +0 / ~0 / !5 |
 | [`v0.32.0`](#v0320) | 2026-12-17 | Release | Star Wars-style interactive Tactical Holotable and engineering telemetry inspect | `src/` | +3 / ~0 / !1 |
 | [`v0.31.0`](#v0310) | 2026-12-17 | Release | Cross-provider tool-call observability for Agent Mode and Web Search. | `src/` | +3 / ~0 / !0 |
@@ -64,6 +65,20 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 ---
 
 ## Per-Release Detailed Breakdown
+
+<a id="v0330"></a>
+
+### `v0.33.0` (2026-12-21) — Release
+
+- **Feature Focus**: Unbounded multi-step agent execution and frictionless auto-approval for safe navigation, search, and local new-file creation.
+- **Summary**: Unbounded multi-step agent execution and frictionless auto-approval for safe navigation, search, and local new-file creation.
+- **Components Touched**: `Core workspace`
+- **Change Counts**: 0 Added, 2 Changed, 0 Fixed/Security
+
+**Changed**
+
+- **Unbounded Agent Mode steps (`src/agent.rs`, `src/daemon.rs`, `scripts/gen_design_docs.py`)**: Removed the fixed `MAX_AGENT_STEPS = 8` cap so HyprPilot runs as many sequential tool steps as needed to complete a task. Runaway loops remain bounded by the `Stop` button, stall watchdog, and duplicate-call detector; successful state-changing tools (`write_new_file`, `mkdir`, `touch`, output redirections, or approved commands) now reset `seen_tool_signatures` so subsequent verification reads re-run cleanly.
+- **Smarter auto-approval for safe shell commands & new files (`src/agent.rs`)**: — Auto-allow navigation and shell builtins (`cd`, `pushd`, `popd`, `true`, `false`, `test`, `[`, `[[`, `export`, bare `env`, `command`/`time` wrappers) plus additional read-only inspection/search tools (`tac`, `rev`, `paste`, `join`, `fold`, `fmt`, `column`, `expand`, `unexpand`, `seq`, `zcat`/`bzcat`/`xzcat`, `zgrep`/`bzgrep`/`xzgrep`, `nproc`, `arch`, `groups`, `getent`, `ldd`, `readelf`, `nm`, `objdump`, `pkg-config`, `hostnamectl`, `timedatectl`, `localectl`, `lsb_release`, `lsmod`, `lsattr`, `vmstat`, `iostat`, `zipinfo`). — Auto-allow safe read-only `awk`/`gawk`/`mawk` (no `-i`/inplace, `system`, `getline`, `>`, `|`), expanded read-only `git` (`describe`, `rev-list`, `ls-tree`, `cat-file`, `shortlog`, `reflog`, read-only `branch`/`tag`/`remote`), and archive listing (`tar -t`, `unzip -l`). — Auto-allow harmless redirections (`>/dev/null`, `1>/dev/null`, `2>/dev/null`, `&>/dev/null`, `2>&1`, `1>&2`) as well as simple local new-file/dir creation (`mkdir`, `touch`, `echo ... > new.txt`, simple heredoc `cat << 'EOF' > new.txt ...`), tracking `cd` across chained segments. — Hardened safety guards: `is_protected_system_path` lexically normalizes paths and still requires approval for system paths (`/etc`, `/usr`, `/bin`, `/sbin`, `/boot`, `/lib`, `/lib64`, `/sys`, `/proc`, `/dev`, `/root`, `/var/lib`, `/var/spool`, `/opt`, Windows system dirs), sensitive dotfiles (`~/.ssh`, `~/.gnupg`, shell rc/profile files), overwriting existing files, and remote SSH writes/redirections.
 
 <a id="v0321"></a>
 

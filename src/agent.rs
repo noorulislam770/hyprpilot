@@ -22,9 +22,6 @@ use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
-/// Maximum number of agentic tool steps per user prompt.
-pub const MAX_AGENT_STEPS: usize = 8;
-
 /// Maximum bytes of stdout/stderr returned from a single tool call.
 const MAX_TOOL_OUTPUT_BYTES: usize = 24 * 1024;
 
@@ -930,8 +927,22 @@ pub fn expand_local_path(raw: &str) -> PathBuf {
 }
 
 /// Classifies a shell command into [`CommandRisk::Blocked`], [`CommandRisk::AutoAllow`],
-/// or [`CommandRisk::NeedsApproval`].
+/// or [`CommandRisk::NeedsApproval`] using default local context.
 pub fn classify_shell_command(cmd: &str) -> CommandRisk {
+    classify_shell_command_in(cmd, None, false)
+}
+
+/// Context-aware shell command classifier.
+///
+/// Tracks `cd` across chained segments so local new-file creation (`echo hi > new.txt`,
+/// `cat <<'EOF' > new.txt ...`, `mkdir`, `touch`) auto-allows when creating brand-new
+/// files/directories outside protected system or sensitive user-config locations, while
+/// still requiring approval for overwrites, mutations, shell substitutions, and remote writes.
+pub fn classify_shell_command_in(
+    cmd: &str,
+    base_cwd: Option<&Path>,
+    is_remote: bool,
+) -> CommandRisk {
     let trimmed = cmd.trim();
     if trimmed.is_empty() {
         return CommandRisk::Blocked("Empty command".into());
@@ -965,40 +976,476 @@ pub fn classify_shell_command(cmd: &str) -> CommandRisk {
         return CommandRisk::Blocked("Recursive `chmod 777 /` is permanently blocked".into());
     }
 
-    // Check every command segment (including inside `$(...)`, backticks, newlines, `&`)
-    // for hard-blocked system binaries before checking read-only allowlist.
-    let segments = split_shell_segments(trimmed);
-    for seg in &segments {
+    // Check every raw command segment (including inside `$(...)`, backticks, newlines, `&`)
+    // for hard-blocked system binaries before stripping heredocs or checking allowlists.
+    let raw_segments = split_shell_segments(trimmed);
+    for seg in &raw_segments {
         if let Some(reason) = hard_blocked_binary_in_segment(seg) {
             return CommandRisk::Blocked(reason);
         }
     }
 
-    // 2. Command/process substitution, subshells, or output redirection never auto-allow.
-    if contains_shell_substitution(trimmed) {
+    // 2. Strip simple heredocs cleanly so file body lines are not evaluated as shell commands.
+    let cmd_for_analysis = match strip_safe_heredocs(trimmed) {
+        Ok(s) => s,
+        Err(reason) => return CommandRisk::NeedsApproval(reason.into()),
+    };
+
+    // 3. Command/process substitution or backticks outside single quotes never auto-allow.
+    if contains_shell_substitution(&cmd_for_analysis) {
         return CommandRisk::NeedsApproval(
             "Command contains shell substitution (`$(...)` / backticks / `<(...)`)".into(),
         );
     }
-    if contains_output_redirection(trimmed) {
-        return CommandRisk::NeedsApproval(
-            "Command redirects output to a file (may modify/overwrite)".into(),
-        );
-    }
 
+    let segments = split_shell_segments(&cmd_for_analysis);
     if segments.is_empty() {
         return CommandRisk::NeedsApproval("Could not parse command segments safely".into());
     }
 
+    let mut effective_cwd = base_cwd
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_else(|| PathBuf::from("."));
+
     for seg in &segments {
-        match classify_single_segment(seg) {
-            CommandRisk::Blocked(r) => return CommandRisk::Blocked(r),
-            CommandRisk::NeedsApproval(r) => return CommandRisk::NeedsApproval(r),
-            CommandRisk::AutoAllow => {}
+        let cleaned_seg = match strip_and_check_redirections(seg, &effective_cwd, is_remote) {
+            Ok(s) => s,
+            Err(risk) => return risk,
+        };
+        let risk = classify_single_segment_in(&cleaned_seg, &effective_cwd, is_remote);
+        if risk != CommandRisk::AutoAllow {
+            return risk;
+        }
+        // Track directory changes across `&&`/`;` segments so relative new-file targets resolve accurately.
+        let tokens = tokenize_shell_segment(&cleaned_seg);
+        if tokens.first().is_some_and(|t| t.eq_ignore_ascii_case("cd")) {
+            let target = tokens.get(1).map(|s| s.as_str()).unwrap_or("~");
+            if !target.starts_with('-') && !has_unexpanded_shell_expr(target) {
+                let expanded = expand_local_path(target);
+                effective_cwd = if expanded.is_absolute() {
+                    expanded
+                } else {
+                    effective_cwd.join(expanded)
+                };
+            }
         }
     }
 
     CommandRisk::AutoAllow
+}
+
+/// Returns `true` when an auto-allowed tool call can create or alter filesystem state
+/// (used by the daemon to reset read-only duplicate detection after mutations).
+pub fn tool_call_may_mutate_state(call: &ToolCall) -> bool {
+    match call.tool.as_str() {
+        "write_new_file" => true,
+        "run_shell" | "ssh_run" => {
+            let cmd = arg_str(&call.args, &["command", "cmd", "shell_command"]);
+            if cmd.trim().is_empty() {
+                return false;
+            }
+            if contains_output_redirection(cmd) {
+                return true;
+            }
+            for seg in split_shell_segments(cmd) {
+                let tokens = tokenize_shell_segment(&seg);
+                let mut idx = 0;
+                while idx < tokens.len()
+                    && tokens[idx].contains('=')
+                    && !tokens[idx].starts_with('-')
+                {
+                    idx += 1;
+                }
+                if let Some(prog_raw) = tokens.get(idx) {
+                    let prog = Path::new(prog_raw)
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or(prog_raw)
+                        .to_lowercase();
+                    if matches!(prog.as_str(), "mkdir" | "touch") {
+                        return true;
+                    }
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn normalize_lexical_path(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push(comp.as_os_str());
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    if out.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        out
+    }
+}
+
+fn is_protected_system_path(path: &Path) -> bool {
+    let abs = if path.is_absolute() {
+        normalize_lexical_path(path)
+    } else {
+        let base = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        normalize_lexical_path(&base.join(path))
+    };
+
+    #[cfg(unix)]
+    {
+        const PROTECTED_PREFIXES: &[&str] = &[
+            "/etc",
+            "/usr",
+            "/bin",
+            "/sbin",
+            "/boot",
+            "/lib",
+            "/lib64",
+            "/sys",
+            "/proc",
+            "/dev",
+            "/root",
+            "/var/lib",
+            "/var/spool",
+            "/opt",
+        ];
+        if PROTECTED_PREFIXES
+            .iter()
+            .any(|p| abs.starts_with(Path::new(p)))
+        {
+            return true;
+        }
+    }
+    #[cfg(windows)]
+    {
+        let lower = abs.to_string_lossy().to_ascii_lowercase().replace('/', "\\");
+        const WIN_PREFIXES: &[&str] = &[
+            "c:\\windows",
+            "c:\\program files",
+            "c:\\program files (x86)",
+            "c:\\programdata",
+        ];
+        if WIN_PREFIXES.iter().any(|p| lower.starts_with(p)) {
+            return true;
+        }
+    }
+
+    if let Some(home) = dirs::home_dir() {
+        let home_norm = normalize_lexical_path(&home);
+        const SENSITIVE_HOME_REL: &[&str] = &[
+            ".ssh",
+            ".gnupg",
+            ".bashrc",
+            ".zshrc",
+            ".profile",
+            ".bash_profile",
+            ".zprofile",
+        ];
+        for rel in SENSITIVE_HOME_REL {
+            if abs.starts_with(home_norm.join(rel)) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn has_unexpanded_shell_expr(s: &str) -> bool {
+    s.contains('$') || s.contains('*') || s.contains('?') || s.contains('[')
+}
+
+fn strip_safe_heredocs(cmd: &str) -> std::result::Result<String, &'static str> {
+    let mut out_lines: Vec<String> = Vec::new();
+    let mut lines = cmd.lines();
+    while let Some(line) = lines.next() {
+        let Some((cleaned_header, delim, quoted, strip_tabs)) = parse_line_heredoc(line) else {
+            out_lines.push(line.to_string());
+            continue;
+        };
+        out_lines.push(cleaned_header);
+        let mut closed = false;
+        for body_line in lines.by_ref() {
+            let candidate = if strip_tabs {
+                body_line.trim_start_matches('\t')
+            } else {
+                body_line
+            };
+            if candidate == delim {
+                closed = true;
+                break;
+            }
+            if !quoted && (body_line.contains("$(") || body_line.contains('`')) {
+                return Err("Unquoted heredoc body contains shell substitution");
+            }
+        }
+        if !closed {
+            return Err("Unclosed heredoc in command");
+        }
+    }
+    Ok(out_lines.join("\n"))
+}
+
+fn parse_line_heredoc(line: &str) -> Option<(String, String, bool, bool)> {
+    let bytes = line.as_bytes();
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\\' && !in_single {
+            i += 2;
+            continue;
+        }
+        match b {
+            b'\'' if !in_double => in_single = !in_single,
+            b'"' if !in_single => in_double = !in_double,
+            b'<' if !in_single && !in_double && bytes.get(i + 1) == Some(&b'<') => {
+                // Skip bash here-strings (`<<<`).
+                if bytes.get(i + 2) == Some(&b'<') {
+                    i += 3;
+                    continue;
+                }
+                let mut pos = i + 2;
+                let mut strip_tabs = false;
+                if bytes.get(pos) == Some(&b'-') {
+                    strip_tabs = true;
+                    pos += 1;
+                }
+                while pos < bytes.len() && bytes[pos].is_ascii_whitespace() {
+                    pos += 1;
+                }
+                if pos >= bytes.len() {
+                    return None;
+                }
+                let (delim, quoted, end_pos) =
+                    if bytes[pos] == b'\'' || bytes[pos] == b'"' {
+                        let q = bytes[pos];
+                        let start = pos + 1;
+                        let mut end = start;
+                        while end < bytes.len() && bytes[end] != q {
+                            end += 1;
+                        }
+                        if end >= bytes.len() || end == start {
+                            return None;
+                        }
+                        (line[start..end].to_string(), true, end + 1)
+                    } else {
+                        let start = pos;
+                        let mut end = start;
+                        while end < bytes.len()
+                            && !bytes[end].is_ascii_whitespace()
+                            && !matches!(bytes[end], b';' | b'|' | b'&' | b'>' | b'<')
+                        {
+                            end += 1;
+                        }
+                        if end == start {
+                            return None;
+                        }
+                        (line[start..end].to_string(), false, end)
+                    };
+                let mut header = String::with_capacity(line.len());
+                header.push_str(line[..i].trim_end());
+                let rest = line[end_pos..].trim_start();
+                if !rest.is_empty() {
+                    if !header.is_empty() {
+                        header.push(' ');
+                    }
+                    header.push_str(rest);
+                }
+                return Some((header, delim, quoted, strip_tabs));
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+fn tokenize_shell_segment(seg: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut cur = String::new();
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut in_tok = false;
+    let mut chars = seg.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' && !in_single {
+            if let Some(next) = chars.next() {
+                cur.push(next);
+                in_tok = true;
+                continue;
+            }
+        }
+        match c {
+            '\'' if !in_double => {
+                in_single = !in_single;
+                in_tok = true;
+            }
+            '"' if !in_single => {
+                in_double = !in_double;
+                in_tok = true;
+            }
+            ch if ch.is_ascii_whitespace() && !in_single && !in_double => {
+                if in_tok {
+                    tokens.push(std::mem::take(&mut cur));
+                    in_tok = false;
+                }
+            }
+            ch => {
+                cur.push(ch);
+                in_tok = true;
+            }
+        }
+    }
+    if in_tok {
+        tokens.push(cur);
+    }
+    tokens
+}
+
+fn strip_and_check_redirections(
+    seg: &str,
+    effective_cwd: &Path,
+    is_remote: bool,
+) -> std::result::Result<String, CommandRisk> {
+    let mut out = String::with_capacity(seg.len());
+    let chars: Vec<char> = seg.chars().collect();
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut i = 0;
+
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '\\' && !in_single {
+            out.push(c);
+            if let Some(&next) = chars.get(i + 1) {
+                out.push(next);
+                i += 2;
+                continue;
+            }
+        }
+        match c {
+            '\'' if !in_double => {
+                in_single = !in_single;
+                out.push(c);
+                i += 1;
+            }
+            '"' if !in_single => {
+                in_double = !in_double;
+                out.push(c);
+                i += 1;
+            }
+            '>' if !in_single && !in_double => {
+                // Check optional fd prefix (`1>`, `2>`, `&>`) already pushed into `out`.
+                let fd_prefix = if out.ends_with('&')
+                    && (out.len() == 1
+                        || out.as_bytes()[out.len() - 2].is_ascii_whitespace())
+                {
+                    out.pop();
+                    true
+                } else if (out.ends_with('1') || out.ends_with('2'))
+                    && (out.len() == 1
+                        || out.as_bytes()[out.len() - 2].is_ascii_whitespace())
+                {
+                    out.pop();
+                    true
+                } else {
+                    false
+                };
+                let _ = fd_prefix;
+
+                // Handle `>>` append redirection.
+                if chars.get(i + 1) == Some(&'>') {
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+                while i < chars.len() && chars[i].is_ascii_whitespace() {
+                    i += 1;
+                }
+                let mut target = String::new();
+                let mut t_single = false;
+                let mut t_double = false;
+                while i < chars.len() {
+                    let tc = chars[i];
+                    if tc == '\\' && !t_single {
+                        if let Some(&next) = chars.get(i + 1) {
+                            target.push(next);
+                            i += 2;
+                            continue;
+                        }
+                    }
+                    if tc == '\'' && !t_double {
+                        t_single = !t_single;
+                        i += 1;
+                        continue;
+                    }
+                    if tc == '"' && !t_single {
+                        t_double = !t_double;
+                        i += 1;
+                        continue;
+                    }
+                    if tc.is_ascii_whitespace() && !t_single && !t_double {
+                        break;
+                    }
+                    target.push(tc);
+                    i += 1;
+                }
+
+                // Harmless redirections (`>/dev/null`, `2>/dev/null`, `2>&1`, `1>&2`).
+                if matches!(target.as_str(), "/dev/null" | "&1" | "&2") {
+                    continue;
+                }
+                if is_remote {
+                    return Err(CommandRisk::NeedsApproval(
+                        "Remote output redirection may modify or overwrite remote files".into(),
+                    ));
+                }
+                if target.is_empty() || has_unexpanded_shell_expr(&target) {
+                    return Err(CommandRisk::NeedsApproval(
+                        "Command redirects output to a dynamic or ambiguous target".into(),
+                    ));
+                }
+                let expanded = expand_local_path(&target);
+                let resolved = if expanded.is_absolute() {
+                    expanded
+                } else {
+                    effective_cwd.join(expanded)
+                };
+                if is_protected_system_path(&resolved) {
+                    return Err(CommandRisk::NeedsApproval(format!(
+                        "Redirecting output to protected path `{}` requires approval",
+                        resolved.display()
+                    )));
+                }
+                if resolved.exists() {
+                    return Err(CommandRisk::NeedsApproval(format!(
+                        "Redirecting output overwrites existing file `{}`",
+                        resolved.display()
+                    )));
+                }
+                out.push(' ');
+            }
+            _ => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+
+    Ok(out.trim().to_string())
 }
 
 fn hard_blocked_binary_in_segment(seg: &str) -> Option<String> {
@@ -1244,17 +1691,34 @@ fn split_shell_segments(cmd: &str) -> Vec<String> {
     segments
 }
 
-fn classify_single_segment(seg: &str) -> CommandRisk {
-    let tokens: Vec<&str> = seg.split_whitespace().collect();
+fn classify_single_segment_in(seg: &str, effective_cwd: &Path, is_remote: bool) -> CommandRisk {
+    let tokens = tokenize_shell_segment(seg);
     if tokens.is_empty() {
         return CommandRisk::AutoAllow;
     }
-    // Skip leading env assignments like `LC_ALL=C`
+    // Skip leading env assignments like `LC_ALL=C` and harmless wrappers (`command`, `time`).
     let mut idx = 0;
-    while idx < tokens.len() && tokens[idx].contains('=') && !tokens[idx].starts_with('-') {
-        idx += 1;
+    while idx < tokens.len() {
+        let tok = tokens[idx].as_str();
+        if tok.contains('=') && !tok.starts_with('-') {
+            idx += 1;
+            continue;
+        }
+        let base = Path::new(tok)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(tok)
+            .to_lowercase();
+        if matches!(base.as_str(), "command" | "time") {
+            idx += 1;
+            while idx < tokens.len() && tokens[idx].starts_with('-') {
+                idx += 1;
+            }
+            continue;
+        }
+        break;
     }
-    let Some(&prog_raw) = tokens.get(idx) else {
+    let Some(prog_raw) = tokens.get(idx).map(|s| s.as_str()) else {
         return CommandRisk::NeedsApproval("Unsupported shell expression".into());
     };
     let prog = Path::new(prog_raw)
@@ -1262,11 +1726,76 @@ fn classify_single_segment(seg: &str) -> CommandRisk {
         .and_then(|s| s.to_str())
         .unwrap_or(prog_raw)
         .to_lowercase();
-    let args = &tokens[idx + 1..];
+    let args: Vec<&str> = tokens[idx + 1..].iter().map(|s| s.as_str()).collect();
+
+    // `env` with no command arguments simply prints environment variables; `env rm ...` checks `rm`.
+    if prog == "env" {
+        if args.is_empty() || args.iter().all(|a| a.contains('=')) {
+            return CommandRisk::AutoAllow;
+        }
+        return CommandRisk::NeedsApproval("`env` invokes another command".into());
+    }
+
+    // Simple local directory/file creation (non-protected paths only).
+    if matches!(prog.as_str(), "mkdir" | "touch") {
+        if is_remote {
+            return CommandRisk::NeedsApproval(format!(
+                "Remote `{prog_raw}` modifies the remote filesystem"
+            ));
+        }
+        let targets: Vec<&str> = args
+            .iter()
+            .copied()
+            .filter(|a| !a.starts_with('-'))
+            .collect();
+        if targets.is_empty() {
+            return CommandRisk::NeedsApproval(format!("`{prog_raw}` has no target path"));
+        }
+        for t in targets {
+            if has_unexpanded_shell_expr(t) {
+                return CommandRisk::NeedsApproval(format!(
+                    "`{prog_raw}` uses a dynamic or glob target `{t}`"
+                ));
+            }
+            let expanded = expand_local_path(t);
+            let resolved = if expanded.is_absolute() {
+                expanded
+            } else {
+                effective_cwd.join(expanded)
+            };
+            if is_protected_system_path(&resolved) {
+                return CommandRisk::NeedsApproval(format!(
+                    "`{prog_raw}` targets protected path `{}`",
+                    resolved.display()
+                ));
+            }
+        }
+        return CommandRisk::AutoAllow;
+    }
+
+    // Safe read-only `awk` / `gawk` / `mawk` (rejects inplace flags, `system`, `getline`, `>`, `|`).
+    if matches!(prog.as_str(), "awk" | "gawk" | "mawk") {
+        for a in &args {
+            let lower_a = a.to_lowercase();
+            if *a == "-i"
+                || lower_a.starts_with("--include")
+                || lower_a.contains("inplace")
+                || lower_a.contains("system")
+                || lower_a.contains("getline")
+                || a.contains('>')
+                || a.contains('|')
+            {
+                return CommandRisk::NeedsApproval(
+                    "`awk` expression may execute commands or write files".into(),
+                );
+            }
+        }
+        return CommandRisk::AutoAllow;
+    }
 
     // Check sub-commands that mutate even for otherwise read-only tools.
     if prog == "find" {
-        for a in args {
+        for a in &args {
             if matches!(*a, "-delete" | "-exec" | "-execdir" | "-ok" | "-okdir") {
                 return CommandRisk::NeedsApproval(format!("`find {a}` can modify or delete files"));
             }
@@ -1274,7 +1803,7 @@ fn classify_single_segment(seg: &str) -> CommandRisk {
         return CommandRisk::AutoAllow;
     }
     if prog == "sed" {
-        for a in args {
+        for a in &args {
             let clean = a.trim_matches(|c| c == '\'' || c == '"');
             if *a == "--in-place"
                 || (a.starts_with('-') && !a.starts_with("--") && a.contains('i'))
@@ -1287,7 +1816,7 @@ fn classify_single_segment(seg: &str) -> CommandRisk {
         return CommandRisk::AutoAllow;
     }
     if prog == "sort" {
-        for a in args {
+        for a in &args {
             if *a == "-o" || a.starts_with("-o") || *a == "--output" || a.starts_with("--output=") {
                 return CommandRisk::NeedsApproval("`sort -o` overwrites a file".into());
             }
@@ -1296,13 +1825,79 @@ fn classify_single_segment(seg: &str) -> CommandRisk {
     }
     if prog == "git" {
         let sub = args.first().copied().unwrap_or("");
+        let rest = if args.is_empty() { &[][..] } else { &args[1..] };
         if matches!(
             sub,
-            "status" | "diff" | "log" | "show" | "rev-parse" | "ls-files" | "blame"
+            "status"
+                | "diff"
+                | "log"
+                | "show"
+                | "rev-parse"
+                | "ls-files"
+                | "blame"
+                | "describe"
+                | "rev-list"
+                | "ls-tree"
+                | "cat-file"
+                | "shortlog"
+                | "reflog"
         ) {
             return CommandRisk::AutoAllow;
         }
+        if sub == "remote"
+            && (rest.is_empty()
+                || matches!(rest.first().copied(), Some("-v" | "--verbose" | "show")))
+        {
+            return CommandRisk::AutoAllow;
+        }
+        if sub == "branch"
+            && (rest.is_empty()
+                || rest.iter().all(|a| {
+                    matches!(
+                        *a,
+                        "-a" | "--all"
+                            | "-r"
+                            | "--remotes"
+                            | "-v"
+                            | "-vv"
+                            | "--list"
+                            | "-l"
+                            | "--show-current"
+                            | "--merged"
+                            | "--no-merged"
+                    )
+                }))
+        {
+            return CommandRisk::AutoAllow;
+        }
+        if sub == "tag"
+            && (rest.is_empty() || matches!(rest.first().copied(), Some("-l" | "--list")))
+        {
+            return CommandRisk::AutoAllow;
+        }
         return CommandRisk::NeedsApproval(format!("`git {sub}` may modify repository state"));
+    }
+    if prog == "tar" {
+        let is_list = args.iter().any(|a| {
+            *a == "--list"
+                || (a.starts_with('-') && !a.starts_with("--") && a.contains('t'))
+        });
+        let is_mut = args.iter().any(|a| {
+            matches!(*a, "--extract" | "--create" | "--append" | "--update" | "--delete")
+                || (a.starts_with('-')
+                    && !a.starts_with("--")
+                    && (a.contains('x') || a.contains('c') || a.contains('r') || a.contains('u')))
+        });
+        if is_list && !is_mut {
+            return CommandRisk::AutoAllow;
+        }
+        return CommandRisk::NeedsApproval("`tar` modifies or extracts files".into());
+    }
+    if prog == "unzip" {
+        if args.iter().any(|a| *a == "-l" || *a == "-Z") {
+            return CommandRisk::AutoAllow;
+        }
+        return CommandRisk::NeedsApproval("`unzip` extracts files".into());
     }
     if prog == "systemctl" {
         let sub = args.first().copied().unwrap_or("");
@@ -1346,14 +1941,19 @@ fn classify_single_segment(seg: &str) -> CommandRisk {
     }
 
     const READ_ONLY_BINS: &[&str] = &[
+        "cd", "pushd", "popd", "true", "false", "test", "[", "[[", "export",
         "ls", "ll", "la", "dir", "pwd", "whoami", "id", "hostname", "uname", "uptime", "date",
-        "cal", "cat", "head", "tail", "less", "more", "nl", "wc", "cut", "uniq", "tr",
-        "grep", "egrep", "fgrep", "rg", "ag", "diff", "colordiff", "cmp", "comm",
-        "du", "df", "free", "lsblk", "lscpu", "lspci", "lsusb", "lsof", "stat", "file", "which",
-        "whereis", "type", "readlink", "realpath", "basename", "dirname", "tree", "fd", "bat",
-        "jq", "yq", "ps", "pgrep", "ss", "netstat", "dig", "nslookup", "ping",
-        "traceroute", "printenv", "echo", "printf", "journalctl", "dmesg", "md5sum",
-        "sha256sum", "sha1sum", "b2sum", "cksum", "strings", "hexdump", "xxd", "od",
+        "cal", "cat", "tac", "rev", "head", "tail", "less", "more", "nl", "wc", "cut", "uniq",
+        "tr", "paste", "join", "fold", "fmt", "column", "expand", "unexpand", "seq",
+        "grep", "egrep", "fgrep", "rg", "ag", "zcat", "bzcat", "xzcat", "zgrep", "bzgrep",
+        "xzgrep", "diff", "colordiff", "cmp", "comm",
+        "du", "df", "free", "lsblk", "lscpu", "lspci", "lsusb", "lsmod", "lsattr", "lsof",
+        "stat", "file", "which", "whereis", "type", "readlink", "realpath", "basename",
+        "dirname", "tree", "fd", "bat", "jq", "yq", "ps", "pgrep", "ss", "netstat", "dig",
+        "nslookup", "ping", "traceroute", "printenv", "echo", "printf", "journalctl", "dmesg",
+        "md5sum", "sha256sum", "sha1sum", "b2sum", "cksum", "strings", "hexdump", "xxd", "od",
+        "nproc", "arch", "groups", "getent", "ldd", "readelf", "nm", "objdump", "pkg-config",
+        "hostnamectl", "timedatectl", "localectl", "lsb_release", "vmstat", "iostat", "zipinfo",
         "get-childitem", "get-content", "select-object", "sort-object", "measure-object",
         "where-object", "format-table", "get-process", "get-service", "get-netipaddress",
         "get-volume", "get-computerinfo", "ipconfig", "systeminfo", "tasklist",
@@ -1424,7 +2024,12 @@ pub fn classify_tool_call(call: &ToolCall) -> CommandRisk {
                 return CommandRisk::Blocked("Missing `path` argument for write_new_file".into());
             }
             let path = expand_local_path(raw);
-            if path.exists() {
+            if is_protected_system_path(&path) {
+                CommandRisk::NeedsApproval(format!(
+                    "File `{}` is inside a protected system or sensitive config path — approve to write it",
+                    path.display()
+                ))
+            } else if path.exists() {
                 CommandRisk::NeedsApproval(format!(
                     "File `{}` already exists — approve to overwrite it",
                     path.display()
@@ -1435,11 +2040,17 @@ pub fn classify_tool_call(call: &ToolCall) -> CommandRisk {
         }
         "run_shell" => {
             let cmd = arg_str(&call.args, &["command", "cmd", "shell_command"]);
-            classify_shell_command(cmd)
+            let cwd_raw = arg_str(&call.args, &["cwd", "working_dir", "dir"]);
+            let cwd = if cwd_raw.trim().is_empty() {
+                None
+            } else {
+                Some(expand_local_path(cwd_raw))
+            };
+            classify_shell_command_in(cmd, cwd.as_deref(), false)
         }
         "ssh_run" => {
             let cmd = arg_str(&call.args, &["command", "cmd", "shell_command"]);
-            classify_shell_command(cmd)
+            classify_shell_command_in(cmd, None, true)
         }
         other => CommandRisk::Blocked(format!("Unknown agent tool `{other}`")),
     }
@@ -2613,14 +3224,163 @@ mod tests {
             classify_shell_command("ls -la && rm foo.txt"),
             CommandRisk::NeedsApproval(_)
         ));
+        let existing = std::env::temp_dir().join(format!(
+            "hyprpilot-overwrite-test-{}.conf",
+            std::process::id()
+        ));
+        std::fs::write(&existing, "old").unwrap();
         assert!(matches!(
-            classify_shell_command("echo hi > existing.conf"),
+            classify_shell_command(&format!("echo hi > {}", existing.display())),
             CommandRisk::NeedsApproval(_)
         ));
+        let _ = std::fs::remove_file(&existing);
         assert!(matches!(
             classify_shell_command("sed -i 's/a/b/g' file.conf"),
             CommandRisk::NeedsApproval(_)
         ));
+    }
+
+    #[test]
+    fn auto_allows_navigation_search_and_new_file_creation_while_guarding_overwrites() {
+        let base = std::env::temp_dir().join(format!(
+            "hyprpilot-safe-cmd-test-{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let existing = base.join("existing.txt");
+        std::fs::write(&existing, "keep me").unwrap();
+        let new_file = base.join("created.txt");
+        let new_dir = base.join("nested/sub");
+        let heredoc_file = base.join("heredoc_new.txt");
+
+        // Navigation, search, harmless redirections, read-only awk/git/tar
+        assert_eq!(
+            classify_shell_command("cd /tmp && grep -rn \"foo\" ."),
+            CommandRisk::AutoAllow
+        );
+        assert_eq!(
+            classify_shell_command("grep -q pattern file.txt || true"),
+            CommandRisk::AutoAllow
+        );
+        assert_eq!(
+            classify_shell_command("rg foo . >/dev/null 2>&1"),
+            CommandRisk::AutoAllow
+        );
+        assert_eq!(
+            classify_shell_command("ps aux | awk '{print $1, $2}'"),
+            CommandRisk::AutoAllow
+        );
+        assert!(matches!(
+            classify_shell_command("awk 'BEGIN{system(\"id\")}'"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert_eq!(
+            classify_shell_command("git branch --show-current"),
+            CommandRisk::AutoAllow
+        );
+        assert_eq!(classify_shell_command("git tag -l"), CommandRisk::AutoAllow);
+        assert_eq!(classify_shell_command("git remote -v"), CommandRisk::AutoAllow);
+        assert!(matches!(
+            classify_shell_command("git branch -D main"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert_eq!(classify_shell_command("tar -tzf archive.tar.gz"), CommandRisk::AutoAllow);
+        assert!(matches!(
+            classify_shell_command("tar -xzf archive.tar.gz"),
+            CommandRisk::NeedsApproval(_)
+        ));
+
+        // Local simple file & directory creation auto-allow when new and non-protected
+        assert_eq!(
+            classify_shell_command(&format!("mkdir -p {}", new_dir.display())),
+            CommandRisk::AutoAllow
+        );
+        assert_eq!(
+            classify_shell_command(&format!("touch {}", new_file.display())),
+            CommandRisk::AutoAllow
+        );
+        assert_eq!(
+            classify_shell_command(&format!("echo \"hello\" > {}", new_file.display())),
+            CommandRisk::AutoAllow
+        );
+        assert_eq!(
+            classify_shell_command(&format!(
+                "cat << 'EOF' > {}\nline1\nline2\nEOF",
+                heredoc_file.display()
+            )),
+            CommandRisk::AutoAllow
+        );
+        // Tracks `cd` across chained segments for relative new-file creation
+        assert_eq!(
+            classify_shell_command(&format!("cd {} && echo \"hello\" > nested_new.txt", base.display())),
+            CommandRisk::AutoAllow
+        );
+        assert_eq!(
+            classify_shell_command(&format!("cd {} && echo \"overwrite\" > existing.txt", base.display())),
+            CommandRisk::NeedsApproval(format!(
+                "Redirecting output overwrites existing file `{}`",
+                existing.display()
+            ))
+        );
+
+        // Existing file overwrite & protected paths MUST still require approval
+        assert!(matches!(
+            classify_shell_command(&format!("echo \"overwrite\" > {}", existing.display())),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_shell_command("echo \"evil\" > /etc/hyprpilot_test_new.conf"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_shell_command("touch /etc/hyprpilot_test"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_shell_command("mkdir /etc/hyprpilot_test"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_shell_command("echo \"bad\" > /tmp/../etc/hyprpilot_escape.conf"),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_tool_call(&ToolCall {
+                tool: "write_new_file".into(),
+                args: serde_json::json!({ "path": "~/.ssh/hyprpilot_test_key", "content": "x" }),
+                purpose: None,
+            }),
+            CommandRisk::NeedsApproval(_)
+        ));
+
+        // Remote SSH: safe navigation/search auto-allows, remote writes ask approval
+        assert_eq!(
+            classify_tool_call(&ToolCall {
+                tool: "ssh_run".into(),
+                args: serde_json::json!({ "host": "ops@server", "command": "cd /var/log && grep err app.log" }),
+                purpose: None,
+            }),
+            CommandRisk::AutoAllow
+        );
+        assert!(matches!(
+            classify_tool_call(&ToolCall {
+                tool: "ssh_run".into(),
+                args: serde_json::json!({ "host": "ops@server", "command": "echo hi > /tmp/remote.txt" }),
+                purpose: None,
+            }),
+            CommandRisk::NeedsApproval(_)
+        ));
+        assert!(matches!(
+            classify_tool_call(&ToolCall {
+                tool: "ssh_run".into(),
+                args: serde_json::json!({ "host": "ops@server", "command": "mkdir /tmp/remote_dir" }),
+                purpose: None,
+            }),
+            CommandRisk::NeedsApproval(_)
+        ));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

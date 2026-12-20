@@ -4,6 +4,12 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## v0.33.0 — Unbounded Agent Steps & Auto-Allow Safe Navigation/Search/New Files (2026-12-21)
+
+- **Removed 8-step ceiling (`src/agent.rs`, `src/daemon.rs`, `scripts/gen_design_docs.py`)**: Replaced `MAX_AGENT_STEPS = 8` loop with an unbounded step counter (status shows `Running (step N): ...` / `Analyzing tool results (step N • ...)`), kept Stop/stall-watchdog/duplicate-loop protections, and added `tool_call_may_mutate_state` so successful mutations clear `seen_tool_signatures` for follow-up reads.
+- **Expanded safe auto-allow rules (`src/agent.rs`)**: Added lexical `is_protected_system_path`, safe heredoc stripping (`strip_safe_heredocs`), `cd`-aware local new-file redirection handling (`echo hi > new.txt`, `cat << 'EOF' > new.txt ...`), local `mkdir`/`touch` on non-protected paths, harmless `/dev/null`/`2>&1`/`1>&2` redirections, navigation/builtins (`cd`, `pushd`, `popd`, `true`, `false`, `test`, `[`, `[[`, `export`, bare `env`, `command`/`time`), read-only inspection tools, safe `awk`, expanded read-only `git`, and `tar -t`/`unzip -l`. Existing-file overwrites, protected/sensitive paths (`~/.ssh`, `/etc`, etc.), shell substitutions, and remote SSH writes still require approval.
+- **Validation**: Added unit test `auto_allows_navigation_search_and_new_file_creation_while_guarding_overwrites` and 10-step daemon test `daemon_runs_more_than_eight_tool_steps_without_stopping`; `cargo test --offline --locked` passed (`106` lib + `21` TUI + `6` integration = `133 passed`).
+
 ## v0.32.1 — Groq Native Tool Calling, Empty-Turn Diagnostics & Windows PATH Self-Test (2026-12-20)
 
 - **Issue `#17` (`src/agent.rs`, `src/ai/{mod,openai_compat}.rs`, `src/daemon.rs`, `src/ui/native_chat.rs`)**: Declared OpenAI `tools`/`tool_choice: "auto"` schemas under active tool policies so Groq `openai/gpt-oss-120b` no longer fails with `"Tool choice is none, but model called a tool"`. Added multi-chunk `delta.tool_calls` assembly into canonical `<tool_call>` XML, `StreamEvent::Activity` stall-watchdog keep-alives on `delta.reasoning`/`delta.reasoning_content`/tool chunks, `x_groq.usage` extraction, HTTP 400 `failed_generation` recovery, legacy `tools`/`stream_options` fallback, and unconditional post-layout scrolling for GUI error cards.

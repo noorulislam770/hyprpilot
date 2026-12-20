@@ -2116,13 +2116,7 @@ fn spawn_stream_task(
         let mut err_msg: Option<String> = None;
         let mut last_stats: Option<ResponseStats> = None;
         let mut stopped_early = false;
-        let mut hit_step_limit = false;
         let mut working_history = history_msgs;
-        let max_steps = if tools_enabled {
-            crate::agent::MAX_AGENT_STEPS
-        } else {
-            1
-        };
 
         let emit_delta = |st_ref: &Arc<Mutex<DaemonCore>>, text: &str| {
             if text.is_empty() {
@@ -2145,11 +2139,12 @@ fn spawn_stream_task(
         let mut saw_malformed_tool_block = false;
         let mut next_trace_step = 1usize;
 
-        for step_idx in 0..max_steps {
+        let mut step_idx = 0usize;
+        loop {
             if step_idx > 0 {
                 let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                 guard.status = format!(
-                    "Analyzing tool results (step {}/{max_steps} • {model_name})...",
+                    "Analyzing tool results (step {} • {model_name})...",
                     step_idx + 1
                 );
                 guard.broadcast_global();
@@ -2269,9 +2264,6 @@ fn spawn_stream_task(
                     saw_malformed_tool_block = true;
                 }
                 break;
-            }
-            if step_idx + 1 == max_steps {
-                hit_step_limit = true;
             }
 
             let mut combined_tool_results = String::new();
@@ -2484,7 +2476,7 @@ fn spawn_stream_task(
                             {
                                 let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                                 guard.status =
-                                    format!("Running ({}/{}): {summary}", step_idx + 1, max_steps);
+                                    format!("Running (step {}): {summary}", step_idx + 1);
                                 guard.broadcast_global();
                             }
                             let (status_tag, raw_out, xml_res) = run_agent_tool_with_ssh_prompt(
@@ -2517,7 +2509,8 @@ fn spawn_stream_task(
                             publish_tool_trace(&st, conv_id, &trace_node);
                             if !stopped_early {
                                 if status_tag == "ok" {
-                                    seen_tool_signatures.insert(sig.clone());
+                                    // An approved command likely mutated state; allow follow-up reads to re-run.
+                                    seen_tool_signatures.clear();
                                 }
                                 let mut tprops = BTreeMap::new();
                                 tprops.insert("tool".into(), call.tool.clone());
@@ -2541,7 +2534,7 @@ fn spawn_stream_task(
                         {
                             let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                             guard.status =
-                                format!("Running ({}/{}): {summary}", step_idx + 1, max_steps);
+                                format!("Running (step {}): {summary}", step_idx + 1);
                             guard.broadcast_global();
                         }
                         let (status_tag, raw_out, xml_res) = run_agent_tool_with_ssh_prompt(
@@ -2573,7 +2566,11 @@ fn spawn_stream_task(
                         publish_tool_trace(&st, conv_id, &trace_node);
                         if !stopped_early {
                             if status_tag == "ok" {
-                                seen_tool_signatures.insert(sig.clone());
+                                if crate::agent::tool_call_may_mutate_state(call) {
+                                    seen_tool_signatures.clear();
+                                } else {
+                                    seen_tool_signatures.insert(sig.clone());
+                                }
                             }
                             let mut tprops = BTreeMap::new();
                             tprops.insert("tool".into(), call.tool.clone());
@@ -2624,13 +2621,7 @@ fn spawn_stream_task(
                 content: combined_tool_results,
             });
             working_history = crate::ai::coalesce_same_role_messages(&working_history);
-        }
-
-        if hit_step_limit && !stopped_early && err_msg.is_none() {
-            emit_delta(
-                &st,
-                "\n\n> *(Reached maximum 8 tool steps — reply `continue` to keep going.)*\n",
-            );
+            step_idx += 1;
         }
 
         // Clear any leftover pending prompts belonging to this conversation on exit.
@@ -4008,6 +3999,189 @@ mod tests {
         assert!(saw_trace_ok, "expected list_dir trace node to complete ok");
         let text = final_out.expect("expected StreamFinished");
         assert!(text.contains("Found hello.txt"), "got: {text}");
+        });
+    }
+
+    #[test]
+    fn daemon_runs_more_than_eight_tool_steps_without_stopping() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let rt = Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .unwrap(),
+        );
+        let rt_run = Arc::clone(&rt);
+        rt_run.block_on(async move {
+            let tmp = std::env::temp_dir().join(format!(
+                "hyprpilot-10steps-{}",
+                chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+            ));
+            std::fs::create_dir_all(&tmp).unwrap();
+            let mut files = Vec::new();
+            for i in 1..=10 {
+                let p = tmp.join(format!("step_{i}.txt"));
+                std::fs::write(&p, format!("content {i}\n")).unwrap();
+                files.push(p.to_string_lossy().into_owned());
+            }
+
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let turn = Arc::new(AtomicUsize::new(0));
+            let files_shared = Arc::new(files);
+
+            tokio::spawn(async move {
+                loop {
+                    let Ok((mut sock, _)) = listener.accept().await else {
+                        break;
+                    };
+                    let turn = Arc::clone(&turn);
+                    let files_ref = Arc::clone(&files_shared);
+                    tokio::spawn(async move {
+                        let mut buf = vec![0u8; 32768];
+                        let mut total = 0usize;
+                        while let Ok(n) = sock.read(&mut buf[total..]).await {
+                            if n == 0 {
+                                break;
+                            }
+                            total += n;
+                            let s = String::from_utf8_lossy(&buf[..total]);
+                            if let Some(hdr_end) = s.find("\r\n\r\n") {
+                                let cl = s[..hdr_end]
+                                    .lines()
+                                    .find_map(|l| {
+                                        l.to_ascii_lowercase()
+                                            .strip_prefix("content-length:")
+                                            .and_then(|v| v.trim().parse::<usize>().ok())
+                                    })
+                                    .unwrap_or(0);
+                                if total >= hdr_end + 4 + cl {
+                                    break;
+                                }
+                            }
+                            if total == buf.len() {
+                                buf.resize(buf.len() * 2, 0);
+                            }
+                        }
+                        let idx = turn.fetch_add(1, Ordering::SeqCst);
+                        let body = if idx < 10 {
+                            let args_str = serde_json::json!({
+                                "path": files_ref[idx],
+                                "purpose": format!("Read step {} file", idx + 1)
+                            })
+                            .to_string();
+                            let tc = serde_json::json!({
+                                "choices": [{"delta": {"tool_calls": [{"index": 0, "id": format!("call_{idx}"), "type": "function", "function": {"name": "read_file", "arguments": args_str}}]}}]
+                            });
+                            format!(
+                                "data: {tc}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: [DONE]\n\n"
+                            )
+                        } else {
+                            "data: {\"choices\":[{\"delta\":{\"content\":\"Completed all 10 steps\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".to_string()
+                        };
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        );
+                        let _ = sock.write_all(resp.as_bytes()).await;
+                        let _ = sock.shutdown().await;
+                    });
+                }
+            });
+
+            let http = reqwest::Client::new();
+            let mut config = AppConfig::default();
+            config.agent_mode = true;
+            config.web_search_enabled = false;
+            config.telemetry_enabled = false;
+            let db = HistoryDb::open(std::path::Path::new(":memory:")).unwrap();
+            let conv_id = db.create_conversation("Ten Steps", "groq", "openai/gpt-oss-120b").unwrap();
+            db.add_message(conv_id, "user", "read all 10 files").unwrap();
+            let core = Arc::new(Mutex::new(DaemonCore::new(
+                config,
+                TuiConfig::default(),
+                Some(db),
+            )));
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let (abort_tx, abort_rx) = oneshot::channel();
+            {
+                let mut guard = core.lock().unwrap();
+                guard.clients.push(ClientSlot {
+                    id: 1,
+                    kind: Some(ClientKind::Gui),
+                    viewed_conversation_id: Some(conv_id),
+                    tx,
+                });
+                guard.active_streams.insert(
+                    conv_id,
+                    ActiveStream {
+                        conversation_id: conv_id,
+                        title: "Ten Steps".into(),
+                        model: "openai/gpt-oss-120b".into(),
+                        accumulated_reply: String::new(),
+                        tool_trace: Vec::new(),
+                        is_regenerate: false,
+                        abort_tx: Some(abort_tx),
+                    },
+                );
+            }
+            let provider = crate::storage::config::ProviderProfile {
+                id: "groq".into(),
+                name: "Groq".into(),
+                kind: crate::storage::config::ProviderKind::OpenAiCompatible,
+                auth_mode: crate::storage::config::AuthMode::ApiKey,
+                base_url: format!("http://{addr}/v1"),
+                model: "openai/gpt-oss-120b".into(),
+                available_models: Vec::new(),
+                token: "test-key".into(),
+                extra_headers: BTreeMap::new(),
+                max_output_tokens: None,
+            };
+            spawn_stream_task(
+                &core,
+                &rt,
+                &http,
+                provider,
+                None,
+                vec![AiMessage {
+                    role: "user".into(),
+                    content: "read all 10 files".into(),
+                }],
+                conv_id,
+                abort_rx,
+            );
+
+            let mut completed_steps = 0usize;
+            let mut final_out = None;
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+            while tokio::time::Instant::now() < deadline {
+                if let Ok(ev) = rx.try_recv() {
+                    match ev {
+                        DaemonEvent::ToolTraceUpdated { node, .. } if node.status == "ok" => {
+                            completed_steps += 1;
+                        }
+                        DaemonEvent::StreamFinished {
+                            final_text, error, ..
+                        } => {
+                            assert!(error.is_none(), "unexpected error: {error:?}");
+                            final_out = Some(final_text);
+                            break;
+                        }
+                        _ => {}
+                    }
+                } else {
+                    tokio::time::sleep(Duration::from_millis(15)).await;
+                }
+            }
+            let _ = std::fs::remove_dir_all(&tmp);
+            assert_eq!(completed_steps, 10, "all 10 tool steps must execute");
+            let text = final_out.expect("expected StreamFinished");
+            assert!(text.contains("Completed all 10 steps"), "got: {text}");
+            assert!(!text.contains("Reached maximum 8 tool steps"), "must not cap at 8 steps: {text}");
         });
     }
 }

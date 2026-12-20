@@ -277,7 +277,7 @@ fn connect() -> Result<Self>
 ```
 
 - **What it does**: Establishes connection and initializes client state `connect` on `TuiClient`; calls `ProviderProfile::is_configured`, `TuiClient::send_cmd`, `TuiClient::start_update_check`, `connect_or_spawn_daemon`.
-- **Calls**: [`ProviderProfile::is_configured`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-providerprofile-is_configured-66), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1229), [`TuiClient::start_update_check`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_check-1029), [`connect_or_spawn_daemon`](../daemon/index.html#fn-src-daemon-rs-connect_or_spawn_daemon-3041), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-495)
+- **Calls**: [`ProviderProfile::is_configured`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-providerprofile-is_configured-66), [`TuiClient::send_cmd`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-send_cmd-1229), [`TuiClient::start_update_check`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_check-1029), [`connect_or_spawn_daemon`](../daemon/index.html#fn-src-daemon-rs-connect_or_spawn_daemon-3032), [`AppConfig::load`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-load-495)
 - **Called by**: [`src/bin/hyprpilot-tui.rs::main`](#fn-src-bin-hyprpilot-tui-rs-main-9918)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-start_update_check-1029"></a>
@@ -373,7 +373,7 @@ fn poll_connection(&mut self)
 ```
 
 - **What it does**: Drives the background reconnect (never blocks the render loop) and expires a prompt the daemon never acknowledged.
-- **Calls**: [`connect_or_spawn_daemon`](../daemon/index.html#fn-src-daemon-rs-connect_or_spawn_daemon-3041)
+- **Calls**: [`connect_or_spawn_daemon`](../daemon/index.html#fn-src-daemon-rs-connect_or_spawn_daemon-3032)
 - **Called by**: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1302)
 
 <a id="fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1302"></a>
@@ -1177,7 +1177,7 @@ fn main() -> Result<()>
 ```
 
 - **What it does**: Executes `main`; calls `TuiClient::poll_server`, `TuiClient::render`, `TuiClient::handle_key`, `TuiClient::handle_mouse`.
-- **Calls**: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1302), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-5898), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2418), [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1965), [`TuiClient::handle_paste`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_paste-1605), [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-788), [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-362), [`render_file_stdout`](#fn-src-bin-hyprpilot-tui-rs-render_file_stdout-9786), [`preview_file_terminal`](#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-9796), [`run_file_viewer`](#fn-src-bin-hyprpilot-tui-rs-run_file_viewer-9826), [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`oneshot_prompt_from_args`](#fn-src-bin-hyprpilot-tui-rs-oneshot_prompt_from_args-9887), [`run_oneshot`](#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9639), [`TuiClient::connect`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-894), [`TerminalGuard::enter`](#fn-src-bin-hyprpilot-tui-rs-terminalguard-enter-746), [`stop_running_daemon_for_upgrade`](../daemon/index.html#fn-src-daemon-rs-stop_running_daemon_for_upgrade-3195)
+- **Calls**: [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1302), [`TuiClient::render`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-render-5898), [`TuiClient::handle_key`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_key-2418), [`TuiClient::handle_mouse`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_mouse-1965), [`TuiClient::handle_paste`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_paste-1605), [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-788), [`daemon_socket_path`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-daemon_socket_path-362), [`render_file_stdout`](#fn-src-bin-hyprpilot-tui-rs-render_file_stdout-9786), [`preview_file_terminal`](#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-9796), [`run_file_viewer`](#fn-src-bin-hyprpilot-tui-rs-run_file_viewer-9826), [`expand_user_path`](../ai_and_preview/index.html#fn-src-preview-rs-expand_user_path-40), [`oneshot_prompt_from_args`](#fn-src-bin-hyprpilot-tui-rs-oneshot_prompt_from_args-9887), [`run_oneshot`](#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9639), [`TuiClient::connect`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-894), [`TerminalGuard::enter`](#fn-src-bin-hyprpilot-tui-rs-terminalguard-enter-746), [`stop_running_daemon_for_upgrade`](../daemon/index.html#fn-src-daemon-rs-stop_running_daemon_for_upgrade-3186)
 - **Called by**: *entry point / closure / external*
 
 ### Unit / Integration Tests
@@ -1205,7 +1205,7 @@ fn main() -> Result<()>
 <a id="fn-src-bin-hyprpilot-tui-rs-long_prompt_wraps_vertically_without_overflowing-10179"></a>
 - **`long_prompt_wraps_vertically_without_overflowing`** ([L10179–L10193](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#10179)) — Automated test verifying: long prompt wraps vertically without overflowing. Exercises: [`wrap_styled_line_preserving_prefix`](#fn-src-bin-hyprpilot-tui-rs-wrap_styled_line_preserving_prefix-9121)
 <a id="fn-src-bin-hyprpilot-tui-rs-make_test_client-10195"></a>
-- **`make_test_client`** ([L10195–L10325](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#10195)) — Automated test verifying: make test client. Exercises: [`DaemonHandle::from_sender`](../daemon/index.html#fn-src-daemon-rs-daemonhandle-from_sender-3008)
+- **`make_test_client`** ([L10195–L10325](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#10195)) — Automated test verifying: make test client. Exercises: [`DaemonHandle::from_sender`](../daemon/index.html#fn-src-daemon-rs-daemonhandle-from_sender-2999)
 <a id="fn-src-bin-hyprpilot-tui-rs-scrolling_up_during_stream_keeps_scroll_position-10328"></a>
 - **`scrolling_up_during_stream_keeps_scroll_position`** ([L10328–L10348](../../../../src/hyprpilot_tui/hyprpilot-tui.rs.html#10328)) — Automated test verifying: scrolling up during stream keeps scroll position. Exercises: [`TuiClient::scroll_chat_up`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-scroll_chat_up-1233), [`TuiClient::poll_server`](#fn-src-bin-hyprpilot-tui-rs-tuiclient-poll_server-1302)
 <a id="fn-src-bin-hyprpilot-tui-rs-scrolling_down_to_bottom_re_enables_auto_scroll-10351"></a>
