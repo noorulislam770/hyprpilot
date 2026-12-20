@@ -1,6 +1,6 @@
 # Maintainer: Noorul Islam <noorulislam770@users.noreply.github.com>
 pkgname=hyprpilot-bin
-pkgver=0.32.1
+pkgver=0.33.0
 pkgrel=1
 pkgdesc="Lightweight AI assistant (GTK4 GUI + Ratatui TUI + shared daemon + preview engine)"
 arch=('x86_64')
@@ -16,7 +16,7 @@ optdepends=(
 provides=('hyprpilot')
 conflicts=('hyprpilot')
 source=("https://github.com/noorulislam770/hyprpilot/releases/download/v${pkgver}/hyprpilot-v${pkgver}-linux-x86_64.tar.gz")
-sha256sums=('94766b274e8e4db8127334964b2ed8077780bad80f00bd080350cb2b011b2eb0')
+sha256sums=('e05337b9f996c5fe0a03093278a99cf557a6ade4d4683edfd175f9829aeff3d5')
 
 package() {
   cd "${srcdir}/hyprpilot-v${pkgver}-linux-x86_64"
