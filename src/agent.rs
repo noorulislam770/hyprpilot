@@ -1204,6 +1204,7 @@ fn parse_line_heredoc(line: &str) -> Option<(String, String, bool, bool)> {
     let mut i = 0;
     while i < bytes.len() {
         let b = bytes[i];
+        #[cfg(unix)]
         if b == b'\\' && !in_single {
             i += 2;
             continue;
@@ -1281,6 +1282,7 @@ fn tokenize_shell_segment(seg: &str) -> Vec<String> {
     let mut in_tok = false;
     let mut chars = seg.chars().peekable();
     while let Some(c) = chars.next() {
+        #[cfg(unix)]
         if c == '\\' && !in_single {
             if let Some(next) = chars.next() {
                 cur.push(next);
@@ -1328,6 +1330,7 @@ fn strip_and_check_redirections(
 
     while i < chars.len() {
         let c = chars[i];
+        #[cfg(unix)]
         if c == '\\' && !in_single {
             out.push(c);
             if let Some(&next) = chars.get(i + 1) {
@@ -1380,6 +1383,7 @@ fn strip_and_check_redirections(
                 let mut t_double = false;
                 while i < chars.len() {
                     let tc = chars[i];
+                    #[cfg(unix)]
                     if tc == '\\' && !t_single {
                         if let Some(&next) = chars.get(i + 1) {
                             target.push(next);
@@ -1604,6 +1608,7 @@ fn contains_output_redirection(cmd: &str) -> bool {
     let mut i = 0;
     while i < bytes.len() {
         let b = bytes[i];
+        #[cfg(unix)]
         if b == b'\\' && !in_single {
             i += 2;
             continue;
@@ -1637,6 +1642,7 @@ fn split_shell_segments(cmd: &str) -> Vec<String> {
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
+        #[cfg(unix)]
         if c == '\\' && !in_single {
             cur.push(c);
             if let Some(&next) = chars.get(i + 1) {
@@ -3329,22 +3335,44 @@ mod tests {
             classify_shell_command(&format!("echo \"overwrite\" > {}", existing.display())),
             CommandRisk::NeedsApproval(_)
         ));
-        assert!(matches!(
-            classify_shell_command("echo \"evil\" > /etc/hyprpilot_test_new.conf"),
-            CommandRisk::NeedsApproval(_)
-        ));
-        assert!(matches!(
-            classify_shell_command("touch /etc/hyprpilot_test"),
-            CommandRisk::NeedsApproval(_)
-        ));
-        assert!(matches!(
-            classify_shell_command("mkdir /etc/hyprpilot_test"),
-            CommandRisk::NeedsApproval(_)
-        ));
-        assert!(matches!(
-            classify_shell_command("echo \"bad\" > /tmp/../etc/hyprpilot_escape.conf"),
-            CommandRisk::NeedsApproval(_)
-        ));
+        #[cfg(unix)]
+        {
+            assert!(matches!(
+                classify_shell_command("echo \"evil\" > /etc/hyprpilot_test_new.conf"),
+                CommandRisk::NeedsApproval(_)
+            ));
+            assert!(matches!(
+                classify_shell_command("touch /etc/hyprpilot_test"),
+                CommandRisk::NeedsApproval(_)
+            ));
+            assert!(matches!(
+                classify_shell_command("mkdir /etc/hyprpilot_test"),
+                CommandRisk::NeedsApproval(_)
+            ));
+            assert!(matches!(
+                classify_shell_command("echo \"bad\" > /tmp/../etc/hyprpilot_escape.conf"),
+                CommandRisk::NeedsApproval(_)
+            ));
+        }
+        #[cfg(windows)]
+        {
+            assert!(matches!(
+                classify_shell_command("echo \"evil\" > C:\\Windows\\hyprpilot_test_new.conf"),
+                CommandRisk::NeedsApproval(_)
+            ));
+            assert!(matches!(
+                classify_shell_command("touch C:\\Windows\\hyprpilot_test"),
+                CommandRisk::NeedsApproval(_)
+            ));
+            assert!(matches!(
+                classify_shell_command("mkdir C:\\Windows\\hyprpilot_test"),
+                CommandRisk::NeedsApproval(_)
+            ));
+            assert!(matches!(
+                classify_shell_command("echo \"bad\" > C:\\Temp\\..\\Windows\\hyprpilot_escape.conf"),
+                CommandRisk::NeedsApproval(_)
+            ));
+        }
         assert!(matches!(
             classify_tool_call(&ToolCall {
                 tool: "write_new_file".into(),
