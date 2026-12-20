@@ -45,6 +45,7 @@ async fn spawn_mock_server(routes: Vec<(&'static str, &'static str, String)>) ->
                     body.len()
                 );
                 let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.shutdown().await;
             });
         }
     });
@@ -393,6 +394,7 @@ async fn openai_native_tools_reasoning_fallback_and_groq_recovery() {
                     body.len()
                 );
                 let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.shutdown().await;
             });
         }
     });

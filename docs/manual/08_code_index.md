@@ -2,7 +2,7 @@
 
 This index is automatically generated from the live Rust source tree (`scripts/gen_code_index.py`) every time `./scripts/docs.sh` builds or checks documentation.
 
-- **Total Files Indexed**: 26 (`33660` lines of Rust)
+- **Total Files Indexed**: 26 (`33687` lines of Rust)
 - **Data Types / Enums / Constants**: 134
 - **Production Functions & Methods**: 514
 - **Automated Tests**: 90
@@ -36,7 +36,7 @@ This index is automatically generated from the live Rust source tree (`scripts/g
 
 | File | Lines | Types | Functions/Methods | Tests | Reference Chapter |
 | --- | ---: | ---: | ---: | ---: | --- |
-| [`src/daemon.rs`](../code_ref/daemon/index.html#file-src-daemon-rs) ([src](../../../src/hyprpilot/daemon.rs.html)) | 3988 | 20 | 54 | 15 | [`daemon`](crate::manual::code_ref::daemon) |
+| [`src/daemon.rs`](../code_ref/daemon/index.html#file-src-daemon-rs) ([src](../../../src/hyprpilot/daemon.rs.html)) | 4013 | 20 | 54 | 15 | [`daemon`](crate::manual::code_ref::daemon) |
 | [`src/bin/hyprpilotd.rs`](../code_ref/daemon/index.html#file-src-bin-hyprpilotd-rs) ([src](../../../src/hyprpilotd/hyprpilotd.rs.html)) | 26 | 0 | 1 | 0 | [`daemon`](crate::manual::code_ref::daemon) |
 | [`build.rs`](../code_ref/daemon/index.html#file-build-rs) ([src](../../../src/hyprpilot_build/build.rs.html)) | 46 | 0 | 3 | 0 | [`daemon`](crate::manual::code_ref::daemon) |
 | [`src/main.rs`](../code_ref/gui/index.html#file-src-main-rs) ([src](../../../src/hyprpilot_bin/main.rs.html)) | 216 | 0 | 2 | 0 | [`gui`](crate::manual::code_ref::gui) |
@@ -61,7 +61,7 @@ This index is automatically generated from the live Rust source tree (`scripts/g
 | [`src/storage/db.rs`](../code_ref/storage_and_hyprland/index.html#file-src-storage-db-rs) ([src](../../../src/hyprpilot/storage/db.rs.html)) | 760 | 5 | 25 | 3 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
 | [`src/hyprland/mod.rs`](../code_ref/storage_and_hyprland/index.html#file-src-hyprland-mod-rs) ([src](../../../src/hyprpilot/hyprland/mod.rs.html)) | 875 | 6 | 43 | 5 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
 | [`src/bin/hyprpilot-toggle.rs`](../code_ref/storage_and_hyprland/index.html#file-src-bin-hyprpilot-toggle-rs) ([src](../../../src/hyprpilot_toggle/hyprpilot-toggle.rs.html)) | 29 | 0 | 1 | 0 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
-| [`tests/behavior_integration.rs`](../code_ref/storage_and_hyprland/index.html#file-tests-behavior_integration-rs) ([src](../../../src/hyprpilot_tests/behavior_integration.rs.html)) | 505 | 0 | 2 | 6 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
+| [`tests/behavior_integration.rs`](../code_ref/storage_and_hyprland/index.html#file-tests-behavior_integration-rs) ([src](../../../src/hyprpilot_tests/behavior_integration.rs.html)) | 507 | 0 | 2 | 6 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
 
 ## Top Architectural Hub Functions (Most Callers / Callees)
 

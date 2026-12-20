@@ -3647,13 +3647,37 @@ mod tests {
             let addr = listener.local_addr().unwrap();
             tokio::spawn(async move {
                 if let Ok((mut sock, _)) = listener.accept().await {
-                    let mut buf = [0u8; 4096];
-                    let _ = sock.read(&mut buf).await;
+                    let mut buf = vec![0u8; 32768];
+                    let mut total = 0usize;
+                    while let Ok(n) = sock.read(&mut buf[total..]).await {
+                        if n == 0 {
+                            break;
+                        }
+                        total += n;
+                        let s = String::from_utf8_lossy(&buf[..total]);
+                        if let Some(hdr_end) = s.find("\r\n\r\n") {
+                            let cl = s[..hdr_end]
+                                .lines()
+                                .find_map(|l| {
+                                    l.to_ascii_lowercase()
+                                        .strip_prefix("content-length:")
+                                        .and_then(|v| v.trim().parse::<usize>().ok())
+                                })
+                                .unwrap_or(0);
+                            if total >= hdr_end + 4 + cl {
+                                break;
+                            }
+                        }
+                        if total == buf.len() {
+                            buf.resize(buf.len() * 2, 0);
+                        }
+                    }
                     let resp = format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sse_body}",
                         sse_body.len()
                     );
                     let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.shutdown().await;
                 }
             });
             format!("http://{addr}/v1")
@@ -3888,6 +3912,7 @@ mod tests {
                         body.len()
                     );
                     let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.shutdown().await;
                 });
             }
         });

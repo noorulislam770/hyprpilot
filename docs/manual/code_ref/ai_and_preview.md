@@ -108,7 +108,7 @@ pub async fn stream_chat( client: reqwest::Client, provider: ProviderProfile, sy
 
 - **What it does**: Executes `stream chat`; calls `stream_chat_with_tools`.
 - **Calls**: [`stream_chat_with_tools`](#fn-src-ai-mod-rs-stream_chat_with_tools-151)
-- **Called by**: [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9639), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-55), [`[test] gemini_and_anthropic_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-127)
+- **Called by**: [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9639), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-56), [`[test] gemini_and_anthropic_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-128)
 
 <a id="fn-src-ai-mod-rs-stream_chat_with_tools-151"></a>
 
@@ -120,7 +120,7 @@ pub async fn stream_chat_with_tools( client: reqwest::Client, provider: Provider
 
 - **What it does**: Executes `stream chat with tools`; calls `stream_with_tools`.
 - **Calls**: [`stream_with_tools`](#fn-src-ai-openai_compat-rs-stream_with_tools-28)
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2092), [`stream_chat`](#fn-src-ai-mod-rs-stream_chat-133), [`[test] openai_native_tools_reasoning_fallback_and_groq_recovery`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_native_tools_reasoning_fallback_and_groq_recovery-317)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2092), [`stream_chat`](#fn-src-ai-mod-rs-stream_chat-133), [`[test] openai_native_tools_reasoning_fallback_and_groq_recovery`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_native_tools_reasoning_fallback_and_groq_recovery-318)
 
 <a id="fn-src-ai-mod-rs-build_common_headers-192"></a>
 
@@ -397,7 +397,7 @@ pub async fn fetch_available_models( client: &reqwest::Client, provider: &Provid
 
 - **What it does**: Asynchronously fetches `fetch available models`; calls `build_common_headers`, `parse_model_entries`, `next_page_cursor`, `score_model`.
 - **Calls**: [`build_common_headers`](#fn-src-ai-mod-rs-build_common_headers-192), [`parse_model_entries`](#fn-src-ai-models-rs-parse_model_entries-153), [`next_page_cursor`](#fn-src-ai-models-rs-next_page_cursor-130), [`score_model`](#fn-src-ai-models-rs-score_model-251)
-- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-1071), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-1101), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4008), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-55)
+- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-1071), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-1101), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4008), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-56)
 
 <a id="fn-src-ai-models-rs-next_page_cursor-130"></a>
 
@@ -545,7 +545,7 @@ pub fn detect_preview_kind(path: &Path) -> PreviewKind
 
 - **What it does**: Executes `detect preview kind`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`PreviewPane::open_file`](../gui/index.html#fn-src-ui-preview-rs-previewpane-open_file-522), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-9722), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-9753), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-9796), [`[test] detects_all_supported_preview_extensions`](#fn-src-preview-rs-detects_all_supported_preview_extensions-311), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-257)
+- **Called by**: [`PreviewPane::open_file`](../gui/index.html#fn-src-ui-preview-rs-previewpane-open_file-522), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-9722), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-9753), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-9796), [`[test] detects_all_supported_preview_extensions`](#fn-src-preview-rs-detects_all_supported_preview_extensions-311), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-258)
 
 <a id="fn-src-preview-rs-expand_user_path-40"></a>
 
@@ -581,7 +581,7 @@ pub fn parse_pdfinfo_output(text: &str) -> PdfInfo
 
 - **What it does**: Parses input into structured types for `parse pdfinfo output`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`inspect_pdf`](#fn-src-preview-rs-inspect_pdf-56), [`[test] parses_pdfinfo_metadata`](#fn-src-preview-rs-parses_pdfinfo_metadata-321), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-257)
+- **Called by**: [`inspect_pdf`](#fn-src-preview-rs-inspect_pdf-56), [`[test] parses_pdfinfo_metadata`](#fn-src-preview-rs-parses_pdfinfo_metadata-321), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-258)
 
 <a id="fn-src-preview-rs-render_pdf_page_png-92"></a>
 
@@ -641,7 +641,7 @@ pub fn wrap_svg_as_html(svg: &str) -> String
 
 - **What it does**: Wraps raw SVG markup inside a clean centered HTML document for crisp WebKit rendering.
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_inline_preview`](../gui/index.html#fn-src-ui-markdown_gtk-rs-build_inline_preview-1087), [`PreviewPane::open_file`](../gui/index.html#fn-src-ui-preview-rs-previewpane-open_file-522), [`PreviewPane::preview_inline`](../gui/index.html#fn-src-ui-preview-rs-previewpane-preview_inline-669), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-257)
+- **Called by**: [`build_inline_preview`](../gui/index.html#fn-src-ui-markdown_gtk-rs-build_inline_preview-1087), [`PreviewPane::open_file`](../gui/index.html#fn-src-ui-preview-rs-previewpane-open_file-522), [`PreviewPane::preview_inline`](../gui/index.html#fn-src-ui-preview-rs-previewpane-preview_inline-669), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-258)
 
 <a id="fn-src-preview-rs-html_to_readable_markdown-219"></a>
 
@@ -653,7 +653,7 @@ pub fn html_to_readable_markdown(html: &str) -> String
 
 - **What it does**: Lightweight HTML-to-text/Markdown helper for terminal preview fallback.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiClient::open_preview_full_modal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_preview_full_modal-3943), [`TuiClient::render_preview_panel`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-5407), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-9722), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-9753), [`[test] strips_scripts_and_converts_html_headings_for_terminal`](#fn-src-preview-rs-strips_scripts_and_converts_html_headings_for_terminal-329), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-257)
+- **Called by**: [`TuiClient::open_preview_full_modal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_preview_full_modal-3943), [`TuiClient::render_preview_panel`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_preview_panel-5407), [`load_preview_lines_for_tui`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-load_preview_lines_for_tui-9722), [`read_stdin_or_path_markdown`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-read_stdin_or_path_markdown-9753), [`[test] strips_scripts_and_converts_html_headings_for_terminal`](#fn-src-preview-rs-strips_scripts_and_converts_html_headings_for_terminal-329), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-258)
 
 ### Unit / Integration Tests
 
@@ -753,7 +753,7 @@ pub fn render_markdown_ansi(input: &str, max_width: usize) -> String
 
 - **What it does**: Renders Markdown to a 24-bit/ANSI colored string suitable for printing to stdout.
 - **Calls**: [`render_markdown_lines`](#fn-src-markdown-rs-render_markdown_lines-57), [`lines_to_ansi`](#fn-src-markdown-rs-lines_to_ansi-151)
-- **Called by**: [`render_file_stdout`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_file_stdout-9786), [`[test] ansi_renderer_emits_escape_codes`](#fn-src-markdown-rs-ansi_renderer_emits_escape_codes-1257), [`[test] chat_history_regenerate_and_markdown_pipeline`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-225), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-257)
+- **Called by**: [`render_file_stdout`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_file_stdout-9786), [`[test] ansi_renderer_emits_escape_codes`](#fn-src-markdown-rs-ansi_renderer_emits_escape_codes-1257), [`[test] chat_history_regenerate_and_markdown_pipeline`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-226), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-258)
 
 <a id="fn-src-markdown-rs-lines_to_ansi-151"></a>
 

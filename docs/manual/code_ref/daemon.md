@@ -6,13 +6,13 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 
 | File | Lines | Types / Consts | Functions & Methods | Tests |
 | --- | ---: | ---: | ---: | ---: |
-| [`src/daemon.rs`](#file-src-daemon-rs) ([src](../../../../src/hyprpilot/daemon.rs.html)) | 3988 | 20 | 54 | 15 |
+| [`src/daemon.rs`](#file-src-daemon-rs) ([src](../../../../src/hyprpilot/daemon.rs.html)) | 4013 | 20 | 54 | 15 |
 | [`src/bin/hyprpilotd.rs`](#file-src-bin-hyprpilotd-rs) ([src](../../../../src/hyprpilotd/hyprpilotd.rs.html)) | 26 | 0 | 1 | 0 |
 | [`build.rs`](#file-build-rs) ([src](../../../../src/hyprpilot_build/build.rs.html)) | 46 | 0 | 3 | 0 |
 
 <a id="file-src-daemon-rs"></a>
 
-## File: `src/daemon.rs` (3988 lines) — [View Full Source](../../../../src/hyprpilot/daemon.rs.html)
+## File: `src/daemon.rs` (4013 lines) — [View Full Source](../../../../src/hyprpilot/daemon.rs.html)
 
 > Shared multi-chat session daemon (`hyprpilotd`) and client connector. Owns `HistoryDb`, `AppConfig`, `TuiConfig`, per-client viewports, and concurrent per-conversation Tokio streaming tasks. See `crate::manual::daemon_and_ipc` for wire schemas and sequence diagrams.
 
@@ -152,7 +152,7 @@ fn new(config: AppConfig, tui_config: TuiConfig, db: Option<HistoryDb>) -> Self
 
 - **What it does**: Constructs a new instance `new` on `DaemonCore`; calls `AppConfig::ensure_telemetry_install_id`, `AppConfig::save`.
 - **Calls**: [`AppConfig::ensure_telemetry_install_id`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-ensure_telemetry_install_id-578), [`AppConfig::save`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-558)
-- **Called by**: [`run_daemon`](#fn-src-daemon-rs-run_daemon-788), [`[test] unforced_quit_from_a_stale_client_spares_a_shared_daemon`](#fn-src-daemon-rs-unforced_quit_from_a_stale_client_spares_a_shared_daemon-3437), [`[test] tui_relaunch_restores_last_selected_conversation`](#fn-src-daemon-rs-tui_relaunch_restores_last_selected_conversation-3469), [`[test] multi_client_concurrent_chats_and_idle_auto_follow`](#fn-src-daemon-rs-multi_client_concurrent_chats_and_idle_auto_follow-3495), [`[test] empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`](#fn-src-daemon-rs-empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop-3632), [`[test] daemon_executes_native_openai_tool_call_end_to_end`](#fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-3800)
+- **Called by**: [`run_daemon`](#fn-src-daemon-rs-run_daemon-788), [`[test] unforced_quit_from_a_stale_client_spares_a_shared_daemon`](#fn-src-daemon-rs-unforced_quit_from_a_stale_client_spares_a_shared_daemon-3437), [`[test] tui_relaunch_restores_last_selected_conversation`](#fn-src-daemon-rs-tui_relaunch_restores_last_selected_conversation-3469), [`[test] multi_client_concurrent_chats_and_idle_auto_follow`](#fn-src-daemon-rs-multi_client_concurrent_chats_and_idle_auto_follow-3495), [`[test] empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`](#fn-src-daemon-rs-empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop-3632), [`[test] daemon_executes_native_openai_tool_call_end_to_end`](#fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-3824)
 
 <a id="fn-src-daemon-rs-daemoncore-record_telemetry-454"></a>
 
@@ -512,7 +512,7 @@ fn spawn_stream_task( core: &Arc<Mutex<DaemonCore>>, runtime: &Arc<Runtime>, htt
 
 - **What it does**: Spawns background async/OS task for `spawn stream task`; calls `DaemonCore::broadcast`, `DaemonCore::broadcast_global`, `ToolTagStreamFilter::finish`, `DaemonCore::record_telemetry`.
 - **Calls**: [`DaemonCore::broadcast`](#fn-src-daemon-rs-daemoncore-broadcast-628), [`DaemonCore::broadcast_global`](#fn-src-daemon-rs-daemoncore-broadcast_global-632), [`ToolTagStreamFilter::finish`](#fn-src-daemon-rs-tooltagstreamfilter-finish-2069), [`DaemonCore::record_telemetry`](#fn-src-daemon-rs-daemoncore-record_telemetry-454), [`ResponseStats::format_compact`](../ai_and_preview/index.html#fn-src-ai-mod-rs-responsestats-format_compact-88), [`HistoryDb::upsert_regenerated_assistant`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-upsert_regenerated_assistant-266), [`HistoryDb::add_message_with_meta`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-add_message_with_meta-244), [`DaemonCore::telemetry_flush_target`](#fn-src-daemon-rs-daemoncore-telemetry_flush_target-460), [`stream_chat_with_tools`](../ai_and_preview/index.html#fn-src-ai-mod-rs-stream_chat_with_tools-151), [`publish_tool_trace`](#fn-src-daemon-rs-publish_tool_trace-2808), [`resolve_conv_title`](#fn-src-daemon-rs-resolve_conv_title-2769), [`wait_for_agent_prompt`](#fn-src-daemon-rs-wait_for_agent_prompt-2789), [`run_agent_tool_with_ssh_prompt`](#fn-src-daemon-rs-run_agent_tool_with_ssh_prompt-2818), [`coalesce_same_role_messages`](../ai_and_preview/index.html#fn-src-ai-mod-rs-coalesce_same_role_messages-29)
-- **Called by**: [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1682), [`regenerate_in_daemon`](#fn-src-daemon-rs-regenerate_in_daemon-1839), [`[test] empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`](#fn-src-daemon-rs-empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop-3632), [`[test] daemon_executes_native_openai_tool_call_end_to_end`](#fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-3800)
+- **Called by**: [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1682), [`regenerate_in_daemon`](#fn-src-daemon-rs-regenerate_in_daemon-1839), [`[test] empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`](#fn-src-daemon-rs-empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop-3632), [`[test] daemon_executes_native_openai_tool_call_end_to_end`](#fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-3824)
 
 <a id="fn-src-daemon-rs-resolve_conv_title-2769"></a>
 
@@ -735,9 +735,9 @@ fn spawn_daemon_process() -> Result<()>
 <a id="fn-src-daemon-rs-tool_tag_stream_filter_strips_fenced_blocks-3619"></a>
 - **`tool_tag_stream_filter_strips_fenced_blocks`** ([L3619–L3629](../../../../src/hyprpilot/daemon.rs.html#3619)) — Automated test verifying: tool tag stream filter strips fenced blocks. Exercises: [`ToolTagStreamFilter::finish`](#fn-src-daemon-rs-tooltagstreamfilter-finish-2069)
 <a id="fn-src-daemon-rs-empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop-3632"></a>
-- **`empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`** ([L3632–L3797](../../../../src/hyprpilot/daemon.rs.html#3632)) — Automated test verifying: empty turn and malformed tool call surface error instead of silent drop. Exercises: [`HistoryDb::create_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-create_conversation-173), [`HistoryDb::add_message`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-add_message-240), [`DaemonCore::new`](#fn-src-daemon-rs-daemoncore-new-420), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1682), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-2092)
-<a id="fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-3800"></a>
-- **`daemon_executes_native_openai_tool_call_end_to_end`** ([L3800–L3987](../../../../src/hyprpilot/daemon.rs.html#3800)) — Automated test verifying: daemon executes native openai tool call end to end. Exercises: [`HistoryDb::create_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-create_conversation-173), [`HistoryDb::add_message`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-add_message-240), [`DaemonCore::new`](#fn-src-daemon-rs-daemoncore-new-420), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-2092)
+- **`empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`** ([L3632–L3821](../../../../src/hyprpilot/daemon.rs.html#3632)) — Automated test verifying: empty turn and malformed tool call surface error instead of silent drop. Exercises: [`HistoryDb::create_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-create_conversation-173), [`HistoryDb::add_message`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-add_message-240), [`DaemonCore::new`](#fn-src-daemon-rs-daemoncore-new-420), [`start_prompt_in_daemon`](#fn-src-daemon-rs-start_prompt_in_daemon-1682), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-2092)
+<a id="fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-3824"></a>
+- **`daemon_executes_native_openai_tool_call_end_to_end`** ([L3824–L4012](../../../../src/hyprpilot/daemon.rs.html#3824)) — Automated test verifying: daemon executes native openai tool call end to end. Exercises: [`HistoryDb::create_conversation`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-create_conversation-173), [`HistoryDb::add_message`](../storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-add_message-240), [`DaemonCore::new`](#fn-src-daemon-rs-daemoncore-new-420), [`spawn_stream_task`](#fn-src-daemon-rs-spawn_stream_task-2092)
 
 <a id="file-src-bin-hyprpilotd-rs"></a>
 

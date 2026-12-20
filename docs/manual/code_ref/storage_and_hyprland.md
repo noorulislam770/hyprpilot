@@ -12,7 +12,7 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 | [`src/storage/db.rs`](#file-src-storage-db-rs) ([src](../../../../src/hyprpilot/storage/db.rs.html)) | 760 | 5 | 25 | 3 |
 | [`src/hyprland/mod.rs`](#file-src-hyprland-mod-rs) ([src](../../../../src/hyprpilot/hyprland/mod.rs.html)) | 875 | 6 | 43 | 5 |
 | [`src/bin/hyprpilot-toggle.rs`](#file-src-bin-hyprpilot-toggle-rs) ([src](../../../../src/hyprpilot_toggle/hyprpilot-toggle.rs.html)) | 29 | 0 | 1 | 0 |
-| [`tests/behavior_integration.rs`](#file-tests-behavior_integration-rs) ([src](../../../../src/hyprpilot_tests/behavior_integration.rs.html)) | 505 | 0 | 2 | 6 |
+| [`tests/behavior_integration.rs`](#file-tests-behavior_integration-rs) ([src](../../../../src/hyprpilot_tests/behavior_integration.rs.html)) | 507 | 0 | 2 | 6 |
 
 <a id="file-src-lib-rs"></a>
 
@@ -566,7 +566,7 @@ pub fn create_conversation( &self, title: &str, provider_id: &str, model: &str, 
 
 - **What it does**: Executes `create conversation` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1682), [`[test] empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`](../daemon/index.html#fn-src-daemon-rs-empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop-3632), [`[test] daemon_executes_native_openai_tool_call_end_to_end`](../daemon/index.html#fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-3800), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9639), [`HistoryDb::branch_conversation`](#fn-src-storage-db-rs-historydb-branch_conversation-356), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-666), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-701), [`[test] paged_history_and_body_search_beyond_limit`](#fn-src-storage-db-rs-paged_history_and_body_search_beyond_limit-735), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-225)
+- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1682), [`[test] empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`](../daemon/index.html#fn-src-daemon-rs-empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop-3632), [`[test] daemon_executes_native_openai_tool_call_end_to_end`](../daemon/index.html#fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-3824), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9639), [`HistoryDb::branch_conversation`](#fn-src-storage-db-rs-historydb-branch_conversation-356), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-666), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-701), [`[test] paged_history_and_body_search_beyond_limit`](#fn-src-storage-db-rs-paged_history_and_body_search_beyond_limit-735), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-226)
 
 <a id="fn-src-storage-db-rs-historydb-get_conversation-189"></a>
 
@@ -626,7 +626,7 @@ pub fn add_message(&self, conversation_id: i64, role: &str, content: &str) -> Re
 
 - **What it does**: Executes `add message` on `HistoryDb`; calls `HistoryDb::add_message_with_meta`.
 - **Calls**: [`HistoryDb::add_message_with_meta`](#fn-src-storage-db-rs-historydb-add_message_with_meta-244)
-- **Called by**: [`[test] empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`](../daemon/index.html#fn-src-daemon-rs-empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop-3632), [`[test] daemon_executes_native_openai_tool_call_end_to_end`](../daemon/index.html#fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-3800), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9639), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-666), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-701), [`[test] paged_history_and_body_search_beyond_limit`](#fn-src-storage-db-rs-paged_history_and_body_search_beyond_limit-735), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-225)
+- **Called by**: [`[test] empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`](../daemon/index.html#fn-src-daemon-rs-empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop-3632), [`[test] daemon_executes_native_openai_tool_call_end_to_end`](../daemon/index.html#fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-3824), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9639), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-666), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-701), [`[test] paged_history_and_body_search_beyond_limit`](#fn-src-storage-db-rs-paged_history_and_body_search_beyond_limit-735), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-226)
 
 <a id="fn-src-storage-db-rs-historydb-add_message_with_meta-244"></a>
 
@@ -686,7 +686,7 @@ pub fn get_messages(&self, conversation_id: i64) -> Result<Vec<ChatMessage>>
 
 - **What it does**: Executes `get messages` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::conversation_view`](../daemon/index.html#fn-src-daemon-rs-daemoncore-conversation_view-573), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1682), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1839), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2763), [`HistoryDb::branch_conversation`](#fn-src-storage-db-rs-historydb-branch_conversation-356), [`HistoryDb::export_conversations_for_sync`](#fn-src-storage-db-rs-historydb-export_conversations_for_sync-402), [`HistoryDb::import_synced_conversation`](#fn-src-storage-db-rs-historydb-import_synced_conversation-465), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-666), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-701), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-225)
+- **Called by**: [`DaemonCore::conversation_view`](../daemon/index.html#fn-src-daemon-rs-daemoncore-conversation_view-573), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1682), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-1839), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2763), [`HistoryDb::branch_conversation`](#fn-src-storage-db-rs-historydb-branch_conversation-356), [`HistoryDb::export_conversations_for_sync`](#fn-src-storage-db-rs-historydb-export_conversations_for_sync-402), [`HistoryDb::import_synced_conversation`](#fn-src-storage-db-rs-historydb-import_synced_conversation-465), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-666), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-701), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-226)
 
 <a id="fn-src-storage-db-rs-historydb-branch_conversation-356"></a>
 
@@ -770,7 +770,7 @@ pub fn delete_last_message_if_role(&self, conversation_id: i64, role: &str) -> R
 
 - **What it does**: Deletes persisted record for `delete last message if role` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`HistoryDb::upsert_regenerated_assistant`](#fn-src-storage-db-rs-historydb-upsert_regenerated_assistant-266), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-666), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-225)
+- **Called by**: [`HistoryDb::upsert_regenerated_assistant`](#fn-src-storage-db-rs-historydb-upsert_regenerated_assistant-266), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-666), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-226)
 
 <a id="fn-src-storage-db-rs-map_summary-608"></a>
 
@@ -1282,7 +1282,7 @@ pub fn render_hyprland_lua(toggle_hotkey: &str, tui_hotkey: &str, toggle_cmd: &s
 
 - **What it does**: Renders `render hyprland lua`; calls `format_hyprland_hotkey`, `lua_escape`, `shell_quote`.
 - **Calls**: [`format_hyprland_hotkey`](#fn-src-storage-config-rs-format_hyprland_hotkey-669), [`lua_escape`](#fn-src-hyprland-mod-rs-lua_escape-617), [`shell_quote`](#fn-src-hyprland-mod-rs-shell_quote-588)
-- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-690), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-804), [`[test] rendered_configs_use_custom_hotkey`](#fn-src-hyprland-mod-rs-rendered_configs_use_custom_hotkey-818), [`[test] swapped_hotkeys_render_distinct_gui_and_tui_binds`](#fn-tests-behavior_integration-rs-swapped_hotkeys_render_distinct_gui_and_tui_binds-306)
+- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-690), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-804), [`[test] rendered_configs_use_custom_hotkey`](#fn-src-hyprland-mod-rs-rendered_configs_use_custom_hotkey-818), [`[test] swapped_hotkeys_render_distinct_gui_and_tui_binds`](#fn-tests-behavior_integration-rs-swapped_hotkeys_render_distinct_gui_and_tui_binds-307)
 
 <a id="fn-src-hyprland-mod-rs-render_hyprland_conf-659"></a>
 
@@ -1294,7 +1294,7 @@ pub fn render_hyprland_conf(toggle_hotkey: &str, tui_hotkey: &str, toggle_cmd: &
 
 - **What it does**: Renders `render hyprland conf`; calls `format_hyprland_hotkey`, `shell_quote`.
 - **Calls**: [`format_hyprland_hotkey`](#fn-src-storage-config-rs-format_hyprland_hotkey-669), [`shell_quote`](#fn-src-hyprland-mod-rs-shell_quote-588)
-- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-690), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-804), [`[test] rendered_configs_use_custom_hotkey`](#fn-src-hyprland-mod-rs-rendered_configs_use_custom_hotkey-818), [`[test] swapped_hotkeys_render_distinct_gui_and_tui_binds`](#fn-tests-behavior_integration-rs-swapped_hotkeys_render_distinct_gui_and_tui_binds-306)
+- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-690), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-804), [`[test] rendered_configs_use_custom_hotkey`](#fn-src-hyprland-mod-rs-rendered_configs_use_custom_hotkey-818), [`[test] swapped_hotkeys_render_distinct_gui_and_tui_binds`](#fn-tests-behavior_integration-rs-swapped_hotkeys_render_distinct_gui_and_tui_binds-307)
 
 <a id="fn-src-hyprland-mod-rs-resolve_toggle_command-676"></a>
 
@@ -1377,13 +1377,13 @@ fn main() -> Result<()>
 
 <a id="file-tests-behavior_integration-rs"></a>
 
-## File: `tests/behavior_integration.rs` (505 lines) — [View Full Source](../../../../src/hyprpilot_tests/behavior_integration.rs.html)
+## File: `tests/behavior_integration.rs` (507 lines) — [View Full Source](../../../../src/hyprpilot_tests/behavior_integration.rs.html)
 
 ### Functions & Methods (with Call Graph)
 
 <a id="fn-tests-behavior_integration-rs-spawn_mock_server-16"></a>
 
-#### `spawn_mock_server` — `private` ([L16–L52](../../../../src/hyprpilot_tests/behavior_integration.rs.html#16))
+#### `spawn_mock_server` — `private` ([L16–L53](../../../../src/hyprpilot_tests/behavior_integration.rs.html#16))
 
 ```rust,ignore
 async fn spawn_mock_server(routes: Vec<(&'static str, &'static str, String)>) -> String
@@ -1391,11 +1391,11 @@ async fn spawn_mock_server(routes: Vec<(&'static str, &'static str, String)>) ->
 
 - **What it does**: Spawns background async/OS task for `spawn mock server`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-55), [`[test] gemini_and_anthropic_sse_streaming_end_to_end`](#fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-127)
+- **Called by**: [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-56), [`[test] gemini_and_anthropic_sse_streaming_end_to_end`](#fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-128)
 
-<a id="fn-tests-behavior_integration-rs-strip_ansi-288"></a>
+<a id="fn-tests-behavior_integration-rs-strip_ansi-289"></a>
 
-#### `strip_ansi` — `private` ([L288–L303](../../../../src/hyprpilot_tests/behavior_integration.rs.html#288))
+#### `strip_ansi` — `private` ([L289–L304](../../../../src/hyprpilot_tests/behavior_integration.rs.html#289))
 
 ```rust,ignore
 fn strip_ansi(s: &str) -> String
@@ -1403,19 +1403,19 @@ fn strip_ansi(s: &str) -> String
 
 - **What it does**: Executes `strip ansi`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-225), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-257)
+- **Called by**: [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-226), [`[test] preview_engine_detects_formats_and_renders_html_and_svg`](#fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-258)
 
 ### Unit / Integration Tests
 
-<a id="fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-55"></a>
-- **`openai_models_discovery_and_sse_streaming_end_to_end`** ([L55–L124](../../../../src/hyprpilot_tests/behavior_integration.rs.html#55)) — Automated test verifying: openai models discovery and sse streaming end to end. Exercises: [`spawn_mock_server`](#fn-tests-behavior_integration-rs-spawn_mock_server-16), [`fetch_available_models`](../ai_and_preview/index.html#fn-src-ai-models-rs-fetch_available_models-14), [`stream_chat`](../ai_and_preview/index.html#fn-src-ai-mod-rs-stream_chat-133)
-<a id="fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-127"></a>
-- **`gemini_and_anthropic_sse_streaming_end_to_end`** ([L127–L222](../../../../src/hyprpilot_tests/behavior_integration.rs.html#127)) — Automated test verifying: gemini and anthropic sse streaming end to end. Exercises: [`spawn_mock_server`](#fn-tests-behavior_integration-rs-spawn_mock_server-16), [`stream_chat`](../ai_and_preview/index.html#fn-src-ai-mod-rs-stream_chat-133)
-<a id="fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-225"></a>
-- **`chat_history_regenerate_and_markdown_pipeline`** ([L225–L254](../../../../src/hyprpilot_tests/behavior_integration.rs.html#225)) — Automated test verifying: chat history regenerate and markdown pipeline. Exercises: [`HistoryDb::create_conversation`](#fn-src-storage-db-rs-historydb-create_conversation-173), [`HistoryDb::add_message`](#fn-src-storage-db-rs-historydb-add_message-240), [`HistoryDb::delete_last_message_if_role`](#fn-src-storage-db-rs-historydb-delete_last_message_if_role-565), [`HistoryDb::get_messages`](#fn-src-storage-db-rs-historydb-get_messages-328), [`parse_markdown_blocks`](../gui/index.html#fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-48), [`render_markdown_ansi`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_ansi-146), [`strip_ansi`](#fn-tests-behavior_integration-rs-strip_ansi-288)
-<a id="fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-257"></a>
-- **`preview_engine_detects_formats_and_renders_html_and_svg`** ([L257–L286](../../../../src/hyprpilot_tests/behavior_integration.rs.html#257)) — Automated test verifying: preview engine detects formats and renders html and svg. Exercises: [`detect_preview_kind`](../ai_and_preview/index.html#fn-src-preview-rs-detect_preview_kind-24), [`wrap_svg_as_html`](../ai_and_preview/index.html#fn-src-preview-rs-wrap_svg_as_html-208), [`html_to_readable_markdown`](../ai_and_preview/index.html#fn-src-preview-rs-html_to_readable_markdown-219), [`render_markdown_ansi`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_ansi-146), [`strip_ansi`](#fn-tests-behavior_integration-rs-strip_ansi-288), [`parse_pdfinfo_output`](../ai_and_preview/index.html#fn-src-preview-rs-parse_pdfinfo_output-74)
-<a id="fn-tests-behavior_integration-rs-swapped_hotkeys_render_distinct_gui_and_tui_binds-306"></a>
-- **`swapped_hotkeys_render_distinct_gui_and_tui_binds`** ([L306–L314](../../../../src/hyprpilot_tests/behavior_integration.rs.html#306)) — Automated test verifying: swapped hotkeys render distinct gui and tui binds. Exercises: [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-631), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-659)
-<a id="fn-tests-behavior_integration-rs-openai_native_tools_reasoning_fallback_and_groq_recovery-317"></a>
-- **`openai_native_tools_reasoning_fallback_and_groq_recovery`** ([L317–L505](../../../../src/hyprpilot_tests/behavior_integration.rs.html#317)) — Automated test verifying: openai native tools reasoning fallback and groq recovery. Exercises: [`stream_chat_with_tools`](../ai_and_preview/index.html#fn-src-ai-mod-rs-stream_chat_with_tools-151)
+<a id="fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-56"></a>
+- **`openai_models_discovery_and_sse_streaming_end_to_end`** ([L56–L125](../../../../src/hyprpilot_tests/behavior_integration.rs.html#56)) — Automated test verifying: openai models discovery and sse streaming end to end. Exercises: [`spawn_mock_server`](#fn-tests-behavior_integration-rs-spawn_mock_server-16), [`fetch_available_models`](../ai_and_preview/index.html#fn-src-ai-models-rs-fetch_available_models-14), [`stream_chat`](../ai_and_preview/index.html#fn-src-ai-mod-rs-stream_chat-133)
+<a id="fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-128"></a>
+- **`gemini_and_anthropic_sse_streaming_end_to_end`** ([L128–L223](../../../../src/hyprpilot_tests/behavior_integration.rs.html#128)) — Automated test verifying: gemini and anthropic sse streaming end to end. Exercises: [`spawn_mock_server`](#fn-tests-behavior_integration-rs-spawn_mock_server-16), [`stream_chat`](../ai_and_preview/index.html#fn-src-ai-mod-rs-stream_chat-133)
+<a id="fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-226"></a>
+- **`chat_history_regenerate_and_markdown_pipeline`** ([L226–L255](../../../../src/hyprpilot_tests/behavior_integration.rs.html#226)) — Automated test verifying: chat history regenerate and markdown pipeline. Exercises: [`HistoryDb::create_conversation`](#fn-src-storage-db-rs-historydb-create_conversation-173), [`HistoryDb::add_message`](#fn-src-storage-db-rs-historydb-add_message-240), [`HistoryDb::delete_last_message_if_role`](#fn-src-storage-db-rs-historydb-delete_last_message_if_role-565), [`HistoryDb::get_messages`](#fn-src-storage-db-rs-historydb-get_messages-328), [`parse_markdown_blocks`](../gui/index.html#fn-src-ui-markdown_gtk-rs-parse_markdown_blocks-48), [`render_markdown_ansi`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_ansi-146), [`strip_ansi`](#fn-tests-behavior_integration-rs-strip_ansi-289)
+<a id="fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-258"></a>
+- **`preview_engine_detects_formats_and_renders_html_and_svg`** ([L258–L287](../../../../src/hyprpilot_tests/behavior_integration.rs.html#258)) — Automated test verifying: preview engine detects formats and renders html and svg. Exercises: [`detect_preview_kind`](../ai_and_preview/index.html#fn-src-preview-rs-detect_preview_kind-24), [`wrap_svg_as_html`](../ai_and_preview/index.html#fn-src-preview-rs-wrap_svg_as_html-208), [`html_to_readable_markdown`](../ai_and_preview/index.html#fn-src-preview-rs-html_to_readable_markdown-219), [`render_markdown_ansi`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_ansi-146), [`strip_ansi`](#fn-tests-behavior_integration-rs-strip_ansi-289), [`parse_pdfinfo_output`](../ai_and_preview/index.html#fn-src-preview-rs-parse_pdfinfo_output-74)
+<a id="fn-tests-behavior_integration-rs-swapped_hotkeys_render_distinct_gui_and_tui_binds-307"></a>
+- **`swapped_hotkeys_render_distinct_gui_and_tui_binds`** ([L307–L315](../../../../src/hyprpilot_tests/behavior_integration.rs.html#307)) — Automated test verifying: swapped hotkeys render distinct gui and tui binds. Exercises: [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-631), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-659)
+<a id="fn-tests-behavior_integration-rs-openai_native_tools_reasoning_fallback_and_groq_recovery-318"></a>
+- **`openai_native_tools_reasoning_fallback_and_groq_recovery`** ([L318–L507](../../../../src/hyprpilot_tests/behavior_integration.rs.html#318)) — Automated test verifying: openai native tools reasoning fallback and groq recovery. Exercises: [`stream_chat_with_tools`](../ai_and_preview/index.html#fn-src-ai-mod-rs-stream_chat_with_tools-151)
