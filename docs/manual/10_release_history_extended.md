@@ -1,6 +1,6 @@
-# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.32.0)
+# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.32.1)
 
-This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **45 tagged releases** (**193 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
+This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **46 tagged releases** (**198 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
 
 ## Release Evolution Roadmap
 
@@ -14,6 +14,7 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 
 | Version | Date | Era | Primary Feature Focus | Components Touched | +Add / ~Chg / !Fix |
 | --- | --- | --- | --- | --- | --- |
+| [`v0.32.1`](#v0321) | 2026-12-20 | Release | Reliability release fixing Groq native tool calling, silent empty/blocked turns, | `src/` | +0 / ~0 / !5 |
 | [`v0.32.0`](#v0320) | 2026-12-17 | Release | Star Wars-style interactive Tactical Holotable and engineering telemetry inspect | `src/` | +3 / ~0 / !1 |
 | [`v0.31.0`](#v0310) | 2026-12-17 | Release | Cross-provider tool-call observability for Agent Mode and Web Search. | `src/` | +3 / ~0 / !0 |
 | [`v0.30.0`](#v0300) | 2026-12-16 | Release | Feature and reliability release for local AI workflows, accessible GUI scaling,  | `src/` | +3 / ~0 / !2 |
@@ -63,6 +64,23 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 ---
 
 ## Per-Release Detailed Breakdown
+
+<a id="v0321"></a>
+
+### `v0.32.1` (2026-12-20) — Release
+
+- **Feature Focus**: Reliability release fixing Groq native tool calling, silent empty/blocked turns, Windows installer PATH handling, and macOS CI build contention.
+- **Summary**: Reliability release fixing Groq native tool calling, silent empty/blocked turns, Windows installer PATH handling, and macOS CI build contention.
+- **Components Touched**: `Core workspace`
+- **Change Counts**: 0 Added, 0 Changed, 5 Fixed/Security
+
+**Fixed**
+
+- **Groq & OpenAI-compatible native tool calling (`src/agent.rs`, `src/ai/{mod,openai_compat}.rs`, `src/daemon.rs`, Issue `#17`)**: Declare OpenAI `tools` and `tool_choice: "auto"` when Agent Mode or Web Search is enabled so models such as `openai/gpt-oss-120b` on Groq do not fail with `"Tool choice is none, but model called a tool"`. Accumulate streamed `delta.tool_calls` into canonical `<tool_call>` XML, emit `StreamEvent::Activity` on `delta.reasoning` / `delta.reasoning_content` / tool chunks to keep the stall watchdog alive, parse `x_groq.usage`, recover valid `<tool_call>` blocks from Groq HTTP 400 `failed_generation`, fall back cleanly when legacy endpoints reject `tools` or `stream_options`, and classify incompatible tool-call errors with a Switch Model hint.
+- **GUI error card visibility (`src/ui/native_chat.rs`)**: Scroll unconditionally to the bottom when `StreamFinished` reports an error and re-snap after GTK layout completes (`+45ms`) so tall error cards and their `Retry` / `Switch Model` buttons stay visible above the composer.
+- **Silent empty/blocked turns & active-stream feedback (`src/ai/gemini.rs`, `src/daemon.rs`, Issue `#15`)**: Surface Gemini `promptFeedback.blockReason` as an error instead of returning silently, report malformed unparseable tool-call turns and empty `finish_reason` responses as actionable errors without storing blank assistant rows, and broadcast a clear status notice when a user sends a prompt while a stream or agent approval prompt is already active.
+- **Windows installer PATH & quoting (`scripts/install-windows.bat`, `scripts/install-windows.ps1`, Issue `#11`)**: Remove trailing-backslash `-SourceDir "%~dp0"` quoting bug from the `.bat` wrapper, extract pure `Resolve-HyprPilotPathAddition` / `Resolve-HyprPilotPathRemoval` helpers with non-fatal uninstall warnings, and add `-SelfTestPath` to verify normal, duplicate, and near-limit (32,767-char) PATH handling on native PowerShell in CI.
+- **macOS CI runtime (`.github/workflows/ci.yml`)**: Remove the redundant headless-only test pass on `macos-latest` so dependencies compile once per job instead of twice.
 
 <a id="v0320"></a>
 

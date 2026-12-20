@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 #  HyprPilot — Animated Windows Installer (PowerShell)
 #  Installs self-contained HyprPilot (hyprpilot.exe GUI + TUI + Daemon + DLLs)
 #  into %ProgramFiles%\HyprPilot (Admin) or %LOCALAPPDATA%\Programs\HyprPilot,
@@ -7,8 +7,87 @@
 # ==============================================================================
 param(
     [string]$SourceDir = $PSScriptRoot,
-    [switch]$Uninstall
+    [switch]$Uninstall,
+    [switch]$SelfTestPath
 )
+
+function Resolve-HyprPilotPathAddition {
+    param(
+        [AllowEmptyString()][string]$CurrentPath,
+        [Parameter(Mandatory = $true)][string]$Entry,
+        [int]$MaxLength = 32767
+    )
+    $normalizedEntry = $Entry.Trim().TrimEnd('\')
+    $parts = @()
+    if ($CurrentPath) {
+        $parts = @($CurrentPath -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+    }
+    $alreadyPresent = $parts | Where-Object { $_.TrimEnd('\') -ieq $normalizedEntry }
+    if ($alreadyPresent) {
+        return [pscustomobject]@{
+            Status = 'AlreadyPresent'
+            Value = $CurrentPath
+            Warning = $null
+        }
+    }
+    $newPath = ($parts + $Entry) -join ';'
+    if ($newPath.Length -ge $MaxLength) {
+        return [pscustomobject]@{
+            Status = 'TooLong'
+            Value = $CurrentPath
+            Warning = "The Windows PATH is at its size limit ($($newPath.Length) >= $MaxLength chars)."
+        }
+    }
+    return [pscustomobject]@{
+        Status = 'Added'
+        Value = $newPath
+        Warning = $null
+    }
+}
+
+function Resolve-HyprPilotPathRemoval {
+    param(
+        [AllowEmptyString()][string]$CurrentPath,
+        [Parameter(Mandatory = $true)][string]$Entry
+    )
+    $normalizedEntry = $Entry.Trim().TrimEnd('\')
+    $parts = @()
+    if ($CurrentPath) {
+        $parts = @($CurrentPath -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' -and $_.TrimEnd('\') -ine $normalizedEntry })
+    }
+    return ($parts -join ';')
+}
+
+if ($SelfTestPath) {
+    $entry = 'C:\Users\Test User\AppData\Local\Programs\HyprPilot'
+    $rEmpty = Resolve-HyprPilotPathAddition -CurrentPath '' -Entry $entry
+    if ($rEmpty.Status -ne 'Added' -or $rEmpty.Value -ne $entry) {
+        throw "Empty PATH test failed: $($rEmpty | ConvertTo-Json -Compress)"
+    }
+    $rNormal = Resolve-HyprPilotPathAddition -CurrentPath 'C:\Windows\System32;C:\Tools' -Entry $entry
+    if ($rNormal.Status -ne 'Added' -or $rNormal.Value -ne "C:\Windows\System32;C:\Tools;$entry") {
+        throw "Normal PATH test failed: $($rNormal | ConvertTo-Json -Compress)"
+    }
+    $rDupSlash = Resolve-HyprPilotPathAddition -CurrentPath "C:\Windows;$entry\" -Entry $entry
+    if ($rDupSlash.Status -ne 'AlreadyPresent') {
+        throw "Trailing backslash duplicate test failed: $($rDupSlash | ConvertTo-Json -Compress)"
+    }
+    $rDupCase = Resolve-HyprPilotPathAddition -CurrentPath ("C:\Windows;" + $entry.ToLowerInvariant()) -Entry $entry
+    if ($rDupCase.Status -ne 'AlreadyPresent') {
+        throw "Case-insensitive duplicate test failed: $($rDupCase | ConvertTo-Json -Compress)"
+    }
+    $nearLimit = 'C:\' + ('a' * 32757)
+    $rLimit = Resolve-HyprPilotPathAddition -CurrentPath $nearLimit -Entry $entry
+    if ($rLimit.Status -ne 'TooLong' -or [string]::IsNullOrWhiteSpace($rLimit.Warning)) {
+        throw "Near-limit PATH test failed: $($rLimit | ConvertTo-Json -Compress)"
+    }
+    $removed = Resolve-HyprPilotPathRemoval -CurrentPath ("C:\Windows;" + $entry.ToLowerInvariant() + "\;C:\Tools") -Entry $entry
+    if ($removed -ne 'C:\Windows;C:\Tools') {
+        throw "PATH removal test failed: '$removed'"
+    }
+    Write-Host 'WINDOWS_INSTALLER_PATH_SELF_TEST_OK'
+    exit 0
+}
 
 $ErrorActionPreference = 'Stop'
 $src = $SourceDir.TrimEnd('\', '/')
@@ -40,10 +119,14 @@ if ($Uninstall) {
     Write-Host ''
     Write-Host '  * HyprPilot Uninstaller (Windows)' -ForegroundColor DarkYellow
     Stop-HyprPilotProcesses
-    $cur = [Environment]::GetEnvironmentVariable('Path', $scope)
-    if ($cur) {
-        $filtered = ($cur -split ';') | Where-Object { $_ -ne '' -and $_ -ne $installDir }
-        [Environment]::SetEnvironmentVariable('Path', ($filtered -join ';'), $scope)
+    try {
+        $cur = [Environment]::GetEnvironmentVariable('Path', $scope)
+        if ($cur) {
+            $updated = Resolve-HyprPilotPathRemoval -CurrentPath $cur -Entry $installDir
+            [Environment]::SetEnvironmentVariable('Path', $updated, $scope)
+        }
+    } catch {
+        Write-Warning "Could not remove HyprPilot from PATH automatically: $($_.Exception.Message)"
     }
     if (Test-Path $startMenu) {
         Remove-Item -Path $startMenu -Recurse -Force
@@ -93,17 +176,13 @@ Invoke-InstallStep -Percent 75 -Label 'Adding HyprPilot to PATH' -Action {
     try {
         $cur = [Environment]::GetEnvironmentVariable('Path', $scope)
         if (-not $cur) { $cur = '' }
-        $parts = @($cur -split ';' | Where-Object { $_.Trim() -ne '' })
-        $alreadyPresent = $parts | Where-Object {
-            $_.Trim().TrimEnd('\') -ieq $installDir.TrimEnd('\')
+        $res = Resolve-HyprPilotPathAddition -CurrentPath $cur -Entry $installDir
+        if ($res.Status -eq 'TooLong') {
+            $script:pathUpdateWarning = $res.Warning
+            return $false
         }
-        if (-not $alreadyPresent) {
-            $newPath = ($parts + $installDir) -join ';'
-            if ($newPath.Length -ge 32767) {
-                $script:pathUpdateWarning = 'The Windows PATH is at its size limit.'
-                return $false
-            }
-            [Environment]::SetEnvironmentVariable('Path', $newPath, $scope)
+        if ($res.Status -eq 'Added') {
+            [Environment]::SetEnvironmentVariable('Path', $res.Value, $scope)
         }
         return $true
     } catch {

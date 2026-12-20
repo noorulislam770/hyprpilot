@@ -387,6 +387,186 @@ pub fn is_web_tool(tool_name: &str) -> bool {
     matches!(tool_name, "get_weather" | "web_search" | "web_fetch")
 }
 
+fn openai_fn_tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    let mut params = serde_json::json!({
+        "type": "object",
+        "properties": properties,
+    });
+    if !required.is_empty() {
+        params["required"] = serde_json::json!(required);
+    }
+    serde_json::json!({
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": params,
+        }
+    })
+}
+
+/// Returns OpenAI-compatible `tools` definitions for the currently enabled tool policy.
+pub fn openai_tool_definitions(allow_system: bool, allow_web: bool) -> Vec<Value> {
+    let mut tools = Vec::new();
+    if allow_web {
+        tools.push(openai_fn_tool(
+            "get_weather",
+            "Fetch current weather and forecast for a city (or leave empty for local IP weather).",
+            serde_json::json!({
+                "purpose": { "type": "string", "description": "Short user-facing task description." },
+                "location": { "type": "string", "description": "City or place name; empty for local weather." }
+            }),
+            &[],
+        ));
+        tools.push(openai_fn_tool(
+            "web_search",
+            "Search the web for real-time news, releases, and documentation.",
+            serde_json::json!({
+                "purpose": { "type": "string", "description": "Short user-facing task description." },
+                "query": { "type": "string", "description": "Search query." },
+                "max_results": { "type": "integer", "description": "Maximum number of results to return." }
+            }),
+            &["query"],
+        ));
+        tools.push(openai_fn_tool(
+            "web_fetch",
+            "Fetch and extract readable text from a public HTTP(S) webpage.",
+            serde_json::json!({
+                "purpose": { "type": "string", "description": "Short user-facing task description." },
+                "url": { "type": "string", "description": "Public HTTP(S) URL to fetch." },
+                "max_chars": { "type": "integer", "description": "Maximum characters to return." }
+            }),
+            &["url"],
+        ));
+    }
+    if allow_system {
+        tools.push(openai_fn_tool(
+            "analyze_dir",
+            "Fast recursive directory inventory with file counts, sizes, type breakdown, date ranges, and largest files.",
+            serde_json::json!({
+                "purpose": { "type": "string", "description": "Short user-facing task description." },
+                "path": { "type": "string", "description": "Directory path (defaults to current directory)." },
+                "recursive": { "type": "boolean", "description": "Scan subdirectories recursively." },
+                "top_files": { "type": "integer", "description": "Number of largest files to list." }
+            }),
+            &[],
+        ));
+        tools.push(openai_fn_tool(
+            "find_largest_files",
+            "Fast native scan for the largest files under a directory.",
+            serde_json::json!({
+                "purpose": { "type": "string", "description": "Short user-facing task description." },
+                "path": { "type": "string", "description": "Directory path (defaults to ~)." },
+                "limit": { "type": "integer", "description": "Maximum number of files to return." }
+            }),
+            &[],
+        ));
+        tools.push(openai_fn_tool(
+            "list_dir",
+            "List directory entries with sizes and modified dates.",
+            serde_json::json!({
+                "purpose": { "type": "string", "description": "Short user-facing task description." },
+                "path": { "type": "string", "description": "Directory path (defaults to current directory)." },
+                "max_entries": { "type": "integer", "description": "Maximum entries to list." }
+            }),
+            &[],
+        ));
+        tools.push(openai_fn_tool(
+            "read_file",
+            "Read a slice of lines from a local text file.",
+            serde_json::json!({
+                "purpose": { "type": "string", "description": "Short user-facing task description." },
+                "path": { "type": "string", "description": "Path to the local file." },
+                "start_line": { "type": "integer", "description": "1-based starting line number." },
+                "max_lines": { "type": "integer", "description": "Maximum number of lines to read." }
+            }),
+            &["path"],
+        ));
+        tools.push(openai_fn_tool(
+            "write_new_file",
+            "Write a new local file (overwriting an existing file requires user approval).",
+            serde_json::json!({
+                "purpose": { "type": "string", "description": "Short user-facing task description." },
+                "path": { "type": "string", "description": "Destination file path." },
+                "content": { "type": "string", "description": "Full file content to write." }
+            }),
+            &["path", "content"],
+        ));
+        tools.push(openai_fn_tool(
+            "diff_files",
+            "Compute a unified diff between two local files or a local file and a remote SSH file.",
+            serde_json::json!({
+                "purpose": { "type": "string", "description": "Short user-facing task description." },
+                "local_path": { "type": "string", "description": "Path to the local file." },
+                "other_path": { "type": "string", "description": "Path to the second local or remote file." },
+                "remote_host": { "type": "string", "description": "Optional SSH user@host for the second file." }
+            }),
+            &["local_path", "other_path"],
+        ));
+        tools.push(openai_fn_tool(
+            "ssh_read_file",
+            "Read a file on a remote host over SSH.",
+            serde_json::json!({
+                "purpose": { "type": "string", "description": "Short user-facing task description." },
+                "host": { "type": "string", "description": "SSH target (user@host)." },
+                "remote_path": { "type": "string", "description": "Remote file path." }
+            }),
+            &["host", "remote_path"],
+        ));
+        tools.push(openai_fn_tool(
+            "ssh_run",
+            "Execute a shell command on a remote host over SSH (mutating commands require user approval).",
+            serde_json::json!({
+                "purpose": { "type": "string", "description": "Short user-facing task description." },
+                "host": { "type": "string", "description": "SSH target (user@host)." },
+                "command": { "type": "string", "description": "Shell command to run remotely." }
+            }),
+            &["host", "command"],
+        ));
+        tools.push(openai_fn_tool(
+            "run_shell",
+            "Execute a local shell command (mutating commands require user approval).",
+            serde_json::json!({
+                "purpose": { "type": "string", "description": "Short user-facing task description." },
+                "command": { "type": "string", "description": "Shell command to execute." },
+                "cwd": { "type": "string", "description": "Optional working directory." }
+            }),
+            &["command"],
+        ));
+    }
+    tools
+}
+
+/// Formats a native function call into canonical HyprPilot `<tool_call>` XML, lifting any
+/// top-level `"purpose"` argument out of `"args"` so trace metadata stays separate.
+pub fn format_canonical_tool_call_xml(name: &str, args: &Value) -> String {
+    let mut purpose: Option<String> = None;
+    let clean_args = match args {
+        Value::Object(map) => {
+            let mut copy = map.clone();
+            if let Some(p) = copy
+                .remove("purpose")
+                .and_then(|v| v.as_str().map(str::to_string))
+            {
+                let trimmed = p.trim();
+                if !trimmed.is_empty() {
+                    purpose = Some(trimmed.chars().take(180).collect());
+                }
+            }
+            Value::Object(copy)
+        }
+        other => other.clone(),
+    };
+    let mut payload = serde_json::Map::new();
+    payload.insert("tool".to_string(), Value::String(name.trim().to_string()));
+    if let Some(p) = purpose {
+        payload.insert("purpose".to_string(), Value::String(p));
+    }
+    payload.insert("args".to_string(), clean_args);
+    let json = serde_json::to_string(&Value::Object(payload)).unwrap_or_else(|_| "{}".into());
+    format!("\n<tool_call>\n{json}\n</tool_call>\n")
+}
+
 /// System prompt instructions for live Web Browsing (`get_weather`, `web_search`, `web_fetch`).
 pub fn web_tools_system_prompt() -> String {
     "You have live, read-only web tools to look up real-time information.\n\
@@ -402,6 +582,7 @@ pub fn web_tools_system_prompt() -> String {
      3. `web_fetch` — `{\"url\": \"https://example.com/article\", \"max_chars\": 8000}`\n\n\
      Rules:\n\
      - Include a short user-facing `purpose` string with each tool call; describe the task, not hidden reasoning.\n\
+     - If native function/tool calling is provided by the API, you may call the declared tools directly instead of XML tags.\n\
      - Never say you lack internet access or guess real-time weather/facts when these tools are available.\n\
      - Cite sources cleanly when summarizing fetched results, and state honestly if a web call fails.\n\
      - Unless System Agent Mode instructions are also present below, ONLY these 3 web tools exist — never call `run_shell`, `read_file`, `list_dir`, or `ssh_run` when System Agent Mode is off (instead give the user a copyable command or ask them to enable Agent Mode with Alt+A)."
@@ -456,6 +637,7 @@ pub fn agent_system_prompt_for(env: &crate::context::RuntimeEnvironment) -> Stri
          9. `run_shell` — `{{\"command\": \"{shell_example}\", \"cwd\": \"~\"}}`\n\n\
          Rules:\n\
          - Include a short user-facing `purpose` string with each tool call; describe the task, not hidden reasoning.\n\
+         - If native function/tool calling is provided by the API, you may call the declared tools directly instead of XML tags.\n\
          - Always put arguments inside the `\"args\"` object.\n\
          - Never tell the user to run a command themselves when a tool can do it for you.\n\
          - Prefer dedicated tools (`analyze_dir`, `find_largest_files`, `diff_files`, `ssh_read_file`, `read_file`) over raw `run_shell` when they fit. For directory summaries by file type, counts, sizes, and date ranges, always call `analyze_dir`.\n\
@@ -2667,5 +2849,48 @@ mod tests {
         assert!(listed.contains("[DIR ]"));
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn openai_tool_definitions_and_canonical_xml_respect_policy() {
+        let none = openai_tool_definitions(false, false);
+        assert!(none.is_empty());
+
+        let web_only = openai_tool_definitions(false, true);
+        let web_names: Vec<&str> = web_only
+            .iter()
+            .filter_map(|t| t["function"]["name"].as_str())
+            .collect();
+        assert_eq!(web_names, vec!["get_weather", "web_search", "web_fetch"]);
+
+        let sys_only = openai_tool_definitions(true, false);
+        let sys_names: Vec<&str> = sys_only
+            .iter()
+            .filter_map(|t| t["function"]["name"].as_str())
+            .collect();
+        assert!(sys_names.contains(&"analyze_dir"));
+        assert!(sys_names.contains(&"list_dir"));
+        assert!(sys_names.contains(&"run_shell"));
+        assert!(!sys_names.contains(&"web_fetch"));
+
+        let both = openai_tool_definitions(true, true);
+        assert_eq!(both.len(), web_only.len() + sys_only.len());
+
+        let xml = format_canonical_tool_call_xml(
+            "web_fetch",
+            &serde_json::json!({
+                "purpose": "Read latest release notes",
+                "url": "https://github.com/noorulislam770/hyprpilot/releases"
+            }),
+        );
+        let parsed = parse_tool_calls(&xml);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].tool, "web_fetch");
+        assert_eq!(parsed[0].purpose.as_deref(), Some("Read latest release notes"));
+        assert_eq!(
+            parsed[0].args["url"].as_str(),
+            Some("https://github.com/noorulislam770/hyprpilot/releases")
+        );
+        assert!(parsed[0].args.get("purpose").is_none());
     }
 }

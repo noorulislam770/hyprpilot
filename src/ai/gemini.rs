@@ -110,6 +110,16 @@ pub fn extract_gemini_chunk(payload: &str) -> Result<(Option<String>, Option<Res
                 .collect::<String>()
         })
         .filter(|s| !s.is_empty());
+    if text.is_none() {
+        if let Some(reason) = val
+            .get("promptFeedback")
+            .and_then(|pf| pf.get("blockReason"))
+            .and_then(|r| r.as_str())
+            .filter(|s| !s.trim().is_empty())
+        {
+            anyhow::bail!("Gemini blocked the prompt ({reason})");
+        }
+    }
     let finish = val["candidates"][0]["finishReason"].as_str().map(|s| s.to_string());
     let um = val.get("usageMetadata");
     let stats = if um.is_some() || finish.is_some() {
@@ -141,5 +151,12 @@ mod tests {
             extract_gemini_delta(json).unwrap(),
             Some("find . -type d".into())
         );
+    }
+
+    #[test]
+    fn reports_gemini_prompt_feedback_block_reason() {
+        let json = r#"{"promptFeedback":{"blockReason":"SAFETY"}}"#;
+        let err = extract_gemini_chunk(json).unwrap_err().to_string();
+        assert!(err.contains("SAFETY"));
     }
 }

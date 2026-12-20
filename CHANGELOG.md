@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-20
+
+Reliability release fixing Groq native tool calling, silent empty/blocked turns, Windows installer PATH handling, and macOS CI build contention.
+
+### Fixed
+- **Groq & OpenAI-compatible native tool calling (`src/agent.rs`, `src/ai/{mod,openai_compat}.rs`, `src/daemon.rs`, Issue `#17`)**: Declare OpenAI `tools` and `tool_choice: "auto"` when Agent Mode or Web Search is enabled so models such as `openai/gpt-oss-120b` on Groq do not fail with `"Tool choice is none, but model called a tool"`. Accumulate streamed `delta.tool_calls` into canonical `<tool_call>` XML, emit `StreamEvent::Activity` on `delta.reasoning` / `delta.reasoning_content` / tool chunks to keep the stall watchdog alive, parse `x_groq.usage`, recover valid `<tool_call>` blocks from Groq HTTP 400 `failed_generation`, fall back cleanly when legacy endpoints reject `tools` or `stream_options`, and classify incompatible tool-call errors with a Switch Model hint.
+- **GUI error card visibility (`src/ui/native_chat.rs`)**: Scroll unconditionally to the bottom when `StreamFinished` reports an error and re-snap after GTK layout completes (`+45ms`) so tall error cards and their `Retry` / `Switch Model` buttons stay visible above the composer.
+- **Silent empty/blocked turns & active-stream feedback (`src/ai/gemini.rs`, `src/daemon.rs`, Issue `#15`)**: Surface Gemini `promptFeedback.blockReason` as an error instead of returning silently, report malformed unparseable tool-call turns and empty `finish_reason` responses as actionable errors without storing blank assistant rows, and broadcast a clear status notice when a user sends a prompt while a stream or agent approval prompt is already active.
+- **Windows installer PATH & quoting (`scripts/install-windows.bat`, `scripts/install-windows.ps1`, Issue `#11`)**: Remove trailing-backslash `-SourceDir "%~dp0"` quoting bug from the `.bat` wrapper, extract pure `Resolve-HyprPilotPathAddition` / `Resolve-HyprPilotPathRemoval` helpers with non-fatal uninstall warnings, and add `-SelfTestPath` to verify normal, duplicate, and near-limit (32,767-char) PATH handling on native PowerShell in CI.
+- **macOS CI runtime (`.github/workflows/ci.yml`)**: Remove the redundant headless-only test pass on `macos-latest` so dependencies compile once per job instead of twice.
+
 ## [0.32.0] - 2026-12-17
 
 Star Wars-style interactive Tactical Holotable and engineering telemetry inspector across GTK4 GUI and Ratatui TUI.

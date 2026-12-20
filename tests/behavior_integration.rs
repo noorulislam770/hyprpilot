@@ -111,7 +111,7 @@ async fn openai_models_discovery_and_sse_streaming_end_to_end() {
     while let Some(ev) = rx.recv().await {
         match ev {
             StreamEvent::Delta(d) => collected.push_str(&d),
-            StreamEvent::Stats(_) => {}
+            StreamEvent::Activity | StreamEvent::Stats(_) => {}
             StreamEvent::Done => {
                 saw_done = true;
                 break;
@@ -177,7 +177,7 @@ async fn gemini_and_anthropic_sse_streaming_end_to_end() {
     while let Some(ev) = rx.recv().await {
         match ev {
             StreamEvent::Delta(d) => gem_out.push_str(&d),
-            StreamEvent::Stats(_) => {}
+            StreamEvent::Activity | StreamEvent::Stats(_) => {}
             StreamEvent::Done => break,
             StreamEvent::Error(e) => panic!("gemini stream error: {e}"),
         }
@@ -213,7 +213,7 @@ async fn gemini_and_anthropic_sse_streaming_end_to_end() {
     while let Some(ev) = rx2.recv().await {
         match ev {
             StreamEvent::Delta(d) => claude_out.push_str(&d),
-            StreamEvent::Stats(_) => {}
+            StreamEvent::Activity | StreamEvent::Stats(_) => {}
             StreamEvent::Done => break,
             StreamEvent::Error(e) => panic!("anthropic stream error: {e}"),
         }
@@ -311,4 +311,195 @@ fn swapped_hotkeys_render_distinct_gui_and_tui_binds() {
     let conf = render_hyprland_conf("ALT + SHIFT + SPACE", "ALT + SPACE", "hyprpilot-toggle");
     assert!(conf.contains("bind = ALT SHIFT, SPACE, exec, hyprpilot-toggle\n"));
     assert!(conf.contains("bind = ALT, SPACE, exec, hyprpilot-toggle --tui\n"));
+}
+
+#[tokio::test]
+async fn openai_native_tools_reasoning_fallback_and_groq_recovery() {
+    use hyprpilot::ai::{ToolStreamPolicy, stream_chat_with_tools};
+    use std::sync::{Arc, Mutex};
+
+    let seen_bodies: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let bodies_clone = Arc::clone(&seen_bodies);
+
+    tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let bodies = Arc::clone(&bodies_clone);
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 32768];
+                let mut total = 0usize;
+                while let Ok(n) = sock.read(&mut buf[total..]).await {
+                    if n == 0 {
+                        break;
+                    }
+                    total += n;
+                    let s = String::from_utf8_lossy(&buf[..total]);
+                    if let Some(hdr_end) = s.find("\r\n\r\n") {
+                        let cl = s[..hdr_end]
+                            .lines()
+                            .find_map(|l| {
+                                l.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .and_then(|v| v.trim().parse::<usize>().ok())
+                            })
+                            .unwrap_or(0);
+                        if total >= hdr_end + 4 + cl {
+                            break;
+                        }
+                    }
+                }
+                let req = String::from_utf8_lossy(&buf[..total]).into_owned();
+                let req_body = req.split_once("\r\n\r\n").map(|x| x.1).unwrap_or("").to_string();
+                bodies.lock().unwrap().push(req_body.clone());
+
+                let (status, ct, body) = if req_body.contains("\"model\":\"groq-recover\"") {
+                    (
+                        "400 Bad Request",
+                        "application/json",
+                        r#"{"error":{"code":"tool_use_failed","message":"Failed to call a function","failed_generation":"<tool_call>{\"tool\":\"web_fetch\",\"purpose\":\"Fetch releases\",\"args\":{\"url\":\"https://example.com\"}}</tool_call>"}}"#.to_string(),
+                    )
+                } else if req_body.contains("\"model\":\"legacy-no-tools\"")
+                    && req_body.contains("\"tools\"")
+                {
+                    (
+                        "400 Bad Request",
+                        "application/json",
+                        r#"{"error":{"message":"unknown parameter: tools"}}"#.to_string(),
+                    )
+                } else if req_body.contains("\"model\":\"groq-stream\"") {
+                    (
+                        "200 OK",
+                        "text/event-stream",
+                        concat!(
+                            "data: {\"choices\":[{\"delta\":{\"reasoning\":\"Thinking...\"}}]}\n\n",
+                            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"web_search\",\"arguments\":\"{\\\"query\\\":\\\"\"}}]}}]}\n\n",
+                            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"hyprpilot\\\"}\"}}]}}]}\n\n",
+                            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}],\"x_groq\":{\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"total_tokens\":15}}}\n\n",
+                            "data: [DONE]\n\n"
+                        )
+                        .to_string(),
+                    )
+                } else {
+                    (
+                        "200 OK",
+                        "text/event-stream",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"fallback ok\"}}]}\n\ndata: [DONE]\n\n".to_string(),
+                    )
+                };
+
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {ct}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            });
+        }
+    });
+
+    let client = reqwest::Client::new();
+    let policy = ToolStreamPolicy {
+        allow_system: false,
+        allow_web: true,
+    };
+    let mk_provider = |model: &str| ProviderProfile {
+        id: "groq".into(),
+        name: "Groq".into(),
+        kind: ProviderKind::OpenAiCompatible,
+        auth_mode: AuthMode::ApiKey,
+        base_url: format!("http://{addr}/v1"),
+        model: model.into(),
+        available_models: Vec::new(),
+        token: "test-key".into(),
+        extra_headers: BTreeMap::new(),
+        max_output_tokens: None,
+    };
+
+    // 1. Streaming reasoning -> Activity, multi-chunk delta.tool_calls -> XML, x_groq.usage -> Stats
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    stream_chat_with_tools(
+        client.clone(),
+        mk_provider("groq-stream"),
+        None,
+        vec![AiMessage {
+            role: "user".into(),
+            content: "search".into(),
+        }],
+        policy,
+        tx,
+    )
+    .await;
+    let mut saw_activity = false;
+    let mut saw_stats = false;
+    let mut text = String::new();
+    while let Some(ev) = rx.recv().await {
+        match ev {
+            StreamEvent::Activity => saw_activity = true,
+            StreamEvent::Delta(d) => text.push_str(&d),
+            StreamEvent::Stats(s) => {
+                saw_stats = s.total_tokens == Some(15) && s.finish_reason.as_deref() == Some("tool_calls");
+            }
+            StreamEvent::Done => break,
+            StreamEvent::Error(e) => panic!("unexpected error: {e}"),
+        }
+    }
+    assert!(saw_activity, "expected Activity event for reasoning/tool_calls");
+    assert!(saw_stats, "expected x_groq.usage stats");
+    assert!(text.contains("\"tool\":\"web_search\""));
+    assert!(text.contains("\"query\":\"hyprpilot\""));
+
+    // 2. Groq tool_use_failed recovery from error.failed_generation
+    let (tx2, mut rx2) = mpsc::unbounded_channel();
+    stream_chat_with_tools(
+        client.clone(),
+        mk_provider("groq-recover"),
+        None,
+        vec![AiMessage {
+            role: "user".into(),
+            content: "fetch".into(),
+        }],
+        policy,
+        tx2,
+    )
+    .await;
+    let mut recovered = String::new();
+    while let Some(ev) = rx2.recv().await {
+        match ev {
+            StreamEvent::Delta(d) => recovered.push_str(&d),
+            StreamEvent::Done => break,
+            StreamEvent::Error(e) => panic!("unexpected error: {e}"),
+            _ => {}
+        }
+    }
+    assert!(recovered.contains("\"tool\":\"web_fetch\""));
+    assert!(recovered.contains("\"purpose\":\"Fetch releases\""));
+    assert!(recovered.contains("\"url\":\"https://example.com\""));
+
+    // 3. HTTP 400 rejecting `tools` retries cleanly without tools
+    let (tx3, mut rx3) = mpsc::unbounded_channel();
+    stream_chat_with_tools(
+        client,
+        mk_provider("legacy-no-tools"),
+        None,
+        vec![AiMessage {
+            role: "user".into(),
+            content: "hi".into(),
+        }],
+        policy,
+        tx3,
+    )
+    .await;
+    let mut fallback = String::new();
+    while let Some(ev) = rx3.recv().await {
+        match ev {
+            StreamEvent::Delta(d) => fallback.push_str(&d),
+            StreamEvent::Done => break,
+            StreamEvent::Error(e) => panic!("unexpected error: {e}"),
+            _ => {}
+        }
+    }
+    assert_eq!(fallback, "fallback ok");
+    let bodies = seen_bodies.lock().unwrap();
+    assert!(bodies.iter().any(|b| b.contains("\"model\":\"legacy-no-tools\"") && b.contains("\"tools\"")));
+    assert!(bodies.iter().any(|b| b.contains("\"model\":\"legacy-no-tools\"") && !b.contains("\"tools\"")));
 }

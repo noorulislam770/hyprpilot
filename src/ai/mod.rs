@@ -106,9 +106,25 @@ impl ResponseStats {
     }
 }
 
+/// Controls which built-in tool schemas are declared on providers supporting native tool calling.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ToolStreamPolicy {
+    pub allow_system: bool,
+    pub allow_web: bool,
+}
+
+impl ToolStreamPolicy {
+    pub fn any(self) -> bool {
+        self.allow_system || self.allow_web
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum StreamEvent {
     Delta(String),
+    /// Non-text progress frame (e.g., streamed reasoning tokens or native tool-call chunks)
+    /// used to keep the daemon's stall watchdog alive without leaking into visible output.
+    Activity,
     Stats(ResponseStats),
     Done,
     Error(String),
@@ -121,11 +137,37 @@ pub async fn stream_chat(
     messages: Vec<AiMessage>,
     tx: mpsc::UnboundedSender<StreamEvent>,
 ) {
+    stream_chat_with_tools(
+        client,
+        provider,
+        system_prompt,
+        messages,
+        ToolStreamPolicy::default(),
+        tx,
+    )
+    .await;
+}
+
+pub async fn stream_chat_with_tools(
+    client: reqwest::Client,
+    provider: ProviderProfile,
+    system_prompt: Option<String>,
+    messages: Vec<AiMessage>,
+    tool_policy: ToolStreamPolicy,
+    tx: mpsc::UnboundedSender<StreamEvent>,
+) {
     let started = Instant::now();
     let res = match provider.kind {
         ProviderKind::OpenAiCompatible => {
-            openai_compat::stream(&client, &provider, system_prompt.as_deref(), &messages, &tx)
-                .await
+            openai_compat::stream_with_tools(
+                &client,
+                &provider,
+                system_prompt.as_deref(),
+                &messages,
+                tool_policy,
+                &tx,
+            )
+            .await
         }
         ProviderKind::Anthropic => {
             anthropic::stream(&client, &provider, system_prompt.as_deref(), &messages, &tx).await
@@ -194,6 +236,13 @@ pub struct FriendlyApiError {
 /// Maps raw provider/HTTP/network error strings into clear user-facing guidance and recovery actions.
 pub fn classify_friendly_error(raw: &str) -> FriendlyApiError {
     let lower = raw.to_ascii_lowercase();
+    if lower.contains("tool choice is none") || lower.contains("tool_use_failed") {
+        return FriendlyApiError {
+            headline: "Model attempted an incompatible tool call".into(),
+            guidance: "The provider rejected a native tool call from this model. Retry the prompt or switch to another model.".into(),
+            hint: ErrorRecoveryHint::SwitchModel,
+        };
+    }
     if lower.contains("http 401")
         || lower.contains("http 403")
         || lower.contains("unauthorized")
@@ -418,5 +467,8 @@ mod tests {
         assert!(rate.headline.contains("15s"));
         let net = classify_friendly_error("error sending request: dns error: failed to lookup address");
         assert!(matches!(net.hint, ErrorRecoveryHint::CheckNetwork));
+        let tool_err = classify_friendly_error("Tool choice is none, but model called a tool");
+        assert!(matches!(tool_err.hint, ErrorRecoveryHint::SwitchModel));
+        assert!(tool_err.headline.contains("incompatible tool call"));
     }
 }

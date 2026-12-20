@@ -1,6 +1,6 @@
 # UI/UX Cohesion Audit Prompt
 
-You are acting as **Lead Product & UI/UX Designer** for **HyprPilot** (`/home/noor/hyprpilot`).
+You are acting as **Lead Product & UI/UX Designer** for **HyprPilot** (`/mnt/shared126/hyprpilot`).
 
 Review `.ai/DESIGN_SYSTEM.md`, then inspect `src/bin/hyprpilot-tui.rs`, `src/markdown.rs`, `src/ui/`, and `assets/style*.css` for cross-surface coherence between TUI and GUI.
 

@@ -19,7 +19,10 @@ use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::ai::models::fetch_available_models;
-use crate::ai::{AiMessage, ResponseStats, StreamEvent, build_http_client, stream_chat};
+use crate::ai::{
+    AiMessage, ResponseStats, StreamEvent, ToolStreamPolicy, build_http_client,
+    stream_chat_with_tools,
+};
 use crate::platform::ipc::{LocalListener, LocalStream};
 use crate::storage::config::{AppConfig, TuiConfig, TuiKeybinds, daemon_socket_path};
 use crate::storage::db::{ChatMessage, ConversationSummary, HistoryDb, derive_title_from_prompt};
@@ -1694,6 +1697,17 @@ fn start_prompt_in_daemon(
         guard.refresh_configs_from_disk();
         if let Some(cid) = requested_conv_id {
             if guard.active_streams.contains_key(&cid) {
+                let has_pending_prompt = guard
+                    .pending_agent_prompts
+                    .iter()
+                    .any(|(req, _)| req.conversation_id == cid);
+                guard.status = if has_pending_prompt {
+                    "Respond to the pending agent prompt or press Stop before sending another message"
+                        .to_string()
+                } else {
+                    "A response is already streaming in this chat — press Stop first".to_string()
+                };
+                guard.broadcast_global();
                 return;
             }
         }
@@ -2128,6 +2142,7 @@ fn spawn_stream_task(
             std::collections::HashSet::new();
         let mut consecutive_dup_turns = 0usize;
         let mut ran_any_tool = false;
+        let mut saw_malformed_tool_block = false;
         let mut next_trace_step = 1usize;
 
         for step_idx in 0..max_steps {
@@ -2141,11 +2156,16 @@ fn spawn_stream_task(
             }
 
             let (tx, mut rx) = mpsc::unbounded_channel();
-            let http_task = rt.spawn(stream_chat(
+            let tool_policy = ToolStreamPolicy {
+                allow_system: agent_mode,
+                allow_web: web_search_enabled,
+            };
+            let http_task = rt.spawn(stream_chat_with_tools(
                 client.clone(),
                 provider.clone(),
                 effective_system_prompt.clone(),
                 working_history.clone(),
+                tool_policy,
                 tx,
             ));
 
@@ -2204,6 +2224,10 @@ fn spawn_stream_task(
                                     }
                                 }
                             }
+                            Some(StreamEvent::Activity) => {
+                                last_chunk_at = tokio::time::Instant::now();
+                                heartbeat.as_mut().reset(last_chunk_at + Duration::from_secs(20));
+                            }
                             Some(StreamEvent::Stats(s)) => {
                                 last_stats = Some(s);
                             }
@@ -2241,6 +2265,8 @@ fn spawn_stream_task(
                         &st,
                         "\n\n> *(Tool execution finished, but the model did not write a follow-up summary — press Retry or switch models for detailed analysis.)*\n",
                     );
+                } else if !turn_text.trim().is_empty() && !last_turn_had_visible_prose {
+                    saw_malformed_tool_block = true;
                 }
                 break;
             }
@@ -2629,6 +2655,31 @@ fn spawn_stream_task(
         } else {
             stream.accumulated_reply
         };
+
+        if !stopped_early
+            && err_msg.is_none()
+            && accumulated.trim().is_empty()
+            && stream.tool_trace.is_empty()
+        {
+            err_msg = Some(if saw_malformed_tool_block {
+                format!(
+                    "Model `{model_name}` emitted a malformed tool call that could not be parsed. Retry or switch models."
+                )
+            } else if let Some(reason) = last_stats
+                .as_ref()
+                .and_then(|s| s.finish_reason.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                format!(
+                    "Model `{model_name}` returned no text (finish_reason: {reason}). Retry or switch models."
+                )
+            } else {
+                format!(
+                    "Model `{model_name}` returned an empty response. Retry or switch models."
+                )
+            });
+        }
 
         let mut final_text = if let Some(ref err) = err_msg {
             let mut eprops = BTreeMap::new();
@@ -3575,5 +3626,363 @@ mod tests {
         }
         visible.push_str(&filter.finish());
         assert_eq!(visible, "Wait:\n\nDone.");
+    }
+
+    #[test]
+    fn empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let rt = Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .unwrap(),
+        );
+        let rt_run = Arc::clone(&rt);
+        rt_run.block_on(async move {
+        async fn spawn_sse_mock(sse_body: &'static str) -> String {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            tokio::spawn(async move {
+                if let Ok((mut sock, _)) = listener.accept().await {
+                    let mut buf = [0u8; 4096];
+                    let _ = sock.read(&mut buf).await;
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sse_body}",
+                        sse_body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                }
+            });
+            format!("http://{addr}/v1")
+        }
+
+        // Case 1: finish_reason MAX_TOKENS with zero text
+        let base_empty = spawn_sse_mock(
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"MAX_TOKENS\"}]}\n\ndata: [DONE]\n\n",
+        )
+        .await;
+        // Case 2: malformed unparseable <tool_call> with no prose
+        let base_malformed = spawn_sse_mock(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"<tool_call>{bad json</tool_call>\"}}]}\n\ndata: [DONE]\n\n",
+        )
+        .await;
+
+        let http = reqwest::Client::new();
+
+        for (base_url, agent_mode, expected_substr) in [
+            (base_empty, false, "MAX_TOKENS"),
+            (base_malformed, true, "malformed tool call"),
+        ] {
+            let mut config = AppConfig::default();
+            config.agent_mode = agent_mode;
+            config.web_search_enabled = false;
+            config.telemetry_enabled = false;
+            let db = HistoryDb::open(std::path::Path::new(":memory:")).unwrap();
+            let conv_id = db.create_conversation("Empty Turn", "groq", "openai/gpt-oss-120b").unwrap();
+            db.add_message(conv_id, "user", "do it").unwrap();
+
+            let core = Arc::new(Mutex::new(DaemonCore::new(
+                config,
+                TuiConfig::default(),
+                Some(db),
+            )));
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            {
+                let mut guard = core.lock().unwrap();
+                guard.clients.push(ClientSlot {
+                    id: 1,
+                    kind: Some(ClientKind::Gui),
+                    viewed_conversation_id: Some(conv_id),
+                    tx,
+                });
+            }
+
+            let provider = crate::storage::config::ProviderProfile {
+                id: "groq".into(),
+                name: "Groq".into(),
+                kind: crate::storage::config::ProviderKind::OpenAiCompatible,
+                auth_mode: crate::storage::config::AuthMode::ApiKey,
+                base_url,
+                model: "openai/gpt-oss-120b".into(),
+                available_models: Vec::new(),
+                token: "test-key".into(),
+                extra_headers: BTreeMap::new(),
+                max_output_tokens: None,
+            };
+
+            let (abort_tx, abort_rx) = oneshot::channel();
+            let test_conv = core
+                .lock()
+                .unwrap()
+                .db
+                .as_ref()
+                .unwrap()
+                .create_conversation("Direct Mock", "groq", "openai/gpt-oss-120b")
+                .unwrap();
+            {
+                let mut guard = core.lock().unwrap();
+                guard.db.as_ref().unwrap().add_message(test_conv, "user", "do it").unwrap();
+                guard.active_streams.insert(
+                    test_conv,
+                    ActiveStream {
+                        conversation_id: test_conv,
+                        title: "Direct Mock".into(),
+                        model: "openai/gpt-oss-120b".into(),
+                        accumulated_reply: String::new(),
+                        tool_trace: Vec::new(),
+                        is_regenerate: false,
+                        abort_tx: Some(abort_tx),
+                    },
+                );
+            }
+            // Verify duplicate prompt while active stream exists sets status notice
+            start_prompt_in_daemon(&core, &rt, &http, 1, Some(test_conv), "do it".into());
+            assert!(
+                core.lock().unwrap().status.contains("already streaming"),
+                "expected active-stream status notice"
+            );
+
+            spawn_stream_task(
+                &core,
+                &rt,
+                &http,
+                provider,
+                None,
+                vec![AiMessage {
+                    role: "user".into(),
+                    content: "do it".into(),
+                }],
+                test_conv,
+                abort_rx,
+            );
+
+            let mut finished_err = None;
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            while tokio::time::Instant::now() < deadline {
+                if let Ok(ev) = rx.try_recv() {
+                    if let DaemonEvent::StreamFinished {
+                        conversation_id,
+                        error,
+                        ..
+                    } = ev
+                    {
+                        if conversation_id == test_conv {
+                            finished_err = error;
+                            break;
+                        }
+                    }
+                } else {
+                    tokio::time::sleep(Duration::from_millis(15)).await;
+                }
+            }
+            let err = finished_err.expect("expected error on empty/malformed turn");
+            assert!(
+                err.contains(expected_substr),
+                "expected '{expected_substr}' in '{err}'"
+            );
+            let msgs = core
+                .lock()
+                .unwrap()
+                .db
+                .as_ref()
+                .unwrap()
+                .get_messages(test_conv)
+                .unwrap();
+            assert_eq!(msgs.len(), 1, "must not persist blank assistant row");
+        }
+        });
+    }
+
+    #[test]
+    fn daemon_executes_native_openai_tool_call_end_to_end() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let rt = Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .unwrap(),
+        );
+        let rt_run = Arc::clone(&rt);
+        rt_run.block_on(async move {
+        let tmp = std::env::temp_dir().join(format!(
+            "hyprpilot-native-tool-{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(tmp.join("hello.txt"), b"ok").unwrap();
+        let tmp_str = tmp.to_string_lossy().into_owned();
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let turn = Arc::new(AtomicUsize::new(0));
+        let saw_tools_header = Arc::new(AtomicUsize::new(0));
+        let saw_tools_flag = Arc::clone(&saw_tools_header);
+
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let turn = Arc::clone(&turn);
+                let tmp_str = tmp_str.clone();
+                let saw_tools = Arc::clone(&saw_tools_flag);
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 32768];
+                    let mut total = 0usize;
+                    while let Ok(n) = sock.read(&mut buf[total..]).await {
+                        if n == 0 {
+                            break;
+                        }
+                        total += n;
+                        let s = String::from_utf8_lossy(&buf[..total]);
+                        if let Some(hdr_end) = s.find("\r\n\r\n") {
+                            let cl = s[..hdr_end]
+                                .lines()
+                                .find_map(|l| {
+                                    l.to_ascii_lowercase()
+                                        .strip_prefix("content-length:")
+                                        .and_then(|v| v.trim().parse::<usize>().ok())
+                                })
+                                .unwrap_or(0);
+                            if total >= hdr_end + 4 + cl {
+                                break;
+                            }
+                        }
+                    }
+                    let req = String::from_utf8_lossy(&buf[..total]);
+                    if req.contains("\"tools\"") && req.contains("\"tool_choice\":\"auto\"") {
+                        saw_tools.fetch_add(1, Ordering::SeqCst);
+                    }
+                    let idx = turn.fetch_add(1, Ordering::SeqCst);
+                    let body = if idx == 0 {
+                        let args_part1 = serde_json::json!({
+                            "choices": [{"delta": {"reasoning": "Inspecting target directory"}}]
+                        });
+                        let args_str = serde_json::json!({
+                            "path": tmp_str,
+                            "purpose": "Inspect test directory"
+                        })
+                        .to_string();
+                        let split = args_str.len() / 2;
+                        let tc1 = serde_json::json!({
+                            "choices": [{"delta": {"tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {"name": "list_dir", "arguments": &args_str[..split]}}]}}]
+                        });
+                        let tc2 = serde_json::json!({
+                            "choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": &args_str[split..]}}]}}]
+                        });
+                        format!(
+                            "data: {args_part1}\n\ndata: {tc1}\n\ndata: {tc2}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: [DONE]\n\n"
+                        )
+                    } else {
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Found hello.txt\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".to_string()
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        let http = reqwest::Client::new();
+        let mut config = AppConfig::default();
+        config.agent_mode = true;
+        config.web_search_enabled = false;
+        config.telemetry_enabled = false;
+        let db = HistoryDb::open(std::path::Path::new(":memory:")).unwrap();
+        let conv_id = db.create_conversation("Native Tool", "groq", "openai/gpt-oss-120b").unwrap();
+        db.add_message(conv_id, "user", "list dir").unwrap();
+        let core = Arc::new(Mutex::new(DaemonCore::new(
+            config,
+            TuiConfig::default(),
+            Some(db),
+        )));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let (abort_tx, abort_rx) = oneshot::channel();
+        {
+            let mut guard = core.lock().unwrap();
+            guard.clients.push(ClientSlot {
+                id: 1,
+                kind: Some(ClientKind::Gui),
+                viewed_conversation_id: Some(conv_id),
+                tx,
+            });
+            guard.active_streams.insert(
+                conv_id,
+                ActiveStream {
+                    conversation_id: conv_id,
+                    title: "Native Tool".into(),
+                    model: "openai/gpt-oss-120b".into(),
+                    accumulated_reply: String::new(),
+                    tool_trace: Vec::new(),
+                    is_regenerate: false,
+                    abort_tx: Some(abort_tx),
+                },
+            );
+        }
+        let provider = crate::storage::config::ProviderProfile {
+            id: "groq".into(),
+            name: "Groq".into(),
+            kind: crate::storage::config::ProviderKind::OpenAiCompatible,
+            auth_mode: crate::storage::config::AuthMode::ApiKey,
+            base_url: format!("http://{addr}/v1"),
+            model: "openai/gpt-oss-120b".into(),
+            available_models: Vec::new(),
+            token: "test-key".into(),
+            extra_headers: BTreeMap::new(),
+            max_output_tokens: None,
+        };
+        spawn_stream_task(
+            &core,
+            &rt,
+            &http,
+            provider,
+            None,
+            vec![AiMessage {
+                role: "user".into(),
+                content: "list dir".into(),
+            }],
+            conv_id,
+            abort_rx,
+        );
+
+        let mut saw_trace_ok = false;
+        let mut final_out = None;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while tokio::time::Instant::now() < deadline {
+            if let Ok(ev) = rx.try_recv() {
+                match ev {
+                    DaemonEvent::ToolTraceUpdated { node, .. } if node.status == "ok" => {
+                        assert_eq!(node.tool, "list_dir");
+                        assert_eq!(node.purpose, "Inspect test directory");
+                        saw_trace_ok = true;
+                    }
+                    DaemonEvent::StreamFinished {
+                        final_text, error, ..
+                    } => {
+                        assert!(error.is_none(), "unexpected error: {error:?}");
+                        final_out = Some(final_text);
+                        break;
+                    }
+                    _ => {}
+                }
+            } else {
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+        assert!(saw_tools_header.load(Ordering::SeqCst) >= 2);
+        assert!(saw_trace_ok, "expected list_dir trace node to complete ok");
+        let text = final_out.expect("expected StreamFinished");
+        assert!(text.contains("Found hello.txt"), "got: {text}");
+        });
     }
 }

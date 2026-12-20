@@ -3355,7 +3355,11 @@ impl NativeChatPane {
                         st.send_btn.set_sensitive(has_text && st.daemon.is_some());
                         st.status_lbl.set_visible(false);
                     }
-                    self.scroll_to_bottom_if_following();
+                    if error.is_some() {
+                        self.scroll_to_bottom();
+                    } else {
+                        self.scroll_to_bottom_if_following();
+                    }
                 }
                 if self.is_find_bar_visible() {
                     self.run_find_in_thread();
@@ -3748,9 +3752,15 @@ impl NativeChatPane {
 
     pub fn scroll_to_bottom(&self) {
         let scrolled = self.state.borrow().scrolled.clone();
+        let sc_idle = scrolled.clone();
         gtk4::glib::idle_add_local_once(move || {
+            let adj = sc_idle.vadjustment();
+            adj.set_value((adj.upper() - adj.page_size()).max(0.0));
+        });
+        // Re-snap after GTK's layout pass when newly appended error/Holotable cards grow `upper`.
+        gtk4::glib::timeout_add_local_once(Duration::from_millis(45), move || {
             let adj = scrolled.vadjustment();
-            adj.set_value(adj.upper() - adj.page_size());
+            adj.set_value((adj.upper() - adj.page_size()).max(0.0));
         });
     }
 

@@ -1,6 +1,6 @@
 # `.ai/` — Multi-Agent Engineering Workspace
 
-Welcome to the AI context hub for **HyprPilot** (`/home/noor/hyprpilot`).
+Welcome to the AI context hub for **HyprPilot** (`/mnt/shared126/hyprpilot`).
 Any AI model or developer resuming work on this repository should read this folder first before editing code or running releases.
 
 ## Reading Order for New Agents

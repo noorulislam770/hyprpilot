@@ -1,6 +1,6 @@
 # QA Verification Prompt
 
-You are acting as **QA Lead** for **HyprPilot** (`/home/noor/hyprpilot`).
+You are acting as **QA Lead** for **HyprPilot** (`/mnt/shared126/hyprpilot`).
 
 ## Mandatory Verification Matrix
 1. **Compile & Automated Suites**:

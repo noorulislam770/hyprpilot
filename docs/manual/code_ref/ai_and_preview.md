@@ -6,17 +6,17 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 
 | File | Lines | Types / Consts | Functions & Methods | Tests |
 | --- | ---: | ---: | ---: | ---: |
-| [`src/ai/mod.rs`](#file-src-ai-mod-rs) ([src](../../../../src/hyprpilot/ai/mod.rs.html)) | 422 | 5 | 10 | 2 |
-| [`src/ai/openai_compat.rs`](#file-src-ai-openai_compat-rs) ([src](../../../../src/hyprpilot/ai/openai_compat.rs.html)) | 128 | 0 | 3 | 1 |
+| [`src/ai/mod.rs`](#file-src-ai-mod-rs) ([src](../../../../src/hyprpilot/ai/mod.rs.html)) | 474 | 6 | 12 | 2 |
+| [`src/ai/openai_compat.rs`](#file-src-ai-openai_compat-rs) ([src](../../../../src/hyprpilot/ai/openai_compat.rs.html)) | 393 | 0 | 6 | 2 |
 | [`src/ai/anthropic.rs`](#file-src-ai-anthropic-rs) ([src](../../../../src/hyprpilot/ai/anthropic.rs.html)) | 158 | 0 | 3 | 1 |
-| [`src/ai/gemini.rs`](#file-src-ai-gemini-rs) ([src](../../../../src/hyprpilot/ai/gemini.rs.html)) | 145 | 0 | 3 | 1 |
+| [`src/ai/gemini.rs`](#file-src-ai-gemini-rs) ([src](../../../../src/hyprpilot/ai/gemini.rs.html)) | 162 | 0 | 3 | 2 |
 | [`src/ai/models.rs`](#file-src-ai-models-rs) ([src](../../../../src/hyprpilot/ai/models.rs.html)) | 467 | 4 | 10 | 5 |
 | [`src/preview.rs`](#file-src-preview-rs) ([src](../../../../src/hyprpilot/preview.rs.html)) | 337 | 2 | 10 | 3 |
 | [`src/markdown.rs`](#file-src-markdown-rs) ([src](../../../../src/hyprpilot/markdown.rs.html)) | 1342 | 4 | 28 | 6 |
 
 <a id="file-src-ai-mod-rs"></a>
 
-## File: `src/ai/mod.rs` (422 lines) — [View Full Source](../../../../src/hyprpilot/ai/mod.rs.html)
+## File: `src/ai/mod.rs` (474 lines) — [View Full Source](../../../../src/hyprpilot/ai/mod.rs.html)
 
 > Streaming AI provider clients, model discovery, and SSE token/latency telemetry.
 
@@ -26,11 +26,14 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
   - *Fields*: `role: String`, `content: String`
 - **`struct ResponseStats`** (`pub`, [L54–L65](../../../../src/hyprpilot/ai/mod.rs.html#54))
   - *Fields*: `input_tokens: Option<u64>`, `output_tokens: Option<u64>`, `total_tokens: Option<u64>`, `duration_ms: u64`, `finish_reason: Option<String>`
-- **`enum StreamEvent`** (`pub`, [L110–L115](../../../../src/hyprpilot/ai/mod.rs.html#110))
-  - *Variants*: `Delta`, `Stats`, `Done`, `Error`
-- **`enum ErrorRecoveryHint`** (`pub`, [L180–L185](../../../../src/hyprpilot/ai/mod.rs.html#180))
+- **`struct ToolStreamPolicy`** (`pub`, [L111–L114](../../../../src/hyprpilot/ai/mod.rs.html#111))
+  - *Purpose*: Controls which built-in tool schemas are declared on providers supporting native tool calling.
+  - *Fields*: `allow_system: bool`, `allow_web: bool`
+- **`enum StreamEvent`** (`pub`, [L123–L131](../../../../src/hyprpilot/ai/mod.rs.html#123))
+  - *Variants*: `Delta`, `Activity`, `Stats`, `Done`, `Error`
+- **`enum ErrorRecoveryHint`** (`pub`, [L222–L227](../../../../src/hyprpilot/ai/mod.rs.html#222))
   - *Variants*: `OpenSettings`, `SwitchModel`, `Retry`, `CheckNetwork`
-- **`struct FriendlyApiError`** (`pub`, [L188–L192](../../../../src/hyprpilot/ai/mod.rs.html#188))
+- **`struct FriendlyApiError`** (`pub`, [L230–L234](../../../../src/hyprpilot/ai/mod.rs.html#230))
   - *Fields*: `headline: String`, `guidance: String`, `hint: ErrorRecoveryHint`
 
 ### Functions & Methods (with Call Graph)
@@ -45,7 +48,7 @@ pub fn build_http_client() -> reqwest::Client
 
 - **What it does**: Build a shared HTTP client with bounded connect and idle read timeouts.
 - **Calls**: *none (leaf)*
-- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-785)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-788)
 
 <a id="fn-src-ai-mod-rs-coalesce_same_role_messages-29"></a>
 
@@ -57,7 +60,7 @@ pub fn coalesce_same_role_messages(messages: &[AiMessage]) -> Vec<AiMessage>
 
 - **What it does**: Coalesce consecutive turns sharing the same role (required by Anthropic/Gemini after failed prompts).
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2078), [`history_for_model`](../daemon/index.html#fn-src-daemon-rs-history_for_model-2936), [`[test] coalesces_consecutive_same_role_turns`](#fn-src-ai-mod-rs-coalesces_consecutive_same_role_turns-388), [`stream`](#fn-src-ai-gemini-rs-stream-12)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2092), [`history_for_model`](../daemon/index.html#fn-src-daemon-rs-history_for_model-2987), [`[test] coalesces_consecutive_same_role_turns`](#fn-src-ai-mod-rs-coalesces_consecutive_same_role_turns-437), [`stream`](#fn-src-ai-gemini-rs-stream-12)
 
 <a id="fn-src-ai-mod-rs-responsestats-merge-68"></a>
 
@@ -69,7 +72,7 @@ pub fn merge(&mut self, other: ResponseStats)
 
 - **What it does**: Executes `merge` on `ResponseStats`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`consume_sse_stream_with_stats`](#fn-src-ai-mod-rs-consume_sse_stream_with_stats-293)
+- **Called by**: [`consume_sse_stream_with_stats`](#fn-src-ai-mod-rs-consume_sse_stream_with_stats-342), [`consume_openai_sse_stream`](#fn-src-ai-openai_compat-rs-consume_openai_sse_stream-193)
 
 <a id="fn-src-ai-mod-rs-responsestats-format_compact-88"></a>
 
@@ -81,23 +84,47 @@ pub fn format_compact(&self) -> String
 
 - **What it does**: Executes `format compact` on `ResponseStats`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2078), [`NativeChatPane::append_rendered_message`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3598), [`render_styled_message_with_anim`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message_with_anim-9310)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2092), [`NativeChatPane::append_rendered_message`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3602), [`render_styled_message_with_anim`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message_with_anim-9310)
 
-<a id="fn-src-ai-mod-rs-stream_chat-117"></a>
+<a id="fn-src-ai-mod-rs-toolstreampolicy-any-117"></a>
 
-#### `stream_chat` — `pub` ([L117–L148](../../../../src/hyprpilot/ai/mod.rs.html#117))
+#### `ToolStreamPolicy::any` — `pub` ([L117–L119](../../../../src/hyprpilot/ai/mod.rs.html#117))
+
+```rust,ignore
+pub fn any(self) -> bool
+```
+
+- **What it does**: Executes `any` on `ToolStreamPolicy`.
+- **Calls**: *none (leaf)*
+- **Called by**: *entry point / closure / external*
+
+<a id="fn-src-ai-mod-rs-stream_chat-133"></a>
+
+#### `stream_chat` — `pub` ([L133–L149](../../../../src/hyprpilot/ai/mod.rs.html#133))
 
 ```rust,ignore
 pub async fn stream_chat( client: reqwest::Client, provider: ProviderProfile, system_prompt: Option<String>, messages: Vec<AiMessage>, tx: mpsc::UnboundedSender<StreamEvent>, )
 ```
 
-- **What it does**: Executes `stream chat`.
-- **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2078), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9639), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-55), [`[test] gemini_and_anthropic_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-127)
+- **What it does**: Executes `stream chat`; calls `stream_chat_with_tools`.
+- **Calls**: [`stream_chat_with_tools`](#fn-src-ai-mod-rs-stream_chat_with_tools-151)
+- **Called by**: [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9639), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-55), [`[test] gemini_and_anthropic_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-gemini_and_anthropic_sse_streaming_end_to_end-127)
 
-<a id="fn-src-ai-mod-rs-build_common_headers-150"></a>
+<a id="fn-src-ai-mod-rs-stream_chat_with_tools-151"></a>
 
-#### `build_common_headers` — `pub` ([L150–L177](../../../../src/hyprpilot/ai/mod.rs.html#150))
+#### `stream_chat_with_tools` — `pub` ([L151–L190](../../../../src/hyprpilot/ai/mod.rs.html#151))
+
+```rust,ignore
+pub async fn stream_chat_with_tools( client: reqwest::Client, provider: ProviderProfile, system_prompt: Option<String>, messages: Vec<AiMessage>, tool_policy: ToolStreamPolicy, tx: mpsc::UnboundedSender<StreamEvent>, )
+```
+
+- **What it does**: Executes `stream chat with tools`; calls `stream_with_tools`.
+- **Calls**: [`stream_with_tools`](#fn-src-ai-openai_compat-rs-stream_with_tools-28)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2092), [`stream_chat`](#fn-src-ai-mod-rs-stream_chat-133), [`[test] openai_native_tools_reasoning_fallback_and_groq_recovery`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_native_tools_reasoning_fallback_and_groq_recovery-317)
+
+<a id="fn-src-ai-mod-rs-build_common_headers-192"></a>
+
+#### `build_common_headers` — `pub` ([L192–L219](../../../../src/hyprpilot/ai/mod.rs.html#192))
 
 ```rust,ignore
 pub fn build_common_headers(provider: &ProviderProfile) -> Result<HeaderMap>
@@ -105,23 +132,23 @@ pub fn build_common_headers(provider: &ProviderProfile) -> Result<HeaderMap>
 
 - **What it does**: Constructs and wires `build common headers`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`stream`](#fn-src-ai-gemini-rs-stream-12), [`fetch_available_models`](#fn-src-ai-models-rs-fetch_available_models-14)
+- **Called by**: [`stream_with_tools`](#fn-src-ai-openai_compat-rs-stream_with_tools-28), [`stream`](#fn-src-ai-gemini-rs-stream-12), [`fetch_available_models`](#fn-src-ai-models-rs-fetch_available_models-14)
 
-<a id="fn-src-ai-mod-rs-classify_friendly_error-195"></a>
+<a id="fn-src-ai-mod-rs-classify_friendly_error-237"></a>
 
-#### `classify_friendly_error` — `pub` ([L195–L275](../../../../src/hyprpilot/ai/mod.rs.html#195))
+#### `classify_friendly_error` — `pub` ([L237–L324](../../../../src/hyprpilot/ai/mod.rs.html#237))
 
 ```rust,ignore
 pub fn classify_friendly_error(raw: &str) -> FriendlyApiError
 ```
 
 - **What it does**: Maps raw provider/HTTP/network error strings into clear user-facing guidance and recovery actions.
-- **Calls**: [`extract_retry_after_note`](#fn-src-ai-mod-rs-extract_retry_after_note-277)
-- **Called by**: [`NativeChatPane::append_error_bubble`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-3519), [`render_styled_message_with_anim`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message_with_anim-9310), [`[test] classifies_common_provider_errors`](#fn-src-ai-mod-rs-classifies_common_provider_errors-411)
+- **Calls**: [`extract_retry_after_note`](#fn-src-ai-mod-rs-extract_retry_after_note-326)
+- **Called by**: [`NativeChatPane::append_error_bubble`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_error_bubble-3523), [`render_styled_message_with_anim`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message_with_anim-9310), [`[test] classifies_common_provider_errors`](#fn-src-ai-mod-rs-classifies_common_provider_errors-460)
 
-<a id="fn-src-ai-mod-rs-extract_retry_after_note-277"></a>
+<a id="fn-src-ai-mod-rs-extract_retry_after_note-326"></a>
 
-#### `extract_retry_after_note` — `private` ([L277–L291](../../../../src/hyprpilot/ai/mod.rs.html#277))
+#### `extract_retry_after_note` — `private` ([L326–L340](../../../../src/hyprpilot/ai/mod.rs.html#326))
 
 ```rust,ignore
 fn extract_retry_after_note(lower: &str) -> Option<String>
@@ -129,11 +156,11 @@ fn extract_retry_after_note(lower: &str) -> Option<String>
 
 - **What it does**: Extracts structured items from `extract retry after note`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`classify_friendly_error`](#fn-src-ai-mod-rs-classify_friendly_error-195)
+- **Called by**: [`classify_friendly_error`](#fn-src-ai-mod-rs-classify_friendly_error-237)
 
-<a id="fn-src-ai-mod-rs-consume_sse_stream_with_stats-293"></a>
+<a id="fn-src-ai-mod-rs-consume_sse_stream_with_stats-342"></a>
 
-#### `consume_sse_stream_with_stats` — `pub` ([L293–L368](../../../../src/hyprpilot/ai/mod.rs.html#293))
+#### `consume_sse_stream_with_stats` — `pub` ([L342–L417](../../../../src/hyprpilot/ai/mod.rs.html#342))
 
 ```rust,ignore
 pub async fn consume_sse_stream_with_stats<F>( resp: reqwest::Response, tx: &mpsc::UnboundedSender<StreamEvent>, mut parse_data: F, ) -> Result<ResponseStats> where F: FnMut(&str) -> Result<(Option<String>, Option<ResponseStats>)>,
@@ -141,73 +168,111 @@ pub async fn consume_sse_stream_with_stats<F>( resp: reqwest::Response, tx: &mps
 
 - **What it does**: Executes `consume sse stream with stats`; calls `ResponseStats::merge`.
 - **Calls**: [`ResponseStats::merge`](#fn-src-ai-mod-rs-responsestats-merge-68)
-- **Called by**: [`consume_sse_stream`](#fn-src-ai-mod-rs-consume_sse_stream-370), [`stream`](#fn-src-ai-gemini-rs-stream-12)
+- **Called by**: [`consume_sse_stream`](#fn-src-ai-mod-rs-consume_sse_stream-419), [`stream`](#fn-src-ai-gemini-rs-stream-12)
 
-<a id="fn-src-ai-mod-rs-consume_sse_stream-370"></a>
+<a id="fn-src-ai-mod-rs-consume_sse_stream-419"></a>
 
-#### `consume_sse_stream` — `pub` ([L370–L381](../../../../src/hyprpilot/ai/mod.rs.html#370))
+#### `consume_sse_stream` — `pub` ([L419–L430](../../../../src/hyprpilot/ai/mod.rs.html#419))
 
 ```rust,ignore
 pub async fn consume_sse_stream<F>( resp: reqwest::Response, tx: &mpsc::UnboundedSender<StreamEvent>, mut parse_data: F, ) -> Result<()> where F: FnMut(&str) -> Result<Option<String>>,
 ```
 
 - **What it does**: Executes `consume sse stream`; calls `consume_sse_stream_with_stats`.
-- **Calls**: [`consume_sse_stream_with_stats`](#fn-src-ai-mod-rs-consume_sse_stream_with_stats-293)
+- **Calls**: [`consume_sse_stream_with_stats`](#fn-src-ai-mod-rs-consume_sse_stream_with_stats-342)
 - **Called by**: *entry point / closure / external*
 
 ### Unit / Integration Tests
 
-<a id="fn-src-ai-mod-rs-coalesces_consecutive_same_role_turns-388"></a>
-- **`coalesces_consecutive_same_role_turns`** ([L388–L408](../../../../src/hyprpilot/ai/mod.rs.html#388)) — Automated test verifying: coalesces consecutive same role turns. Exercises: [`coalesce_same_role_messages`](#fn-src-ai-mod-rs-coalesce_same_role_messages-29)
-<a id="fn-src-ai-mod-rs-classifies_common_provider_errors-411"></a>
-- **`classifies_common_provider_errors`** ([L411–L421](../../../../src/hyprpilot/ai/mod.rs.html#411)) — Automated test verifying: classifies common provider errors. Exercises: [`classify_friendly_error`](#fn-src-ai-mod-rs-classify_friendly_error-195)
+<a id="fn-src-ai-mod-rs-coalesces_consecutive_same_role_turns-437"></a>
+- **`coalesces_consecutive_same_role_turns`** ([L437–L457](../../../../src/hyprpilot/ai/mod.rs.html#437)) — Automated test verifying: coalesces consecutive same role turns. Exercises: [`coalesce_same_role_messages`](#fn-src-ai-mod-rs-coalesce_same_role_messages-29)
+<a id="fn-src-ai-mod-rs-classifies_common_provider_errors-460"></a>
+- **`classifies_common_provider_errors`** ([L460–L473](../../../../src/hyprpilot/ai/mod.rs.html#460)) — Automated test verifying: classifies common provider errors. Exercises: [`classify_friendly_error`](#fn-src-ai-mod-rs-classify_friendly_error-237)
 
 <a id="file-src-ai-openai_compat-rs"></a>
 
-## File: `src/ai/openai_compat.rs` (128 lines) — [View Full Source](../../../../src/hyprpilot/ai/openai_compat.rs.html)
+## File: `src/ai/openai_compat.rs` (393 lines) — [View Full Source](../../../../src/hyprpilot/ai/openai_compat.rs.html)
 
 ### Functions & Methods (with Call Graph)
 
-<a id="fn-src-ai-openai_compat-rs-stream-8"></a>
+<a id="fn-src-ai-openai_compat-rs-stream-10"></a>
 
-#### `stream` — `pub` ([L8–L88](../../../../src/hyprpilot/ai/openai_compat.rs.html#8))
+#### `stream` — `pub` ([L10–L26](../../../../src/hyprpilot/ai/openai_compat.rs.html#10))
 
 ```rust,ignore
 pub async fn stream( client: &reqwest::Client, provider: &ProviderProfile, system_prompt: Option<&str>, messages: &[AiMessage], tx: &mpsc::UnboundedSender<StreamEvent>, ) -> Result<ResponseStats>
 ```
 
-- **What it does**: Executes `stream`; calls `build_common_headers`, `consume_sse_stream_with_stats`.
-- **Calls**: [`build_common_headers`](#fn-src-ai-mod-rs-build_common_headers-150), [`consume_sse_stream_with_stats`](#fn-src-ai-mod-rs-consume_sse_stream_with_stats-293)
+- **What it does**: Executes `stream`; calls `stream_with_tools`.
+- **Calls**: [`stream_with_tools`](#fn-src-ai-openai_compat-rs-stream_with_tools-28)
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-ai-openai_compat-rs-extract_openai_chunk-90"></a>
+<a id="fn-src-ai-openai_compat-rs-stream_with_tools-28"></a>
 
-#### `extract_openai_chunk` — `pub` ([L90–L113](../../../../src/hyprpilot/ai/openai_compat.rs.html#90))
+#### `stream_with_tools` — `pub` ([L28–L181](../../../../src/hyprpilot/ai/openai_compat.rs.html#28))
+
+```rust,ignore
+pub async fn stream_with_tools( client: &reqwest::Client, provider: &ProviderProfile, system_prompt: Option<&str>, messages: &[AiMessage], tool_policy: ToolStreamPolicy, tx: &mpsc::UnboundedSender<StreamEvent>, ) -> Result<ResponseStats>
+```
+
+- **What it does**: Executes `stream with tools`; calls `build_common_headers`, `consume_openai_sse_stream`.
+- **Calls**: [`build_common_headers`](#fn-src-ai-mod-rs-build_common_headers-192), [`consume_openai_sse_stream`](#fn-src-ai-openai_compat-rs-consume_openai_sse_stream-193)
+- **Called by**: [`stream_chat_with_tools`](#fn-src-ai-mod-rs-stream_chat_with_tools-151), [`stream`](#fn-src-ai-gemini-rs-stream-12)
+
+<a id="fn-src-ai-openai_compat-rs-extract_openai_usage-183"></a>
+
+#### `extract_openai_usage` — `private` ([L183–L191](../../../../src/hyprpilot/ai/openai_compat.rs.html#183))
+
+```rust,ignore
+fn extract_openai_usage<'a>(val: &'a Value) -> Option<&'a Value>
+```
+
+- **What it does**: Extracts structured items from `extract openai usage`.
+- **Calls**: *none (leaf)*
+- **Called by**: [`consume_openai_sse_stream`](#fn-src-ai-openai_compat-rs-consume_openai_sse_stream-193), [`extract_openai_chunk`](#fn-src-ai-openai_compat-rs-extract_openai_chunk-343)
+
+<a id="fn-src-ai-openai_compat-rs-consume_openai_sse_stream-193"></a>
+
+#### `consume_openai_sse_stream` — `private` ([L193–L341](../../../../src/hyprpilot/ai/openai_compat.rs.html#193))
+
+```rust,ignore
+async fn consume_openai_sse_stream( resp: reqwest::Response, tx: &mpsc::UnboundedSender<StreamEvent>, ) -> Result<ResponseStats>
+```
+
+- **What it does**: Executes `consume openai sse stream`; calls `ResponseStats::merge`, `extract_openai_usage`.
+- **Calls**: [`ResponseStats::merge`](#fn-src-ai-mod-rs-responsestats-merge-68), [`extract_openai_usage`](#fn-src-ai-openai_compat-rs-extract_openai_usage-183)
+- **Called by**: [`stream_with_tools`](#fn-src-ai-openai_compat-rs-stream_with_tools-28)
+
+<a id="fn-src-ai-openai_compat-rs-extract_openai_chunk-343"></a>
+
+#### `extract_openai_chunk` — `pub` ([L343–L366](../../../../src/hyprpilot/ai/openai_compat.rs.html#343))
 
 ```rust,ignore
 pub fn extract_openai_chunk(payload: &str) -> Result<(Option<String>, Option<ResponseStats>)>
 ```
 
-- **What it does**: Extracts structured items from `extract openai chunk`.
-- **Calls**: *none (leaf)*
-- **Called by**: [`extract_openai_delta`](#fn-src-ai-openai_compat-rs-extract_openai_delta-115)
+- **What it does**: Extracts structured items from `extract openai chunk`; calls `extract_openai_usage`.
+- **Calls**: [`extract_openai_usage`](#fn-src-ai-openai_compat-rs-extract_openai_usage-183)
+- **Called by**: [`extract_openai_delta`](#fn-src-ai-openai_compat-rs-extract_openai_delta-368), [`[test] parses_groq_x_groq_usage_chunk`](#fn-src-ai-openai_compat-rs-parses_groq_x_groq_usage_chunk-383)
 
-<a id="fn-src-ai-openai_compat-rs-extract_openai_delta-115"></a>
+<a id="fn-src-ai-openai_compat-rs-extract_openai_delta-368"></a>
 
-#### `extract_openai_delta` — `pub` ([L115–L117](../../../../src/hyprpilot/ai/openai_compat.rs.html#115))
+#### `extract_openai_delta` — `pub` ([L368–L370](../../../../src/hyprpilot/ai/openai_compat.rs.html#368))
 
 ```rust,ignore
 pub fn extract_openai_delta(payload: &str) -> Result<Option<String>>
 ```
 
 - **What it does**: Extracts structured items from `extract openai delta`; calls `extract_openai_chunk`.
-- **Calls**: [`extract_openai_chunk`](#fn-src-ai-openai_compat-rs-extract_openai_chunk-90)
-- **Called by**: [`[test] parses_openai_sse_chunk`](#fn-src-ai-openai_compat-rs-parses_openai_sse_chunk-124)
+- **Calls**: [`extract_openai_chunk`](#fn-src-ai-openai_compat-rs-extract_openai_chunk-343)
+- **Called by**: [`[test] parses_openai_sse_chunk`](#fn-src-ai-openai_compat-rs-parses_openai_sse_chunk-377)
 
 ### Unit / Integration Tests
 
-<a id="fn-src-ai-openai_compat-rs-parses_openai_sse_chunk-124"></a>
-- **`parses_openai_sse_chunk`** ([L124–L127](../../../../src/hyprpilot/ai/openai_compat.rs.html#124)) — Automated test verifying: parses openai sse chunk. Exercises: [`extract_openai_delta`](#fn-src-ai-openai_compat-rs-extract_openai_delta-115)
+<a id="fn-src-ai-openai_compat-rs-parses_openai_sse_chunk-377"></a>
+- **`parses_openai_sse_chunk`** ([L377–L380](../../../../src/hyprpilot/ai/openai_compat.rs.html#377)) — Automated test verifying: parses openai sse chunk. Exercises: [`extract_openai_delta`](#fn-src-ai-openai_compat-rs-extract_openai_delta-368)
+<a id="fn-src-ai-openai_compat-rs-parses_groq_x_groq_usage_chunk-383"></a>
+- **`parses_groq_x_groq_usage_chunk`** ([L383–L392](../../../../src/hyprpilot/ai/openai_compat.rs.html#383)) — Automated test verifying: parses groq x groq usage chunk. Exercises: [`extract_openai_chunk`](#fn-src-ai-openai_compat-rs-extract_openai_chunk-343)
 
 <a id="file-src-ai-anthropic-rs"></a>
 
@@ -224,7 +289,7 @@ pub async fn stream( client: &reqwest::Client, provider: &ProviderProfile, syste
 ```
 
 - **What it does**: Executes `stream`; calls `AuthMode::requires_token`, `coalesce_same_role_messages`, `build_common_headers`, `consume_sse_stream_with_stats`.
-- **Calls**: [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35), [`coalesce_same_role_messages`](#fn-src-ai-mod-rs-coalesce_same_role_messages-29), [`build_common_headers`](#fn-src-ai-mod-rs-build_common_headers-150), [`consume_sse_stream_with_stats`](#fn-src-ai-mod-rs-consume_sse_stream_with_stats-293)
+- **Calls**: [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35), [`coalesce_same_role_messages`](#fn-src-ai-mod-rs-coalesce_same_role_messages-29), [`build_common_headers`](#fn-src-ai-mod-rs-build_common_headers-192), [`consume_sse_stream_with_stats`](#fn-src-ai-mod-rs-consume_sse_stream_with_stats-342)
 - **Called by**: *entry point / closure / external*
 
 <a id="fn-src-ai-anthropic-rs-extract_anthropic_chunk-103"></a>
@@ -258,7 +323,7 @@ pub fn extract_anthropic_delta(payload: &str) -> Result<Option<String>>
 
 <a id="file-src-ai-gemini-rs"></a>
 
-## File: `src/ai/gemini.rs` (145 lines) — [View Full Source](../../../../src/hyprpilot/ai/gemini.rs.html)
+## File: `src/ai/gemini.rs` (162 lines) — [View Full Source](../../../../src/hyprpilot/ai/gemini.rs.html)
 
 ### Functions & Methods (with Call Graph)
 
@@ -271,12 +336,12 @@ pub async fn stream( client: &reqwest::Client, provider: &ProviderProfile, syste
 ```
 
 - **What it does**: Executes `stream`; calls `AuthMode::requires_token`, `coalesce_same_role_messages`, `build_common_headers`, `consume_sse_stream_with_stats`.
-- **Calls**: [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35), [`coalesce_same_role_messages`](#fn-src-ai-mod-rs-coalesce_same_role_messages-29), [`build_common_headers`](#fn-src-ai-mod-rs-build_common_headers-150), [`consume_sse_stream_with_stats`](#fn-src-ai-mod-rs-consume_sse_stream_with_stats-293)
+- **Calls**: [`AuthMode::requires_token`](../storage_and_hyprland/index.html#fn-src-storage-config-rs-authmode-requires_token-35), [`coalesce_same_role_messages`](#fn-src-ai-mod-rs-coalesce_same_role_messages-29), [`build_common_headers`](#fn-src-ai-mod-rs-build_common_headers-192), [`consume_sse_stream_with_stats`](#fn-src-ai-mod-rs-consume_sse_stream_with_stats-342)
 - **Called by**: *entry point / closure / external*
 
 <a id="fn-src-ai-gemini-rs-extract_gemini_chunk-98"></a>
 
-#### `extract_gemini_chunk` — `pub` ([L98–L127](../../../../src/hyprpilot/ai/gemini.rs.html#98))
+#### `extract_gemini_chunk` — `pub` ([L98–L137](../../../../src/hyprpilot/ai/gemini.rs.html#98))
 
 ```rust,ignore
 pub fn extract_gemini_chunk(payload: &str) -> Result<(Option<String>, Option<ResponseStats>)>
@@ -284,11 +349,11 @@ pub fn extract_gemini_chunk(payload: &str) -> Result<(Option<String>, Option<Res
 
 - **What it does**: Extracts structured items from `extract gemini chunk`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`extract_gemini_delta`](#fn-src-ai-gemini-rs-extract_gemini_delta-129)
+- **Called by**: [`extract_gemini_delta`](#fn-src-ai-gemini-rs-extract_gemini_delta-139), [`[test] reports_gemini_prompt_feedback_block_reason`](#fn-src-ai-gemini-rs-reports_gemini_prompt_feedback_block_reason-157)
 
-<a id="fn-src-ai-gemini-rs-extract_gemini_delta-129"></a>
+<a id="fn-src-ai-gemini-rs-extract_gemini_delta-139"></a>
 
-#### `extract_gemini_delta` — `pub` ([L129–L131](../../../../src/hyprpilot/ai/gemini.rs.html#129))
+#### `extract_gemini_delta` — `pub` ([L139–L141](../../../../src/hyprpilot/ai/gemini.rs.html#139))
 
 ```rust,ignore
 pub fn extract_gemini_delta(payload: &str) -> Result<Option<String>>
@@ -296,12 +361,14 @@ pub fn extract_gemini_delta(payload: &str) -> Result<Option<String>>
 
 - **What it does**: Extracts structured items from `extract gemini delta`; calls `extract_gemini_chunk`.
 - **Calls**: [`extract_gemini_chunk`](#fn-src-ai-gemini-rs-extract_gemini_chunk-98)
-- **Called by**: [`[test] parses_gemini_delta`](#fn-src-ai-gemini-rs-parses_gemini_delta-138)
+- **Called by**: [`[test] parses_gemini_delta`](#fn-src-ai-gemini-rs-parses_gemini_delta-148)
 
 ### Unit / Integration Tests
 
-<a id="fn-src-ai-gemini-rs-parses_gemini_delta-138"></a>
-- **`parses_gemini_delta`** ([L138–L144](../../../../src/hyprpilot/ai/gemini.rs.html#138)) — Automated test verifying: parses gemini delta. Exercises: [`extract_gemini_delta`](#fn-src-ai-gemini-rs-extract_gemini_delta-129)
+<a id="fn-src-ai-gemini-rs-parses_gemini_delta-148"></a>
+- **`parses_gemini_delta`** ([L148–L154](../../../../src/hyprpilot/ai/gemini.rs.html#148)) — Automated test verifying: parses gemini delta. Exercises: [`extract_gemini_delta`](#fn-src-ai-gemini-rs-extract_gemini_delta-139)
+<a id="fn-src-ai-gemini-rs-reports_gemini_prompt_feedback_block_reason-157"></a>
+- **`reports_gemini_prompt_feedback_block_reason`** ([L157–L161](../../../../src/hyprpilot/ai/gemini.rs.html#157)) — Automated test verifying: reports gemini prompt feedback block reason. Exercises: [`extract_gemini_chunk`](#fn-src-ai-gemini-rs-extract_gemini_chunk-98)
 
 <a id="file-src-ai-models-rs"></a>
 
@@ -329,8 +396,8 @@ pub async fn fetch_available_models( client: &reqwest::Client, provider: &Provid
 ```
 
 - **What it does**: Asynchronously fetches `fetch available models`; calls `build_common_headers`, `parse_model_entries`, `next_page_cursor`, `score_model`.
-- **Calls**: [`build_common_headers`](#fn-src-ai-mod-rs-build_common_headers-150), [`parse_model_entries`](#fn-src-ai-models-rs-parse_model_entries-153), [`next_page_cursor`](#fn-src-ai-models-rs-next_page_cursor-130), [`score_model`](#fn-src-ai-models-rs-score_model-251)
-- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-1068), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-1101), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4008), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-55)
+- **Calls**: [`build_common_headers`](#fn-src-ai-mod-rs-build_common_headers-192), [`parse_model_entries`](#fn-src-ai-models-rs-parse_model_entries-153), [`next_page_cursor`](#fn-src-ai-models-rs-next_page_cursor-130), [`score_model`](#fn-src-ai-models-rs-score_model-251)
+- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-1071), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-1101), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4008), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-55)
 
 <a id="fn-src-ai-models-rs-next_page_cursor-130"></a>
 
@@ -637,7 +704,7 @@ pub fn render_markdown_lines_cached_with_options( input: &str, line_prefix: Opti
 ```
 
 - **What it does**: Renders `render markdown lines cached with options`; calls `ToolTagStreamFilter::finish`, `render_markdown_lines_with_options`.
-- **Calls**: [`ToolTagStreamFilter::finish`](../daemon/index.html#fn-src-daemon-rs-tooltagstreamfilter-finish-2055), [`render_markdown_lines_with_options`](#fn-src-markdown-rs-render_markdown_lines_with_options-65)
+- **Calls**: [`ToolTagStreamFilter::finish`](../daemon/index.html#fn-src-daemon-rs-tooltagstreamfilter-finish-2069), [`render_markdown_lines_with_options`](#fn-src-markdown-rs-render_markdown_lines_with_options-65)
 - **Called by**: [`render_styled_message_with_anim`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message_with_anim-9310), [`render_markdown_lines_cached`](#fn-src-markdown-rs-render_markdown_lines_cached-16)
 
 <a id="fn-src-markdown-rs-render_markdown_lines-57"></a>

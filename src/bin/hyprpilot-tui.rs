@@ -9671,7 +9671,7 @@ fn run_oneshot(prompt: String) -> Result<()> {
                     let _ = write!(stdout, "{chunk}");
                     let _ = stdout.flush();
                 }
-                StreamEvent::Stats(_) => {}
+                StreamEvent::Activity | StreamEvent::Stats(_) => {}
                 StreamEvent::Done => break,
                 StreamEvent::Error(e) => {
                     eprintln!("\n[Error: {e}]");

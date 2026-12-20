@@ -77,6 +77,10 @@ jobs:
       - name: Build Windows release binaries
         run: cargo build --release --locked --no-default-features --bins
 
+      - name: Verify Windows installer PATH logic (normal & near-limit)
+        shell: pwsh
+        run: ./scripts/install-windows.ps1 -SelfTestPath
+
   # Heavy jobs (Arch container + macOS Homebrew): run on main, PRs, manual dispatch, or [full-ci] commits
   arch-linux:
     name: Arch Linux (GTK4 + WebKitGTK + TUI + Docs)
@@ -128,9 +132,6 @@ jobs:
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
-
-      - name: Run headless TUI & Daemon tests
-        run: cargo test --locked --no-default-features
 
       - name: Run GTK4 GUI tests (without WebKitGTK)
         run: cargo test --locked --no-default-features --features gui

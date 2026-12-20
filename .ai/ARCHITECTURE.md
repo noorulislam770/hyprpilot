@@ -21,7 +21,7 @@
 
 ## 3. Storage & Configuration (`src/storage/`)
 
-- **`AppConfig`** (`~/.config/hyprpilot/config.toml`): Providers (`OpenAiCompatible`, `Anthropic`, `Gemini`), API/Bearer credentials, Web Portals, active portal ID, Hyprland toggle hotkeys, `theme_mode`, `hide_on_escape`, `linux_quick_mode`, `agent_mode`.
+- **`AppConfig`** (`~/.config/hyprpilot/config.toml`): Providers (`OpenAiCompatible`, `Anthropic`, `Gemini`), API/Bearer credentials, Web Portals, active portal ID, toggle hotkeys, `theme_mode`, `gui_zoom_percent`, `hide_on_escape`, `smart_context`, `web_search_enabled`, `agent_mode`, local offload (`route_agent_tasks_to_local`, `local_agent_provider_id`, `use_ocria_for_attachments`), telemetry (`telemetry_enabled`, `telemetry_endpoint`, `telemetry_install_id`), and E2EE sync (`sync_*`).
 - **`TuiConfig`** (`~/.config/hyprpilot/tui.toml`): `zen_mode`, `preview_side`, `pane_ratios`, `auto_preview_md`, `start_mode`, `show_tips`, `TuiKeybinds`.
 - **`HistoryDb`** (`~/.local/share/hyprpilot/history.db`): SQLite WAL database (`conversations`, `messages` with migrated `model` and `stats_json` columns).
 

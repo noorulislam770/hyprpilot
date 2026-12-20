@@ -4,6 +4,14 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## v0.32.1 — Groq Native Tool Calling, Empty-Turn Diagnostics & Windows PATH Self-Test (2026-12-20)
+
+- **Issue `#17` (`src/agent.rs`, `src/ai/{mod,openai_compat}.rs`, `src/daemon.rs`, `src/ui/native_chat.rs`)**: Declared OpenAI `tools`/`tool_choice: "auto"` schemas under active tool policies so Groq `openai/gpt-oss-120b` no longer fails with `"Tool choice is none, but model called a tool"`. Added multi-chunk `delta.tool_calls` assembly into canonical `<tool_call>` XML, `StreamEvent::Activity` stall-watchdog keep-alives on `delta.reasoning`/`delta.reasoning_content`/tool chunks, `x_groq.usage` extraction, HTTP 400 `failed_generation` recovery, legacy `tools`/`stream_options` fallback, and unconditional post-layout scrolling for GUI error cards.
+- **Issue `#15` (`src/ai/gemini.rs`, `src/daemon.rs`)**: Surfaced Gemini `promptFeedback.blockReason`, converted empty/malformed-tool-call non-cancelled turns into actionable errors (without persisting blank assistant rows), and broadcast clear status notices when a prompt arrives while a stream or approval prompt is active.
+- **Issue `#11` & CI (`scripts/install-windows.{bat,ps1}`, `.github/workflows/ci.yml`)**: Removed the trailing-backslash `-SourceDir "%~dp0"` quoting bug from the `.bat` wrapper, extracted pure PATH helpers with non-fatal uninstall warnings, added `-SelfTestPath` to native PowerShell CI on Windows, and dropped the duplicate headless test pass on `macos-latest`.
+- **Housekeeping**: Fast-forwarded `main` to `e73f15d`, updated stale `/home/noor/hyprpilot` references in `.ai/` to `/mnt/shared126/hyprpilot`, and refreshed `.ai/ARCHITECTURE.md`. Left Ubuntu 22.04 (`#13` / PR `#16`) untouched per user request.
+- **Validation**: `cargo test --offline --locked` (104 lib, 21 TUI, 6 integration = 131 passed), `cargo check --offline --locked --no-default-features`, `./scripts/docs.sh check`, and `python3 docs/site_gen/gen_site.py --check` (`76 HTML pages`) all pass with zero warnings.
+
 ## v0.32.0 — Star Wars Tactical Holotable & Engineering Telemetry Inspector (2026-12-17)
 
 - **GTK4 Tactical Holotable (`src/ui/holotable.rs`, `src/ui/markdown_gtk.rs`, `src/ui/native_chat.rs`, `src/ui/window.rs`, `assets/style*.css`)**: Replaced the basic trace card with a Cairo vector holographic canvas (`SYS`, `FS`, `WEB`, `SSH`, `DIFF` hex emitters, animated cubic Bezier photon packets, sonar radar rings, pure-Cairo vector status icons, hover callouts, inline Engineering Telemetry Inspector Deck, and `Ctrl+T`/`Cmd+T` `960×640` pan/zoom modal) with strong draw-func state ownership + weak widget refs.

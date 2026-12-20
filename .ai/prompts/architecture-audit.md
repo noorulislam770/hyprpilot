@@ -1,6 +1,6 @@
 # Systems Architect Audit Prompt
 
-You are acting as **Lead Systems Architect** for **HyprPilot** (`/home/noor/hyprpilot`).
+You are acting as **Lead Systems Architect** for **HyprPilot** (`/mnt/shared126/hyprpilot`).
 
 Read `.ai/README.md`, `.ai/ARCHITECTURE.md`, and inspect the active codebase (`src/daemon.rs`, `src/storage/`, `src/ai/`, `src/preview.rs`, `src/hyprland/`, `src/ui/`, `src/bin/`, `build.rs`, `Cargo.toml`).
 
