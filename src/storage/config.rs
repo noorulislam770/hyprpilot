@@ -351,6 +351,29 @@ pub fn state_dir() -> PathBuf {
     dirs::state_dir().unwrap_or_else(data_dir).join("hyprpilot")
 }
 
+/// Returns the OS-appropriate default directory for `hyprpilotd` rotating logs.
+pub fn daemon_log_dir() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        dirs::home_dir()
+            .unwrap_or_else(state_dir)
+            .join("Library")
+            .join("Logs")
+            .join("HyprPilot")
+    }
+    #[cfg(target_os = "windows")]
+    {
+        dirs::data_local_dir()
+            .unwrap_or_else(state_dir)
+            .join("HyprPilot")
+            .join("Logs")
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        state_dir().join("logs")
+    }
+}
+
 pub fn socket_path() -> PathBuf {
     dirs::runtime_dir()
         .unwrap_or_else(state_dir)

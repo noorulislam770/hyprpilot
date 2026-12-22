@@ -376,7 +376,12 @@ pub enum ToolOutcome {
     /// Tool completed (succeeded or failed gracefully) with text to feed back to the model.
     Completed { ok: bool, output: String },
     /// SSH host requires an interactive password before retrying.
-    NeedsSshPassword { host: String, prompt: String },
+    NeedsSshPassword {
+        host: String,
+        prompt_key: String,
+        retry: bool,
+        prompt: String,
+    },
 }
 
 /// Returns `true` when `tool_name` is one of the built-in read-only live web tools.
@@ -2150,6 +2155,19 @@ pub fn summarize_tool_call(call: &ToolCall) -> String {
 /// Executes a [`ToolCall`] asynchronously. When `ssh_password` is `Some`, it is passed to SSH
 /// via a secure one-shot `SSH_ASKPASS` helper without ever persisting it to disk.
 pub async fn execute_tool_call(call: &ToolCall, ssh_password: Option<&str>) -> ToolOutcome {
+    let mut passwords = std::collections::BTreeMap::new();
+    if let Some(pass) = ssh_password {
+        passwords.insert(String::new(), pass.to_string());
+    }
+    execute_tool_call_with_ssh_passwords(call, &passwords).await
+}
+
+/// Executes a [`ToolCall`] asynchronously with per-hop SSH passwords keyed by exact prompt text
+/// (empty key acts as a fallback default for single-hop prompts).
+pub async fn execute_tool_call_with_ssh_passwords(
+    call: &ToolCall,
+    ssh_passwords: &std::collections::BTreeMap<String, String>,
+) -> ToolOutcome {
     match call.tool.as_str() {
         "find_largest_files" => {
             let path = expand_local_path(
@@ -2278,7 +2296,7 @@ pub async fn execute_tool_call(call: &ToolCall, ssh_password: Option<&str>) -> T
                 };
             }
             let cmd = build_remote_cat_cmd(remote_path);
-            run_ssh_command(host, &cmd, ssh_password).await
+            run_ssh_command(host, &cmd, ssh_passwords).await
         }
         "ssh_run" => {
             let host = arg_str(&call.args, &["host", "target", "hostname"]).trim();
@@ -2289,7 +2307,7 @@ pub async fn execute_tool_call(call: &ToolCall, ssh_password: Option<&str>) -> T
                     output: "Error: `host` and `command` are required".into(),
                 };
             }
-            run_ssh_command(host, cmd, ssh_password).await
+            run_ssh_command(host, cmd, ssh_passwords).await
         }
         "diff_files" => {
             let local_raw = call
@@ -2322,9 +2340,19 @@ pub async fn execute_tool_call(call: &ToolCall, ssh_password: Option<&str>) -> T
 
             let (other_label, other_text) = if let Some(host) = remote_host {
                 let cmd = build_remote_cat_cmd(other_raw);
-                match run_ssh_command(host, &cmd, ssh_password).await {
-                    ToolOutcome::NeedsSshPassword { host, prompt } => {
-                        return ToolOutcome::NeedsSshPassword { host, prompt };
+                match run_ssh_command(host, &cmd, ssh_passwords).await {
+                    ToolOutcome::NeedsSshPassword {
+                        host,
+                        prompt_key,
+                        retry,
+                        prompt,
+                    } => {
+                        return ToolOutcome::NeedsSshPassword {
+                            host,
+                            prompt_key,
+                            retry,
+                            prompt,
+                        };
                     }
                     ToolOutcome::Completed { ok: false, output } => {
                         return ToolOutcome::Completed {
@@ -2888,21 +2916,64 @@ async fn read_output_capped<R: AsyncRead + Unpin>(
     Ok((output, truncated))
 }
 
+struct ProcessGroupKillGuard(Option<u32>);
+
+impl Drop for ProcessGroupKillGuard {
+    fn drop(&mut self) {
+        if let Some(pid) = self.0.take() {
+            crate::platform::process::kill_process_tree(pid);
+        }
+    }
+}
+
 async fn command_output_capped(
     command: &mut tokio::process::Command,
 ) -> std::io::Result<CappedCommandOutput> {
+    crate::platform::process::isolate_child_command(command);
     let mut child = command.spawn()?;
+    let pid = child.id();
+    let mut pg_guard = ProcessGroupKillGuard(pid);
     let stdout = child.stdout.take().ok_or_else(|| {
         std::io::Error::other("command stdout was not configured as a pipe")
     })?;
     let stderr = child.stderr.take().ok_or_else(|| {
         std::io::Error::other("command stderr was not configured as a pipe")
     })?;
-    let (status, (stdout, stdout_truncated), (stderr, stderr_truncated)) = tokio::try_join!(
-        child.wait(),
-        read_output_capped(stdout),
-        read_output_capped(stderr)
-    )?;
+
+    let mut stdout_task = tokio::spawn(read_output_capped(stdout));
+    let mut stderr_task = tokio::spawn(read_output_capped(stderr));
+    let status = child.wait().await?;
+
+    let drain_timeout = Duration::from_millis(250);
+    let mut kill_orphans = false;
+    let (stdout, stdout_truncated) = match tokio::time::timeout(drain_timeout, &mut stdout_task).await
+    {
+        Ok(Ok(Ok(pair))) => pair,
+        Ok(Ok(Err(_))) | Ok(Err(_)) => (Vec::new(), false),
+        Err(_) => {
+            kill_orphans = true;
+            stdout_task.abort();
+            (Vec::new(), true)
+        }
+    };
+    let (stderr, stderr_truncated) = match tokio::time::timeout(drain_timeout, &mut stderr_task).await
+    {
+        Ok(Ok(Ok(pair))) => pair,
+        Ok(Ok(Err(_))) | Ok(Err(_)) => (Vec::new(), false),
+        Err(_) => {
+            kill_orphans = true;
+            stderr_task.abort();
+            (Vec::new(), true)
+        }
+    };
+
+    if kill_orphans {
+        if let Some(p) = pid {
+            crate::platform::process::kill_process_tree(p);
+        }
+    }
+    pg_guard.0 = None;
+
     Ok(CappedCommandOutput {
         status,
         stdout,
@@ -2911,15 +2982,196 @@ async fn command_output_capped(
     })
 }
 
-struct TempSecretFileGuard(PathBuf);
+struct TempDirGuard(PathBuf);
 
-impl Drop for TempSecretFileGuard {
+impl Drop for TempDirGuard {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
-async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -> ToolOutcome {
+/// Extracts a concise hop label (e.g. `ops@jump2`) from standard OpenSSH password prompts.
+pub fn parse_ssh_prompt_target(prompt: &str, fallback_host: &str) -> String {
+    let trimmed = prompt.trim();
+    if let Some(idx) = trimmed.to_ascii_lowercase().find("'s password") {
+        let cand = trimmed[..idx].trim();
+        if !cand.is_empty() && !cand.contains(char::is_whitespace) {
+            return cand.to_string();
+        }
+    }
+    if let Some(rest) = trimmed
+        .strip_prefix("Password for ")
+        .or_else(|| trimmed.strip_prefix("password for "))
+    {
+        let cand = rest.trim().trim_end_matches(':').trim();
+        if !cand.is_empty() && !cand.contains(char::is_whitespace) {
+            return cand.to_string();
+        }
+    }
+    if let Some(inner) = trimmed.strip_prefix('(').and_then(|s| s.split(')').next()) {
+        let cand = inner.trim();
+        if !cand.is_empty() && !cand.contains(char::is_whitespace) {
+            return cand.to_string();
+        }
+    }
+    fallback_host.to_string()
+}
+
+fn write_askpass_secret_file(path: &Path, content: &[u8], executable: bool) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(if executable { 0o700 } else { 0o600 });
+    }
+    let _ = executable;
+    let mut f = opts.open(path)?;
+    f.write_all(content)?;
+    f.sync_all()?;
+    Ok(())
+}
+
+fn prepare_ssh_askpass_dir(
+    passwords: &std::collections::BTreeMap<String, String>,
+) -> std::io::Result<(TempDirGuard, PathBuf, PathBuf)> {
+    let dir = std::env::temp_dir().join(format!(
+        "hyprpilot-ssh-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+    ));
+    std::fs::create_dir(&dir)?;
+    crate::platform::fs::set_private_dir_perms(&dir);
+    let guard = TempDirGuard(dir.clone());
+
+    let mut idx = 0usize;
+    for (key, pass) in passwords {
+        if key.is_empty() {
+            write_askpass_secret_file(&dir.join("pass_default"), pass.as_bytes(), false)?;
+        } else {
+            let trimmed_key = key.trim();
+            write_askpass_secret_file(
+                &dir.join(format!("key_{idx}")),
+                trimmed_key.as_bytes(),
+                false,
+            )?;
+            write_askpass_secret_file(
+                &dir.join(format!("pass_{idx}")),
+                pass.as_bytes(),
+                false,
+            )?;
+            idx += 1;
+        }
+    }
+
+    #[cfg(unix)]
+    let helper = {
+        let helper_path = dir.join("askpass.sh");
+        let dir_q = shell_single_quote(&dir.to_string_lossy());
+        let script = format!(
+            "#!/bin/sh\n\
+             DIR=${{HYPRPILOT_ASKPASS_DIR:-{dir_q}}}\n\
+             PROMPT=$(printf '%s' \"$1\" | tr -d '\\r\\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')\n\
+             LOWER=$(printf '%s' \"$PROMPT\" | tr '[:upper:]' '[:lower:]')\n\
+             case \"$LOWER\" in\n\
+               *\"continue connecting\"*|*\"(yes/no\"*)\n\
+                 printf '%s' \"$PROMPT\" > \"$DIR/hostkey_prompt.txt\"\n\
+                 exit 1\n\
+                 ;;\n\
+             esac\n\
+             for kf in \"$DIR\"/key_*; do\n\
+               [ -f \"$kf\" ] || continue\n\
+               kidx=\"${{kf##*_}}\"\n\
+               expected=$(cat \"$kf\")\n\
+               if [ \"$PROMPT\" = \"$expected\" ]; then\n\
+                 if [ -f \"$DIR/used_$kidx\" ]; then\n\
+                   printf '%s' \"$PROMPT\" > \"$DIR/failed_prompt.txt\"\n\
+                   exit 1\n\
+                 fi\n\
+                 : > \"$DIR/used_$kidx\"\n\
+                 cat \"$DIR/pass_$kidx\"\n\
+                 printf '\\n'\n\
+                 exit 0\n\
+               fi\n\
+             done\n\
+             if [ -f \"$DIR/pass_default\" ]; then\n\
+               if [ -f \"$DIR/used_default\" ]; then\n\
+                 printf '%s' \"$PROMPT\" > \"$DIR/failed_prompt.txt\"\n\
+                 exit 1\n\
+               fi\n\
+               : > \"$DIR/used_default\"\n\
+               cat \"$DIR/pass_default\"\n\
+               printf '\\n'\n\
+               exit 0\n\
+             fi\n\
+             printf '%s' \"$PROMPT\" > \"$DIR/missing_prompt.txt\"\n\
+             exit 1\n"
+        );
+        write_askpass_secret_file(&helper_path, script.as_bytes(), true)?;
+        helper_path
+    };
+
+    #[cfg(windows)]
+    let helper = {
+        let helper_path = dir.join("askpass.cmd");
+        let dir_s = dir.to_string_lossy();
+        let script = format!(
+            "@echo off\r\n\
+             setlocal EnableExtensions\r\n\
+             set \"DIR=%HYPRPILOT_ASKPASS_DIR%\"\r\n\
+             if \"%DIR%\"==\"\" set \"DIR={dir_s}\"\r\n\
+             set \"PROMPT=%~1\"\r\n\
+             echo(%PROMPT%| findstr /I /C:\"continue connecting\" /C:\"(yes/no\" >nul\r\n\
+             if not errorlevel 1 (\r\n\
+               >\"%DIR%\\hostkey_prompt.txt\" echo(%PROMPT%\r\n\
+               exit /b 1\r\n\
+             )\r\n\
+             for %%K in (\"%DIR%\\key_*\") do (\r\n\
+               if exist \"%%~K\" (\r\n\
+                 set /p EXPECTED=<\"%%~K\"\r\n\
+                 for /f \"tokens=2 delims=_\" %%I in (\"%%~nxK\") do (\r\n\
+                   call :check_match \"%%I\"\r\n\
+                   if not errorlevel 1 exit /b 0\r\n\
+                   if errorlevel 2 exit /b 1\r\n\
+                 )\r\n\
+               )\r\n\
+             )\r\n\
+             if exist \"%DIR%\\pass_default\" (\r\n\
+               if exist \"%DIR%\\used_default\" (\r\n\
+                 >\"%DIR%\\failed_prompt.txt\" echo(%PROMPT%\r\n\
+                 exit /b 1\r\n\
+               )\r\n\
+               type nul >\"%DIR%\\used_default\"\r\n\
+               type \"%DIR%\\pass_default\"\r\n\
+               echo(\r\n\
+               exit /b 0\r\n\
+             )\r\n\
+             >\"%DIR%\\missing_prompt.txt\" echo(%PROMPT%\r\n\
+             exit /b 1\r\n\
+             :check_match\r\n\
+             if not \"%PROMPT%\"==\"%EXPECTED%\" exit /b 1\r\n\
+             if exist \"%DIR%\\used_%~1\" (\r\n\
+               >\"%DIR%\\failed_prompt.txt\" echo(%PROMPT%\r\n\
+               exit /b 2\r\n\
+             )\r\n\
+             type nul >\"%DIR%\\used_%~1\"\r\n\
+             type \"%DIR%\\pass_%~1\"\r\n\
+             echo(\r\n\
+             exit /b 0\r\n"
+        );
+        write_askpass_secret_file(&helper_path, script.as_bytes(), true)?;
+        helper_path
+    };
+
+    Ok((guard, dir, helper))
+}
+
+async fn run_ssh_command(
+    host: &str,
+    remote_cmd: &str,
+    passwords: &std::collections::BTreeMap<String, String>,
+) -> ToolOutcome {
     if host.is_empty() || host.starts_with('-') || host.chars().any(|c| c.is_whitespace()) {
         return ToolOutcome::Completed {
             ok: false,
@@ -2927,66 +3179,28 @@ async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -
         };
     }
 
+    let askpass_bundle = prepare_ssh_askpass_dir(passwords).ok();
     let mut cmd = tokio::process::Command::new("ssh");
     cmd.args([
         "-o",
         "ConnectTimeout=10",
         "-o",
+        "ServerAliveInterval=10",
+        "-o",
+        "ServerAliveCountMax=2",
+        "-o",
         "StrictHostKeyChecking=accept-new",
+        "-o",
+        "NumberOfPasswordPrompts=1",
     ]);
 
-    // Real Drop guard ensures the temporary askpass script is deleted even if the future is
-    // cancelled mid-flight by StopStream or DeleteConversation.
-    let mut _askpass_guard: Option<TempSecretFileGuard> = None;
-
-    if let Some(pass) = password {
-        #[cfg(unix)]
-        {
-            use std::io::Write;
-            use std::os::unix::fs::OpenOptionsExt;
-            let helper = std::env::temp_dir().join(format!(
-                "hyprpilot-askpass-{}-{}.sh",
-                std::process::id(),
-                chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
-            ));
-            let script = format!("#!/bin/sh\nprintf '%s\\n' {}\n", shell_single_quote(pass));
-            // Create atomically with 0o700 BEFORE writing the secret (zero 0o644 window).
-            if let Ok(mut f) = std::fs::OpenOptions::new()
-                .create_new(true)
-                .write(true)
-                .mode(0o700)
-                .open(&helper)
-            {
-                if f.write_all(script.as_bytes()).is_ok() {
-                    cmd.env("SSH_ASKPASS", &helper);
-                    cmd.env("SSH_ASKPASS_REQUIRE", "force");
-                    if std::env::var_os("DISPLAY").is_none() {
-                        cmd.env("DISPLAY", "hyprpilot:0");
-                    }
-                    _askpass_guard = Some(TempSecretFileGuard(helper));
-                } else {
-                    let _ = std::fs::remove_file(&helper);
-                }
-            }
+    if let Some((_, ref state_dir, ref helper)) = askpass_bundle {
+        cmd.env("HYPRPILOT_ASKPASS_DIR", state_dir);
+        cmd.env("SSH_ASKPASS", helper);
+        cmd.env("SSH_ASKPASS_REQUIRE", "force");
+        if std::env::var_os("DISPLAY").is_none() {
+            cmd.env("DISPLAY", "hyprpilot:0");
         }
-        #[cfg(windows)]
-        {
-            let helper = std::env::temp_dir().join(format!(
-                "hyprpilot-askpass-{}-{}.cmd",
-                std::process::id(),
-                chrono::Utc::now().timestamp_millis()
-            ));
-            // Pass secret via environment variable so cmd.exe metacharacters (& | < > ^ %) are never parsed.
-            let script = "@echo off\r\nsetlocal EnableDelayedExpansion\r\necho(!HYPRPILOT_SSH_PASS!\r\n";
-            if std::fs::write(&helper, script).is_ok() {
-                cmd.env("HYPRPILOT_SSH_PASS", pass);
-                cmd.env("SSH_ASKPASS", &helper);
-                cmd.env("SSH_ASKPASS_REQUIRE", "force");
-                cmd.env("DISPLAY", "hyprpilot:0");
-                _askpass_guard = Some(TempSecretFileGuard(helper));
-            }
-        }
-        cmd.args(["-o", "NumberOfPasswordPrompts=1"]);
     } else {
         cmd.args(["-o", "BatchMode=yes"]);
     }
@@ -3002,7 +3216,17 @@ async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -
         command_output_capped(&mut cmd),
     )
     .await;
-    drop(_askpass_guard);
+
+    let read_marker = |name: &str| -> Option<String> {
+        let (_, state_dir, _) = askpass_bundle.as_ref()?;
+        let s = std::fs::read_to_string(state_dir.join(name)).ok()?;
+        let trimmed = s.trim().to_string();
+        (!trimmed.is_empty()).then_some(trimmed)
+    };
+    let failed_prompt = read_marker("failed_prompt.txt");
+    let missing_prompt = read_marker("missing_prompt.txt");
+    let hostkey_prompt = read_marker("hostkey_prompt.txt");
+    drop(askpass_bundle);
 
     match result {
         Ok(Ok(out)) => {
@@ -3014,6 +3238,36 @@ async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -
                     output: truncate_output_with_flag(stdout, out.truncated),
                 };
             }
+            if let Some(prompt_key) = failed_prompt {
+                let hop_label = parse_ssh_prompt_target(&prompt_key, host);
+                return ToolOutcome::NeedsSshPassword {
+                    host: hop_label.clone(),
+                    prompt_key,
+                    retry: true,
+                    prompt: format!(
+                        "Authentication failed for `{hop_label}` (via `{host}`) — re-enter SSH password (used once in memory, never saved)"
+                    ),
+                };
+            }
+            if let Some(prompt_key) = missing_prompt {
+                let hop_label = parse_ssh_prompt_target(&prompt_key, host);
+                return ToolOutcome::NeedsSshPassword {
+                    host: hop_label.clone(),
+                    prompt_key,
+                    retry: false,
+                    prompt: format!(
+                        "Enter SSH password for `{hop_label}` (for `{host}`, used once in memory, never saved)"
+                    ),
+                };
+            }
+            if let Some(hk) = hostkey_prompt {
+                return ToolOutcome::Completed {
+                    ok: false,
+                    output: format!(
+                        "SSH host key verification required on jump hop ({hk}). Accept the host key once with `ssh {host}` or configure StrictHostKeyChecking."
+                    ),
+                };
+            }
             let lower_err = stderr.to_lowercase();
             // Exit code 255 is SSH's own transport/auth failure code — avoids false positives
             // when SSH auth succeeded and a remote command printed "Permission denied" (exit 1).
@@ -3023,7 +3277,8 @@ async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -
                     || lower_err.contains("authentication failed")
                     || lower_err.contains("publickey"));
             if needs_password {
-                let prompt = if password.is_some() {
+                let retry = !passwords.is_empty();
+                let prompt = if retry {
                     format!(
                         "Authentication failed for `{host}` — re-enter SSH password (never saved)"
                     )
@@ -3034,6 +3289,8 @@ async fn run_ssh_command(host: &str, remote_cmd: &str, password: Option<&str>) -
                 };
                 return ToolOutcome::NeedsSshPassword {
                     host: host.to_string(),
+                    prompt_key: String::new(),
+                    retry,
                     prompt,
                 };
             }
@@ -3680,5 +3937,90 @@ mod tests {
             Some("https://github.com/noorulislam770/hyprpilot/releases")
         );
         assert!(parsed[0].args.get("purpose").is_none());
+    }
+
+    #[test]
+    fn parse_ssh_prompt_target_extracts_hop_labels() {
+        assert_eq!(
+            parse_ssh_prompt_target("ops@jump2's password:", "server128"),
+            "ops@jump2"
+        );
+        assert_eq!(
+            parse_ssh_prompt_target("Password for root@10.0.0.5:", "server128"),
+            "root@10.0.0.5"
+        );
+        assert_eq!(
+            parse_ssh_prompt_target("(user@bastion) Password:", "server128"),
+            "user@bastion"
+        );
+        assert_eq!(
+            parse_ssh_prompt_target("Enter passphrase:", "server128"),
+            "server128"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn command_output_capped_does_not_hang_on_backgrounded_child_holding_pipes() {
+        let mut cmd = tokio::process::Command::new("sh");
+        cmd.args(["-c", "sleep 30 & echo parent_done"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let start = std::time::Instant::now();
+        let out = tokio::time::timeout(Duration::from_secs(5), command_output_capped(&mut cmd))
+            .await
+            .expect("command_output_capped must not hang on backgrounded grandchild")
+            .unwrap();
+        assert!(out.status.success());
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "should return quickly after parent exits, took {:?}",
+            start.elapsed()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ssh_askpass_helper_handles_multihop_missing_match_and_retry_failure() {
+        let prompt = "ops@jump2's password:";
+        // 1. Missing key records missing_prompt.txt and exits 1.
+        let (guard1, dir1, helper1) =
+            prepare_ssh_askpass_dir(&std::collections::BTreeMap::new()).unwrap();
+        let st1 = std::process::Command::new(&helper1)
+            .arg(prompt)
+            .env("HYPRPILOT_ASKPASS_DIR", &dir1)
+            .output()
+            .unwrap();
+        assert!(!st1.status.success());
+        assert_eq!(
+            std::fs::read_to_string(dir1.join("missing_prompt.txt")).unwrap(),
+            prompt
+        );
+        drop(guard1);
+
+        // 2. Matching key returns password once, then second invocation records failed_prompt.txt.
+        let mut map = std::collections::BTreeMap::new();
+        map.insert(prompt.to_string(), "s3cr3t!".to_string());
+        let (guard2, dir2, helper2) = prepare_ssh_askpass_dir(&map).unwrap();
+        let st2 = std::process::Command::new(&helper2)
+            .arg(prompt)
+            .env("HYPRPILOT_ASKPASS_DIR", &dir2)
+            .output()
+            .unwrap();
+        assert!(st2.status.success());
+        assert_eq!(String::from_utf8_lossy(&st2.stdout), "s3cr3t!\n");
+
+        let st3 = std::process::Command::new(&helper2)
+            .arg(prompt)
+            .env("HYPRPILOT_ASKPASS_DIR", &dir2)
+            .output()
+            .unwrap();
+        assert!(!st3.status.success());
+        assert_eq!(
+            std::fs::read_to_string(dir2.join("failed_prompt.txt")).unwrap(),
+            prompt
+        );
+        drop(guard2);
     }
 }

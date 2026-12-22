@@ -1,7 +1,9 @@
 //! Rich, user-friendly CLI `--help` documentation for all four HyprPilot binaries.
 
 use crate::APP_VERSION;
-use crate::storage::config::{config_path, daemon_socket_path, data_dir, state_dir, tui_config_path};
+use crate::storage::config::{
+    config_path, daemon_log_dir, daemon_socket_path, data_dir, state_dir, tui_config_path,
+};
 
 /// Returns the formatted `--help` text for `hyprpilot` (GTK4/Libadwaita GUI).
 pub fn gui_help() -> String {
@@ -182,6 +184,7 @@ pub fn daemon_help() -> String {
     let cfg_path = config_path().display().to_string();
     let tui_path = tui_config_path().display().to_string();
     let db_path = data_dir().join("history.db").display().to_string();
+    let log_dir = daemon_log_dir().display().to_string();
     format!(
         "\
 HyprPilot Daemon (hyprpilotd) v{APP_VERSION} — Shared Multi-Chat Session Hub
@@ -211,6 +214,7 @@ RUNTIME & STORAGE FILES:
   {cfg_path}    Provider & application configuration
   {tui_path}    TUI preferences & layout presets
   {db_path}     SQLite WAL conversation database
+  {log_dir}     Rotating GZIP daemon logs (30-day retention)
 
 RELATED BINARIES:
   hyprpilot               Native GTK4/Libadwaita desktop GUI

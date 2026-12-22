@@ -6,12 +6,38 @@ use anyhow::Result;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-/// Detaches `cmd` into its own process group so background daemons survive parent exit.
+#[cfg(unix)]
+unsafe extern "C" {
+    fn setsid() -> i32;
+    fn kill(pid: i32, sig: i32) -> i32;
+    fn signal(sig: i32, handler: usize) -> usize;
+}
+
+#[cfg(unix)]
+const SIGKILL: i32 = 9;
+#[cfg(unix)]
+const SIGPIPE: i32 = 13;
+#[cfg(unix)]
+const SIGTTIN: i32 = 21;
+#[cfg(unix)]
+const SIGTTOU: i32 = 22;
+#[cfg(unix)]
+const SIG_IGN: usize = 1;
+
+/// Detaches `cmd` into its own session/process group so background daemons survive parent exit
+/// and never share a controlling terminal (`/dev/tty`).
 pub fn detach_command(cmd: &mut Command) {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
+        // SAFETY: `setsid()` is async-signal-safe and detaches the forked child from any
+        // controlling terminal before exec.
+        unsafe {
+            cmd.pre_exec(|| {
+                let _ = setsid();
+                Ok(())
+            });
+        }
     }
     #[cfg(windows)]
     {
@@ -19,6 +45,69 @@ pub fn detach_command(cmd: &mut Command) {
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+    }
+}
+
+/// Hardens the `hyprpilotd` daemon process itself so terminal signals (`SIGTTIN`/`SIGTTOU`)
+/// or broken client pipes (`SIGPIPE`) can never stop or kill it.
+pub fn isolate_daemon_process() {
+    #[cfg(unix)]
+    {
+        // SAFETY: Ignoring SIGTTIN/SIGTTOU/SIGPIPE and attempting `setsid()` at startup
+        // prevents background TTY stops or broken socket writes from terminating the daemon.
+        unsafe {
+            signal(SIGTTIN, SIG_IGN);
+            signal(SIGTTOU, SIG_IGN);
+            signal(SIGPIPE, SIG_IGN);
+            let _ = setsid();
+        }
+    }
+}
+
+/// Isolates a spawned agent shell or SSH subprocess into its own session/process group with
+/// no controlling terminal (`/dev/tty`).
+pub fn isolate_child_command(cmd: &mut tokio::process::Command) {
+    #[cfg(unix)]
+    {
+        // SAFETY: `setsid()` is async-signal-safe and prevents SSH/ProxyJump or shell
+        // children from touching `/dev/tty` or leaving orphaned grandchildren outside the group.
+        unsafe {
+            cmd.pre_exec(|| {
+                let _ = setsid();
+                Ok(())
+            });
+        }
+    }
+    #[cfg(windows)]
+    {
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        cmd.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    }
+}
+
+/// Forcefully terminates a subprocess and any descendants spawned in its process group/tree.
+pub fn kill_process_tree(pid: u32) {
+    #[cfg(unix)]
+    {
+        if pid > 0 && pid <= i32::MAX as u32 {
+            // SAFETY: Negative PID targets the child's own isolated process group created by
+            // `isolate_child_command` (`setsid()`).
+            unsafe {
+                let _ = kill(-(pid as i32), SIGKILL);
+                let _ = kill(pid as i32, SIGKILL);
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        if pid > 0 {
+            let _ = Command::new("taskkill")
+                .args(["/F", "/T", "/PID", &pid.to_string()])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
     }
 }
 

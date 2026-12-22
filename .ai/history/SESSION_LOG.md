@@ -4,6 +4,13 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## v0.34.1 — Multi-Hop SSH, Daemon Isolation & Rotating GZIP Logs (2026-12-22)
+
+- **Multi-hop SSH & pipe reaping (`src/agent.rs`, `src/daemon.rs`)**: Replaced `-o BatchMode=yes` with an isolated `0o700`/`0o600` per-hop `SSH_ASKPASS` helper (`SSH_ASKPASS_REQUIRE=force`, `ServerAliveInterval=10`, `ServerAliveCountMax=2`, `NumberOfPasswordPrompts=1`), hop label extraction (`parse_ssh_prompt_target`), host-key prompt detection, per-hop in-memory password prompting, and `ProcessGroupKillGuard` + 250ms post-exit pipe draining to prevent hangs on orphaned `ProxyJump`/grandchild processes.
+- **Daemon isolation & shutdown panic fix (`src/platform/process.rs`, `src/daemon.rs`)**: Added `isolate_daemon_process()` (`SIGTTIN`/`SIGTTOU`/`SIGPIPE` ignored + `setsid()`), `setsid()` in `detach_command()`/`isolate_child_command()`, fixed the shutdown Tokio reactor panic inside `runtime.block_on(async { tokio::time::timeout(...).await })`, replaced bare `.lock().unwrap()` calls in `handle_daemon_cmd`, and added 5s client socket write timeouts.
+- **Rotating GZIP daemon logs (`src/logging.rs`, `src/storage/config.rs`, `src/cli_help.rs`)**: Added owner-only (`0o600`) structured logging to `daemon_log_dir()` with daily/5 MiB rotation, pure-Rust RFC 1952 GZIP compression (`.gz`), and automatic 30-day archive pruning on startup, rollover, and every 6 hours.
+- **Validation**: `cargo test --offline --locked` passed (`127` lib + `21` TUI + `6` integration = `154 passed`), zero compiler/doc warnings, `python3 docs/site_gen/gen_site.py --check` (`78 HTML pages`), and `hyprpilot --self-test` (`GUI_SELF_TEST_OK`).
+
 ## v0.34.0 — Auto-Failover Mode & Adaptive Prompt Context (2026-12-21)
 
 - **Auto-Failover Mode (`src/storage/config.rs`, `src/ai/mod.rs`, `src/daemon.rs`, `src/ui/{native_chat,settings,window}.rs`, `src/bin/hyprpilot-tui.rs`, `assets/style*.css`)**: Added `AppConfig.auto_failover` (default `false`), token/quota/context/output-cutoff classification (`TokenFailureKind`, `compact_history_for_context_limit`, `extract_retry_after_secs`), `build_failover_candidates` (strictly honoring `route_agent_tasks_to_local`), one same-model retry followed by dynamic mid-task provider switching with handoff context, `StreamProviderSwitched`, GUI `Failover` chip (`Alt+F`) + Settings switch, and TUI header badge + `:failover [on|off]`.

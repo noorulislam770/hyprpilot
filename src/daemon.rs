@@ -32,7 +32,6 @@ pub const BUILD_ID: &str = env!("HYPRPILOT_BUILD_ID");
 /// How often `hyprpilotd` ships queued anonymous telemetry (in addition to the flush after each reply).
 pub const TELEMETRY_FLUSH_INTERVAL_SECS: u64 = 120;
 const AGENT_PROMPT_TIMEOUT_SECS: u64 = 300;
-const MAX_DAEMON_LOG_BYTES: u64 = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -832,6 +831,10 @@ fn trigger_daemon_shutdown(core: &Arc<Mutex<DaemonCore>>, shutdown: &Arc<AtomicB
 }
 
 pub fn run_daemon() -> Result<()> {
+    crate::platform::process::isolate_daemon_process();
+    let log_dir = crate::storage::config::daemon_log_dir();
+    crate::logging::init_daemon_logger(log_dir.clone());
+
     let sock = daemon_socket_path();
     if let Some(parent) = sock.parent() {
         ensure_private_dir(parent)?;
@@ -845,6 +848,13 @@ pub fn run_daemon() -> Result<()> {
         lock_path: daemon_lock,
         sock_path: Some(sock.clone()),
     };
+    crate::logging::log_info(
+        "daemon",
+        &format!(
+            "hyprpilotd started (build={BUILD_ID}, log_dir={})",
+            log_dir.display()
+        ),
+    );
     eprintln!(
         "[{}] hyprpilotd started (build {})",
         chrono::Utc::now().to_rfc3339(),
@@ -905,6 +915,20 @@ pub fn run_daemon() -> Result<()> {
                     let _ = tel.flush(&http_tel, &ep, &id, fe).await;
                 }
                 tokio::time::sleep(Duration::from_secs(TELEMETRY_FLUSH_INTERVAL_SECS)).await;
+            }
+        });
+    }
+
+    // Periodic 6-hour log rotation, GZIP compression, and 30-day pruning
+    {
+        let shut_log = Arc::clone(&shutdown);
+        runtime.spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+                if shut_log.load(Ordering::SeqCst) {
+                    break;
+                }
+                crate::logging::run_log_maintenance_now();
             }
         });
     }
@@ -1050,13 +1074,18 @@ pub fn run_daemon() -> Result<()> {
 
             let writer_handle = thread::spawn(move || {
                 let mut w = write_stream;
+                let _ = w.set_write_timeout(Some(Duration::from_secs(5)));
                 while let Some(ev) = rx.blocking_recv() {
                     let is_shutdown = matches!(ev, DaemonEvent::Shutdown);
                     let Ok(mut line) = serde_json::to_string(&ev) else {
                         continue;
                     };
                     line.push('\n');
-                    if w.write_all(line.as_bytes()).is_err() {
+                    if let Err(err) = w.write_all(line.as_bytes()) {
+                        crate::logging::log_warn(
+                            "ipc",
+                            &format!("client {client_id} write failed/timed out: {err}"),
+                        );
                         break;
                     }
                     let _ = w.flush();
@@ -1094,6 +1123,7 @@ pub fn run_daemon() -> Result<()> {
                 let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                 guard.clients.retain(|c| c.id != client_id);
             }
+            crate::logging::log_info("ipc", &format!("client {client_id} disconnected"));
             drop(writer_handle);
         });
     }
@@ -1106,11 +1136,11 @@ pub fn run_daemon() -> Result<()> {
         guard.telemetry_flush_target()
     };
     if let Some((tel, ep, id, fe)) = flush_target {
-        let _ = runtime.block_on(tokio::time::timeout(
-            Duration::from_secs(2),
-            tel.flush(&http, &ep, &id, fe),
-        ));
+        let _ = runtime.block_on(async {
+            tokio::time::timeout(Duration::from_secs(2), tel.flush(&http, &ep, &id, fe)).await
+        });
     }
+    crate::logging::log_info("daemon", "hyprpilotd stopped cleanly");
     Ok(())
 }
 
@@ -1208,16 +1238,20 @@ fn handle_daemon_cmd(
     }
     match cmd {
         DaemonCmd::Handshake { client_kind, .. } => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.last_client_kind = Some(client_kind);
             let gs = guard.global_state();
             let viewed = guard.restore_client_view(client_id, client_kind);
             let cv = guard.conversation_view(viewed);
+            crate::logging::log_info(
+                "ipc",
+                &format!("client {client_id} handshake kind={client_kind:?} viewed={viewed:?}"),
+            );
             guard.send_to_client(client_id, DaemonEvent::GlobalSnapshot(gs));
             guard.send_to_client(client_id, DaemonEvent::ConversationSync(cv));
         }
         DaemonCmd::GetState => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             let gs = guard.global_state();
             let viewed = guard
                 .clients
@@ -1229,7 +1263,7 @@ fn handle_daemon_cmd(
             guard.send_to_client(client_id, DaemonEvent::ConversationSync(cv));
         }
         DaemonCmd::SelectConversation { conversation_id } => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.set_client_view(client_id, conversation_id);
             let cv = guard.conversation_view(conversation_id);
             guard.send_to_client(client_id, DaemonEvent::ConversationSync(cv));
@@ -1293,7 +1327,7 @@ fn handle_daemon_cmd(
             }
         }
         DaemonCmd::StopStream { conversation_id } => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(stream) = guard.active_streams.get_mut(&conversation_id) {
                 if let Some(tx) = stream.abort_tx.take() {
                     let _ = tx.send(());
@@ -1575,7 +1609,7 @@ fn handle_daemon_cmd(
             }
         }
         DaemonCmd::SetPreviewSide { side } => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.tui_config.preview_side = if side.eq_ignore_ascii_case("left") {
                 "left".to_string()
             } else {
@@ -1587,7 +1621,7 @@ fn handle_daemon_cmd(
         }
         DaemonCmd::SetPaneRatios { ratios } => {
             if ratios.iter().sum::<u16>() == 100 && ratios.iter().all(|&n| n >= 10) {
-                let mut guard = core.lock().unwrap();
+                let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
                 guard.tui_config.pane_ratios = ratios;
                 guard.save_tui_config();
                 guard.status = format!("Layout: {}/{}/{}", ratios[0], ratios[1], ratios[2]);
@@ -1595,7 +1629,7 @@ fn handle_daemon_cmd(
             }
         }
         DaemonCmd::UpdateKeybind { action, key } => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             let kb = &mut guard.tui_config.keybinds;
             match action.as_str() {
                 "toggle_preview" => kb.toggle_preview = key.clone(),
@@ -1651,14 +1685,14 @@ fn handle_daemon_cmd(
             guard.broadcast_global();
         }
         DaemonCmd::ResetKeybinds => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.tui_config.keybinds = TuiKeybinds::default();
             guard.save_tui_config();
             guard.status = "Reset TUI keybinds to defaults".to_string();
             guard.broadcast_global();
         }
         DaemonCmd::ToggleAutoPreview => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.tui_config.auto_preview_md = !guard.tui_config.auto_preview_md;
             guard.save_tui_config();
             guard.status = format!(
@@ -1672,7 +1706,7 @@ fn handle_daemon_cmd(
             guard.broadcast_global();
         }
         DaemonCmd::ToggleZenMode => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.tui_config.zen_mode = !guard.tui_config.zen_mode;
             guard.save_tui_config();
             guard.status = format!(
@@ -1686,7 +1720,7 @@ fn handle_daemon_cmd(
             guard.broadcast_global();
         }
         DaemonCmd::ToggleStartMode => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.tui_config.start_mode = if guard.tui_config.start_mode == "normal" {
                 "insert".to_string()
             } else {
@@ -1697,7 +1731,7 @@ fn handle_daemon_cmd(
             guard.broadcast_global();
         }
         DaemonCmd::ToggleShowTips => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.tui_config.show_tips = !guard.tui_config.show_tips;
             guard.save_tui_config();
             guard.status = format!(
@@ -1711,12 +1745,12 @@ fn handle_daemon_cmd(
             guard.broadcast_global();
         }
         DaemonCmd::ReloadConfig => {
-            let mut guard = core.lock().unwrap();
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.refresh_configs_from_disk();
             guard.broadcast_global();
         }
         DaemonCmd::RecordTelemetry { event, props } => {
-            let guard = core.lock().unwrap();
+            let guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.record_telemetry(&event, props);
         }
         DaemonCmd::FlushTelemetry => {
@@ -3342,17 +3376,21 @@ async fn run_agent_tool_with_ssh_prompt(
     abort_rx: &mut oneshot::Receiver<()>,
     stopped_early: &mut bool,
 ) -> (&'static str, String, String) {
+    let mut ssh_passwords: BTreeMap<String, String> = BTreeMap::new();
+    let mut failed_attempts: BTreeMap<String, usize> = BTreeMap::new();
+
     let mut outcome = tokio::select! {
         biased;
         _ = &mut *abort_rx => {
             *stopped_early = true;
             return ("cancelled", String::new(), String::new());
         }
-        out = crate::agent::execute_tool_call(call, None) => out,
+        out = crate::agent::execute_tool_call_with_ssh_passwords(call, &ssh_passwords) => out,
     };
 
-    const MAX_SSH_ATTEMPTS: usize = 3;
-    for attempt in 1..=MAX_SSH_ATTEMPTS {
+    const MAX_PER_HOP_FAILURES: usize = 3;
+    const MAX_TOTAL_SSH_PROMPTS: usize = 9;
+    for _ in 0..MAX_TOTAL_SSH_PROMPTS {
         match outcome {
             crate::agent::ToolOutcome::Completed { ok, output } => {
                 let tag = if ok { "ok" } else { "error" };
@@ -3362,16 +3400,40 @@ async fn run_agent_tool_with_ssh_prompt(
                 );
                 return (tag, output, xml);
             }
-            crate::agent::ToolOutcome::NeedsSshPassword { host, prompt } => {
-                trace_node.status = "awaiting_password".to_string();
-                publish_tool_trace(st, conv_id, trace_node);
-                let detail = if attempt > 1 {
+            crate::agent::ToolOutcome::NeedsSshPassword {
+                host: hop_label,
+                prompt_key,
+                retry,
+                prompt,
+            } => {
+                let detail = if retry {
+                    ssh_passwords.remove(&prompt_key);
+                    let count = failed_attempts.entry(prompt_key.clone()).or_insert(0);
+                    *count += 1;
+                    if *count >= MAX_PER_HOP_FAILURES {
+                        let msg = format!(
+                            "SSH authentication failed for `{hop_label}` after {MAX_PER_HOP_FAILURES} password attempts."
+                        );
+                        crate::logging::log_warn(
+                            "ssh",
+                            &format!("conv={conv_id} hop={hop_label} failed after {MAX_PER_HOP_FAILURES} attempts"),
+                        );
+                        let xml = format!(
+                            "<tool_result tool=\"{}\" status=\"error\">\n{msg}\n</tool_result>\n",
+                            call.tool
+                        );
+                        return ("error", msg, xml);
+                    }
                     format!(
-                        "Authentication failed for `{host}` — check password and try again (attempt {attempt}/{MAX_SSH_ATTEMPTS})"
+                        "Authentication failed for `{hop_label}` — check password and try again (attempt {}/{MAX_PER_HOP_FAILURES})",
+                        *count + 1
                     )
                 } else {
                     prompt
                 };
+
+                trace_node.status = "awaiting_password".to_string();
+                publish_tool_trace(st, conv_id, trace_node);
                 let (req_id, resp_rx) = {
                     let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                     let id = guard.next_agent_prompt_id;
@@ -3384,16 +3446,20 @@ async fn run_agent_tool_with_ssh_prompt(
                             conversation_id: conv_id,
                             conversation_title: conv_title,
                             kind: crate::agent::AgentPromptKind::SshPassword,
-                            title: format!("SSH Password for {host}"),
+                            title: format!("SSH Password for {hop_label}"),
                             detail,
                             command: summary.to_string(),
                         },
                         ptx,
                     ));
-                    guard.status = format!("SSH password required for {host}");
+                    guard.status = format!("SSH password required for {hop_label}");
                     guard.broadcast_global();
                     (id, prx)
                 };
+                crate::logging::log_info(
+                    "ssh",
+                    &format!("agent prompt pending kind=ssh_password conv={conv_id} hop={hop_label} tool={}", call.tool),
+                );
                 eprintln!(
                     "[{}] agent prompt pending kind=ssh_password conversation_id={} tool={}",
                     chrono::Utc::now().to_rfc3339(),
@@ -3430,6 +3496,10 @@ async fn run_agent_tool_with_ssh_prompt(
                     }
                 }
                 if password_prompt_timed_out {
+                    crate::logging::log_warn(
+                        "ssh",
+                        &format!("agent prompt expired kind=ssh_password conv={conv_id} hop={hop_label} tool={}", call.tool),
+                    );
                     eprintln!(
                         "[{}] agent prompt expired kind=ssh_password conversation_id={} tool={}",
                         chrono::Utc::now().to_rfc3339(),
@@ -3447,13 +3517,13 @@ async fn run_agent_tool_with_ssh_prompt(
                         (
                             "timeout",
                             format!(
-                                "SSH password prompt for `{host}` expired after {AGENT_PROMPT_TIMEOUT_SECS}s without a response."
+                                "SSH password prompt for `{hop_label}` expired after {AGENT_PROMPT_TIMEOUT_SECS}s without a response."
                             ),
                         )
                     } else {
                         (
                             "cancelled",
-                            format!("User cancelled SSH password prompt for `{host}`."),
+                            format!("User cancelled SSH password prompt for `{hop_label}`."),
                         )
                     };
                     let xml = format!(
@@ -3463,6 +3533,7 @@ async fn run_agent_tool_with_ssh_prompt(
                     return (status, msg, xml);
                 };
 
+                ssh_passwords.insert(prompt_key, secret);
                 trace_node.status = "running".to_string();
                 publish_tool_trace(st, conv_id, trace_node);
                 outcome = tokio::select! {
@@ -3471,7 +3542,7 @@ async fn run_agent_tool_with_ssh_prompt(
                         *stopped_early = true;
                         return ("cancelled", String::new(), String::new());
                     }
-                    out = crate::agent::execute_tool_call(call, Some(&secret)) => out,
+                    out = crate::agent::execute_tool_call_with_ssh_passwords(call, &ssh_passwords) => out,
                 };
             }
         }
@@ -3488,7 +3559,7 @@ async fn run_agent_tool_with_ssh_prompt(
         }
         crate::agent::ToolOutcome::NeedsSshPassword { host, .. } => {
             let msg = format!(
-                "SSH authentication failed for `{host}` after {MAX_SSH_ATTEMPTS} password attempts."
+                "SSH authentication failed for `{host}` after {MAX_TOTAL_SSH_PROMPTS} password prompts."
             );
             let xml = format!(
                 "<tool_result tool=\"{}\" status=\"error\">\n{msg}\n</tool_result>\n",
@@ -3733,36 +3804,11 @@ pub fn stop_running_daemon_for_upgrade() {
 }
 
 fn open_daemon_log(dir: &Path) -> Result<fs::File> {
-    fs::create_dir_all(&dir)?;
-    let path = dir.join("daemon.log");
-    if fs::metadata(&path).is_ok_and(|metadata| metadata.len() > MAX_DAEMON_LOG_BYTES) {
-        let backup = dir.join("daemon.log.1");
-        if backup.exists() {
-            fs::remove_file(&backup)?;
-        }
-        fs::rename(&path, backup)?;
-    }
-
-    let mut options = fs::OpenOptions::new();
-    options.create(true).append(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let file = options
-        .open(&path)
-        .with_context(|| format!("failed to open daemon log {}", path.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
-    }
-    Ok(file)
+    crate::logging::open_active_log_file(dir)
 }
 
 fn daemon_log_stderr() -> Result<Stdio> {
-    let file = open_daemon_log(&crate::storage::config::state_dir())?;
+    let file = open_daemon_log(&crate::storage::config::daemon_log_dir())?;
     Ok(Stdio::from(file))
 }
 
@@ -3811,23 +3857,30 @@ mod tests {
         ));
         fs::create_dir(&dir).unwrap();
         fs::write(
-            dir.join("daemon.log"),
-            vec![b'x'; MAX_DAEMON_LOG_BYTES as usize + 1],
+            dir.join(crate::logging::ACTIVE_LOG_FILENAME),
+            vec![b'x'; crate::logging::MAX_DAEMON_LOG_BYTES as usize + 1],
         )
         .unwrap();
 
         drop(open_daemon_log(&dir).unwrap());
 
+        let gz_files: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".log.gz"))
+            .collect();
+        assert_eq!(gz_files.len(), 1);
         assert_eq!(
-            fs::metadata(dir.join("daemon.log.1")).unwrap().len(),
-            MAX_DAEMON_LOG_BYTES + 1
+            fs::metadata(dir.join(crate::logging::ACTIVE_LOG_FILENAME))
+                .unwrap()
+                .len(),
+            0
         );
-        assert_eq!(fs::metadata(dir.join("daemon.log")).unwrap().len(), 0);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(
-                fs::metadata(dir.join("daemon.log"))
+                fs::metadata(dir.join(crate::logging::ACTIVE_LOG_FILENAME))
                     .unwrap()
                     .permissions()
                     .mode()
@@ -5162,5 +5215,76 @@ mod tests {
 
         handle_daemon_cmd(&core, &rt, &http, 1, DaemonCmd::ClearUserProfile);
         assert!(core.lock().unwrap().user_profile.is_none());
+    }
+
+    #[test]
+    fn daemon_select_conversation_stays_responsive_during_active_stream_and_prompt() {
+        let rt = Arc::new(Runtime::new().unwrap());
+        let http = reqwest::Client::new();
+        let mut config = AppConfig::default();
+        config.telemetry_enabled = false;
+        let db = HistoryDb::open(std::path::Path::new(":memory:")).unwrap();
+        let cid = db.create_conversation("SSH Hop", "openai", "gpt-4o-mini").unwrap();
+        db.add_message(cid, "user", "ssh into server128 and list user processes").unwrap();
+
+        let core = Arc::new(Mutex::new(DaemonCore::new(
+            config,
+            TuiConfig::default(),
+            Some(db),
+        )));
+        let (tx_gui, mut rx_gui) = mpsc::unbounded_channel();
+        let (_abort_tx, _abort_rx) = oneshot::channel();
+        let (_prompt_tx, _prompt_rx) = oneshot::channel();
+        {
+            let mut g = core.lock().unwrap();
+            g.clients.push(ClientSlot {
+                id: 2,
+                kind: Some(ClientKind::Gui),
+                viewed_conversation_id: None,
+                tx: tx_gui,
+            });
+            g.active_streams.insert(
+                cid,
+                ActiveStream {
+                    conversation_id: cid,
+                    title: "SSH Hop".into(),
+                    model: "gpt-4o-mini".into(),
+                    accumulated_reply: "Checking server128...".into(),
+                    tool_trace: Vec::new(),
+                    is_regenerate: false,
+                    abort_tx: Some(_abort_tx),
+                },
+            );
+            g.pending_agent_prompts.push((
+                crate::agent::AgentPromptRequest {
+                    request_id: 77,
+                    conversation_id: cid,
+                    conversation_title: "SSH Hop".into(),
+                    kind: crate::agent::AgentPromptKind::SshPassword,
+                    title: "SSH Password for ops@jump1".into(),
+                    detail: "Enter password".into(),
+                    command: "ssh server128 ps aux".into(),
+                },
+                _prompt_tx,
+            ));
+        }
+
+        handle_daemon_cmd(
+            &core,
+            &rt,
+            &http,
+            2,
+            DaemonCmd::SelectConversation {
+                conversation_id: Some(cid),
+            },
+        );
+        match rx_gui.try_recv().expect("expected immediate ConversationSync") {
+            DaemonEvent::ConversationSync(cv) => {
+                assert_eq!(cv.conversation_id, Some(cid));
+                assert!(cv.streaming);
+                assert_eq!(cv.streaming_reply, "Checking server128...");
+            }
+            other => panic!("unexpected event: {other:?}"),
+        }
     }
 }

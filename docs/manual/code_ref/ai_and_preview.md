@@ -51,7 +51,7 @@ pub fn build_http_client() -> reqwest::Client
 
 - **What it does**: Build a shared HTTP client with bounded connect and idle read timeouts.
 - **Calls**: *none (leaf)*
-- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-834)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-833)
 
 <a id="fn-src-ai-mod-rs-coalesce_same_role_messages-29"></a>
 
@@ -63,7 +63,7 @@ pub fn coalesce_same_role_messages(messages: &[AiMessage]) -> Vec<AiMessage>
 
 - **What it does**: Coalesce consecutive turns sharing the same role (required by Anthropic/Gemini after failed prompts).
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2371), [`history_for_model`](../daemon/index.html#fn-src-daemon-rs-history_for_model-3505), [`compact_history_for_context_limit`](#fn-src-ai-mod-rs-compact_history_for_context_limit-354), [`[test] coalesces_consecutive_same_role_turns`](#fn-src-ai-mod-rs-coalesces_consecutive_same_role_turns-645), [`stream`](#fn-src-ai-gemini-rs-stream-12)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2405), [`history_for_model`](../daemon/index.html#fn-src-daemon-rs-history_for_model-3576), [`compact_history_for_context_limit`](#fn-src-ai-mod-rs-compact_history_for_context_limit-354), [`[test] coalesces_consecutive_same_role_turns`](#fn-src-ai-mod-rs-coalesces_consecutive_same_role_turns-645), [`stream`](#fn-src-ai-gemini-rs-stream-12)
 
 <a id="fn-src-ai-mod-rs-responsestats-merge-68"></a>
 
@@ -87,7 +87,7 @@ pub fn format_compact(&self) -> String
 
 - **What it does**: Executes `format compact` on `ResponseStats`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2371), [`NativeChatPane::append_rendered_message`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3712), [`render_styled_message_with_anim`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message_with_anim-9409)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2405), [`NativeChatPane::append_rendered_message`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-append_rendered_message-3712), [`render_styled_message_with_anim`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message_with_anim-9409)
 
 <a id="fn-src-ai-mod-rs-toolstreampolicy-any-117"></a>
 
@@ -123,7 +123,7 @@ pub async fn stream_chat_with_tools( client: reqwest::Client, provider: Provider
 
 - **What it does**: Executes `stream chat with tools`; calls `stream_with_tools`.
 - **Calls**: [`stream_with_tools`](#fn-src-ai-openai_compat-rs-stream_with_tools-28)
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2371), [`stream_chat`](#fn-src-ai-mod-rs-stream_chat-133), [`[test] openai_native_tools_reasoning_fallback_and_groq_recovery`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_native_tools_reasoning_fallback_and_groq_recovery-318)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2405), [`stream_chat`](#fn-src-ai-mod-rs-stream_chat-133), [`[test] openai_native_tools_reasoning_fallback_and_groq_recovery`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_native_tools_reasoning_fallback_and_groq_recovery-318)
 
 <a id="fn-src-ai-mod-rs-build_common_headers-192"></a>
 
@@ -159,7 +159,7 @@ pub fn is_output_token_cutoff(stats: Option<&ResponseStats>) -> bool
 
 - **What it does**: Returns `true` when the provider stopped generation because the output token cap was reached.
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2371), [`[test] detects_output_token_cutoff_and_extracts_retry_after`](#fn-src-ai-mod-rs-detects_output_token_cutoff_and_extracts_retry_after-730)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2405), [`[test] detects_output_token_cutoff_and_extracts_retry_after`](#fn-src-ai-mod-rs-detects_output_token_cutoff_and_extracts_retry_after-730)
 
 <a id="fn-src-ai-mod-rs-extract_retry_after_secs-326"></a>
 
@@ -171,7 +171,7 @@ pub fn extract_retry_after_secs(raw: &str) -> Option<u64>
 
 - **What it does**: Extracts a positive `Retry-After` delay in seconds (rounding fractional seconds up).
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2371), [`[test] detects_output_token_cutoff_and_extracts_retry_after`](#fn-src-ai-mod-rs-detects_output_token_cutoff_and_extracts_retry_after-730)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2405), [`[test] detects_output_token_cutoff_and_extracts_retry_after`](#fn-src-ai-mod-rs-detects_output_token_cutoff_and_extracts_retry_after-730)
 
 <a id="fn-src-ai-mod-rs-truncate_chars_with_note-344"></a>
 
@@ -195,7 +195,7 @@ pub fn compact_history_for_context_limit(messages: &[AiMessage]) -> Vec<AiMessag
 
 - **What it does**: Shrinks oversized conversation history (especially older `<tool_result>` blocks) so a context-window retry or provider switch can succeed without losing the user's goal or latest turns.
 - **Calls**: [`truncate_chars_with_note`](#fn-src-ai-mod-rs-truncate_chars_with_note-344), [`coalesce_same_role_messages`](#fn-src-ai-mod-rs-coalesce_same_role_messages-29)
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2371), [`[test] compacts_oversized_middle_tool_results_preserving_goal_and_tail`](#fn-src-ai-mod-rs-compacts_oversized_middle_tool_results_preserving_goal_and_tail-766)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2405), [`[test] compacts_oversized_middle_tool_results_preserving_goal_and_tail`](#fn-src-ai-mod-rs-compacts_oversized_middle_tool_results_preserving_goal_and_tail-766)
 
 <a id="fn-src-ai-mod-rs-classify_friendly_error-424"></a>
 
@@ -466,7 +466,7 @@ pub async fn fetch_available_models( client: &reqwest::Client, provider: &Provid
 
 - **What it does**: Asynchronously fetches `fetch available models`; calls `build_common_headers`, `parse_model_entries`, `next_page_cursor`, `score_model`.
 - **Calls**: [`build_common_headers`](#fn-src-ai-mod-rs-build_common_headers-192), [`parse_model_entries`](#fn-src-ai-models-rs-parse_model_entries-153), [`next_page_cursor`](#fn-src-ai-models-rs-next_page_cursor-130), [`score_model`](#fn-src-ai-models-rs-score_model-251)
-- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-1138), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-1200), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4071), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-56)
+- **Called by**: [`spawn_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-spawn_daemon_fetch-1168), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-1200), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4071), [`[test] openai_models_discovery_and_sse_streaming_end_to_end`](../storage_and_hyprland/index.html#fn-tests-behavior_integration-rs-openai_models_discovery_and_sse_streaming_end_to_end-56)
 
 <a id="fn-src-ai-models-rs-next_page_cursor-130"></a>
 
@@ -773,7 +773,7 @@ pub fn render_markdown_lines_cached_with_options( input: &str, line_prefix: Opti
 ```
 
 - **What it does**: Renders `render markdown lines cached with options`; calls `ToolTagStreamFilter::finish`, `render_markdown_lines_with_options`.
-- **Calls**: [`ToolTagStreamFilter::finish`](../daemon/index.html#fn-src-daemon-rs-tooltagstreamfilter-finish-2297), [`render_markdown_lines_with_options`](#fn-src-markdown-rs-render_markdown_lines_with_options-65)
+- **Calls**: [`ToolTagStreamFilter::finish`](../daemon/index.html#fn-src-daemon-rs-tooltagstreamfilter-finish-2331), [`render_markdown_lines_with_options`](#fn-src-markdown-rs-render_markdown_lines_with_options-65)
 - **Called by**: [`render_styled_message_with_anim`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-render_styled_message_with_anim-9409), [`render_markdown_lines_cached`](#fn-src-markdown-rs-render_markdown_lines_cached-16)
 
 <a id="fn-src-markdown-rs-render_markdown_lines-57"></a>

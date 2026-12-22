@@ -6,9 +6,9 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 
 | File | Lines | Types / Consts | Functions & Methods | Tests |
 | --- | ---: | ---: | ---: | ---: |
-| [`src/lib.rs`](#file-src-lib-rs) ([src](../../../../src/hyprpilot/lib.rs.html)) | 43 | 4 | 0 | 0 |
+| [`src/lib.rs`](#file-src-lib-rs) ([src](../../../../src/hyprpilot/lib.rs.html)) | 44 | 4 | 0 | 0 |
 | [`src/storage/mod.rs`](#file-src-storage-mod-rs) ([src](../../../../src/hyprpilot/storage/mod.rs.html)) | 4 | 0 | 0 | 0 |
-| [`src/storage/config.rs`](#file-src-storage-config-rs) ([src](../../../../src/hyprpilot/storage/config.rs.html)) | 809 | 15 | 33 | 5 |
+| [`src/storage/config.rs`](#file-src-storage-config-rs) ([src](../../../../src/hyprpilot/storage/config.rs.html)) | 832 | 15 | 34 | 5 |
 | [`src/storage/db.rs`](#file-src-storage-db-rs) ([src](../../../../src/hyprpilot/storage/db.rs.html)) | 805 | 5 | 27 | 4 |
 | [`src/hyprland/mod.rs`](#file-src-hyprland-mod-rs) ([src](../../../../src/hyprpilot/hyprland/mod.rs.html)) | 875 | 6 | 43 | 5 |
 | [`src/bin/hyprpilot-toggle.rs`](#file-src-bin-hyprpilot-toggle-rs) ([src](../../../../src/hyprpilot_toggle/hyprpilot-toggle.rs.html)) | 29 | 0 | 1 | 0 |
@@ -16,16 +16,16 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 
 <a id="file-src-lib-rs"></a>
 
-## File: `src/lib.rs` (43 lines) — [View Full Source](../../../../src/hyprpilot/lib.rs.html)
+## File: `src/lib.rs` (44 lines) — [View Full Source](../../../../src/hyprpilot/lib.rs.html)
 
 > # HyprPilot (`hyprpilot`) A dual-frontend (GTK4/Libadwaita GUI + Ratatui TUI) AI assistant and multi-format preview engine built for Arch Linux and Hyprland around a shared multi-chat session daemon (`daemon`). - **Start with the Maintainer Manual**: see `manual` (compiled from `docs/manual/*.md`) for C4 architecture diagrams, sequence diagrams, ADRs, wire protocol schemas, and runbooks. - **Core Subsystems**: - `daemon`: Unified background session hub (`hyprpilotd`), concurrent per-chat streams, `BUILD_ID` handshake - `ai`: OpenAI-compatible, Anthropic, and Gemini SSE streaming clients + token/latency telemetry - `storage`: SQLite WAL chat persistence (`HistoryDb`) and XDG config (`AppConfig`, `TuiConfig`) - `hyprland`: Hyprland Lua/`.conf` sync, multi-monitor geometry clamping, Kitty font-zoom preservation - `ui`: GTK4/Libadwaita window shell, `NativeChatPane`, `PreviewPane`, `WebPortalPane`, `settings` - `preview` & `markdown`: Format detection, Poppler PDF helpers, HTML/SVG helpers, Ratatui/ANSI Markdown
 
 ### Data Structures, Enums & Constants
 
-- **`const APP_ID`** (`pub`, [L40–L40](../../../../src/hyprpilot/lib.rs.html#40))
-- **`const TUI_APP_ID`** (`pub`, [L41–L41](../../../../src/hyprpilot/lib.rs.html#41))
-- **`const APP_NAME`** (`pub`, [L42–L42](../../../../src/hyprpilot/lib.rs.html#42))
-- **`const APP_VERSION`** (`pub`, [L43–L43](../../../../src/hyprpilot/lib.rs.html#43))
+- **`const APP_ID`** (`pub`, [L41–L41](../../../../src/hyprpilot/lib.rs.html#41))
+- **`const TUI_APP_ID`** (`pub`, [L42–L42](../../../../src/hyprpilot/lib.rs.html#42))
+- **`const APP_NAME`** (`pub`, [L43–L43](../../../../src/hyprpilot/lib.rs.html#43))
+- **`const APP_VERSION`** (`pub`, [L44–L44](../../../../src/hyprpilot/lib.rs.html#44))
 
 <a id="file-src-storage-mod-rs"></a>
 
@@ -35,7 +35,7 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 
 <a id="file-src-storage-config-rs"></a>
 
-## File: `src/storage/config.rs` (809 lines) — [View Full Source](../../../../src/hyprpilot/storage/config.rs.html)
+## File: `src/storage/config.rs` (832 lines) — [View Full Source](../../../../src/hyprpilot/storage/config.rs.html)
 
 ### Data Structures, Enums & Constants
 
@@ -60,9 +60,9 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
   - *Purpose*: Fallback model IDs, used for the seeded providers and for a provider whose `model` is blank. "Fetch models" in Settings replaces them with the provider's live list.
 - **`const DEFAULT_GEMINI_MODEL`** (`pub`, [L219–L219](../../../../src/hyprpilot/storage/config.rs.html#219))
 - **`const DEFAULT_OPENAI_MODEL`** (`pub`, [L220–L220](../../../../src/hyprpilot/storage/config.rs.html#220))
-- **`struct TuiConfig`** (`pub`, [L382–L393](../../../../src/hyprpilot/storage/config.rs.html#382))
+- **`struct TuiConfig`** (`pub`, [L405–L416](../../../../src/hyprpilot/storage/config.rs.html#405))
   - *Fields*: `preview_side: String`, `auto_preview_md: bool`, `zen_mode: bool`, `pane_ratios: [u16; 3]`, `start_mode: String`, `show_tips: bool`, `keybinds: TuiKeybinds`, `layouts: BTreeMap<String, LayoutPreset>`
-- **`struct LayoutPreset`** (`pub`, [L397–L401](../../../../src/hyprpilot/storage/config.rs.html#397))
+- **`struct LayoutPreset`** (`pub`, [L420–L424](../../../../src/hyprpilot/storage/config.rs.html#420))
   - *Purpose*: A saved TUI arrangement: pane split, preview side and Zen mode.
   - *Fields*: `pane_ratios: [u16; 3]`, `preview_side: String`, `zen_mode: bool`
 
@@ -78,7 +78,7 @@ pub fn requires_token(&self) -> bool
 
 - **What it does**: `ApiKey` / `BearerToken` cannot work without a token; `CustomHeaders` carries its credentials in `extra_headers` and `None` needs none.
 - **Calls**: *none (leaf)*
-- **Called by**: [`maybe_trigger_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-maybe_trigger_daemon_fetch-1117), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1195), [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-192), [`NativeChatPane::refresh_onboarding_cta`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-refresh_onboarding_cta-2100), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-1200), [`TuiClient::open_api_keys_modal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_api_keys_modal-3891), [`stream`](../ai_and_preview/index.html#fn-src-ai-gemini-rs-stream-12), [`ProviderProfile::is_configured`](#fn-src-storage-config-rs-providerprofile-is_configured-66)
+- **Called by**: [`maybe_trigger_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-maybe_trigger_daemon_fetch-1147), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1225), [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-192), [`NativeChatPane::refresh_onboarding_cta`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-refresh_onboarding_cta-2100), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-1200), [`TuiClient::open_api_keys_modal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_api_keys_modal-3891), [`stream`](../ai_and_preview/index.html#fn-src-ai-gemini-rs-stream-12), [`ProviderProfile::is_configured`](#fn-src-storage-config-rs-providerprofile-is_configured-66)
 
 <a id="fn-src-storage-config-rs-providerprofile-is_configured-66"></a>
 
@@ -90,7 +90,7 @@ pub fn is_configured(&self) -> bool
 
 - **What it does**: Returns `true` when this provider is ready to send requests (either it does not require an API key, such as Ollama, or a non-empty token is configured).
 - **Calls**: [`AuthMode::requires_token`](#fn-src-storage-config-rs-authmode-requires_token-35)
-- **Called by**: [`resolve_profile_llm_provider`](../daemon/index.html#fn-src-daemon-rs-resolve_profile_llm_provider-1761), [`resolve_prompt_provider`](../daemon/index.html#fn-src-daemon-rs-resolve_prompt_provider-1873), [`build_failover_candidates`](../daemon/index.html#fn-src-daemon-rs-build_failover_candidates-2319), [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-192), [`NativeChatPane::apply_global_state`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2195), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-1200), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-905), [`TuiClient::refresh_configured_providers`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-refresh_configured_providers-3872), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4071)
+- **Called by**: [`resolve_profile_llm_provider`](../daemon/index.html#fn-src-daemon-rs-resolve_profile_llm_provider-1795), [`resolve_prompt_provider`](../daemon/index.html#fn-src-daemon-rs-resolve_prompt_provider-1907), [`build_failover_candidates`](../daemon/index.html#fn-src-daemon-rs-build_failover_candidates-2353), [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-192), [`NativeChatPane::apply_global_state`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2195), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-1200), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-905), [`TuiClient::refresh_configured_providers`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-refresh_configured_providers-3872), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4071)
 
 <a id="fn-src-storage-config-rs-providerprofile-is_loopback_endpoint-70"></a>
 
@@ -102,7 +102,7 @@ pub fn is_loopback_endpoint(&self) -> bool
 
 - **What it does**: Executes `is loopback endpoint` on `ProviderProfile`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`resolve_profile_llm_provider`](../daemon/index.html#fn-src-daemon-rs-resolve_profile_llm_provider-1761), [`resolve_prompt_provider`](../daemon/index.html#fn-src-daemon-rs-resolve_prompt_provider-1873), [`build_failover_candidates`](../daemon/index.html#fn-src-daemon-rs-build_failover_candidates-2319), [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`[test] local_provider_endpoint_must_be_loopback`](#fn-src-storage-config-rs-local_provider_endpoint_must_be_loopback-761)
+- **Called by**: [`resolve_profile_llm_provider`](../daemon/index.html#fn-src-daemon-rs-resolve_profile_llm_provider-1795), [`resolve_prompt_provider`](../daemon/index.html#fn-src-daemon-rs-resolve_prompt_provider-1907), [`build_failover_candidates`](../daemon/index.html#fn-src-daemon-rs-build_failover_candidates-2353), [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`[test] local_provider_endpoint_must_be_loopback`](#fn-src-storage-config-rs-local_provider_endpoint_must_be_loopback-784)
 
 <a id="fn-src-storage-config-rs-providerprofile-masked_token-84"></a>
 
@@ -150,7 +150,7 @@ pub fn default_providers() -> Vec<ProviderProfile>
 
 - **What it does**: Executes `default providers`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`AppConfig::default`](#fn-src-storage-config-rs-appconfig-default-176), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-499), [`[test] local_provider_endpoint_must_be_loopback`](#fn-src-storage-config-rs-local_provider_endpoint_must_be_loopback-761)
+- **Called by**: [`AppConfig::default`](#fn-src-storage-config-rs-appconfig-default-176), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-522), [`[test] local_provider_endpoint_must_be_loopback`](#fn-src-storage-config-rs-local_provider_endpoint_must_be_loopback-784)
 
 <a id="fn-src-storage-config-rs-default_portals-308"></a>
 
@@ -162,7 +162,7 @@ pub fn default_portals() -> Vec<PortalEntry>
 
 - **What it does**: Executes `default portals`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`AppConfig::default`](#fn-src-storage-config-rs-appconfig-default-176), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-499)
+- **Called by**: [`AppConfig::default`](#fn-src-storage-config-rs-appconfig-default-176), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-522)
 
 <a id="fn-src-storage-config-rs-config_dir-338"></a>
 
@@ -174,7 +174,7 @@ pub fn config_dir() -> PathBuf
 
 - **What it does**: Executes `config dir`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`config_path`](#fn-src-storage-config-rs-config_path-372), [`tui_config_path`](#fn-src-storage-config-rs-tui_config_path-376), [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-562), [`default_kitty_font_size`](#fn-src-hyprland-mod-rs-default_kitty_font_size-474), [`hypr_config_dir`](#fn-src-hyprland-mod-rs-hypr_config_dir-580)
+- **Called by**: [`config_path`](#fn-src-storage-config-rs-config_path-395), [`tui_config_path`](#fn-src-storage-config-rs-tui_config_path-399), [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-585), [`default_kitty_font_size`](#fn-src-hyprland-mod-rs-default_kitty_font_size-474), [`hypr_config_dir`](#fn-src-hyprland-mod-rs-hypr_config_dir-580)
 
 <a id="fn-src-storage-config-rs-data_dir-344"></a>
 
@@ -198,11 +198,23 @@ pub fn state_dir() -> PathBuf
 
 - **What it does**: Executes `state dir`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`daemon_log_stderr`](../daemon/index.html#fn-src-daemon-rs-daemon_log_stderr-3764), [`configure_windows_gtk_runtime`](../gui/index.html#fn-src-main-rs-configure_windows_gtk_runtime-132), [`PreviewPane::refresh_current_pdf`](../gui/index.html#fn-src-ui-preview-rs-previewpane-refresh_current_pdf-750), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-9895), [`geometry_path`](#fn-src-hyprland-mod-rs-geometry_path-57)
+- **Called by**: [`configure_windows_gtk_runtime`](../gui/index.html#fn-src-main-rs-configure_windows_gtk_runtime-132), [`PreviewPane::refresh_current_pdf`](../gui/index.html#fn-src-ui-preview-rs-previewpane-refresh_current_pdf-750), [`preview_file_terminal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-preview_file_terminal-9895), [`daemon_log_dir`](#fn-src-storage-config-rs-daemon_log_dir-355), [`geometry_path`](#fn-src-hyprland-mod-rs-geometry_path-57)
 
-<a id="fn-src-storage-config-rs-socket_path-354"></a>
+<a id="fn-src-storage-config-rs-daemon_log_dir-355"></a>
 
-#### `socket_path` — `pub` ([L354–L358](../../../../src/hyprpilot/storage/config.rs.html#354))
+#### `daemon_log_dir` — `pub` ([L355–L375](../../../../src/hyprpilot/storage/config.rs.html#355))
+
+```rust,ignore
+pub fn daemon_log_dir() -> PathBuf
+```
+
+- **What it does**: Returns the OS-appropriate default directory for `hyprpilotd` rotating logs.
+- **Calls**: [`state_dir`](#fn-src-storage-config-rs-state_dir-350)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-833), [`daemon_log_stderr`](../daemon/index.html#fn-src-daemon-rs-daemon_log_stderr-3810)
+
+<a id="fn-src-storage-config-rs-socket_path-377"></a>
+
+#### `socket_path` — `pub` ([L377–L381](../../../../src/hyprpilot/storage/config.rs.html#377))
 
 ```rust,ignore
 pub fn socket_path() -> PathBuf
@@ -212,9 +224,9 @@ pub fn socket_path() -> PathBuf
 - **Calls**: *none (leaf)*
 - **Called by**: [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-143), [`quit_app`](../gui/index.html#fn-src-ui-window-rs-quit_app-1585), [`start_ipc_server`](../gui/index.html#fn-src-ui-window-rs-start_ipc_server-1590), [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`send_ipc_command`](#fn-src-hyprland-mod-rs-send_ipc_command-258)
 
-<a id="fn-src-storage-config-rs-tui_socket_path-360"></a>
+<a id="fn-src-storage-config-rs-tui_socket_path-383"></a>
 
-#### `tui_socket_path` — `pub` ([L360–L364](../../../../src/hyprpilot/storage/config.rs.html#360))
+#### `tui_socket_path` — `pub` ([L383–L387](../../../../src/hyprpilot/storage/config.rs.html#383))
 
 ```rust,ignore
 pub fn tui_socket_path() -> PathBuf
@@ -224,9 +236,9 @@ pub fn tui_socket_path() -> PathBuf
 - **Calls**: *none (leaf)*
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-storage-config-rs-daemon_socket_path-366"></a>
+<a id="fn-src-storage-config-rs-daemon_socket_path-389"></a>
 
-#### `daemon_socket_path` — `pub` ([L366–L370](../../../../src/hyprpilot/storage/config.rs.html#366))
+#### `daemon_socket_path` — `pub` ([L389–L393](../../../../src/hyprpilot/storage/config.rs.html#389))
 
 ```rust,ignore
 pub fn daemon_socket_path() -> PathBuf
@@ -234,11 +246,11 @@ pub fn daemon_socket_path() -> PathBuf
 
 - **What it does**: Executes `daemon socket path`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-834), [`connect_or_spawn_daemon`](../daemon/index.html#fn-src-daemon-rs-connect_or_spawn_daemon-3559), [`stop_running_daemon_for_upgrade`](../daemon/index.html#fn-src-daemon-rs-stop_running_daemon_for_upgrade-3713), [`src/bin/hyprpilot-tui.rs::main`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-10017)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-833), [`connect_or_spawn_daemon`](../daemon/index.html#fn-src-daemon-rs-connect_or_spawn_daemon-3630), [`stop_running_daemon_for_upgrade`](../daemon/index.html#fn-src-daemon-rs-stop_running_daemon_for_upgrade-3784), [`src/bin/hyprpilot-tui.rs::main`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-main-10017)
 
-<a id="fn-src-storage-config-rs-config_path-372"></a>
+<a id="fn-src-storage-config-rs-config_path-395"></a>
 
-#### `config_path` — `pub` ([L372–L374](../../../../src/hyprpilot/storage/config.rs.html#372))
+#### `config_path` — `pub` ([L395–L397](../../../../src/hyprpilot/storage/config.rs.html#395))
 
 ```rust,ignore
 pub fn config_path() -> PathBuf
@@ -246,11 +258,11 @@ pub fn config_path() -> PathBuf
 
 - **What it does**: Executes `config path`; calls `config_dir`.
 - **Calls**: [`config_dir`](#fn-src-storage-config-rs-config_dir-338)
-- **Called by**: [`show_onboarding_dialog`](../gui/index.html#fn-src-ui-window-rs-show_onboarding_dialog-1796), [`TuiClient::execute_vim_command`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-3262), [`TuiClient::render_active_modal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-6904), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-499), [`AppConfig::load_or_recover`](#fn-src-storage-config-rs-appconfig-load_or_recover-552), [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-562)
+- **Called by**: [`show_onboarding_dialog`](../gui/index.html#fn-src-ui-window-rs-show_onboarding_dialog-1796), [`TuiClient::execute_vim_command`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-3262), [`TuiClient::render_active_modal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-6904), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-522), [`AppConfig::load_or_recover`](#fn-src-storage-config-rs-appconfig-load_or_recover-575), [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-585)
 
-<a id="fn-src-storage-config-rs-tui_config_path-376"></a>
+<a id="fn-src-storage-config-rs-tui_config_path-399"></a>
 
-#### `tui_config_path` — `pub` ([L376–L378](../../../../src/hyprpilot/storage/config.rs.html#376))
+#### `tui_config_path` — `pub` ([L399–L401](../../../../src/hyprpilot/storage/config.rs.html#399))
 
 ```rust,ignore
 pub fn tui_config_path() -> PathBuf
@@ -258,11 +270,11 @@ pub fn tui_config_path() -> PathBuf
 
 - **What it does**: Executes `tui config path`; calls `config_dir`.
 - **Calls**: [`config_dir`](#fn-src-storage-config-rs-config_dir-338)
-- **Called by**: [`TuiClient::execute_vim_command`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-3262), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4071), [`TuiClient::render_active_modal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-6904), [`TuiConfig::load`](#fn-src-storage-config-rs-tuiconfig-load-452), [`TuiConfig::load_or_recover`](#fn-src-storage-config-rs-tuiconfig-load_or_recover-478), [`TuiConfig::save`](#fn-src-storage-config-rs-tuiconfig-save-488)
+- **Called by**: [`TuiClient::execute_vim_command`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-3262), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4071), [`TuiClient::render_active_modal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-render_active_modal-6904), [`TuiConfig::load`](#fn-src-storage-config-rs-tuiconfig-load-475), [`TuiConfig::load_or_recover`](#fn-src-storage-config-rs-tuiconfig-load_or_recover-501), [`TuiConfig::save`](#fn-src-storage-config-rs-tuiconfig-save-511)
 
-<a id="fn-src-storage-config-rs-tuiconfig-normalize_layout_name-405"></a>
+<a id="fn-src-storage-config-rs-tuiconfig-normalize_layout_name-428"></a>
 
-#### `TuiConfig::normalize_layout_name` — `pub` ([L405–L412](../../../../src/hyprpilot/storage/config.rs.html#405))
+#### `TuiConfig::normalize_layout_name` — `pub` ([L428–L435](../../../../src/hyprpilot/storage/config.rs.html#428))
 
 ```rust,ignore
 pub fn normalize_layout_name(name: &str) -> Option<String>
@@ -270,11 +282,11 @@ pub fn normalize_layout_name(name: &str) -> Option<String>
 
 - **What it does**: Lower-cased, trimmed preset name; `None` when empty or not `[a-z0-9_-]`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1195), [`[test] layout_presets_validate_names_and_ratios`](#fn-src-storage-config-rs-layout_presets_validate_names_and_ratios-701)
+- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1225), [`[test] layout_presets_validate_names_and_ratios`](#fn-src-storage-config-rs-layout_presets_validate_names_and_ratios-724)
 
-<a id="fn-src-storage-config-rs-tuiconfig-current_layout-414"></a>
+<a id="fn-src-storage-config-rs-tuiconfig-current_layout-437"></a>
 
-#### `TuiConfig::current_layout` — `pub` ([L414–L420](../../../../src/hyprpilot/storage/config.rs.html#414))
+#### `TuiConfig::current_layout` — `pub` ([L437–L443](../../../../src/hyprpilot/storage/config.rs.html#437))
 
 ```rust,ignore
 pub fn current_layout(&self) -> LayoutPreset
@@ -282,11 +294,11 @@ pub fn current_layout(&self) -> LayoutPreset
 
 - **What it does**: Executes `current layout` on `TuiConfig`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1195), [`[test] layout_presets_validate_names_and_ratios`](#fn-src-storage-config-rs-layout_presets_validate_names_and_ratios-701)
+- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1225), [`[test] layout_presets_validate_names_and_ratios`](#fn-src-storage-config-rs-layout_presets_validate_names_and_ratios-724)
 
-<a id="fn-src-storage-config-rs-tuiconfig-apply_layout-422"></a>
+<a id="fn-src-storage-config-rs-tuiconfig-apply_layout-445"></a>
 
-#### `TuiConfig::apply_layout` — `pub` ([L422–L433](../../../../src/hyprpilot/storage/config.rs.html#422))
+#### `TuiConfig::apply_layout` — `pub` ([L445–L456](../../../../src/hyprpilot/storage/config.rs.html#445))
 
 ```rust,ignore
 pub fn apply_layout(&mut self, preset: &LayoutPreset)
@@ -294,11 +306,11 @@ pub fn apply_layout(&mut self, preset: &LayoutPreset)
 
 - **What it does**: Executes `apply layout` on `TuiConfig`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1195), [`[test] layout_presets_validate_names_and_ratios`](#fn-src-storage-config-rs-layout_presets_validate_names_and_ratios-701)
+- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1225), [`[test] layout_presets_validate_names_and_ratios`](#fn-src-storage-config-rs-layout_presets_validate_names_and_ratios-724)
 
-<a id="fn-src-storage-config-rs-tuiconfig-default-437"></a>
+<a id="fn-src-storage-config-rs-tuiconfig-default-460"></a>
 
-#### `TuiConfig::default` — `private` ([L437–L448](../../../../src/hyprpilot/storage/config.rs.html#437))
+#### `TuiConfig::default` — `private` ([L460–L471](../../../../src/hyprpilot/storage/config.rs.html#460))
 
 ```rust,ignore
 fn default() -> Self
@@ -308,81 +320,81 @@ fn default() -> Self
 - **Calls**: *none (leaf)*
 - **Called by**: *entry point / closure / external*
 
-<a id="fn-src-storage-config-rs-tuiconfig-load-452"></a>
+<a id="fn-src-storage-config-rs-tuiconfig-load-475"></a>
 
-#### `TuiConfig::load` — `pub` ([L452–L473](../../../../src/hyprpilot/storage/config.rs.html#452))
+#### `TuiConfig::load` — `pub` ([L475–L496](../../../../src/hyprpilot/storage/config.rs.html#475))
 
 ```rust,ignore
 pub fn load() -> Result<Self>
 ```
 
 - **What it does**: Loads persisted data for `load` on `TuiConfig`; calls `AppConfig::save`, `tui_config_path`, `AppConfig::load`.
-- **Calls**: [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-562), [`tui_config_path`](#fn-src-storage-config-rs-tui_config_path-376), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-499)
-- **Called by**: [`DaemonCore::refresh_configs_from_disk`](../daemon/index.html#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-427)
+- **Calls**: [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-585), [`tui_config_path`](#fn-src-storage-config-rs-tui_config_path-399), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-522)
+- **Called by**: [`DaemonCore::refresh_configs_from_disk`](../daemon/index.html#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-426)
 
-<a id="fn-src-storage-config-rs-tuiconfig-load_or_recover-478"></a>
+<a id="fn-src-storage-config-rs-tuiconfig-load_or_recover-501"></a>
 
-#### `TuiConfig::load_or_recover` — `pub` ([L478–L486](../../../../src/hyprpilot/storage/config.rs.html#478))
+#### `TuiConfig::load_or_recover` — `pub` ([L501–L509](../../../../src/hyprpilot/storage/config.rs.html#501))
 
 ```rust,ignore
 pub fn load_or_recover() -> Self
 ```
 
 - **What it does**: Loads `tui.toml`, or falls back to defaults after backing up an unreadable file. See `AppConfig::load_or_recover` for why the broken file is preserved.
-- **Calls**: [`backup_unloadable_config`](#fn-src-storage-config-rs-backup_unloadable_config-592), [`tui_config_path`](#fn-src-storage-config-rs-tui_config_path-376)
-- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-834)
+- **Calls**: [`backup_unloadable_config`](#fn-src-storage-config-rs-backup_unloadable_config-615), [`tui_config_path`](#fn-src-storage-config-rs-tui_config_path-399)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-833)
 
-<a id="fn-src-storage-config-rs-tuiconfig-save-488"></a>
+<a id="fn-src-storage-config-rs-tuiconfig-save-511"></a>
 
-#### `TuiConfig::save` — `pub` ([L488–L495](../../../../src/hyprpilot/storage/config.rs.html#488))
+#### `TuiConfig::save` — `pub` ([L511–L518](../../../../src/hyprpilot/storage/config.rs.html#511))
 
 ```rust,ignore
 pub fn save(&self) -> Result<()>
 ```
 
 - **What it does**: Persists configuration/state for `save` on `TuiConfig`; calls `tui_config_path`, `write_atomic_file`.
-- **Calls**: [`tui_config_path`](#fn-src-storage-config-rs-tui_config_path-376), [`write_atomic_file`](#fn-src-storage-config-rs-write_atomic_file-625)
-- **Called by**: [`DaemonCore::save_tui_config`](../daemon/index.html#fn-src-daemon-rs-daemoncore-save_tui_config-446)
+- **Calls**: [`tui_config_path`](#fn-src-storage-config-rs-tui_config_path-399), [`write_atomic_file`](#fn-src-storage-config-rs-write_atomic_file-648)
+- **Called by**: [`DaemonCore::save_tui_config`](../daemon/index.html#fn-src-daemon-rs-daemoncore-save_tui_config-445)
 
-<a id="fn-src-storage-config-rs-appconfig-load-499"></a>
+<a id="fn-src-storage-config-rs-appconfig-load-522"></a>
 
-#### `AppConfig::load` — `pub` ([L499–L544](../../../../src/hyprpilot/storage/config.rs.html#499))
+#### `AppConfig::load` — `pub` ([L522–L567](../../../../src/hyprpilot/storage/config.rs.html#522))
 
 ```rust,ignore
 pub fn load() -> Result<Self>
 ```
 
 - **What it does**: Loads persisted data for `load` on `AppConfig`; calls `AppConfig::save`, `AppConfig::ensure_telemetry_install_id`, `config_path`, `default_providers`.
-- **Calls**: [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-562), [`AppConfig::ensure_telemetry_install_id`](#fn-src-storage-config-rs-appconfig-ensure_telemetry_install_id-582), [`config_path`](#fn-src-storage-config-rs-config_path-372), [`default_providers`](#fn-src-storage-config-rs-default_providers-222), [`default_portals`](#fn-src-storage-config-rs-default_portals-308)
-- **Called by**: [`DaemonCore::refresh_configs_from_disk`](../daemon/index.html#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-427), [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-21), [`persist_pending_zoom`](../gui/index.html#fn-src-ui-window-rs-persist_pending_zoom-22), [`NativeChatPane::update_config_offline`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-update_config_offline-1392), [`NativeChatPane::apply_global_state`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2195), [`NativeChatPane::attach_file_path`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-attach_file_path-2898), [`show_settings_dialog`](../gui/index.html#fn-src-ui-settings-rs-show_settings_dialog-66), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-905), [`TuiClient::execute_vim_command`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-3262), [`TuiClient::refresh_configured_providers`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-refresh_configured_providers-3872), [`TuiClient::open_api_keys_modal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_api_keys_modal-3891), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4071), [`TuiConfig::load`](#fn-src-storage-config-rs-tuiconfig-load-452)
+- **Calls**: [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-585), [`AppConfig::ensure_telemetry_install_id`](#fn-src-storage-config-rs-appconfig-ensure_telemetry_install_id-605), [`config_path`](#fn-src-storage-config-rs-config_path-395), [`default_providers`](#fn-src-storage-config-rs-default_providers-222), [`default_portals`](#fn-src-storage-config-rs-default_portals-308)
+- **Called by**: [`DaemonCore::refresh_configs_from_disk`](../daemon/index.html#fn-src-daemon-rs-daemoncore-refresh_configs_from_disk-426), [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-21), [`persist_pending_zoom`](../gui/index.html#fn-src-ui-window-rs-persist_pending_zoom-22), [`NativeChatPane::update_config_offline`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-update_config_offline-1392), [`NativeChatPane::apply_global_state`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2195), [`NativeChatPane::attach_file_path`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-attach_file_path-2898), [`show_settings_dialog`](../gui/index.html#fn-src-ui-settings-rs-show_settings_dialog-66), [`TuiClient::connect`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-connect-905), [`TuiClient::execute_vim_command`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-3262), [`TuiClient::refresh_configured_providers`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-refresh_configured_providers-3872), [`TuiClient::open_api_keys_modal`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-open_api_keys_modal-3891), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4071), [`TuiConfig::load`](#fn-src-storage-config-rs-tuiconfig-load-475)
 
-<a id="fn-src-storage-config-rs-appconfig-load_or_recover-552"></a>
+<a id="fn-src-storage-config-rs-appconfig-load_or_recover-575"></a>
 
-#### `AppConfig::load_or_recover` — `pub` ([L552–L560](../../../../src/hyprpilot/storage/config.rs.html#552))
+#### `AppConfig::load_or_recover` — `pub` ([L575–L583](../../../../src/hyprpilot/storage/config.rs.html#575))
 
 ```rust,ignore
 pub fn load_or_recover() -> Self
 ```
 
 - **What it does**: Loads `config.toml`, or falls back to defaults after backing up an unreadable file. A plain `load().unwrap_or_default()` is dangerous: the next `save()` (model switch, portal switch, quick-mode toggle) would overwrite the user's providers and API tokens with defaults. This copies the broken file to `config.toml.broken-<unix-secs>` (mode `0o600`) first, so nothing is lost and the user can fix and restore it.
-- **Calls**: [`backup_unloadable_config`](#fn-src-storage-config-rs-backup_unloadable_config-592), [`config_path`](#fn-src-storage-config-rs-config_path-372)
-- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-834), [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-143), [`run_gui_self_test`](../gui/index.html#fn-src-ui-window-rs-run_gui_self_test-2366), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9738)
+- **Calls**: [`backup_unloadable_config`](#fn-src-storage-config-rs-backup_unloadable_config-615), [`config_path`](#fn-src-storage-config-rs-config_path-395)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-833), [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-143), [`run_gui_self_test`](../gui/index.html#fn-src-ui-window-rs-run_gui_self_test-2366), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9738)
 
-<a id="fn-src-storage-config-rs-appconfig-save-562"></a>
+<a id="fn-src-storage-config-rs-appconfig-save-585"></a>
 
-#### `AppConfig::save` — `pub` ([L562–L568](../../../../src/hyprpilot/storage/config.rs.html#562))
+#### `AppConfig::save` — `pub` ([L585–L591](../../../../src/hyprpilot/storage/config.rs.html#585))
 
 ```rust,ignore
 pub fn save(&self) -> Result<()>
 ```
 
 - **What it does**: Persists configuration/state for `save` on `AppConfig`; calls `config_dir`, `config_path`, `write_private_file`.
-- **Calls**: [`config_dir`](#fn-src-storage-config-rs-config_dir-338), [`config_path`](#fn-src-storage-config-rs-config_path-372), [`write_private_file`](#fn-src-storage-config-rs-write_private_file-667)
-- **Called by**: [`DaemonCore::save_app_config`](../daemon/index.html#fn-src-daemon-rs-daemoncore-save_app_config-440), [`DaemonCore::new`](../daemon/index.html#fn-src-daemon-rs-daemoncore-new-452), [`show_settings_dialog`](../gui/index.html#fn-src-ui-settings-rs-show_settings_dialog-66), [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-1200), [`build_portals_page`](../gui/index.html#fn-src-ui-settings-rs-build_portals_page-1988), [`TuiClient::execute_vim_command`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-3262), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4071), [`TuiConfig::load`](#fn-src-storage-config-rs-tuiconfig-load-452), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-499)
+- **Calls**: [`config_dir`](#fn-src-storage-config-rs-config_dir-338), [`config_path`](#fn-src-storage-config-rs-config_path-395), [`write_private_file`](#fn-src-storage-config-rs-write_private_file-690)
+- **Called by**: [`DaemonCore::save_app_config`](../daemon/index.html#fn-src-daemon-rs-daemoncore-save_app_config-439), [`DaemonCore::new`](../daemon/index.html#fn-src-daemon-rs-daemoncore-new-451), [`show_settings_dialog`](../gui/index.html#fn-src-ui-settings-rs-show_settings_dialog-66), [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`build_providers_page`](../gui/index.html#fn-src-ui-settings-rs-build_providers_page-1200), [`build_portals_page`](../gui/index.html#fn-src-ui-settings-rs-build_portals_page-1988), [`TuiClient::execute_vim_command`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-3262), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4071), [`TuiConfig::load`](#fn-src-storage-config-rs-tuiconfig-load-475), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-522)
 
-<a id="fn-src-storage-config-rs-appconfig-active_provider-570"></a>
+<a id="fn-src-storage-config-rs-appconfig-active_provider-593"></a>
 
-#### `AppConfig::active_provider` — `pub` ([L570–L575](../../../../src/hyprpilot/storage/config.rs.html#570))
+#### `AppConfig::active_provider` — `pub` ([L593–L598](../../../../src/hyprpilot/storage/config.rs.html#593))
 
 ```rust,ignore
 pub fn active_provider(&self) -> Option<&ProviderProfile>
@@ -390,11 +402,11 @@ pub fn active_provider(&self) -> Option<&ProviderProfile>
 
 - **What it does**: Executes `active provider` on `AppConfig`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::global_state`](../daemon/index.html#fn-src-daemon-rs-daemoncore-global_state-527), [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-834), [`maybe_trigger_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-maybe_trigger_daemon_fetch-1117), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1195), [`resolve_profile_llm_provider`](../daemon/index.html#fn-src-daemon-rs-resolve_profile_llm_provider-1761), [`resolve_prompt_provider`](../daemon/index.html#fn-src-daemon-rs-resolve_prompt_provider-1873), [`NativeChatPane::sync_models_from_active_provider`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-sync_models_from_active_provider-2153), [`NativeChatPane::apply_global_state`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2195), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4071), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9738)
+- **Called by**: [`DaemonCore::global_state`](../daemon/index.html#fn-src-daemon-rs-daemoncore-global_state-526), [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-833), [`maybe_trigger_daemon_fetch`](../daemon/index.html#fn-src-daemon-rs-maybe_trigger_daemon_fetch-1147), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1225), [`resolve_profile_llm_provider`](../daemon/index.html#fn-src-daemon-rs-resolve_profile_llm_provider-1795), [`resolve_prompt_provider`](../daemon/index.html#fn-src-daemon-rs-resolve_prompt_provider-1907), [`NativeChatPane::sync_models_from_active_provider`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-sync_models_from_active_provider-2153), [`NativeChatPane::apply_global_state`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-apply_global_state-2195), [`TuiClient::handle_modal_key`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_modal_key-4071), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9738)
 
-<a id="fn-src-storage-config-rs-appconfig-effective_system_prompt-577"></a>
+<a id="fn-src-storage-config-rs-appconfig-effective_system_prompt-600"></a>
 
-#### `AppConfig::effective_system_prompt` — `pub` ([L577–L579](../../../../src/hyprpilot/storage/config.rs.html#577))
+#### `AppConfig::effective_system_prompt` — `pub` ([L600–L602](../../../../src/hyprpilot/storage/config.rs.html#600))
 
 ```rust,ignore
 pub fn effective_system_prompt(&self) -> Option<String>
@@ -404,9 +416,9 @@ pub fn effective_system_prompt(&self) -> Option<String>
 - **Calls**: *none (leaf)*
 - **Called by**: [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9738)
 
-<a id="fn-src-storage-config-rs-appconfig-ensure_telemetry_install_id-582"></a>
+<a id="fn-src-storage-config-rs-appconfig-ensure_telemetry_install_id-605"></a>
 
-#### `AppConfig::ensure_telemetry_install_id` — `pub` ([L582–L587](../../../../src/hyprpilot/storage/config.rs.html#582))
+#### `AppConfig::ensure_telemetry_install_id` — `pub` ([L605–L610](../../../../src/hyprpilot/storage/config.rs.html#605))
 
 ```rust,ignore
 pub fn ensure_telemetry_install_id(&mut self) -> &str
@@ -414,11 +426,11 @@ pub fn ensure_telemetry_install_id(&mut self) -> &str
 
 - **What it does**: Ensures `telemetry_install_id` holds a valid random UUIDv4 and returns it.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::new`](../daemon/index.html#fn-src-daemon-rs-daemoncore-new-452), [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`TuiClient::execute_vim_command`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-3262), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-499)
+- **Called by**: [`DaemonCore::new`](../daemon/index.html#fn-src-daemon-rs-daemoncore-new-451), [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`TuiClient::execute_vim_command`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-3262), [`AppConfig::load`](#fn-src-storage-config-rs-appconfig-load-522)
 
-<a id="fn-src-storage-config-rs-backup_unloadable_config-592"></a>
+<a id="fn-src-storage-config-rs-backup_unloadable_config-615"></a>
 
-#### `backup_unloadable_config` — `private` ([L592–L623](../../../../src/hyprpilot/storage/config.rs.html#592))
+#### `backup_unloadable_config` — `private` ([L615–L646](../../../../src/hyprpilot/storage/config.rs.html#615))
 
 ```rust,ignore
 fn backup_unloadable_config(path: &Path, err: &anyhow::Error)
@@ -426,11 +438,11 @@ fn backup_unloadable_config(path: &Path, err: &anyhow::Error)
 
 - **What it does**: Copies a config file that failed to load to `<name>.broken-<unix-secs>` before defaults are used, so a later save cannot destroy the only copy of the user's settings.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiConfig::load_or_recover`](#fn-src-storage-config-rs-tuiconfig-load_or_recover-478), [`AppConfig::load_or_recover`](#fn-src-storage-config-rs-appconfig-load_or_recover-552), [`[test] unloadable_config_is_backed_up_privately_before_defaults_are_used`](#fn-src-storage-config-rs-unloadable_config_is_backed_up_privately_before_defaults_are_used-774)
+- **Called by**: [`TuiConfig::load_or_recover`](#fn-src-storage-config-rs-tuiconfig-load_or_recover-501), [`AppConfig::load_or_recover`](#fn-src-storage-config-rs-appconfig-load_or_recover-575), [`[test] unloadable_config_is_backed_up_privately_before_defaults_are_used`](#fn-src-storage-config-rs-unloadable_config_is_backed_up_privately_before_defaults_are_used-797)
 
-<a id="fn-src-storage-config-rs-write_atomic_file-625"></a>
+<a id="fn-src-storage-config-rs-write_atomic_file-648"></a>
 
-#### `write_atomic_file` — `private` ([L625–L665](../../../../src/hyprpilot/storage/config.rs.html#625))
+#### `write_atomic_file` — `private` ([L648–L688](../../../../src/hyprpilot/storage/config.rs.html#648))
 
 ```rust,ignore
 fn write_atomic_file(path: &Path, contents: &str, private: bool) -> Result<()>
@@ -438,23 +450,23 @@ fn write_atomic_file(path: &Path, contents: &str, private: bool) -> Result<()>
 
 - **What it does**: Executes `write atomic file`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`TuiConfig::save`](#fn-src-storage-config-rs-tuiconfig-save-488), [`write_private_file`](#fn-src-storage-config-rs-write_private_file-667)
+- **Called by**: [`TuiConfig::save`](#fn-src-storage-config-rs-tuiconfig-save-511), [`write_private_file`](#fn-src-storage-config-rs-write_private_file-690)
 
-<a id="fn-src-storage-config-rs-write_private_file-667"></a>
+<a id="fn-src-storage-config-rs-write_private_file-690"></a>
 
-#### `write_private_file` — `pub` ([L667–L669](../../../../src/hyprpilot/storage/config.rs.html#667))
+#### `write_private_file` — `pub` ([L690–L692](../../../../src/hyprpilot/storage/config.rs.html#690))
 
 ```rust,ignore
 pub fn write_private_file(path: &Path, contents: &str) -> Result<()>
 ```
 
 - **What it does**: Executes `write private file`; calls `write_atomic_file`.
-- **Calls**: [`write_atomic_file`](#fn-src-storage-config-rs-write_atomic_file-625)
-- **Called by**: [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-562)
+- **Calls**: [`write_atomic_file`](#fn-src-storage-config-rs-write_atomic_file-648)
+- **Called by**: [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-585)
 
-<a id="fn-src-storage-config-rs-format_hyprland_hotkey-673"></a>
+<a id="fn-src-storage-config-rs-format_hyprland_hotkey-696"></a>
 
-#### `format_hyprland_hotkey` — `pub` ([L673–L694](../../../../src/hyprpilot/storage/config.rs.html#673))
+#### `format_hyprland_hotkey` — `pub` ([L696–L717](../../../../src/hyprpilot/storage/config.rs.html#696))
 
 ```rust,ignore
 pub fn format_hyprland_hotkey(raw: &str) -> (String, String)
@@ -462,20 +474,20 @@ pub fn format_hyprland_hotkey(raw: &str) -> (String, String)
 
 - **What it does**: Normalizes a user hotkey like "Alt + Space" or "SUPER+SHIFT+A" into (ML4W Lua format, standard Hyprland conf format).
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`build_hotkey_selector_row`](../gui/index.html#fn-src-ui-settings-rs-build_hotkey_selector_row-2227), [`[test] hotkey_formatting_handles_common_variants`](#fn-src-storage-config-rs-hotkey_formatting_handles_common_variants-729), [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-631), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-659)
+- **Called by**: [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`build_hotkey_selector_row`](../gui/index.html#fn-src-ui-settings-rs-build_hotkey_selector_row-2227), [`[test] hotkey_formatting_handles_common_variants`](#fn-src-storage-config-rs-hotkey_formatting_handles_common_variants-752), [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-631), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-659)
 
 ### Unit / Integration Tests
 
-<a id="fn-src-storage-config-rs-layout_presets_validate_names_and_ratios-701"></a>
-- **`layout_presets_validate_names_and_ratios`** ([L701–L726](../../../../src/hyprpilot/storage/config.rs.html#701)) — Automated test verifying: layout presets validate names and ratios. Exercises: [`TuiConfig::current_layout`](#fn-src-storage-config-rs-tuiconfig-current_layout-414), [`TuiConfig::apply_layout`](#fn-src-storage-config-rs-tuiconfig-apply_layout-422), [`TuiConfig::normalize_layout_name`](#fn-src-storage-config-rs-tuiconfig-normalize_layout_name-405)
-<a id="fn-src-storage-config-rs-hotkey_formatting_handles_common_variants-729"></a>
-- **`hotkey_formatting_handles_common_variants`** ([L729–L749](../../../../src/hyprpilot/storage/config.rs.html#729)) — Automated test verifying: hotkey formatting handles common variants. Exercises: [`format_hyprland_hotkey`](#fn-src-storage-config-rs-format_hyprland_hotkey-673)
-<a id="fn-src-storage-config-rs-older_app_config_defaults_gui_zoom_to_one_hundred_percent-752"></a>
-- **`older_app_config_defaults_gui_zoom_to_one_hundred_percent`** ([L752–L758](../../../../src/hyprpilot/storage/config.rs.html#752)) — Automated test verifying: older app config defaults gui zoom to one hundred percent. Exercises: *self-contained*
-<a id="fn-src-storage-config-rs-local_provider_endpoint_must_be_loopback-761"></a>
-- **`local_provider_endpoint_must_be_loopback`** ([L761–L771](../../../../src/hyprpilot/storage/config.rs.html#761)) — Automated test verifying: local provider endpoint must be loopback. Exercises: [`ProviderProfile::is_loopback_endpoint`](#fn-src-storage-config-rs-providerprofile-is_loopback_endpoint-70), [`default_providers`](#fn-src-storage-config-rs-default_providers-222)
-<a id="fn-src-storage-config-rs-unloadable_config_is_backed_up_privately_before_defaults_are_used-774"></a>
-- **`unloadable_config_is_backed_up_privately_before_defaults_are_used`** ([L774–L808](../../../../src/hyprpilot/storage/config.rs.html#774)) — Automated test verifying: unloadable config is backed up privately before defaults are used. Exercises: [`backup_unloadable_config`](#fn-src-storage-config-rs-backup_unloadable_config-592)
+<a id="fn-src-storage-config-rs-layout_presets_validate_names_and_ratios-724"></a>
+- **`layout_presets_validate_names_and_ratios`** ([L724–L749](../../../../src/hyprpilot/storage/config.rs.html#724)) — Automated test verifying: layout presets validate names and ratios. Exercises: [`TuiConfig::current_layout`](#fn-src-storage-config-rs-tuiconfig-current_layout-437), [`TuiConfig::apply_layout`](#fn-src-storage-config-rs-tuiconfig-apply_layout-445), [`TuiConfig::normalize_layout_name`](#fn-src-storage-config-rs-tuiconfig-normalize_layout_name-428)
+<a id="fn-src-storage-config-rs-hotkey_formatting_handles_common_variants-752"></a>
+- **`hotkey_formatting_handles_common_variants`** ([L752–L772](../../../../src/hyprpilot/storage/config.rs.html#752)) — Automated test verifying: hotkey formatting handles common variants. Exercises: [`format_hyprland_hotkey`](#fn-src-storage-config-rs-format_hyprland_hotkey-696)
+<a id="fn-src-storage-config-rs-older_app_config_defaults_gui_zoom_to_one_hundred_percent-775"></a>
+- **`older_app_config_defaults_gui_zoom_to_one_hundred_percent`** ([L775–L781](../../../../src/hyprpilot/storage/config.rs.html#775)) — Automated test verifying: older app config defaults gui zoom to one hundred percent. Exercises: *self-contained*
+<a id="fn-src-storage-config-rs-local_provider_endpoint_must_be_loopback-784"></a>
+- **`local_provider_endpoint_must_be_loopback`** ([L784–L794](../../../../src/hyprpilot/storage/config.rs.html#784)) — Automated test verifying: local provider endpoint must be loopback. Exercises: [`ProviderProfile::is_loopback_endpoint`](#fn-src-storage-config-rs-providerprofile-is_loopback_endpoint-70), [`default_providers`](#fn-src-storage-config-rs-default_providers-222)
+<a id="fn-src-storage-config-rs-unloadable_config_is_backed_up_privately_before_defaults_are_used-797"></a>
+- **`unloadable_config_is_backed_up_privately_before_defaults_are_used`** ([L797–L831](../../../../src/hyprpilot/storage/config.rs.html#797)) — Automated test verifying: unloadable config is backed up privately before defaults are used. Exercises: [`backup_unloadable_config`](#fn-src-storage-config-rs-backup_unloadable_config-615)
 
 <a id="file-src-storage-db-rs"></a>
 
@@ -506,7 +518,7 @@ pub fn open_default() -> Result<Self>
 
 - **What it does**: Opens modal/resource for `open default` on `HistoryDb`; calls `data_dir`.
 - **Calls**: [`data_dir`](#fn-src-storage-config-rs-data_dir-344)
-- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-834), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1195), [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-192), [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`TuiClient::execute_vim_command`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-3262), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9738)
+- **Called by**: [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-833), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1225), [`build_main_window_inner`](../gui/index.html#fn-src-ui-window-rs-build_main_window_inner-143), [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-192), [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`TuiClient::execute_vim_command`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-execute_vim_command-3262), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9738)
 
 <a id="fn-src-storage-db-rs-historydb-open-42"></a>
 
@@ -554,7 +566,7 @@ pub fn checkpoint_wal(&self)
 
 - **What it does**: Executes `checkpoint wal` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`trigger_daemon_shutdown`](../daemon/index.html#fn-src-daemon-rs-trigger_daemon_shutdown-810), [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-834)
+- **Called by**: [`trigger_daemon_shutdown`](../daemon/index.html#fn-src-daemon-rs-trigger_daemon_shutdown-809), [`run_daemon`](../daemon/index.html#fn-src-daemon-rs-run_daemon-833)
 
 <a id="fn-src-storage-db-rs-historydb-create_conversation-173"></a>
 
@@ -566,7 +578,7 @@ pub fn create_conversation( &self, title: &str, provider_id: &str, model: &str, 
 
 - **What it does**: Executes `create conversation` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1908), [`[test] empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`](../daemon/index.html#fn-src-daemon-rs-empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop-4150), [`[test] daemon_executes_native_openai_tool_call_end_to_end`](../daemon/index.html#fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-4342), [`[test] daemon_runs_more_than_eight_tool_steps_without_stopping`](../daemon/index.html#fn-src-daemon-rs-daemon_runs_more_than_eight_tool_steps_without_stopping-4533), [`[test] run_failover_test_stream`](../daemon/index.html#fn-src-daemon-rs-run_failover_test_stream-4820), [`[test] refresh_user_profile_builds_profile_emits_notice_and_injects_into_next_prompt`](../daemon/index.html#fn-src-daemon-rs-refresh_user_profile_builds_profile_emits_notice_and_injects_into_next_prompt-5101), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9738), [`HistoryDb::branch_conversation`](#fn-src-storage-db-rs-historydb-branch_conversation-381), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-691), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726), [`[test] paged_history_and_body_search_beyond_limit`](#fn-src-storage-db-rs-paged_history_and_body_search_beyond_limit-760), [`[test] recent_user_messages_and_counts_since_id`](#fn-src-storage-db-rs-recent_user_messages_and_counts_since_id-787), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-226)
+- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1942), [`[test] empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`](../daemon/index.html#fn-src-daemon-rs-empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop-4203), [`[test] daemon_executes_native_openai_tool_call_end_to_end`](../daemon/index.html#fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-4395), [`[test] daemon_runs_more_than_eight_tool_steps_without_stopping`](../daemon/index.html#fn-src-daemon-rs-daemon_runs_more_than_eight_tool_steps_without_stopping-4586), [`[test] run_failover_test_stream`](../daemon/index.html#fn-src-daemon-rs-run_failover_test_stream-4873), [`[test] refresh_user_profile_builds_profile_emits_notice_and_injects_into_next_prompt`](../daemon/index.html#fn-src-daemon-rs-refresh_user_profile_builds_profile_emits_notice_and_injects_into_next_prompt-5154), [`[test] daemon_select_conversation_stays_responsive_during_active_stream_and_prompt`](../daemon/index.html#fn-src-daemon-rs-daemon_select_conversation_stays_responsive_during_active_stream_and_prompt-5221), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9738), [`HistoryDb::branch_conversation`](#fn-src-storage-db-rs-historydb-branch_conversation-381), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-691), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726), [`[test] paged_history_and_body_search_beyond_limit`](#fn-src-storage-db-rs-paged_history_and_body_search_beyond_limit-760), [`[test] recent_user_messages_and_counts_since_id`](#fn-src-storage-db-rs-recent_user_messages_and_counts_since_id-787), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-226)
 
 <a id="fn-src-storage-db-rs-historydb-get_conversation-189"></a>
 
@@ -578,7 +590,7 @@ pub fn get_conversation(&self, id: i64) -> Result<Option<ConversationSummary>>
 
 - **What it does**: Executes `get conversation` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::conversation_view`](../daemon/index.html#fn-src-daemon-rs-daemoncore-conversation_view-619), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1195), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1908), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-2066), [`resolve_conv_title`](../daemon/index.html#fn-src-daemon-rs-resolve_conv_title-3287), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2820), [`HistoryDb::branch_conversation`](#fn-src-storage-db-rs-historydb-branch_conversation-381), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
+- **Called by**: [`DaemonCore::conversation_view`](../daemon/index.html#fn-src-daemon-rs-daemoncore-conversation_view-618), [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1225), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1942), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-2100), [`resolve_conv_title`](../daemon/index.html#fn-src-daemon-rs-resolve_conv_title-3321), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2820), [`HistoryDb::branch_conversation`](#fn-src-storage-db-rs-historydb-branch_conversation-381), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
 
 <a id="fn-src-storage-db-rs-historydb-rename_conversation-198"></a>
 
@@ -590,7 +602,7 @@ pub fn rename_conversation(&self, id: i64, title: &str) -> Result<()>
 
 - **What it does**: Executes `rename conversation` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1195), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
+- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1225), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
 
 <a id="fn-src-storage-db-rs-historydb-set_conversation_pinned-210"></a>
 
@@ -602,7 +614,7 @@ pub fn set_conversation_pinned(&self, id: i64, pinned: bool) -> Result<()>
 
 - **What it does**: Executes `set conversation pinned` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1195), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
+- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1225), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
 
 <a id="fn-src-storage-db-rs-historydb-update_conversation_meta-218"></a>
 
@@ -614,7 +626,7 @@ pub fn update_conversation_meta( &self, id: i64, title: Option<&str>, provider_i
 
 - **What it does**: Executes `update conversation meta` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1908), [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2371)
+- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1942), [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2405)
 
 <a id="fn-src-storage-db-rs-historydb-add_message-240"></a>
 
@@ -626,7 +638,7 @@ pub fn add_message(&self, conversation_id: i64, role: &str, content: &str) -> Re
 
 - **What it does**: Executes `add message` on `HistoryDb`; calls `HistoryDb::add_message_with_meta`.
 - **Calls**: [`HistoryDb::add_message_with_meta`](#fn-src-storage-db-rs-historydb-add_message_with_meta-244)
-- **Called by**: [`[test] empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`](../daemon/index.html#fn-src-daemon-rs-empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop-4150), [`[test] daemon_executes_native_openai_tool_call_end_to_end`](../daemon/index.html#fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-4342), [`[test] daemon_runs_more_than_eight_tool_steps_without_stopping`](../daemon/index.html#fn-src-daemon-rs-daemon_runs_more_than_eight_tool_steps_without_stopping-4533), [`[test] run_failover_test_stream`](../daemon/index.html#fn-src-daemon-rs-run_failover_test_stream-4820), [`[test] refresh_user_profile_builds_profile_emits_notice_and_injects_into_next_prompt`](../daemon/index.html#fn-src-daemon-rs-refresh_user_profile_builds_profile_emits_notice_and_injects_into_next_prompt-5101), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9738), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-691), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726), [`[test] paged_history_and_body_search_beyond_limit`](#fn-src-storage-db-rs-paged_history_and_body_search_beyond_limit-760), [`[test] recent_user_messages_and_counts_since_id`](#fn-src-storage-db-rs-recent_user_messages_and_counts_since_id-787), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-226)
+- **Called by**: [`[test] empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop`](../daemon/index.html#fn-src-daemon-rs-empty_turn_and_malformed_tool_call_surface_error_instead_of_silent_drop-4203), [`[test] daemon_executes_native_openai_tool_call_end_to_end`](../daemon/index.html#fn-src-daemon-rs-daemon_executes_native_openai_tool_call_end_to_end-4395), [`[test] daemon_runs_more_than_eight_tool_steps_without_stopping`](../daemon/index.html#fn-src-daemon-rs-daemon_runs_more_than_eight_tool_steps_without_stopping-4586), [`[test] run_failover_test_stream`](../daemon/index.html#fn-src-daemon-rs-run_failover_test_stream-4873), [`[test] refresh_user_profile_builds_profile_emits_notice_and_injects_into_next_prompt`](../daemon/index.html#fn-src-daemon-rs-refresh_user_profile_builds_profile_emits_notice_and_injects_into_next_prompt-5154), [`[test] daemon_select_conversation_stays_responsive_during_active_stream_and_prompt`](../daemon/index.html#fn-src-daemon-rs-daemon_select_conversation_stays_responsive_during_active_stream_and_prompt-5221), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9738), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-691), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726), [`[test] paged_history_and_body_search_beyond_limit`](#fn-src-storage-db-rs-paged_history_and_body_search_beyond_limit-760), [`[test] recent_user_messages_and_counts_since_id`](#fn-src-storage-db-rs-recent_user_messages_and_counts_since_id-787), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-226)
 
 <a id="fn-src-storage-db-rs-historydb-add_message_with_meta-244"></a>
 
@@ -638,7 +650,7 @@ pub fn add_message_with_meta( &self, conversation_id: i64, role: &str, content: 
 
 - **What it does**: Executes `add message with meta` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1908), [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2371), [`HistoryDb::add_message`](#fn-src-storage-db-rs-historydb-add_message-240), [`HistoryDb::upsert_regenerated_assistant`](#fn-src-storage-db-rs-historydb-upsert_regenerated_assistant-266), [`HistoryDb::branch_conversation`](#fn-src-storage-db-rs-historydb-branch_conversation-381), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
+- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1942), [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2405), [`HistoryDb::add_message`](#fn-src-storage-db-rs-historydb-add_message-240), [`HistoryDb::upsert_regenerated_assistant`](#fn-src-storage-db-rs-historydb-upsert_regenerated_assistant-266), [`HistoryDb::branch_conversation`](#fn-src-storage-db-rs-historydb-branch_conversation-381), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
 
 <a id="fn-src-storage-db-rs-historydb-upsert_regenerated_assistant-266"></a>
 
@@ -650,7 +662,7 @@ pub fn upsert_regenerated_assistant( &self, conversation_id: i64, content: &str,
 
 - **What it does**: Executes `upsert regenerated assistant` on `HistoryDb`; calls `HistoryDb::delete_last_message_if_role`, `HistoryDb::add_message_with_meta`.
 - **Calls**: [`HistoryDb::delete_last_message_if_role`](#fn-src-storage-db-rs-historydb-delete_last_message_if_role-590), [`HistoryDb::add_message_with_meta`](#fn-src-storage-db-rs-historydb-add_message_with_meta-244)
-- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2371)
+- **Called by**: [`spawn_stream_task`](../daemon/index.html#fn-src-daemon-rs-spawn_stream_task-2405)
 
 <a id="fn-src-storage-db-rs-historydb-list_conversations-277"></a>
 
@@ -662,7 +674,7 @@ pub fn list_conversations(&self, query: &str) -> Result<Vec<ConversationSummary>
 
 - **What it does**: Executes `list conversations` on `HistoryDb`; calls `HistoryDb::list_conversations_paged`.
 - **Calls**: [`HistoryDb::list_conversations_paged`](#fn-src-storage-db-rs-historydb-list_conversations_paged-284)
-- **Called by**: [`DaemonCore::global_state`](../daemon/index.html#fn-src-daemon-rs-daemoncore-global_state-527), [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-192), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-691), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
+- **Called by**: [`DaemonCore::global_state`](../daemon/index.html#fn-src-daemon-rs-daemoncore-global_state-526), [`NativeChatPane::new_with_sync`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-new_with_sync-192), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-691), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
 
 <a id="fn-src-storage-db-rs-historydb-list_conversations_paged-284"></a>
 
@@ -674,7 +686,7 @@ pub fn list_conversations_paged( &self, query: &str, limit: usize, offset: usize
 
 - **What it does**: Queries conversations (including message bodies when `query` is non-empty) with pagination. Returns `(page, has_more)`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1195), [`NativeChatPane::refresh_history`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2414), [`HistoryDb::list_conversations`](#fn-src-storage-db-rs-historydb-list_conversations-277), [`[test] paged_history_and_body_search_beyond_limit`](#fn-src-storage-db-rs-paged_history_and_body_search_beyond_limit-760)
+- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1225), [`NativeChatPane::refresh_history`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2414), [`HistoryDb::list_conversations`](#fn-src-storage-db-rs-historydb-list_conversations-277), [`[test] paged_history_and_body_search_beyond_limit`](#fn-src-storage-db-rs-paged_history_and_body_search_beyond_limit-760)
 
 <a id="fn-src-storage-db-rs-historydb-get_messages-328"></a>
 
@@ -686,7 +698,7 @@ pub fn get_messages(&self, conversation_id: i64) -> Result<Vec<ChatMessage>>
 
 - **What it does**: Executes `get messages` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`DaemonCore::conversation_view`](../daemon/index.html#fn-src-daemon-rs-daemoncore-conversation_view-619), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1908), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-2066), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2820), [`HistoryDb::branch_conversation`](#fn-src-storage-db-rs-historydb-branch_conversation-381), [`HistoryDb::export_conversations_for_sync`](#fn-src-storage-db-rs-historydb-export_conversations_for_sync-427), [`HistoryDb::import_synced_conversation`](#fn-src-storage-db-rs-historydb-import_synced_conversation-490), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-691), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-226)
+- **Called by**: [`DaemonCore::conversation_view`](../daemon/index.html#fn-src-daemon-rs-daemoncore-conversation_view-618), [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1942), [`regenerate_in_daemon`](../daemon/index.html#fn-src-daemon-rs-regenerate_in_daemon-2100), [`NativeChatPane::conversation_view_from_local_db`](../gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-conversation_view_from_local_db-2820), [`HistoryDb::branch_conversation`](#fn-src-storage-db-rs-historydb-branch_conversation-381), [`HistoryDb::export_conversations_for_sync`](#fn-src-storage-db-rs-historydb-export_conversations_for_sync-427), [`HistoryDb::import_synced_conversation`](#fn-src-storage-db-rs-historydb-import_synced_conversation-490), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-691), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726), [`[test] chat_history_regenerate_and_markdown_pipeline`](#fn-tests-behavior_integration-rs-chat_history_regenerate_and_markdown_pipeline-226)
 
 <a id="fn-src-storage-db-rs-historydb-recent_user_messages-354"></a>
 
@@ -698,7 +710,7 @@ pub fn recent_user_messages(&self, limit: usize) -> Result<Vec<(i64, String)>>
 
 - **What it does**: Returns up to `limit` most recent user messages in chronological `(id, content)` order.
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_user_profile_refresh`](../daemon/index.html#fn-src-daemon-rs-spawn_user_profile_refresh-1783), [`[test] recent_user_messages_and_counts_since_id`](#fn-src-storage-db-rs-recent_user_messages_and_counts_since_id-787)
+- **Called by**: [`spawn_user_profile_refresh`](../daemon/index.html#fn-src-daemon-rs-spawn_user_profile_refresh-1817), [`[test] recent_user_messages_and_counts_since_id`](#fn-src-storage-db-rs-recent_user_messages_and_counts_since_id-787)
 
 <a id="fn-src-storage-db-rs-historydb-count_user_messages_since-369"></a>
 
@@ -710,7 +722,7 @@ pub fn count_user_messages_since(&self, after_id: i64) -> Result<usize>
 
 - **What it does**: Counts user messages stored with `id > after_id`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`spawn_user_profile_refresh`](../daemon/index.html#fn-src-daemon-rs-spawn_user_profile_refresh-1783), [`[test] recent_user_messages_and_counts_since_id`](#fn-src-storage-db-rs-recent_user_messages_and_counts_since_id-787)
+- **Called by**: [`spawn_user_profile_refresh`](../daemon/index.html#fn-src-daemon-rs-spawn_user_profile_refresh-1817), [`[test] recent_user_messages_and_counts_since_id`](#fn-src-storage-db-rs-recent_user_messages_and_counts_since_id-787)
 
 <a id="fn-src-storage-db-rs-historydb-branch_conversation-381"></a>
 
@@ -722,7 +734,7 @@ pub fn branch_conversation(&self, source: i64, keep: usize, title: &str) -> Resu
 
 - **What it does**: Copies the first `keep` messages of `source` into a new conversation titled `title` (one transaction) and returns its id. The original chat is left untouched, so editing an earlier prompt never destroys the replies that followed it.
 - **Calls**: [`HistoryDb::get_conversation`](#fn-src-storage-db-rs-historydb-get_conversation-189), [`HistoryDb::get_messages`](#fn-src-storage-db-rs-historydb-get_messages-328), [`HistoryDb::create_conversation`](#fn-src-storage-db-rs-historydb-create_conversation-173), [`HistoryDb::add_message_with_meta`](#fn-src-storage-db-rs-historydb-add_message_with_meta-244)
-- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1195), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
+- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1225), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
 
 <a id="fn-src-storage-db-rs-historydb-delete_conversation-405"></a>
 
@@ -734,7 +746,7 @@ pub fn delete_conversation(&self, id: i64) -> Result<()>
 
 - **What it does**: Deletes persisted record for `delete conversation` on `HistoryDb`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1195), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-691)
+- **Called by**: [`handle_daemon_cmd`](../daemon/index.html#fn-src-daemon-rs-handle_daemon_cmd-1225), [`[test] crud_and_search_work`](#fn-src-storage-db-rs-crud_and_search_work-691)
 
 <a id="fn-src-storage-db-rs-historydb-export_conversations_for_sync-427"></a>
 
@@ -818,7 +830,7 @@ pub fn derive_title_from_prompt(prompt: &str) -> String
 
 - **What it does**: Executes `derive title from prompt`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1908), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9738), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
+- **Called by**: [`start_prompt_in_daemon`](../daemon/index.html#fn-src-daemon-rs-start_prompt_in_daemon-1942), [`run_oneshot`](../tui/index.html#fn-src-bin-hyprpilot-tui-rs-run_oneshot-9738), [`[test] branching_copies_a_prefix_and_keeps_the_original`](#fn-src-storage-db-rs-branching_copies_a_prefix_and_keeps_the_original-726)
 
 ### Unit / Integration Tests
 
@@ -1055,7 +1067,7 @@ pub fn send_ipc_command(cmd: &str) -> bool
 ```
 
 - **What it does**: Serializes and transmits `send ipc command`; calls `socket_path`.
-- **Calls**: [`socket_path`](#fn-src-storage-config-rs-socket_path-354)
+- **Calls**: [`socket_path`](#fn-src-storage-config-rs-socket_path-377)
 - **Called by**: [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-21), [`hide_window`](#fn-src-hyprland-mod-rs-hide_window-284), [`toggle_or_launch`](#fn-src-hyprland-mod-rs-toggle_or_launch-354)
 
 <a id="fn-src-hyprland-mod-rs-snapshot_and_save_geometry-267"></a>
@@ -1307,7 +1319,7 @@ pub fn render_hyprland_lua(toggle_hotkey: &str, tui_hotkey: &str, toggle_cmd: &s
 ```
 
 - **What it does**: Renders `render hyprland lua`; calls `format_hyprland_hotkey`, `lua_escape`, `shell_quote`.
-- **Calls**: [`format_hyprland_hotkey`](#fn-src-storage-config-rs-format_hyprland_hotkey-673), [`lua_escape`](#fn-src-hyprland-mod-rs-lua_escape-617), [`shell_quote`](#fn-src-hyprland-mod-rs-shell_quote-588)
+- **Calls**: [`format_hyprland_hotkey`](#fn-src-storage-config-rs-format_hyprland_hotkey-696), [`lua_escape`](#fn-src-hyprland-mod-rs-lua_escape-617), [`shell_quote`](#fn-src-hyprland-mod-rs-shell_quote-588)
 - **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-690), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-804), [`[test] rendered_configs_use_custom_hotkey`](#fn-src-hyprland-mod-rs-rendered_configs_use_custom_hotkey-818), [`[test] swapped_hotkeys_render_distinct_gui_and_tui_binds`](#fn-tests-behavior_integration-rs-swapped_hotkeys_render_distinct_gui_and_tui_binds-307)
 
 <a id="fn-src-hyprland-mod-rs-render_hyprland_conf-659"></a>
@@ -1319,7 +1331,7 @@ pub fn render_hyprland_conf(toggle_hotkey: &str, tui_hotkey: &str, toggle_cmd: &
 ```
 
 - **What it does**: Renders `render hyprland conf`; calls `format_hyprland_hotkey`, `shell_quote`.
-- **Calls**: [`format_hyprland_hotkey`](#fn-src-storage-config-rs-format_hyprland_hotkey-673), [`shell_quote`](#fn-src-hyprland-mod-rs-shell_quote-588)
+- **Calls**: [`format_hyprland_hotkey`](#fn-src-storage-config-rs-format_hyprland_hotkey-696), [`shell_quote`](#fn-src-hyprland-mod-rs-shell_quote-588)
 - **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-690), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-804), [`[test] rendered_configs_use_custom_hotkey`](#fn-src-hyprland-mod-rs-rendered_configs_use_custom_hotkey-818), [`[test] swapped_hotkeys_render_distinct_gui_and_tui_binds`](#fn-tests-behavior_integration-rs-swapped_hotkeys_render_distinct_gui_and_tui_binds-307)
 
 <a id="fn-src-hyprland-mod-rs-resolve_toggle_command-676"></a>

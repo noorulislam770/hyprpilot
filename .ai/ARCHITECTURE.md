@@ -18,6 +18,7 @@
 - **Config single source of truth on disk**: the daemon re-reads `config.toml` / `tui.toml` before every config-changing command and every prompt; GUI Settings reloads from disk when it opens. Never save an in-memory config copy that may be stale.
 - **Lockstep Handshake**: Daemon sends **only** `DaemonEvent::Hello` on accept and waits for `DaemonCmd::Handshake { build_id, client_kind }` before streaming `GlobalSnapshot` and `ConversationSync`. Client probes read `Hello` with `read_line_unbuffered` so `BufReader` never swallows initial snapshot frames before cloning the stream.
 - **Graceful Shutdown**: `QuitDaemon` and `SIGTERM`/`SIGINT` (`tokio::signal`) set `shutdown_flag`, close active streams, broadcast `DaemonEvent::Shutdown`, checkpoint SQLite WAL (`checkpoint_wal`), unlink `hyprpilotd.sock`, and self-connect to unblock `listener.incoming()`.
+- **Process Isolation & Rotating Logs**: `hyprpilotd` ignores `SIGTTIN`/`SIGTTOU`/`SIGPIPE` and calls `setsid()` at startup; agent shell/SSH subprocesses run in isolated `setsid()` sessions/process groups with 250ms post-exit pipe draining so orphaned grandchildren or `ProxyJump` hops can never hang or suspend the daemon. Structured owner-only (`0o600`) logs write to `daemon_log_dir()` (`~/.local/state/hyprpilot/logs/` on Linux, `~/Library/Logs/HyprPilot/` on macOS, `%LOCALAPPDATA%\HyprPilot\Logs\` on Windows), rotate daily or above 5 MiB, compress with pure-Rust GZIP (`.gz`), and prune archives older than 30 days.
 
 ## 3. Storage & Configuration (`src/storage/`)
 

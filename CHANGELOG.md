@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.34.1] - 2026-12-22
+
+Multi-hop SSH password handling, daemon isolation and shutdown-panic fixes, and rotating GZIP daemon logs.
+
+### Fixed
+- **Multi-hop SSH (`ProxyJump`) per-hop password handling & pipe reaping (`src/agent.rs`, `src/daemon.rs`)**: Replaced `-o BatchMode=yes` with an isolated `0o700`/`0o600` per-hop `SSH_ASKPASS` helper (`SSH_ASKPASS_REQUIRE=force`, `ServerAliveInterval=10`, `ServerAliveCountMax=2`, `NumberOfPasswordPrompts=1`) that parses exact hop labels (`parse_ssh_prompt_target`), detects unknown jump-hop host-key prompts cleanly without hanging, and prompts per hop in memory (never persisted, up to 3 attempts per hop). Added `ProcessGroupKillGuard` and 250ms post-exit pipe draining in `command_output_capped()` so orphaned `ProxyJump` or backgrounded child processes holding stdout/stderr open are terminated instead of hanging.
+- **Daemon robustness & shutdown panic fix (`src/platform/process.rs`, `src/daemon.rs`)**: Added `isolate_daemon_process()` (ignores `SIGTTIN`/`SIGTTOU`/`SIGPIPE` and calls `setsid()`) and `setsid()` in `detach_command()`/`isolate_child_command()` so background TTY signals can never suspend or terminate `hyprpilotd`. Fixed the shutdown Tokio reactor panic (`runtime.block_on(async { tokio::time::timeout(...).await })`), replaced bare `.lock().unwrap()` calls in `handle_daemon_cmd` with poison-safe `.unwrap_or_else(|e| e.into_inner())`, and added a 5s write timeout to per-client socket writers.
+
+### Added
+- **Structured OS-default daemon logging with GZIP compression & 30-day rotation (`src/logging.rs`, `src/storage/config.rs`, `src/cli_help.rs`)**: Writes owner-only (`0o600`) structured logs to `daemon_log_dir()` (`~/.local/state/hyprpilot/logs/` on Linux, `~/Library/Logs/HyprPilot/` on macOS, `%LOCALAPPDATA%\HyprPilot\Logs\` on Windows), rotates daily or above 5 MiB, compresses rotated logs using a zero-dependency pure-Rust RFC 1952 GZIP encoder (`.gz`), and prunes archives older than 30 days on startup, rollover, and every 6 hours.
+
 ## [0.34.0] - 2026-12-21
 
 Automatic token-limit failover across providers and quiet, local-only background prompt personalization.

@@ -23,6 +23,7 @@ pub mod context;
 pub mod daemon;
 pub mod export;
 pub mod hyprland;
+pub mod logging;
 #[cfg(all(doc, not(doctest)))]
 pub mod manual;
 pub mod markdown;
