@@ -160,6 +160,22 @@ fn build_update_info_from_release(
     os: &str,
     arch: &str,
 ) -> Result<UpdateInfo> {
+    build_update_info_from_release_with_edition(
+        release,
+        current_version,
+        os,
+        arch,
+        cfg!(not(feature = "gui")),
+    )
+}
+
+fn build_update_info_from_release_with_edition(
+    release: &GitHubRelease,
+    current_version: &str,
+    os: &str,
+    arch: &str,
+    tui_only: bool,
+) -> Result<UpdateInfo> {
     let tag_name = release.tag_name.trim().to_string();
     let latest_version = tag_name.trim_start_matches(['v', 'V']).to_string();
     if latest_version.is_empty() {
@@ -170,11 +186,23 @@ fn build_update_info_from_release(
     let versioned_pkg = format!("hyprpilot-{tag_name}-{os}-{arch}.{ext}");
     let generic_pkg = format!("hyprpilot-{os}-{arch}.{ext}");
 
-    let pkg_asset = release
-        .assets
-        .iter()
-        .find(|a| a.name == versioned_pkg)
-        .or_else(|| release.assets.iter().find(|a| a.name == generic_pkg));
+    let pkg_asset = if os == "linux" && tui_only {
+        let versioned_tui = format!("hyprpilot-{tag_name}-{os}-{arch}-tui.{ext}");
+        let generic_tui = format!("hyprpilot-{os}-{arch}-tui.{ext}");
+        release
+            .assets
+            .iter()
+            .find(|a| a.name == versioned_tui)
+            .or_else(|| release.assets.iter().find(|a| a.name == generic_tui))
+            .or_else(|| release.assets.iter().find(|a| a.name == versioned_pkg))
+            .or_else(|| release.assets.iter().find(|a| a.name == generic_pkg))
+    } else {
+        release
+            .assets
+            .iter()
+            .find(|a| a.name == versioned_pkg)
+            .or_else(|| release.assets.iter().find(|a| a.name == generic_pkg))
+    };
 
     let checksum_asset = release
         .assets
@@ -1058,6 +1086,60 @@ mod tests {
             Some("https://example.com/SHA256SUMS.txt")
         );
         assert!(info.release_notes.contains("Built-in updater"));
+    }
+
+    #[test]
+    fn tui_only_linux_updater_prefers_tui_tarball_with_fallback() {
+        let with_tui: GitHubRelease = serde_json::from_str(
+            r#"{
+                "tag_name": "v0.35.0",
+                "html_url": "https://example.com/v0.35.0",
+                "body": "Notes",
+                "assets": [
+                    {"name": "hyprpilot-v0.35.0-linux-x86_64.tar.gz", "browser_download_url": "https://example.com/full.tar.gz"},
+                    {"name": "hyprpilot-v0.35.0-linux-x86_64-tui.tar.gz", "browser_download_url": "https://example.com/tui.tar.gz"}
+                ]
+            }"#,
+        )
+        .unwrap();
+        let tui_info =
+            build_update_info_from_release_with_edition(&with_tui, "0.34.1", "linux", "x86_64", true)
+                .unwrap();
+        assert_eq!(
+            tui_info.tarball_name.as_deref(),
+            Some("hyprpilot-v0.35.0-linux-x86_64-tui.tar.gz")
+        );
+        let gui_info =
+            build_update_info_from_release_with_edition(&with_tui, "0.34.1", "linux", "x86_64", false)
+                .unwrap();
+        assert_eq!(
+            gui_info.tarball_name.as_deref(),
+            Some("hyprpilot-v0.35.0-linux-x86_64.tar.gz")
+        );
+
+        let fallback_only: GitHubRelease = serde_json::from_str(
+            r#"{
+                "tag_name": "v0.35.0",
+                "html_url": "https://example.com/v0.35.0",
+                "body": "Notes",
+                "assets": [
+                    {"name": "hyprpilot-v0.35.0-linux-x86_64.tar.gz", "browser_download_url": "https://example.com/full.tar.gz"}
+                ]
+            }"#,
+        )
+        .unwrap();
+        let fb_info = build_update_info_from_release_with_edition(
+            &fallback_only,
+            "0.34.1",
+            "linux",
+            "x86_64",
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            fb_info.tarball_name.as_deref(),
+            Some("hyprpilot-v0.35.0-linux-x86_64.tar.gz")
+        );
     }
 
     #[test]

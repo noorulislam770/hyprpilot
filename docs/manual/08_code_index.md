@@ -2,10 +2,10 @@
 
 This index is automatically generated from the live Rust source tree (`scripts/gen_code_index.py`) every time `./scripts/docs.sh` builds or checks documentation.
 
-- **Total Files Indexed**: 26 (`35689` lines of Rust)
+- **Total Files Indexed**: 26 (`35749` lines of Rust)
 - **Data Types / Enums / Constants**: 134
-- **Production Functions & Methods**: 528
-- **Automated Tests**: 106
+- **Production Functions & Methods**: 531
+- **Automated Tests**: 107
 
 ## Subsystem Code Reference Chapters
 
@@ -59,7 +59,7 @@ This index is automatically generated from the live Rust source tree (`scripts/g
 | [`src/storage/mod.rs`](../code_ref/storage_and_hyprland/index.html#file-src-storage-mod-rs) ([src](../../../src/hyprpilot/storage/mod.rs.html)) | 4 | 0 | 0 | 0 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
 | [`src/storage/config.rs`](../code_ref/storage_and_hyprland/index.html#file-src-storage-config-rs) ([src](../../../src/hyprpilot/storage/config.rs.html)) | 832 | 15 | 34 | 5 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
 | [`src/storage/db.rs`](../code_ref/storage_and_hyprland/index.html#file-src-storage-db-rs) ([src](../../../src/hyprpilot/storage/db.rs.html)) | 805 | 5 | 27 | 4 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
-| [`src/hyprland/mod.rs`](../code_ref/storage_and_hyprland/index.html#file-src-hyprland-mod-rs) ([src](../../../src/hyprpilot/hyprland/mod.rs.html)) | 875 | 6 | 43 | 5 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
+| [`src/hyprland/mod.rs`](../code_ref/storage_and_hyprland/index.html#file-src-hyprland-mod-rs) ([src](../../../src/hyprpilot/hyprland/mod.rs.html)) | 935 | 6 | 46 | 6 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
 | [`src/bin/hyprpilot-toggle.rs`](../code_ref/storage_and_hyprland/index.html#file-src-bin-hyprpilot-toggle-rs) ([src](../../../src/hyprpilot_toggle/hyprpilot-toggle.rs.html)) | 29 | 0 | 1 | 0 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
 | [`tests/behavior_integration.rs`](../code_ref/storage_and_hyprland/index.html#file-tests-behavior_integration-rs) ([src](../../../src/hyprpilot_tests/behavior_integration.rs.html)) | 507 | 0 | 2 | 6 | [`storage_and_hyprland`](crate::manual::code_ref::storage_and_hyprland) |
 
@@ -85,11 +85,11 @@ This index is automatically generated from the live Rust source tree (`scripts/g
 | [`NativeChatPane::refresh_history`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-refresh_history-2414) | `src/ui/native_chat.rs:2414` | 8 | 7 |
 | [`NativeChatPane::handle_daemon_event`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-handle_daemon_event-3172) | `src/ui/native_chat.rs:3172` | 14 | 1 |
 | [`TuiClient::handle_normal_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_normal_key-2777) | `src/bin/hyprpilot-tui.rs:2777` | 13 | 1 |
+| [`toggle_tui_or_launch`](../code_ref/storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385) | `src/hyprland/mod.rs:385` | 12 | 2 |
 | [`HistoryDb::create_conversation`](../code_ref/storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-create_conversation-173) | `src/storage/db.rs:173` | 0 | 14 |
 | [`NativeChatPane::wire_signals`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-wire_signals-1465) | `src/ui/native_chat.rs:1465` | 12 | 2 |
 | [`run_gui_self_test`](../code_ref/gui/index.html#fn-src-ui-window-rs-run_gui_self_test-2366) | `src/ui/window.rs:2366` | 13 | 1 |
 | [`TuiClient::handle_insert_key`](../code_ref/tui/index.html#fn-src-bin-hyprpilot-tui-rs-tuiclient-handle_insert_key-2677) | `src/bin/hyprpilot-tui.rs:2677` | 11 | 2 |
-| [`toggle_tui_or_launch`](../code_ref/storage_and_hyprland/index.html#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377) | `src/hyprland/mod.rs:377` | 12 | 1 |
 | [`AppConfig::save`](../code_ref/storage_and_hyprland/index.html#fn-src-storage-config-rs-appconfig-save-585) | `src/storage/config.rs:585` | 3 | 10 |
 | [`HistoryDb::add_message`](../code_ref/storage_and_hyprland/index.html#fn-src-storage-db-rs-historydb-add_message-240) | `src/storage/db.rs:240` | 1 | 12 |
 | [`NativeChatPane::apply_conversation_view`](../code_ref/gui/index.html#fn-src-ui-native_chat-rs-nativechatpane-apply_conversation_view-3089) | `src/ui/native_chat.rs:3089` | 11 | 2 |

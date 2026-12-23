@@ -10,7 +10,7 @@ Complete inventory of structs, enums, constants, traits, `impl` methods, free fu
 | [`src/storage/mod.rs`](#file-src-storage-mod-rs) ([src](../../../../src/hyprpilot/storage/mod.rs.html)) | 4 | 0 | 0 | 0 |
 | [`src/storage/config.rs`](#file-src-storage-config-rs) ([src](../../../../src/hyprpilot/storage/config.rs.html)) | 832 | 15 | 34 | 5 |
 | [`src/storage/db.rs`](#file-src-storage-db-rs) ([src](../../../../src/hyprpilot/storage/db.rs.html)) | 805 | 5 | 27 | 4 |
-| [`src/hyprland/mod.rs`](#file-src-hyprland-mod-rs) ([src](../../../../src/hyprpilot/hyprland/mod.rs.html)) | 875 | 6 | 43 | 5 |
+| [`src/hyprland/mod.rs`](#file-src-hyprland-mod-rs) ([src](../../../../src/hyprpilot/hyprland/mod.rs.html)) | 935 | 6 | 46 | 6 |
 | [`src/bin/hyprpilot-toggle.rs`](#file-src-bin-hyprpilot-toggle-rs) ([src](../../../../src/hyprpilot_toggle/hyprpilot-toggle.rs.html)) | 29 | 0 | 1 | 0 |
 | [`tests/behavior_integration.rs`](#file-tests-behavior_integration-rs) ([src](../../../../src/hyprpilot_tests/behavior_integration.rs.html)) | 507 | 0 | 2 | 6 |
 
@@ -174,7 +174,7 @@ pub fn config_dir() -> PathBuf
 
 - **What it does**: Executes `config dir`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`config_path`](#fn-src-storage-config-rs-config_path-395), [`tui_config_path`](#fn-src-storage-config-rs-tui_config_path-399), [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-585), [`default_kitty_font_size`](#fn-src-hyprland-mod-rs-default_kitty_font_size-474), [`hypr_config_dir`](#fn-src-hyprland-mod-rs-hypr_config_dir-580)
+- **Called by**: [`config_path`](#fn-src-storage-config-rs-config_path-395), [`tui_config_path`](#fn-src-storage-config-rs-tui_config_path-399), [`AppConfig::save`](#fn-src-storage-config-rs-appconfig-save-585), [`default_kitty_font_size`](#fn-src-hyprland-mod-rs-default_kitty_font_size-482), [`hypr_config_dir`](#fn-src-hyprland-mod-rs-hypr_config_dir-624)
 
 <a id="fn-src-storage-config-rs-data_dir-344"></a>
 
@@ -474,7 +474,7 @@ pub fn format_hyprland_hotkey(raw: &str) -> (String, String)
 
 - **What it does**: Normalizes a user hotkey like "Alt + Space" or "SUPER+SHIFT+A" into (ML4W Lua format, standard Hyprland conf format).
 - **Calls**: *none (leaf)*
-- **Called by**: [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`build_hotkey_selector_row`](../gui/index.html#fn-src-ui-settings-rs-build_hotkey_selector_row-2227), [`[test] hotkey_formatting_handles_common_variants`](#fn-src-storage-config-rs-hotkey_formatting_handles_common_variants-752), [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-631), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-659)
+- **Called by**: [`build_general_page`](../gui/index.html#fn-src-ui-settings-rs-build_general_page-177), [`build_hotkey_selector_row`](../gui/index.html#fn-src-ui-settings-rs-build_hotkey_selector_row-2227), [`[test] hotkey_formatting_handles_common_variants`](#fn-src-storage-config-rs-hotkey_formatting_handles_common_variants-752), [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-675), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-703)
 
 ### Unit / Integration Tests
 
@@ -845,7 +845,7 @@ pub fn derive_title_from_prompt(prompt: &str) -> String
 
 <a id="file-src-hyprland-mod-rs"></a>
 
-## File: `src/hyprland/mod.rs` (875 lines) — [View Full Source](../../../../src/hyprpilot/hyprland/mod.rs.html)
+## File: `src/hyprland/mod.rs` (935 lines) — [View Full Source](../../../../src/hyprpilot/hyprland/mod.rs.html)
 
 > Hyprland compositor integration, multi-monitor geometry clamping, and Kitty font-zoom preservation.
 
@@ -861,7 +861,7 @@ pub fn derive_title_from_prompt(prompt: &str) -> String
   - *Fields*: `x: i32`, `y: i32`, `width: i32`, `height: i32`, `focused: bool`
 - **`struct HyprClientSnapshot`** (`pub`, [L279–L282](../../../../src/hyprpilot/hyprland/mod.rs.html#279))
   - *Fields*: `address: String`, `fullscreen: bool`
-- **`const APP_ICON_SVG`** (`private`, [L726–L726](../../../../src/hyprpilot/hyprland/mod.rs.html#726))
+- **`const APP_ICON_SVG`** (`private`, [L770–L770](../../../../src/hyprpilot/hyprland/mod.rs.html#770))
   - *Purpose*: Scalable application icon, installed into the user's `hicolor` theme.
 
 ### Functions & Methods (with Call Graph)
@@ -900,7 +900,7 @@ pub fn load_geometry_file(filename: &str) -> Option<SavedGeometry>
 
 - **What it does**: Loads persisted data for `load geometry file`; calls `geometry_path`.
 - **Calls**: [`geometry_path`](#fn-src-hyprland-mod-rs-geometry_path-57)
-- **Called by**: [`load_geometry`](#fn-src-hyprland-mod-rs-load_geometry-61), [`restore_geometry_for`](#fn-src-hyprland-mod-rs-restore_geometry_for-320), [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377), [`launch_tui_terminal_detached`](#fn-src-hyprland-mod-rs-launch_tui_terminal_detached-528)
+- **Called by**: [`load_geometry`](#fn-src-hyprland-mod-rs-load_geometry-61), [`restore_geometry_for`](#fn-src-hyprland-mod-rs-restore_geometry_for-320), [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385), [`launch_tui_terminal_detached`](#fn-src-hyprland-mod-rs-launch_tui_terminal_detached-572)
 
 <a id="fn-src-hyprland-mod-rs-save_geometry-70"></a>
 
@@ -924,7 +924,7 @@ pub fn save_geometry_file(filename: &str, geom: &SavedGeometry) -> Result<()>
 
 - **What it does**: Persists configuration/state for `save geometry file`; calls `geometry_path`.
 - **Calls**: [`geometry_path`](#fn-src-hyprland-mod-rs-geometry_path-57)
-- **Called by**: [`save_geometry`](#fn-src-hyprland-mod-rs-save_geometry-70), [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377)
+- **Called by**: [`save_geometry`](#fn-src-hyprland-mod-rs-save_geometry-70), [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385)
 
 <a id="fn-src-hyprland-mod-rs-run_hyprctl-83"></a>
 
@@ -936,7 +936,7 @@ fn run_hyprctl(args: &[&str]) -> Result<String>
 
 - **What it does**: Executes `run hyprctl`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`dispatch_focus_address`](#fn-src-hyprland-mod-rs-dispatch_focus_address-108), [`dispatch_toggle_fullscreen`](#fn-src-hyprland-mod-rs-dispatch_toggle_fullscreen-118), [`dispatch_close_address`](#fn-src-hyprland-mod-rs-dispatch_close_address-129), [`find_client_by_class`](#fn-src-hyprland-mod-rs-find_client_by_class-139), [`fetch_monitors`](#fn-src-hyprland-mod-rs-fetch_monitors-168), [`apply_geometry_to_address`](#fn-src-hyprland-mod-rs-apply_geometry_to_address-213), [`fetch_active_workspace_id`](#fn-src-hyprland-mod-rs-fetch_active_workspace_id-301), [`dispatch_move_to_workspace`](#fn-src-hyprland-mod-rs-dispatch_move_to_workspace-307), [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-690)
+- **Called by**: [`dispatch_focus_address`](#fn-src-hyprland-mod-rs-dispatch_focus_address-108), [`dispatch_toggle_fullscreen`](#fn-src-hyprland-mod-rs-dispatch_toggle_fullscreen-118), [`dispatch_close_address`](#fn-src-hyprland-mod-rs-dispatch_close_address-129), [`find_client_by_class`](#fn-src-hyprland-mod-rs-find_client_by_class-139), [`fetch_monitors`](#fn-src-hyprland-mod-rs-fetch_monitors-168), [`apply_geometry_to_address`](#fn-src-hyprland-mod-rs-apply_geometry_to_address-213), [`fetch_active_workspace_id`](#fn-src-hyprland-mod-rs-fetch_active_workspace_id-301), [`dispatch_move_to_workspace`](#fn-src-hyprland-mod-rs-dispatch_move_to_workspace-307), [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-734)
 
 <a id="fn-src-hyprland-mod-rs-is_lua_config-104"></a>
 
@@ -947,7 +947,7 @@ fn is_lua_config() -> bool
 ```
 
 - **What it does**: Executes `is lua config`; calls `hypr_config_dir`.
-- **Calls**: [`hypr_config_dir`](#fn-src-hyprland-mod-rs-hypr_config_dir-580)
+- **Calls**: [`hypr_config_dir`](#fn-src-hyprland-mod-rs-hypr_config_dir-624)
 - **Called by**: [`dispatch_focus_address`](#fn-src-hyprland-mod-rs-dispatch_focus_address-108), [`dispatch_toggle_fullscreen`](#fn-src-hyprland-mod-rs-dispatch_toggle_fullscreen-118), [`dispatch_close_address`](#fn-src-hyprland-mod-rs-dispatch_close_address-129), [`apply_geometry_to_address`](#fn-src-hyprland-mod-rs-apply_geometry_to_address-213), [`dispatch_move_to_workspace`](#fn-src-hyprland-mod-rs-dispatch_move_to_workspace-307)
 
 <a id="fn-src-hyprland-mod-rs-dispatch_focus_address-108"></a>
@@ -984,7 +984,7 @@ fn dispatch_close_address(address: &str)
 
 - **What it does**: Executes `dispatch close address`; calls `is_lua_config`, `run_hyprctl`.
 - **Calls**: [`is_lua_config`](#fn-src-hyprland-mod-rs-is_lua_config-104), [`run_hyprctl`](#fn-src-hyprland-mod-rs-run_hyprctl-83)
-- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377)
+- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385)
 
 <a id="fn-src-hyprland-mod-rs-find_client_by_class-139"></a>
 
@@ -996,7 +996,7 @@ fn find_client_by_class(class_id: &str, preferred_title: Option<&str>) -> Result
 
 - **What it does**: Executes `find client by class`; calls `run_hyprctl`.
 - **Calls**: [`run_hyprctl`](#fn-src-hyprland-mod-rs-run_hyprctl-83)
-- **Called by**: [`find_hyprpilot_client`](#fn-src-hyprland-mod-rs-find_hyprpilot_client-154), [`restore_geometry_for`](#fn-src-hyprland-mod-rs-restore_geometry_for-320), [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377)
+- **Called by**: [`find_hyprpilot_client`](#fn-src-hyprland-mod-rs-find_hyprpilot_client-154), [`restore_geometry_for`](#fn-src-hyprland-mod-rs-restore_geometry_for-320), [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385)
 
 <a id="fn-src-hyprland-mod-rs-find_hyprpilot_client-154"></a>
 
@@ -1032,7 +1032,7 @@ pub fn clamp_geometry_to_monitor_bounds( geom: &SavedGeometry, monitors: &[(i32,
 
 - **What it does**: Clamps bounds for `clamp geometry to monitor bounds`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`apply_geometry_to_address`](#fn-src-hyprland-mod-rs-apply_geometry_to_address-213), [`[test] clamps_offscreen_geometry_to_focused_monitor`](#fn-src-hyprland-mod-rs-clamps_offscreen_geometry_to_focused_monitor-858)
+- **Called by**: [`apply_geometry_to_address`](#fn-src-hyprland-mod-rs-apply_geometry_to_address-213), [`[test] clamps_offscreen_geometry_to_focused_monitor`](#fn-src-hyprland-mod-rs-clamps_offscreen_geometry_to_focused_monitor-918)
 
 <a id="fn-src-hyprland-mod-rs-apply_geometry_to_address-213"></a>
 
@@ -1056,7 +1056,7 @@ fn snapshot_client_geometry(client: &HyprClient) -> SavedGeometry
 
 - **What it does**: Executes `snapshot client geometry`; calls `load_geometry`.
 - **Calls**: [`load_geometry`](#fn-src-hyprland-mod-rs-load_geometry-61)
-- **Called by**: [`snapshot_and_save_geometry`](#fn-src-hyprland-mod-rs-snapshot_and_save_geometry-267), [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377)
+- **Called by**: [`snapshot_and_save_geometry`](#fn-src-hyprland-mod-rs-snapshot_and_save_geometry-267), [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385)
 
 <a id="fn-src-hyprland-mod-rs-send_ipc_command-258"></a>
 
@@ -1140,35 +1140,35 @@ fn restore_geometry_for(class_id: &str, preferred_title: Option<&str>, geom_file
 
 - **What it does**: Executes `restore geometry for`; calls `load_geometry_file`, `fetch_active_workspace_id`, `find_client_by_class`, `dispatch_move_to_workspace`.
 - **Calls**: [`load_geometry_file`](#fn-src-hyprland-mod-rs-load_geometry_file-65), [`fetch_active_workspace_id`](#fn-src-hyprland-mod-rs-fetch_active_workspace_id-301), [`find_client_by_class`](#fn-src-hyprland-mod-rs-find_client_by_class-139), [`dispatch_move_to_workspace`](#fn-src-hyprland-mod-rs-dispatch_move_to_workspace-307), [`apply_geometry_to_address`](#fn-src-hyprland-mod-rs-apply_geometry_to_address-213), [`dispatch_focus_address`](#fn-src-hyprland-mod-rs-dispatch_focus_address-108), [`dispatch_toggle_fullscreen`](#fn-src-hyprland-mod-rs-dispatch_toggle_fullscreen-118)
-- **Called by**: [`restore_geometry_when_mapped`](#fn-src-hyprland-mod-rs-restore_geometry_when_mapped-294), [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377)
+- **Called by**: [`restore_geometry_when_mapped`](#fn-src-hyprland-mod-rs-restore_geometry_when_mapped-294), [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385)
 
 <a id="fn-src-hyprland-mod-rs-toggle_or_launch-354"></a>
 
-#### `toggle_or_launch` — `pub` ([L354–L375](../../../../src/hyprpilot/hyprland/mod.rs.html#354))
+#### `toggle_or_launch` — `pub` ([L354–L383](../../../../src/hyprpilot/hyprland/mod.rs.html#354))
 
 ```rust,ignore
 pub fn toggle_or_launch() -> Result<()>
 ```
 
-- **What it does**: Toggles state for `toggle or launch`; calls `send_ipc_command`, `launch_hyprpilot_detached`, `find_hyprpilot_client`, `snapshot_and_save_geometry`.
-- **Calls**: [`send_ipc_command`](#fn-src-hyprland-mod-rs-send_ipc_command-258), [`launch_hyprpilot_detached`](#fn-src-hyprland-mod-rs-launch_hyprpilot_detached-507), [`find_hyprpilot_client`](#fn-src-hyprland-mod-rs-find_hyprpilot_client-154), [`snapshot_and_save_geometry`](#fn-src-hyprland-mod-rs-snapshot_and_save_geometry-267), [`restore_geometry_when_mapped`](#fn-src-hyprland-mod-rs-restore_geometry_when_mapped-294)
+- **What it does**: Toggles state for `toggle or launch`; calls `send_ipc_command`, `gui_binary_available`, `toggle_tui_or_launch`, `launch_hyprpilot_detached`.
+- **Calls**: [`send_ipc_command`](#fn-src-hyprland-mod-rs-send_ipc_command-258), [`gui_binary_available`](#fn-src-hyprland-mod-rs-gui_binary_available-539), [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385), [`launch_hyprpilot_detached`](#fn-src-hyprland-mod-rs-launch_hyprpilot_detached-551), [`find_hyprpilot_client`](#fn-src-hyprland-mod-rs-find_hyprpilot_client-154), [`snapshot_and_save_geometry`](#fn-src-hyprland-mod-rs-snapshot_and_save_geometry-267), [`restore_geometry_when_mapped`](#fn-src-hyprland-mod-rs-restore_geometry_when_mapped-294)
 - **Called by**: [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-21)
 
-<a id="fn-src-hyprland-mod-rs-toggle_tui_or_launch-377"></a>
+<a id="fn-src-hyprland-mod-rs-toggle_tui_or_launch-385"></a>
 
-#### `toggle_tui_or_launch` — `pub` ([L377–L440](../../../../src/hyprpilot/hyprland/mod.rs.html#377))
+#### `toggle_tui_or_launch` — `pub` ([L385–L448](../../../../src/hyprpilot/hyprland/mod.rs.html#385))
 
 ```rust,ignore
 pub fn toggle_tui_or_launch() -> Result<()>
 ```
 
 - **What it does**: Toggles state for `toggle tui or launch`; calls `resolve_sibling_bin`, `find_client_by_class`, `snapshot_client_geometry`, `load_geometry_file`.
-- **Calls**: [`resolve_sibling_bin`](#fn-src-hyprland-mod-rs-resolve_sibling_bin-498), [`find_client_by_class`](#fn-src-hyprland-mod-rs-find_client_by_class-139), [`snapshot_client_geometry`](#fn-src-hyprland-mod-rs-snapshot_client_geometry-238), [`load_geometry_file`](#fn-src-hyprland-mod-rs-load_geometry_file-65), [`read_kitty_lines`](#fn-src-hyprland-mod-rs-read_kitty_lines-448), [`compute_zoomed_font_size`](#fn-src-hyprland-mod-rs-compute_zoomed_font_size-493), [`save_geometry_file`](#fn-src-hyprland-mod-rs-save_geometry_file-74), [`dispatch_close_address`](#fn-src-hyprland-mod-rs-dispatch_close_address-129), [`kitty_socket_path`](#fn-src-hyprland-mod-rs-kitty_socket_path-442), [`launch_tui_terminal_detached`](#fn-src-hyprland-mod-rs-launch_tui_terminal_detached-528), [`restore_geometry_for`](#fn-src-hyprland-mod-rs-restore_geometry_for-320), [`default_kitty_font_size`](#fn-src-hyprland-mod-rs-default_kitty_font_size-474)
-- **Called by**: [`src/bin/hyprpilot-toggle.rs::main`](#fn-src-bin-hyprpilot-toggle-rs-main-3)
+- **Calls**: [`resolve_sibling_bin`](#fn-src-hyprland-mod-rs-resolve_sibling_bin-506), [`find_client_by_class`](#fn-src-hyprland-mod-rs-find_client_by_class-139), [`snapshot_client_geometry`](#fn-src-hyprland-mod-rs-snapshot_client_geometry-238), [`load_geometry_file`](#fn-src-hyprland-mod-rs-load_geometry_file-65), [`read_kitty_lines`](#fn-src-hyprland-mod-rs-read_kitty_lines-456), [`compute_zoomed_font_size`](#fn-src-hyprland-mod-rs-compute_zoomed_font_size-501), [`save_geometry_file`](#fn-src-hyprland-mod-rs-save_geometry_file-74), [`dispatch_close_address`](#fn-src-hyprland-mod-rs-dispatch_close_address-129), [`kitty_socket_path`](#fn-src-hyprland-mod-rs-kitty_socket_path-450), [`launch_tui_terminal_detached`](#fn-src-hyprland-mod-rs-launch_tui_terminal_detached-572), [`restore_geometry_for`](#fn-src-hyprland-mod-rs-restore_geometry_for-320), [`default_kitty_font_size`](#fn-src-hyprland-mod-rs-default_kitty_font_size-482)
+- **Called by**: [`toggle_or_launch`](#fn-src-hyprland-mod-rs-toggle_or_launch-354), [`src/bin/hyprpilot-toggle.rs::main`](#fn-src-bin-hyprpilot-toggle-rs-main-3)
 
-<a id="fn-src-hyprland-mod-rs-kitty_socket_path-442"></a>
+<a id="fn-src-hyprland-mod-rs-kitty_socket_path-450"></a>
 
-#### `kitty_socket_path` — `private` ([L442–L446](../../../../src/hyprpilot/hyprland/mod.rs.html#442))
+#### `kitty_socket_path` — `private` ([L450–L454](../../../../src/hyprpilot/hyprland/mod.rs.html#450))
 
 ```rust,ignore
 fn kitty_socket_path() -> PathBuf
@@ -1176,23 +1176,23 @@ fn kitty_socket_path() -> PathBuf
 
 - **What it does**: Executes `kitty socket path`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377), [`read_kitty_lines`](#fn-src-hyprland-mod-rs-read_kitty_lines-448), [`launch_tui_terminal_detached`](#fn-src-hyprland-mod-rs-launch_tui_terminal_detached-528)
+- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385), [`read_kitty_lines`](#fn-src-hyprland-mod-rs-read_kitty_lines-456), [`launch_tui_terminal_detached`](#fn-src-hyprland-mod-rs-launch_tui_terminal_detached-572)
 
-<a id="fn-src-hyprland-mod-rs-read_kitty_lines-448"></a>
+<a id="fn-src-hyprland-mod-rs-read_kitty_lines-456"></a>
 
-#### `read_kitty_lines` — `private` ([L448–L472](../../../../src/hyprpilot/hyprland/mod.rs.html#448))
+#### `read_kitty_lines` — `private` ([L456–L480](../../../../src/hyprpilot/hyprland/mod.rs.html#456))
 
 ```rust,ignore
 fn read_kitty_lines() -> Option<u32>
 ```
 
 - **What it does**: Executes `read kitty lines`; calls `kitty_socket_path`.
-- **Calls**: [`kitty_socket_path`](#fn-src-hyprland-mod-rs-kitty_socket_path-442)
-- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377)
+- **Calls**: [`kitty_socket_path`](#fn-src-hyprland-mod-rs-kitty_socket_path-450)
+- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385)
 
-<a id="fn-src-hyprland-mod-rs-default_kitty_font_size-474"></a>
+<a id="fn-src-hyprland-mod-rs-default_kitty_font_size-482"></a>
 
-#### `default_kitty_font_size` — `private` ([L474–L491](../../../../src/hyprpilot/hyprland/mod.rs.html#474))
+#### `default_kitty_font_size` — `private` ([L482–L499](../../../../src/hyprpilot/hyprland/mod.rs.html#482))
 
 ```rust,ignore
 fn default_kitty_font_size() -> f64
@@ -1200,11 +1200,11 @@ fn default_kitty_font_size() -> f64
 
 - **What it does**: Executes `default kitty font size`; calls `config_dir`.
 - **Calls**: [`config_dir`](#fn-src-storage-config-rs-config_dir-338)
-- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377)
+- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385)
 
-<a id="fn-src-hyprland-mod-rs-compute_zoomed_font_size-493"></a>
+<a id="fn-src-hyprland-mod-rs-compute_zoomed_font_size-501"></a>
 
-#### `compute_zoomed_font_size` — `pub` ([L493–L496](../../../../src/hyprpilot/hyprland/mod.rs.html#493))
+#### `compute_zoomed_font_size` — `pub` ([L501–L504](../../../../src/hyprpilot/hyprland/mod.rs.html#501))
 
 ```rust,ignore
 pub fn compute_zoomed_font_size(prev_font: f64, prev_cell_h: f64, cur_cell_h: f64) -> f64
@@ -1212,11 +1212,11 @@ pub fn compute_zoomed_font_size(prev_font: f64, prev_cell_h: f64, cur_cell_h: f6
 
 - **What it does**: Executes `compute zoomed font size`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377), [`[test] zoom_font_size_scales_and_rounds_cleanly`](#fn-src-hyprland-mod-rs-zoom_font_size_scales_and_rounds_cleanly-847)
+- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385), [`[test] zoom_font_size_scales_and_rounds_cleanly`](#fn-src-hyprland-mod-rs-zoom_font_size_scales_and_rounds_cleanly-907)
 
-<a id="fn-src-hyprland-mod-rs-resolve_sibling_bin-498"></a>
+<a id="fn-src-hyprland-mod-rs-resolve_sibling_bin-506"></a>
 
-#### `resolve_sibling_bin` — `private` ([L498–L505](../../../../src/hyprpilot/hyprland/mod.rs.html#498))
+#### `resolve_sibling_bin` — `private` ([L506–L513](../../../../src/hyprpilot/hyprland/mod.rs.html#506))
 
 ```rust,ignore
 fn resolve_sibling_bin(name: &str) -> PathBuf
@@ -1224,23 +1224,59 @@ fn resolve_sibling_bin(name: &str) -> PathBuf
 
 - **What it does**: Executes `resolve sibling bin`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377), [`launch_hyprpilot_detached`](#fn-src-hyprland-mod-rs-launch_hyprpilot_detached-507), [`launch_tui_terminal_detached`](#fn-src-hyprland-mod-rs-launch_tui_terminal_detached-528), [`install_desktop_entries`](#fn-src-hyprland-mod-rs-install_desktop_entries-730)
+- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385), [`launch_hyprpilot_detached`](#fn-src-hyprland-mod-rs-launch_hyprpilot_detached-551), [`launch_tui_terminal_detached`](#fn-src-hyprland-mod-rs-launch_tui_terminal_detached-572), [`install_desktop_entries`](#fn-src-hyprland-mod-rs-install_desktop_entries-774)
 
-<a id="fn-src-hyprland-mod-rs-launch_hyprpilot_detached-507"></a>
+<a id="fn-src-hyprland-mod-rs-find_sibling_or_path-516"></a>
 
-#### `launch_hyprpilot_detached` — `private` ([L507–L517](../../../../src/hyprpilot/hyprland/mod.rs.html#507))
+#### `find_sibling_or_path` — `private` ([L516–L526](../../../../src/hyprpilot/hyprland/mod.rs.html#516))
+
+```rust,ignore
+fn find_sibling_or_path(name: &str) -> Option<PathBuf>
+```
+
+- **What it does**: Finds `name` next to the running executable, falling back to a `PATH` search.
+- **Calls**: [`find_in_dirs`](#fn-src-hyprland-mod-rs-find_in_dirs-528)
+- **Called by**: [`gui_binary_available`](#fn-src-hyprland-mod-rs-gui_binary_available-539)
+
+<a id="fn-src-hyprland-mod-rs-find_in_dirs-528"></a>
+
+#### `find_in_dirs` — `private` ([L528–L533](../../../../src/hyprpilot/hyprland/mod.rs.html#528))
+
+```rust,ignore
+fn find_in_dirs(dirs: impl IntoIterator<Item = PathBuf>, bin_name: &str) -> Option<PathBuf>
+```
+
+- **What it does**: Executes `find in dirs`.
+- **Calls**: *none (leaf)*
+- **Called by**: [`find_sibling_or_path`](#fn-src-hyprland-mod-rs-find_sibling_or_path-516), [`[test] find_in_dirs_skips_missing_and_empty_entries`](#fn-src-hyprland-mod-rs-find_in_dirs_skips_missing_and_empty_entries-848)
+
+<a id="fn-src-hyprland-mod-rs-gui_binary_available-539"></a>
+
+#### `gui_binary_available` — `pub` ([L539–L549](../../../../src/hyprpilot/hyprland/mod.rs.html#539))
+
+```rust,ignore
+pub fn gui_binary_available() -> bool
+```
+
+- **What it does**: `true` when the GTK GUI binary (`hyprpilot`) is installed **and loads** on this system. TUI-only builds (`--no-default-features`) ship without it, and a GUI built for a newer distro (e.g. the Ubuntu 24.04 `.deb` on 22.04) exits at load time with missing glibc/libadwaita symbols, so a bare existence check is not enough.
+- **Calls**: [`find_sibling_or_path`](#fn-src-hyprland-mod-rs-find_sibling_or_path-516)
+- **Called by**: [`toggle_or_launch`](#fn-src-hyprland-mod-rs-toggle_or_launch-354)
+
+<a id="fn-src-hyprland-mod-rs-launch_hyprpilot_detached-551"></a>
+
+#### `launch_hyprpilot_detached` — `private` ([L551–L561](../../../../src/hyprpilot/hyprland/mod.rs.html#551))
 
 ```rust,ignore
 fn launch_hyprpilot_detached() -> Result<()>
 ```
 
 - **What it does**: Executes `launch hyprpilot detached`; calls `resolve_sibling_bin`.
-- **Calls**: [`resolve_sibling_bin`](#fn-src-hyprland-mod-rs-resolve_sibling_bin-498)
+- **Calls**: [`resolve_sibling_bin`](#fn-src-hyprland-mod-rs-resolve_sibling_bin-506)
 - **Called by**: [`toggle_or_launch`](#fn-src-hyprland-mod-rs-toggle_or_launch-354)
 
-<a id="fn-src-hyprland-mod-rs-command_exists-519"></a>
+<a id="fn-src-hyprland-mod-rs-command_exists-563"></a>
 
-#### `command_exists` — `private` ([L519–L526](../../../../src/hyprpilot/hyprland/mod.rs.html#519))
+#### `command_exists` — `private` ([L563–L570](../../../../src/hyprpilot/hyprland/mod.rs.html#563))
 
 ```rust,ignore
 fn command_exists(bin: &str) -> bool
@@ -1248,23 +1284,23 @@ fn command_exists(bin: &str) -> bool
 
 - **What it does**: Executes `command exists`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`launch_tui_terminal_detached`](#fn-src-hyprland-mod-rs-launch_tui_terminal_detached-528)
+- **Called by**: [`launch_tui_terminal_detached`](#fn-src-hyprland-mod-rs-launch_tui_terminal_detached-572)
 
-<a id="fn-src-hyprland-mod-rs-launch_tui_terminal_detached-528"></a>
+<a id="fn-src-hyprland-mod-rs-launch_tui_terminal_detached-572"></a>
 
-#### `launch_tui_terminal_detached` — `private` ([L528–L578](../../../../src/hyprpilot/hyprland/mod.rs.html#528))
+#### `launch_tui_terminal_detached` — `private` ([L572–L622](../../../../src/hyprpilot/hyprland/mod.rs.html#572))
 
 ```rust,ignore
 fn launch_tui_terminal_detached() -> Result<()>
 ```
 
 - **What it does**: Executes `launch tui terminal detached`; calls `resolve_sibling_bin`, `command_exists`, `kitty_socket_path`, `load_geometry_file`.
-- **Calls**: [`resolve_sibling_bin`](#fn-src-hyprland-mod-rs-resolve_sibling_bin-498), [`command_exists`](#fn-src-hyprland-mod-rs-command_exists-519), [`kitty_socket_path`](#fn-src-hyprland-mod-rs-kitty_socket_path-442), [`load_geometry_file`](#fn-src-hyprland-mod-rs-load_geometry_file-65)
-- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377)
+- **Calls**: [`resolve_sibling_bin`](#fn-src-hyprland-mod-rs-resolve_sibling_bin-506), [`command_exists`](#fn-src-hyprland-mod-rs-command_exists-563), [`kitty_socket_path`](#fn-src-hyprland-mod-rs-kitty_socket_path-450), [`load_geometry_file`](#fn-src-hyprland-mod-rs-load_geometry_file-65)
+- **Called by**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385)
 
-<a id="fn-src-hyprland-mod-rs-hypr_config_dir-580"></a>
+<a id="fn-src-hyprland-mod-rs-hypr_config_dir-624"></a>
 
-#### `hypr_config_dir` — `pub` ([L580–L584](../../../../src/hyprpilot/hyprland/mod.rs.html#580))
+#### `hypr_config_dir` — `pub` ([L624–L628](../../../../src/hyprpilot/hyprland/mod.rs.html#624))
 
 ```rust,ignore
 pub fn hypr_config_dir() -> PathBuf
@@ -1272,11 +1308,11 @@ pub fn hypr_config_dir() -> PathBuf
 
 - **What it does**: Executes `hypr config dir`; calls `config_dir`.
 - **Calls**: [`config_dir`](#fn-src-storage-config-rs-config_dir-338)
-- **Called by**: [`is_lua_config`](#fn-src-hyprland-mod-rs-is_lua_config-104), [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-690)
+- **Called by**: [`is_lua_config`](#fn-src-hyprland-mod-rs-is_lua_config-104), [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-734)
 
-<a id="fn-src-hyprland-mod-rs-shell_quote-588"></a>
+<a id="fn-src-hyprland-mod-rs-shell_quote-632"></a>
 
-#### `shell_quote` — `pub` ([L588–L597](../../../../src/hyprpilot/hyprland/mod.rs.html#588))
+#### `shell_quote` — `pub` ([L632–L641](../../../../src/hyprpilot/hyprland/mod.rs.html#632))
 
 ```rust,ignore
 pub fn shell_quote(s: &str) -> String
@@ -1284,11 +1320,11 @@ pub fn shell_quote(s: &str) -> String
 
 - **What it does**: Quotes `s` for `sh -c` (Hyprland runs `exec` commands through the shell). Plain paths are left untouched so the generated config stays readable.
 - **Calls**: *none (leaf)*
-- **Called by**: [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-631), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-659), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-804)
+- **Called by**: [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-675), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-703), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-864)
 
-<a id="fn-src-hyprland-mod-rs-desktop_exec_quote-601"></a>
+<a id="fn-src-hyprland-mod-rs-desktop_exec_quote-645"></a>
 
-#### `desktop_exec_quote` — `private` ([L601–L614](../../../../src/hyprpilot/hyprland/mod.rs.html#601))
+#### `desktop_exec_quote` — `private` ([L645–L658](../../../../src/hyprpilot/hyprland/mod.rs.html#645))
 
 ```rust,ignore
 fn desktop_exec_quote(s: &str) -> String
@@ -1296,11 +1332,11 @@ fn desktop_exec_quote(s: &str) -> String
 
 - **What it does**: Quotes one `Exec=` argument per the Desktop Entry spec (double quotes; `"`, `` ` ``, `$` and `\` backslash-escaped).
 - **Calls**: *none (leaf)*
-- **Called by**: [`install_desktop_entries`](#fn-src-hyprland-mod-rs-install_desktop_entries-730), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-804)
+- **Called by**: [`install_desktop_entries`](#fn-src-hyprland-mod-rs-install_desktop_entries-774), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-864)
 
-<a id="fn-src-hyprland-mod-rs-lua_escape-617"></a>
+<a id="fn-src-hyprland-mod-rs-lua_escape-661"></a>
 
-#### `lua_escape` — `private` ([L617–L629](../../../../src/hyprpilot/hyprland/mod.rs.html#617))
+#### `lua_escape` — `private` ([L661–L673](../../../../src/hyprpilot/hyprland/mod.rs.html#661))
 
 ```rust,ignore
 fn lua_escape(s: &str) -> String
@@ -1308,35 +1344,35 @@ fn lua_escape(s: &str) -> String
 
 - **What it does**: Escapes `s` for use inside a double-quoted Lua string literal.
 - **Calls**: *none (leaf)*
-- **Called by**: [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-631), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-804)
+- **Called by**: [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-675), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-864)
 
-<a id="fn-src-hyprland-mod-rs-render_hyprland_lua-631"></a>
+<a id="fn-src-hyprland-mod-rs-render_hyprland_lua-675"></a>
 
-#### `render_hyprland_lua` — `pub` ([L631–L657](../../../../src/hyprpilot/hyprland/mod.rs.html#631))
+#### `render_hyprland_lua` — `pub` ([L675–L701](../../../../src/hyprpilot/hyprland/mod.rs.html#675))
 
 ```rust,ignore
 pub fn render_hyprland_lua(toggle_hotkey: &str, tui_hotkey: &str, toggle_cmd: &str) -> String
 ```
 
 - **What it does**: Renders `render hyprland lua`; calls `format_hyprland_hotkey`, `lua_escape`, `shell_quote`.
-- **Calls**: [`format_hyprland_hotkey`](#fn-src-storage-config-rs-format_hyprland_hotkey-696), [`lua_escape`](#fn-src-hyprland-mod-rs-lua_escape-617), [`shell_quote`](#fn-src-hyprland-mod-rs-shell_quote-588)
-- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-690), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-804), [`[test] rendered_configs_use_custom_hotkey`](#fn-src-hyprland-mod-rs-rendered_configs_use_custom_hotkey-818), [`[test] swapped_hotkeys_render_distinct_gui_and_tui_binds`](#fn-tests-behavior_integration-rs-swapped_hotkeys_render_distinct_gui_and_tui_binds-307)
+- **Calls**: [`format_hyprland_hotkey`](#fn-src-storage-config-rs-format_hyprland_hotkey-696), [`lua_escape`](#fn-src-hyprland-mod-rs-lua_escape-661), [`shell_quote`](#fn-src-hyprland-mod-rs-shell_quote-632)
+- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-734), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-864), [`[test] rendered_configs_use_custom_hotkey`](#fn-src-hyprland-mod-rs-rendered_configs_use_custom_hotkey-878), [`[test] swapped_hotkeys_render_distinct_gui_and_tui_binds`](#fn-tests-behavior_integration-rs-swapped_hotkeys_render_distinct_gui_and_tui_binds-307)
 
-<a id="fn-src-hyprland-mod-rs-render_hyprland_conf-659"></a>
+<a id="fn-src-hyprland-mod-rs-render_hyprland_conf-703"></a>
 
-#### `render_hyprland_conf` — `pub` ([L659–L674](../../../../src/hyprpilot/hyprland/mod.rs.html#659))
+#### `render_hyprland_conf` — `pub` ([L703–L718](../../../../src/hyprpilot/hyprland/mod.rs.html#703))
 
 ```rust,ignore
 pub fn render_hyprland_conf(toggle_hotkey: &str, tui_hotkey: &str, toggle_cmd: &str) -> String
 ```
 
 - **What it does**: Renders `render hyprland conf`; calls `format_hyprland_hotkey`, `shell_quote`.
-- **Calls**: [`format_hyprland_hotkey`](#fn-src-storage-config-rs-format_hyprland_hotkey-696), [`shell_quote`](#fn-src-hyprland-mod-rs-shell_quote-588)
-- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-690), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-804), [`[test] rendered_configs_use_custom_hotkey`](#fn-src-hyprland-mod-rs-rendered_configs_use_custom_hotkey-818), [`[test] swapped_hotkeys_render_distinct_gui_and_tui_binds`](#fn-tests-behavior_integration-rs-swapped_hotkeys_render_distinct_gui_and_tui_binds-307)
+- **Calls**: [`format_hyprland_hotkey`](#fn-src-storage-config-rs-format_hyprland_hotkey-696), [`shell_quote`](#fn-src-hyprland-mod-rs-shell_quote-632)
+- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-734), [`[test] toggle_command_is_quoted_for_shell_lua_and_desktop`](#fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-864), [`[test] rendered_configs_use_custom_hotkey`](#fn-src-hyprland-mod-rs-rendered_configs_use_custom_hotkey-878), [`[test] swapped_hotkeys_render_distinct_gui_and_tui_binds`](#fn-tests-behavior_integration-rs-swapped_hotkeys_render_distinct_gui_and_tui_binds-307)
 
-<a id="fn-src-hyprland-mod-rs-resolve_toggle_command-676"></a>
+<a id="fn-src-hyprland-mod-rs-resolve_toggle_command-720"></a>
 
-#### `resolve_toggle_command` — `private` ([L676–L686](../../../../src/hyprpilot/hyprland/mod.rs.html#676))
+#### `resolve_toggle_command` — `private` ([L720–L730](../../../../src/hyprpilot/hyprland/mod.rs.html#720))
 
 ```rust,ignore
 fn resolve_toggle_command() -> String
@@ -1344,35 +1380,35 @@ fn resolve_toggle_command() -> String
 
 - **What it does**: Executes `resolve toggle command`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-690)
+- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-734)
 
-<a id="fn-src-hyprland-mod-rs-sync_hyprland_config-690"></a>
+<a id="fn-src-hyprland-mod-rs-sync_hyprland_config-734"></a>
 
-#### `sync_hyprland_config` — `pub` ([L690–L723](../../../../src/hyprpilot/hyprland/mod.rs.html#690))
+#### `sync_hyprland_config` — `pub` ([L734–L767](../../../../src/hyprpilot/hyprland/mod.rs.html#734))
 
 ```rust,ignore
 pub fn sync_hyprland_config(cfg: &AppConfig, reload_hyprland: bool) -> Result<PathBuf>
 ```
 
 - **What it does**: Writes ~/.config/hypr/hyprpilot.lua & hyprpilot.conf, ensures ML4W custom.lua (or hyprland.conf fallback) sources it, and optionally reloads Hyprland.
-- **Calls**: [`hypr_config_dir`](#fn-src-hyprland-mod-rs-hypr_config_dir-580), [`resolve_toggle_command`](#fn-src-hyprland-mod-rs-resolve_toggle_command-676), [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-631), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-659), [`ensure_line_in_file`](#fn-src-hyprland-mod-rs-ensure_line_in_file-780), [`run_hyprctl`](#fn-src-hyprland-mod-rs-run_hyprctl-83), [`install_desktop_entries`](#fn-src-hyprland-mod-rs-install_desktop_entries-730)
+- **Calls**: [`hypr_config_dir`](#fn-src-hyprland-mod-rs-hypr_config_dir-624), [`resolve_toggle_command`](#fn-src-hyprland-mod-rs-resolve_toggle_command-720), [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-675), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-703), [`ensure_line_in_file`](#fn-src-hyprland-mod-rs-ensure_line_in_file-824), [`run_hyprctl`](#fn-src-hyprland-mod-rs-run_hyprctl-83), [`install_desktop_entries`](#fn-src-hyprland-mod-rs-install_desktop_entries-774)
 - **Called by**: [`src/main.rs::main`](../gui/index.html#fn-src-main-rs-main-21), [`sync_hyprland_in_background`](../gui/index.html#fn-src-ui-settings-rs-sync_hyprland_in_background-51)
 
-<a id="fn-src-hyprland-mod-rs-install_desktop_entries-730"></a>
+<a id="fn-src-hyprland-mod-rs-install_desktop_entries-774"></a>
 
-#### `install_desktop_entries` — `private` ([L730–L778](../../../../src/hyprpilot/hyprland/mod.rs.html#730))
+#### `install_desktop_entries` — `private` ([L774–L822](../../../../src/hyprpilot/hyprland/mod.rs.html#774))
 
 ```rust,ignore
 fn install_desktop_entries() -> Result<()>
 ```
 
 - **What it does**: Installs launcher entries named after the Wayland app IDs (so docks and launchers match the running window to its entry) plus the scalable app icon. Replaces the pre-0.5 entries.
-- **Calls**: [`resolve_sibling_bin`](#fn-src-hyprland-mod-rs-resolve_sibling_bin-498), [`desktop_exec_quote`](#fn-src-hyprland-mod-rs-desktop_exec_quote-601)
-- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-690)
+- **Calls**: [`resolve_sibling_bin`](#fn-src-hyprland-mod-rs-resolve_sibling_bin-506), [`desktop_exec_quote`](#fn-src-hyprland-mod-rs-desktop_exec_quote-645)
+- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-734)
 
-<a id="fn-src-hyprland-mod-rs-ensure_line_in_file-780"></a>
+<a id="fn-src-hyprland-mod-rs-ensure_line_in_file-824"></a>
 
-#### `ensure_line_in_file` — `private` ([L780–L797](../../../../src/hyprpilot/hyprland/mod.rs.html#780))
+#### `ensure_line_in_file` — `private` ([L824–L841](../../../../src/hyprpilot/hyprland/mod.rs.html#824))
 
 ```rust,ignore
 fn ensure_line_in_file(path: &Path, line: &str) -> Result<()>
@@ -1380,20 +1416,22 @@ fn ensure_line_in_file(path: &Path, line: &str) -> Result<()>
 
 - **What it does**: Executes `ensure line in file`.
 - **Calls**: *none (leaf)*
-- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-690)
+- **Called by**: [`sync_hyprland_config`](#fn-src-hyprland-mod-rs-sync_hyprland_config-734)
 
 ### Unit / Integration Tests
 
-<a id="fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-804"></a>
-- **`toggle_command_is_quoted_for_shell_lua_and_desktop`** ([L804–L815](../../../../src/hyprpilot/hyprland/mod.rs.html#804)) — Automated test verifying: toggle command is quoted for shell lua and desktop. Exercises: [`shell_quote`](#fn-src-hyprland-mod-rs-shell_quote-588), [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-631), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-659), [`lua_escape`](#fn-src-hyprland-mod-rs-lua_escape-617), [`desktop_exec_quote`](#fn-src-hyprland-mod-rs-desktop_exec_quote-601)
-<a id="fn-src-hyprland-mod-rs-rendered_configs_use_custom_hotkey-818"></a>
-- **`rendered_configs_use_custom_hotkey`** ([L818–L829](../../../../src/hyprpilot/hyprland/mod.rs.html#818)) — Automated test verifying: rendered configs use custom hotkey. Exercises: [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-631), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-659)
-<a id="fn-src-hyprland-mod-rs-parses_special_workspace_without_id-832"></a>
-- **`parses_special_workspace_without_id`** ([L832–L844](../../../../src/hyprpilot/hyprland/mod.rs.html#832)) — Automated test verifying: parses special workspace without id. Exercises: *self-contained*
-<a id="fn-src-hyprland-mod-rs-zoom_font_size_scales_and_rounds_cleanly-847"></a>
-- **`zoom_font_size_scales_and_rounds_cleanly`** ([L847–L855](../../../../src/hyprpilot/hyprland/mod.rs.html#847)) — Automated test verifying: zoom font size scales and rounds cleanly. Exercises: [`compute_zoomed_font_size`](#fn-src-hyprland-mod-rs-compute_zoomed_font_size-493)
-<a id="fn-src-hyprland-mod-rs-clamps_offscreen_geometry_to_focused_monitor-858"></a>
-- **`clamps_offscreen_geometry_to_focused_monitor`** ([L858–L874](../../../../src/hyprpilot/hyprland/mod.rs.html#858)) — Automated test verifying: clamps offscreen geometry to focused monitor. Exercises: [`clamp_geometry_to_monitor_bounds`](#fn-src-hyprland-mod-rs-clamp_geometry_to_monitor_bounds-175)
+<a id="fn-src-hyprland-mod-rs-find_in_dirs_skips_missing_and_empty_entries-848"></a>
+- **`find_in_dirs_skips_missing_and_empty_entries`** ([L848–L861](../../../../src/hyprpilot/hyprland/mod.rs.html#848)) — Automated test verifying: find in dirs skips missing and empty entries. Exercises: [`find_in_dirs`](#fn-src-hyprland-mod-rs-find_in_dirs-528)
+<a id="fn-src-hyprland-mod-rs-toggle_command_is_quoted_for_shell_lua_and_desktop-864"></a>
+- **`toggle_command_is_quoted_for_shell_lua_and_desktop`** ([L864–L875](../../../../src/hyprpilot/hyprland/mod.rs.html#864)) — Automated test verifying: toggle command is quoted for shell lua and desktop. Exercises: [`shell_quote`](#fn-src-hyprland-mod-rs-shell_quote-632), [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-675), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-703), [`lua_escape`](#fn-src-hyprland-mod-rs-lua_escape-661), [`desktop_exec_quote`](#fn-src-hyprland-mod-rs-desktop_exec_quote-645)
+<a id="fn-src-hyprland-mod-rs-rendered_configs_use_custom_hotkey-878"></a>
+- **`rendered_configs_use_custom_hotkey`** ([L878–L889](../../../../src/hyprpilot/hyprland/mod.rs.html#878)) — Automated test verifying: rendered configs use custom hotkey. Exercises: [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-675), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-703)
+<a id="fn-src-hyprland-mod-rs-parses_special_workspace_without_id-892"></a>
+- **`parses_special_workspace_without_id`** ([L892–L904](../../../../src/hyprpilot/hyprland/mod.rs.html#892)) — Automated test verifying: parses special workspace without id. Exercises: *self-contained*
+<a id="fn-src-hyprland-mod-rs-zoom_font_size_scales_and_rounds_cleanly-907"></a>
+- **`zoom_font_size_scales_and_rounds_cleanly`** ([L907–L915](../../../../src/hyprpilot/hyprland/mod.rs.html#907)) — Automated test verifying: zoom font size scales and rounds cleanly. Exercises: [`compute_zoomed_font_size`](#fn-src-hyprland-mod-rs-compute_zoomed_font_size-501)
+<a id="fn-src-hyprland-mod-rs-clamps_offscreen_geometry_to_focused_monitor-918"></a>
+- **`clamps_offscreen_geometry_to_focused_monitor`** ([L918–L934](../../../../src/hyprpilot/hyprland/mod.rs.html#918)) — Automated test verifying: clamps offscreen geometry to focused monitor. Exercises: [`clamp_geometry_to_monitor_bounds`](#fn-src-hyprland-mod-rs-clamp_geometry_to_monitor_bounds-175)
 
 <a id="file-src-bin-hyprpilot-toggle-rs"></a>
 
@@ -1410,7 +1448,7 @@ fn main() -> Result<()>
 ```
 
 - **What it does**: Executes `main`; calls `toggle_tui_or_launch`, `toggle_or_launch`.
-- **Calls**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-377), [`toggle_or_launch`](#fn-src-hyprland-mod-rs-toggle_or_launch-354)
+- **Calls**: [`toggle_tui_or_launch`](#fn-src-hyprland-mod-rs-toggle_tui_or_launch-385), [`toggle_or_launch`](#fn-src-hyprland-mod-rs-toggle_or_launch-354)
 - **Called by**: *entry point / closure / external*
 
 <a id="file-tests-behavior_integration-rs"></a>
@@ -1454,6 +1492,6 @@ fn strip_ansi(s: &str) -> String
 <a id="fn-tests-behavior_integration-rs-preview_engine_detects_formats_and_renders_html_and_svg-258"></a>
 - **`preview_engine_detects_formats_and_renders_html_and_svg`** ([L258–L287](../../../../src/hyprpilot_tests/behavior_integration.rs.html#258)) — Automated test verifying: preview engine detects formats and renders html and svg. Exercises: [`detect_preview_kind`](../ai_and_preview/index.html#fn-src-preview-rs-detect_preview_kind-24), [`wrap_svg_as_html`](../ai_and_preview/index.html#fn-src-preview-rs-wrap_svg_as_html-208), [`html_to_readable_markdown`](../ai_and_preview/index.html#fn-src-preview-rs-html_to_readable_markdown-219), [`render_markdown_ansi`](../ai_and_preview/index.html#fn-src-markdown-rs-render_markdown_ansi-146), [`strip_ansi`](#fn-tests-behavior_integration-rs-strip_ansi-289), [`parse_pdfinfo_output`](../ai_and_preview/index.html#fn-src-preview-rs-parse_pdfinfo_output-74)
 <a id="fn-tests-behavior_integration-rs-swapped_hotkeys_render_distinct_gui_and_tui_binds-307"></a>
-- **`swapped_hotkeys_render_distinct_gui_and_tui_binds`** ([L307–L315](../../../../src/hyprpilot_tests/behavior_integration.rs.html#307)) — Automated test verifying: swapped hotkeys render distinct gui and tui binds. Exercises: [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-631), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-659)
+- **`swapped_hotkeys_render_distinct_gui_and_tui_binds`** ([L307–L315](../../../../src/hyprpilot_tests/behavior_integration.rs.html#307)) — Automated test verifying: swapped hotkeys render distinct gui and tui binds. Exercises: [`render_hyprland_lua`](#fn-src-hyprland-mod-rs-render_hyprland_lua-675), [`render_hyprland_conf`](#fn-src-hyprland-mod-rs-render_hyprland_conf-703)
 <a id="fn-tests-behavior_integration-rs-openai_native_tools_reasoning_fallback_and_groq_recovery-318"></a>
 - **`openai_native_tools_reasoning_fallback_and_groq_recovery`** ([L318–L507](../../../../src/hyprpilot_tests/behavior_integration.rs.html#318)) — Automated test verifying: openai native tools reasoning fallback and groq recovery. Exercises: [`stream_chat_with_tools`](../ai_and_preview/index.html#fn-src-ai-mod-rs-stream_chat_with_tools-151)

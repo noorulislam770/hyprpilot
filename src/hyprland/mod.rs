@@ -364,10 +364,6 @@ pub fn toggle_or_launch() -> Result<()> {
         return Ok(());
     }
 
-    if !gui_binary_available() {
-        return toggle_tui_or_launch();
-    }
-
     if find_hyprpilot_client()?.is_some() {
         let _ = snapshot_and_save_geometry();
         if send_ipc_command("HIDE") {
@@ -376,6 +372,9 @@ pub fn toggle_or_launch() -> Result<()> {
     }
 
     if !send_ipc_command("SHOW") {
+        if !gui_binary_available() {
+            return toggle_tui_or_launch();
+        }
         launch_hyprpilot_detached()?;
     }
 

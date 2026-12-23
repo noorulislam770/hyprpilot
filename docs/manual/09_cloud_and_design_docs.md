@@ -14,7 +14,7 @@ Each `.docx` document bundles 2x high-DPI renders of the shared SVG diagrams in 
 
 ## Live Repository Metrics (`v0.34.1`)
 
-- **Desktop Crate (`src/`)**: 46 Rust source files (48,706 lines)
+- **Desktop Crate (`src/`)**: 46 Rust source files (48,848 lines)
 - **Cloud Server (`server/src/`)**: 8 Rust source files (3,863 lines)
 - **Integration Suites (`tests/`)**: 1 test files (507 lines)
 
