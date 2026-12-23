@@ -79,8 +79,11 @@ pub async fn stream_with_tools(
         body["stream_options"] = json!({ "include_usage": true });
     }
     if tool_policy.any() {
-        let defs =
-            crate::agent::openai_tool_definitions(tool_policy.allow_system, tool_policy.allow_web);
+        let defs = crate::agent::openai_tool_definitions_with_mcp(
+            tool_policy.allow_system,
+            tool_policy.allow_web,
+            &tool_policy.mcp_tools,
+        );
         if !defs.is_empty() {
             body["tools"] = Value::Array(defs);
             body["tool_choice"] = json!("auto");

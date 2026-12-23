@@ -37,24 +37,40 @@ pub struct PortableSettingsSync {
     pub web_search_enabled: bool,
     pub smart_context: bool,
     #[serde(default = "default_true_sync")]
+    pub workspace_context: bool,
+    #[serde(default = "default_true_sync")]
     pub adaptive_profile: bool,
+    #[serde(default)]
+    pub failover_provider_order: Vec<String>,
     pub theme_mode: String,
     pub custom_system_prompt: String,
     pub portals: Vec<PortalEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_profile: Option<crate::profile::UserProfile>,
 }
 
 impl PortableSettingsSync {
     pub fn from_config(cfg: &AppConfig) -> Self {
+        Self::from_config_and_profile(cfg, None)
+    }
+
+    pub fn from_config_and_profile(
+        cfg: &AppConfig,
+        user_profile: Option<crate::profile::UserProfile>,
+    ) -> Self {
         Self {
             default_view: cfg.default_view.clone(),
             active_provider_id: cfg.active_provider_id.clone(),
             active_portal_id: cfg.active_portal_id.clone(),
             web_search_enabled: cfg.web_search_enabled,
             smart_context: cfg.smart_context,
+            workspace_context: cfg.workspace_context,
             adaptive_profile: cfg.adaptive_profile,
+            failover_provider_order: cfg.failover_provider_order.clone(),
             theme_mode: cfg.theme_mode.clone(),
             custom_system_prompt: cfg.custom_system_prompt.clone(),
             portals: cfg.portals.clone(),
+            user_profile,
         }
     }
 
@@ -64,12 +80,37 @@ impl PortableSettingsSync {
         cfg.active_portal_id = self.active_portal_id.clone();
         cfg.web_search_enabled = self.web_search_enabled;
         cfg.smart_context = self.smart_context;
+        cfg.workspace_context = self.workspace_context;
         cfg.adaptive_profile = self.adaptive_profile;
+        cfg.failover_provider_order = self.failover_provider_order.clone();
         cfg.theme_mode = self.theme_mode.clone();
         cfg.custom_system_prompt = self.custom_system_prompt.clone();
         if !self.portals.is_empty() {
             cfg.portals = self.portals.clone();
         }
+    }
+}
+
+/// Merges a decrypted remote `UserProfile` with the local copy, keeping the newer snapshot and
+/// never discarding non-empty `user_notes` when the other side is empty.
+pub fn merge_synced_profile(
+    local: Option<crate::profile::UserProfile>,
+    remote: &crate::profile::UserProfile,
+) -> crate::profile::UserProfile {
+    let Some(mut loc) = local else {
+        return remote.clone();
+    };
+    if remote.updated_at_unix > loc.updated_at_unix {
+        let mut merged = remote.clone();
+        if merged.user_notes.trim().is_empty() && !loc.user_notes.trim().is_empty() {
+            merged.user_notes = loc.user_notes;
+        }
+        merged
+    } else {
+        if loc.user_notes.trim().is_empty() && !remote.user_notes.trim().is_empty() {
+            loc.user_notes = remote.user_notes.clone();
+        }
+        loc
     }
 }
 
@@ -360,6 +401,13 @@ pub async fn sync_now_async(
                 let prefs: PortableSettingsSync =
                     decrypt_json(&key, &aad, &rec.ciphertext_b64, &rec.nonce_b64)?;
                 prefs.apply_to(cfg);
+                if let Some(ref remote_prof) = prefs.user_profile {
+                    let merged = merge_synced_profile(
+                        crate::profile::UserProfile::load_if_present(),
+                        remote_prof,
+                    );
+                    let _ = merged.save();
+                }
                 pulled_cnt += 1;
             }
             _ => {}
@@ -392,7 +440,10 @@ pub async fn sync_now_async(
             updated_at_ms: chrono::Utc::now().timestamp_millis(),
         });
     }
-    let prefs = PortableSettingsSync::from_config(cfg);
+    let prefs = PortableSettingsSync::from_config_and_profile(
+        cfg,
+        crate::profile::UserProfile::load_if_present(),
+    );
     let prefs_aad = format!("{user_id}:settings:{PORTABLE_SETTINGS_RECORD_ID}");
     let (prefs_ct, prefs_nonce) = encrypt_json(&key, &prefs_aad, &prefs)?;
     out_records.push(EncryptedSyncRecord {
@@ -474,5 +525,52 @@ mod tests {
         cfg.providers[0].token = "sk-super-secret-token".into();
         let exported = serde_json::to_string(&PortableSettingsSync::from_config(&cfg)).unwrap();
         assert!(!exported.contains("sk-super-secret-token"));
+    }
+
+    #[test]
+    fn portable_settings_roundtrip_profile_notes_and_failover_order() {
+        let salt = B64.encode([9u8; 16]);
+        let key = derive_master_key("sync-passphrase-123", &salt).unwrap();
+        let mut cfg = AppConfig::default();
+        cfg.providers[0].token = "sk-never-export".into();
+        cfg.failover_provider_order = vec!["anthropic".into(), "gemini".into()];
+        cfg.workspace_context = false;
+
+        let remote_prof = crate::profile::UserProfile {
+            schema_version: 1,
+            summary: "Focuses on Rust systems work.".into(),
+            user_notes: "Prefer concise diffs.".into(),
+            updated_at_unix: 2_000,
+            ..Default::default()
+        };
+        let payload = PortableSettingsSync::from_config_and_profile(&cfg, Some(remote_prof.clone()));
+        let aad = "user-1:settings:portable_prefs";
+        let (ct, nonce) = encrypt_json(&key, aad, &payload).unwrap();
+        assert!(!ct.contains("sk-never-export"));
+        assert!(!ct.contains("Prefer concise diffs."));
+
+        let decoded: PortableSettingsSync = decrypt_json(&key, aad, &ct, &nonce).unwrap();
+        assert_eq!(decoded.failover_provider_order, vec!["anthropic", "gemini"]);
+        assert!(!decoded.workspace_context);
+        assert_eq!(
+            decoded.user_profile.as_ref().unwrap().user_notes,
+            "Prefer concise diffs."
+        );
+
+        let local_older = crate::profile::UserProfile {
+            summary: "Older summary".into(),
+            user_notes: "Local note kept".into(),
+            updated_at_unix: 1_000,
+            ..Default::default()
+        };
+        let remote_newer_no_notes = crate::profile::UserProfile {
+            summary: "Newer summary".into(),
+            user_notes: String::new(),
+            updated_at_unix: 3_000,
+            ..Default::default()
+        };
+        let merged = merge_synced_profile(Some(local_older), &remote_newer_no_notes);
+        assert_eq!(merged.summary, "Newer summary");
+        assert_eq!(merged.user_notes, "Local note kept");
     }
 }

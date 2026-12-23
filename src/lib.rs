@@ -27,6 +27,7 @@ pub mod logging;
 #[cfg(all(doc, not(doctest)))]
 pub mod manual;
 pub mod markdown;
+pub mod mcp;
 pub mod platform;
 pub mod preview;
 pub mod profile;

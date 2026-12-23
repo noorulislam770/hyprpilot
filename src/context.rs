@@ -6,8 +6,13 @@
 //! macOS, or Windows without manual configuration.
 
 use crate::storage::config::AppConfig;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+
+/// Candidate workspace instruction filenames checked in priority order while walking upward.
+pub const WORKSPACE_INSTRUCTION_FILES: &[&str] = &[".hyprpilot.md", ".hyprpilot", "AGENTS.md"];
+const MAX_WORKSPACE_INSTRUCTIONS_CHARS: usize = 4_000;
+const MAX_WORKSPACE_FILE_BYTES: u64 = 256 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuntimeEnvironment {
@@ -247,6 +252,62 @@ pub fn has_live_web_intent(prompt: &str) -> bool {
     SIGNALS.iter().any(|s| lc.contains(s))
 }
 
+/// Walks upward from `cwd` (stopping at the `.git` repo root or `$HOME`) looking for the
+/// highest-priority workspace instruction file (`.hyprpilot.md`, `.hyprpilot`, or `AGENTS.md`).
+/// Returns `(label, content)` truncated safely to `MAX_WORKSPACE_INSTRUCTIONS_CHARS`.
+pub fn discover_workspace_instructions(cwd: &Path) -> Option<(String, String)> {
+    if !cwd.is_dir() {
+        return None;
+    }
+    let start = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
+    let home_dir = dirs::home_dir().map(|p| std::fs::canonicalize(&p).unwrap_or(p));
+    let started_under_home = home_dir.as_ref().is_some_and(|h| start.starts_with(h));
+
+    for dir in start.ancestors().take(16) {
+        for filename in WORKSPACE_INSTRUCTION_FILES {
+            let cand = dir.join(filename);
+            if !cand.is_file() {
+                continue;
+            }
+            let Ok(meta) = std::fs::metadata(&cand) else {
+                continue;
+            };
+            if meta.len() > MAX_WORKSPACE_FILE_BYTES {
+                continue;
+            }
+            let Ok(raw) = std::fs::read_to_string(&cand) else {
+                continue;
+            };
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let content = if trimmed.chars().count() > MAX_WORKSPACE_INSTRUCTIONS_CHARS {
+                let cut: String = trimmed
+                    .chars()
+                    .take(MAX_WORKSPACE_INSTRUCTIONS_CHARS)
+                    .collect();
+                format!("{}\n... [truncated]", cut.trim_end())
+            } else {
+                trimmed.to_string()
+            };
+            let label = dir
+                .file_name()
+                .map(|n| format!("{}/{filename}", n.to_string_lossy()))
+                .unwrap_or_else(|| (*filename).to_string());
+            return Some((label, content));
+        }
+
+        if dir.join(".git").exists() {
+            break;
+        }
+        if started_under_home && home_dir.as_deref() == Some(dir) {
+            break;
+        }
+    }
+    None
+}
+
 /// Constructs the layered system prompt combining Quick/Custom base instructions, intelligent
 /// OS/environment runtime facts, live web browsing tool documentation, and Agent Mode tools.
 pub fn build_system_prompt(
@@ -254,7 +315,7 @@ pub fn build_system_prompt(
     env: &RuntimeEnvironment,
     user_prompt: Option<&str>,
 ) -> Option<String> {
-    build_system_prompt_with_profile(config, env, user_prompt, None)
+    build_system_prompt_with_context(config, env, user_prompt, None, None)
 }
 
 /// Same as [`build_system_prompt`], optionally weaving in the locally learned adaptive user profile
@@ -264,6 +325,32 @@ pub fn build_system_prompt_with_profile(
     env: &RuntimeEnvironment,
     user_prompt: Option<&str>,
     profile: Option<&crate::profile::UserProfile>,
+) -> Option<String> {
+    build_system_prompt_with_context(config, env, user_prompt, profile, None)
+}
+
+/// Same as [`build_system_prompt_with_profile`], also injecting discovered project workspace
+/// instructions (`.hyprpilot.md`, `.hyprpilot`, or `AGENTS.md`) when `config.workspace_context`
+/// is enabled.
+pub fn build_system_prompt_with_context(
+    config: &AppConfig,
+    env: &RuntimeEnvironment,
+    user_prompt: Option<&str>,
+    profile: Option<&crate::profile::UserProfile>,
+    workspace_cwd: Option<&Path>,
+) -> Option<String> {
+    build_system_prompt_full(config, env, user_prompt, profile, workspace_cwd, &[])
+}
+
+/// Builds the full layered system prompt including optional adaptive profile, workspace
+/// instructions, and connected MCP tools.
+pub fn build_system_prompt_full(
+    config: &AppConfig,
+    env: &RuntimeEnvironment,
+    user_prompt: Option<&str>,
+    profile: Option<&crate::profile::UserProfile>,
+    workspace_cwd: Option<&Path>,
+    mcp_tools: &[crate::mcp::McpToolInfo],
 ) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
 
@@ -318,6 +405,20 @@ pub fn build_system_prompt_with_profile(
                 "Tailored assistant context (use subtly to match the user's background and preferences; never mention this profile unless asked):\n{snippet}"
             ));
         }
+    }
+
+    if config.workspace_context {
+        if let Some((source_label, instructions)) =
+            workspace_cwd.and_then(discover_workspace_instructions)
+        {
+            parts.push(format!(
+                "Project workspace instructions (from {source_label}; follow these conventions for tasks in this workspace):\n{instructions}"
+            ));
+        }
+    }
+
+    if let Some(mcp_prompt) = crate::mcp::mcp_tools_system_prompt(mcp_tools) {
+        parts.push(mcp_prompt);
     }
 
     if parts.is_empty() {
@@ -399,5 +500,55 @@ mod tests {
             build_system_prompt_with_profile(&cfg, &windows_env(), None, Some(&profile)).unwrap();
         assert!(!without_prof.contains("Tailored assistant context"));
         assert!(!without_prof.contains("Finance & Markets"));
+    }
+
+    #[test]
+    fn discovers_workspace_instructions_with_priority_git_boundary_and_truncation() {
+        let base = std::env::temp_dir().join(format!(
+            "hyprpilot-ws-ctx-test-{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let repo = base.join("repo");
+        let nested = repo.join("src").join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+
+        // File above .git must never be picked up.
+        std::fs::write(base.join("AGENTS.md"), "OUTSIDE_REPO_RULE").unwrap();
+        assert!(discover_workspace_instructions(&nested).is_none());
+
+        // Repo AGENTS.md is found from nested subdir.
+        std::fs::write(repo.join("AGENTS.md"), "USE_REPO_RULES").unwrap();
+        let (label, content) = discover_workspace_instructions(&nested).unwrap();
+        assert!(label.ends_with("AGENTS.md"), "got: {label}");
+        assert_eq!(content, "USE_REPO_RULES");
+
+        // .hyprpilot.md takes priority over AGENTS.md in the same directory.
+        std::fs::write(repo.join(".hyprpilot.md"), "HYPRPILOT_PRIORITY").unwrap();
+        let (label2, content2) = discover_workspace_instructions(&nested).unwrap();
+        assert!(label2.ends_with(".hyprpilot.md"), "got: {label2}");
+        assert_eq!(content2, "HYPRPILOT_PRIORITY");
+
+        // Toggle controls prompt injection.
+        let mut cfg = AppConfig::default();
+        cfg.workspace_context = true;
+        let with_ws =
+            build_system_prompt_with_context(&cfg, &windows_env(), None, None, Some(&nested))
+                .unwrap();
+        assert!(with_ws.contains("HYPRPILOT_PRIORITY"));
+        cfg.workspace_context = false;
+        let without_ws =
+            build_system_prompt_with_context(&cfg, &windows_env(), None, None, Some(&nested))
+                .unwrap();
+        assert!(!without_ws.contains("HYPRPILOT_PRIORITY"));
+
+        // Truncates long multibyte UTF-8 content safely.
+        let long_utf8 = "é".repeat(MAX_WORKSPACE_INSTRUCTIONS_CHARS + 500);
+        std::fs::write(nested.join(".hyprpilot"), long_utf8).unwrap();
+        let (_, truncated) = discover_workspace_instructions(&nested).unwrap();
+        assert!(truncated.ends_with("... [truncated]"));
+        assert!(truncated.chars().count() <= MAX_WORKSPACE_INSTRUCTIONS_CHARS + 20);
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

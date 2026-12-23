@@ -4,6 +4,19 @@ Chronological decision & engineering ledger so any AI model or maintainer has co
 
 ---
 
+## v0.35.0 — Native Anthropic/Gemini Tools, MCP Client, OS Keyring, Failover Priorities, Workspace Context & Ubuntu 22.04 TUI (2026-12-23)
+
+- **Wave 1 — Core zero-dependency upgrades**:
+  - **Native tool calling for Anthropic & Gemini (`src/agent.rs`, `src/ai/{anthropic,gemini,mod}.rs`)**: Extracted shared `builtin_tool_specs` emitting OpenAI, Anthropic (`input_schema`), and Gemini (`functionDeclarations` + `toolConfig`) schemas identically. Added streaming `tool_use`/`input_json_delta` and `functionCall` conversion to canonical `<tool_call>` XML, `StreamEvent::Activity` keep-alives, and 1-retry HTTP 400 fallback without `tools`.
+  - **Auto-Failover priority order & cooldown memory (`src/storage/config.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**: Added `failover_provider_order`, `DaemonCmd::SetFailoverOrder`, per-provider `QuotaOrRateLimit` cooldown tracking (`Retry-After` clamped 15–300s, default 60s), Settings priority row, and TUI `:failover order <ids|clear>` / `:failover status`.
+  - **Editable adaptive profile notes & E2EE profile sync (`src/profile.rs`, `src/sync.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**: Added persistent `user_notes`, `DaemonCmd::UpdateUserProfileNotes`, Settings editor, TUI `:profile notes [text|clear]`, and AES-256-GCM sync inside `PortableSettingsSync` (`merge_synced_profile`, zero server changes).
+  - **Per-project workspace instructions (`src/context.rs`, `src/storage/config.rs`, `src/daemon.rs`, `src/ui/{native_chat,settings}.rs`, `src/bin/hyprpilot-tui.rs`)**: Discovers `.hyprpilot.md`, `.hyprpilot`, or `AGENTS.md` upward to `.git` or `$HOME` (UTF-8 safe truncation at 4,000 chars); wired `cwd` on `SendPrompt`/`BranchFrom`, Settings toggle, and TUI `:workspace [on|off]`.
+  - **Release workflow resilience (`.github/workflows/release.yml`)**: Added `include_macos` and `macos_runner` (`macos-latest`/`macos-15`/`macos-14`) `workflow_dispatch` inputs plus 45-minute build timeouts while keeping tag pushes strictly requiring all platforms.
+- **Wave 2 — MCP client & OS keyring**:
+  - **Pure-Rust MCP client (`src/mcp.rs`, `src/agent.rs`, `src/ai/*.rs`, `src/context.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**: Supports `stdio` (process-tree guarded line-delimited JSON-RPC 2.0) and Streamable HTTP (`application/json` + `text/event-stream` with `Mcp-Session-Id`). Exposes tools as `mcp__<server>__<tool>` across OpenAI/Anthropic/Gemini with approval gating, Holotable `mcp` domain, GUI **Settings → MCP Servers**, and TUI `:mcp [list|refresh|add|toggle|remove]`.
+  - **Opt-in OS Keyring backend (`src/platform/keyring.rs`, `src/storage/config.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**: Moves API keys and sync tokens out of `config.toml` into `secret-tool` (Linux), `/usr/bin/security` (macOS), or PowerShell DPAPI (Windows) via `@keyring` sentinels with graceful fallback.
+- **Included from `main`**: Ubuntu 22.04 TUI-only edition (PR `#16`, `6869f4f` + `a87e24d`).
+
 ## Unreleased — Ubuntu 22.04 TUI Edition (PR `#16`, rebased)
 
 - **Why**: A user on Ubuntu 22.04.5 (GNOME 42 on Wayland, glibc 2.35) had installed the 24.04 `hyprpilot_0.29.0_amd64.deb`. apt accepted it, but every binary exited at load time with `GLIBC_2.38/2.39 not found`. Ubuntu 22.04 has GTK 4.6 and libadwaita 1.1, but the GUI uses about 25 widgets and APIs that need GTK 4.14 and libadwaita 1.5 (`ToolbarView`, `AlertDialog`, `OverlaySplitView`, `Breakpoint`, `SwitchRow`, `EntryRow`, `FileDialog`, `UriLauncher`, `CssProvider::load_from_string`). WebKitGTK 6.0 is available on 22.04 as a backport.

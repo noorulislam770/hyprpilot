@@ -1,6 +1,6 @@
-# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.34.1)
+# Extended Release Atlas & Change Breakdown (v0.1.0 - v0.35.0)
 
-This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **49 tagged releases** (**205 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
+This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/architecture_spec.json` across **50 tagged releases** (**219 documented feature, enhancement, and bug-fix entries**). It maps every single release to its architectural **Era**, **Feature Focus**, **Components Touched**, and full categorized changelog.
 
 ## Release Evolution Roadmap
 
@@ -14,6 +14,7 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 
 | Version | Date | Era | Primary Feature Focus | Components Touched | +Add / ~Chg / !Fix |
 | --- | --- | --- | --- | --- | --- |
+| [`v0.35.0`](#v0350) | 2026-12-23 | Release | Native Anthropic & Gemini tool calling, MCP stdio/HTTP tool client, opt-in OS ke | `src/` | +10 / ~0 / !4 |
 | [`v0.34.1`](#v0341) | 2026-12-22 | Release | Multi-hop SSH password handling, daemon isolation and shutdown-panic fixes, and  | `src/` | +1 / ~0 / !2 |
 | [`v0.34.0`](#v0340) | 2026-12-21 | Release | Automatic token-limit failover across providers and quiet, local-only background | `src/` | +2 / ~0 / !0 |
 | [`v0.33.0`](#v0330) | 2026-12-21 | Release | Unbounded multi-step agent execution and frictionless auto-approval for safe nav | `src/` | +0 / ~2 / !0 |
@@ -67,6 +68,35 @@ This chapter is auto-generated directly from `CHANGELOG.md` and `docs/design/arc
 ---
 
 ## Per-Release Detailed Breakdown
+
+<a id="v0350"></a>
+
+### `v0.35.0` (2026-12-23) — Release
+
+- **Feature Focus**: Native Anthropic & Gemini tool calling, MCP stdio/HTTP tool client, opt-in OS keyring storage, Auto-Failover priority order & cooldown memory, editable adaptive profile notes with E2EE sync, per-project workspace instructions, Ubuntu 22.04 TUI-only edition, and release workflow resilience.
+- **Summary**: Native Anthropic & Gemini tool calling, MCP stdio/HTTP tool client, opt-in OS keyring storage, Auto-Failover priority order & cooldown memory, editable adaptive profile notes with E2EE sync, per-project workspace instructions, Ubuntu 22.04 TUI-only edition, and release workflow resilience.
+- **Components Touched**: `Core workspace`
+- **Change Counts**: 10 Added, 0 Changed, 4 Fixed/Security
+
+**Added**
+
+- **MCP (Model Context Protocol) client (`src/mcp.rs`, `src/agent.rs`, `src/ai/*.rs`, `src/context.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**: Pure-Rust `stdio` (process-tree guarded line-delimited JSON-RPC 2.0) and Streamable HTTP (`application/json` + `text/event-stream` with `Mcp-Session-Id`) MCP client with zero new dependencies. Discovers tools concurrently as `mcp__<server>__<tool>`, exposes them across OpenAI, Anthropic, and Gemini schemas, integrates approval banners and Holotable trace nodes (`mcp` domain), and adds GUI **Settings → MCP Servers** and TUI `:mcp [list|refresh|add|toggle|remove]`.
+- **Opt-in OS Keyring backend (`src/platform/keyring.rs`, `src/storage/config.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**: Moves API keys and sync tokens out of `config.toml` into OS-bundled stores (`secret-tool` on Linux, `/usr/bin/security` on macOS, PowerShell DPAPI on Windows) using `@keyring` sentinels with graceful fallback (never losing plaintext if a keyring store call fails). Exposed via **Settings → Assistant Behavior** and TUI `:keyring [on|off|status]`.
+- **Native tool calling for Anthropic & Gemini (`src/agent.rs`, `src/ai/{anthropic,gemini,mod}.rs`)**: Extracted a shared `builtin_tool_specs` registry emitting OpenAI, Anthropic (`input_schema`), and Gemini (`functionDeclarations` + `toolConfig`) schemas identically. Added streaming `tool_use` / `input_json_delta` and `functionCall` support converting native calls into canonical `<tool_call>` XML, emitting `StreamEvent::Activity` for tool/thinking chunks so the stall watchdog stays alive, and falling back cleanly once without `tools` if a proxy rejects them with HTTP 400.
+- **Auto-Failover priority order & cooldown memory (`src/storage/config.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**: Added `failover_provider_order` (configurable in Settings and TUI `:failover order <ids>` / `:failover status`) plus in-memory per-provider rate-limit cooldown tracking (`Retry-After` clamped 15–300s, default 60s) so recently throttled providers are deprioritized behind healthy ones.
+- **Editable adaptive profile notes & E2EE profile sync (`src/profile.rs`, `src/sync.rs`, `src/daemon.rs`, `src/ui/settings.rs`, `src/bin/hyprpilot-tui.rs`)**: Added persistent `user_notes` (preserved across automatic refreshes, editable via Settings **Custom Profile Notes** or TUI `:profile notes <text>`) and included `UserProfile`, `failover_provider_order`, and `workspace_context` inside AES-256-GCM encrypted `PortableSettingsSync` with timestamp-based merging and no server changes.
+- **Per-project workspace instructions (`src/context.rs`, `src/storage/config.rs`, `src/daemon.rs`, `src/ui/{native_chat,settings}.rs`, `src/bin/hyprpilot-tui.rs`)**: Clients pass their active `cwd` on prompts/branches; `discover_workspace_instructions` walks upward (stopping at `.git` or `$HOME`) for `.hyprpilot.md`, `.hyprpilot`, or `AGENTS.md` (UTF-8 safe truncation at 4,000 chars). Toggle via Settings or TUI `:workspace [on|off]`.
+- **Release workflow resilience for macOS runners (`.github/workflows/release.yml`)**: Added `include_macos` and `macos_runner` (`macos-latest` / `macos-15` / `macos-14`) `workflow_dispatch` inputs and 45-minute build timeouts while keeping tag pushes strictly requiring all platforms.
+- **Ubuntu 22.04 support (TUI edition, PR `#16`)**: Ubuntu 22.04's GTK 4.6 and libadwaita 1.1 are too old for the GUI (it needs GTK 4.14 and libadwaita 1.5). Ubuntu 22.04 now gets the TUI, daemon and toggle, built on a 22.04 runner against glibc 2.35. New release assets `hyprpilot-linux-x86_64-tui.tar.gz` and `hyprpilot-tui_<ver>_amd64.deb`. The `.deb` conflicts with and replaces `hyprpilot`. A new `ubuntu-2204-tui` CI job covers it.
+- **`scripts/build-deb.sh --tui-only`**: Packages the `--no-default-features` build as `hyprpilot-tui`. It depends only on `libc6 (>= 2.35)` and installs no GUI desktop entry.
+- **Installer `--tui-only`** (`scripts/install-linux.sh`): Chosen automatically when glibc is older than 2.39, or when the downloaded binaries fail to start. Before installing any binary, the installer runs it with `--version`, so a GUI that cannot load is skipped instead of being installed broken. On GNOME it warns when Super+Space is already used to switch input sources. It prints the command to free the shortcut and leaves the setting unchanged.
+
+**Fixed**
+
+- **`hyprpilot-toggle` with no working GUI** (`src/hyprland/mod.rs`): The GUI shortcut opens the TUI when `hyprpilot` is missing or fails to load. Before, the shortcut silently did nothing on TUI-only installs and on systems with a GUI built for a newer distro. New `gui_binary_available()` checks a sibling binary or `PATH`, then runs it with `--version`.
+- **The full `.deb` installed on systems that cannot run it**: It now requires `libc6 (>= 2.39)`, `libgtk-4-1 (>= 4.14.0)`, `libadwaita-1-0 (>= 1.5.0)`, and `libwebkitgtk-6.0-4 (>= 2.46.0)`, so apt refuses it on Ubuntu 22.04.
+- **Installer exited with status 1 after a successful local-bundle install**: The `EXIT` trap's `[[ … ]] && rm` returned the exit status.
+- **Installer summary always said "Skipped (--no-keys)"**: The shortcut note was set inside `run_step`'s subshell and lost. The desktop is now detected before that step runs.
 
 <a id="v0341"></a>
 

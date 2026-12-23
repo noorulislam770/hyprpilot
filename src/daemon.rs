@@ -118,12 +118,24 @@ pub struct GlobalState {
     pub web_search_enabled: bool,
     #[serde(default)]
     pub auto_failover: bool,
+    #[serde(default)]
+    pub failover_provider_order: Vec<String>,
     #[serde(default = "default_true_flag")]
     pub smart_context: bool,
+    #[serde(default = "default_true_flag")]
+    pub workspace_context: bool,
     #[serde(default = "default_true_flag")]
     pub adaptive_profile: bool,
     #[serde(default)]
     pub user_profile_summary: String,
+    #[serde(default)]
+    pub user_profile_notes: String,
+    #[serde(default)]
+    pub use_os_keyring: bool,
+    #[serde(default)]
+    pub mcp_servers_count: usize,
+    #[serde(default)]
+    pub mcp_tools_count: usize,
     #[serde(default)]
     pub pending_agent_prompt: Option<crate::agent::AgentPromptRequest>,
     pub providers: Vec<(String, String, String)>,
@@ -161,6 +173,8 @@ pub enum DaemonCmd {
     SendPrompt {
         conversation_id: Option<i64>,
         prompt: String,
+        #[serde(default)]
+        cwd: Option<String>,
     },
     RegenerateLast {
         conversation_id: i64,
@@ -174,6 +188,8 @@ pub enum DaemonCmd {
         conversation_id: i64,
         keep_messages: usize,
         prompt: String,
+        #[serde(default)]
+        cwd: Option<String>,
     },
     DeleteConversation {
         conversation_id: i64,
@@ -216,8 +232,30 @@ pub enum DaemonCmd {
     SetAutoFailover {
         enabled: bool,
     },
+    SetFailoverOrder {
+        provider_ids: Vec<String>,
+    },
+    SetWorkspaceContext {
+        enabled: bool,
+    },
     SetAdaptiveProfile {
         enabled: bool,
+    },
+    UpdateUserProfileNotes {
+        notes: String,
+    },
+    SetUseOsKeyring {
+        enabled: bool,
+    },
+    RefreshMcpTools,
+    ToggleMcpServer {
+        id: String,
+    },
+    AddMcpServer {
+        server: crate::mcp::McpServerConfig,
+    },
+    RemoveMcpServer {
+        id: String,
     },
     RefreshUserProfile,
     ClearUserProfile,
@@ -291,7 +329,13 @@ impl DaemonCmd {
                 | DaemonCmd::SetWebSearch { .. }
                 | DaemonCmd::ToggleAutoFailover
                 | DaemonCmd::SetAutoFailover { .. }
+                | DaemonCmd::SetFailoverOrder { .. }
+                | DaemonCmd::SetWorkspaceContext { .. }
                 | DaemonCmd::SetAdaptiveProfile { .. }
+                | DaemonCmd::SetUseOsKeyring { .. }
+                | DaemonCmd::ToggleMcpServer { .. }
+                | DaemonCmd::AddMcpServer { .. }
+                | DaemonCmd::RemoveMcpServer { .. }
                 | DaemonCmd::SetActivePortal { .. }
                 | DaemonCmd::SetPreviewSide { .. }
                 | DaemonCmd::SetPaneRatios { .. }
@@ -404,9 +448,26 @@ struct DaemonCore {
     user_profile: Option<crate::profile::UserProfile>,
     last_stream_finished_at: Option<std::time::Instant>,
     profile_refresh_in_flight: bool,
+    provider_cooldowns: HashMap<String, std::time::Instant>,
+    conversation_cwds: HashMap<i64, String>,
+    mcp_tools: Vec<crate::mcp::McpToolInfo>,
+    mcp_refresh_in_flight: bool,
 }
 
 impl DaemonCore {
+    fn record_provider_cooldown(&mut self, provider_id: &str, retry_after_secs: Option<u64>) {
+        let secs = retry_after_secs.unwrap_or(60).clamp(15, 300);
+        self.provider_cooldowns.insert(
+            provider_id.to_string(),
+            std::time::Instant::now() + Duration::from_secs(secs),
+        );
+    }
+
+    fn active_cooldown_ids(&mut self) -> std::collections::HashSet<String> {
+        let now = std::time::Instant::now();
+        self.provider_cooldowns.retain(|_, until| *until > now);
+        self.provider_cooldowns.keys().cloned().collect()
+    }
     fn update_tool_trace(&mut self, conversation_id: i64, node: crate::agent::ToolTraceNode) {
         let Some(stream) = self.active_streams.get_mut(&conversation_id) else {
             return;
@@ -486,6 +547,10 @@ impl DaemonCore {
             },
             last_stream_finished_at: None,
             profile_refresh_in_flight: false,
+            provider_cooldowns: HashMap::new(),
+            conversation_cwds: HashMap::new(),
+            mcp_tools: Vec::new(),
+            mcp_refresh_in_flight: false,
         }
     }
 
@@ -595,13 +660,23 @@ impl DaemonCore {
             agent_mode: self.config.agent_mode,
             web_search_enabled: self.config.web_search_enabled,
             auto_failover: self.config.auto_failover,
+            failover_provider_order: self.config.failover_provider_order.clone(),
             smart_context: self.config.smart_context,
+            workspace_context: self.config.workspace_context,
             adaptive_profile: self.config.adaptive_profile,
             user_profile_summary: self
                 .user_profile
                 .as_ref()
                 .map(|p| p.preview_line())
                 .unwrap_or_default(),
+            user_profile_notes: self
+                .user_profile
+                .as_ref()
+                .map(|p| p.user_notes.clone())
+                .unwrap_or_default(),
+            use_os_keyring: self.config.use_os_keyring,
+            mcp_servers_count: self.config.mcp_servers.len(),
+            mcp_tools_count: self.mcp_tools.len(),
             pending_agent_prompt: self
                 .pending_agent_prompts
                 .first()
@@ -878,6 +953,16 @@ pub fn run_daemon() -> Result<()> {
     let core = Arc::new(Mutex::new(DaemonCore::new(config, tui_config, db)));
     let shutdown = Arc::new(AtomicBool::new(false));
     maybe_trigger_daemon_fetch(&core, &runtime, &http);
+    if core
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .config
+        .mcp_servers
+        .iter()
+        .any(|s| s.enabled)
+    {
+        spawn_mcp_discovery(&core, &runtime, &http);
+    }
 
     {
         let guard = core.lock().unwrap_or_else(|e| e.into_inner());
@@ -1271,8 +1356,9 @@ fn handle_daemon_cmd(
         DaemonCmd::SendPrompt {
             conversation_id,
             prompt,
+            cwd,
         } => {
-            start_prompt_in_daemon(core, runtime, http, client_id, conversation_id, prompt);
+            start_prompt_in_daemon(core, runtime, http, client_id, conversation_id, prompt, cwd);
         }
         DaemonCmd::RegenerateLast { conversation_id } => {
             regenerate_in_daemon(core, runtime, http, client_id, conversation_id);
@@ -1281,6 +1367,7 @@ fn handle_daemon_cmd(
             conversation_id,
             keep_messages,
             prompt,
+            cwd,
         } => {
             if prompt.trim().is_empty() {
                 return;
@@ -1323,7 +1410,7 @@ fn handle_daemon_cmd(
                 }
             };
             if let Some(new_id) = branched {
-                start_prompt_in_daemon(core, runtime, http, client_id, Some(new_id), prompt);
+                start_prompt_in_daemon(core, runtime, http, client_id, Some(new_id), prompt, cwd);
             }
         }
         DaemonCmd::StopStream { conversation_id } => {
@@ -1344,6 +1431,7 @@ fn handle_daemon_cmd(
             if guard.last_tui_conversation_id == Some(conversation_id) {
                 guard.last_tui_conversation_id = None;
             }
+            guard.conversation_cwds.remove(&conversation_id);
             if let Some(db) = &guard.db {
                 let _ = db.delete_conversation(conversation_id);
             }
@@ -1561,6 +1649,40 @@ fn handle_daemon_cmd(
             };
             guard.broadcast_global();
         }
+        DaemonCmd::SetFailoverOrder { provider_ids } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            let mut normalized = Vec::new();
+            for raw in provider_ids {
+                let id = raw.trim();
+                if id.is_empty() {
+                    continue;
+                }
+                if guard.config.providers.iter().any(|p| p.id == id)
+                    && !normalized.iter().any(|x: &String| x == id)
+                {
+                    normalized.push(id.to_string());
+                }
+            }
+            guard.config.failover_provider_order = normalized.clone();
+            guard.save_app_config();
+            guard.status = if normalized.is_empty() {
+                "Auto-Failover priority order reset to default".to_string()
+            } else {
+                format!("Auto-Failover priority order: {}", normalized.join(" → "))
+            };
+            guard.broadcast_global();
+        }
+        DaemonCmd::SetWorkspaceContext { enabled } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            guard.config.workspace_context = enabled;
+            guard.save_app_config();
+            guard.status = if enabled {
+                "Workspace instructions context: ON".to_string()
+            } else {
+                "Workspace instructions context: OFF".to_string()
+            };
+            guard.broadcast_global();
+        }
         DaemonCmd::SetAdaptiveProfile { enabled } => {
             let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
             guard.config.adaptive_profile = enabled;
@@ -1571,6 +1693,114 @@ fn handle_daemon_cmd(
                 "Adaptive prompt context: OFF".to_string()
             };
             guard.broadcast_global();
+        }
+        DaemonCmd::UpdateUserProfileNotes { notes } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            let mut profile = guard.user_profile.clone().unwrap_or_default();
+            profile.set_user_notes(&notes);
+            if guard.persist_config {
+                let _ = profile.save();
+            }
+            let cleared = profile.user_notes.trim().is_empty();
+            guard.user_profile = Some(profile);
+            guard.status = if cleared {
+                "Cleared custom profile notes".to_string()
+            } else {
+                "Saved custom profile notes".to_string()
+            };
+            guard.broadcast_global();
+        }
+        DaemonCmd::SetUseOsKeyring { enabled } => {
+            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+            if enabled && !crate::platform::keyring::is_available() && guard.persist_config {
+                guard.status = format!(
+                    "{} not detected — keeping keys in 0o600 config.toml",
+                    crate::platform::keyring::backend_name()
+                );
+            } else {
+                guard.config.use_os_keyring = enabled;
+                guard.save_app_config();
+                guard.status = if enabled {
+                    format!(
+                        "OS Keyring storage ON ({})",
+                        crate::platform::keyring::backend_name()
+                    )
+                } else {
+                    "OS Keyring storage OFF (using 0o600 config.toml)".to_string()
+                };
+            }
+            guard.broadcast_global();
+        }
+        DaemonCmd::RefreshMcpTools => {
+            spawn_mcp_discovery(core, runtime, http);
+        }
+        DaemonCmd::ToggleMcpServer { id } => {
+            let should_refresh = {
+                let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(srv) = guard.config.mcp_servers.iter_mut().find(|s| s.id == id) {
+                    srv.enabled = !srv.enabled;
+                    let on = srv.enabled;
+                    let name = srv.display_name().to_string();
+                    guard.save_app_config();
+                    guard.status = format!("MCP server '{name}': {}", if on { "ON" } else { "OFF" });
+                    guard.broadcast_global();
+                    true
+                } else {
+                    guard.status = format!("MCP server '{id}' not found");
+                    guard.broadcast_global();
+                    false
+                }
+            };
+            if should_refresh {
+                spawn_mcp_discovery(core, runtime, http);
+            }
+        }
+        DaemonCmd::AddMcpServer { server } => {
+            let mut srv = server;
+            srv.id = srv.id.trim().to_string();
+            if srv.name.trim().is_empty() {
+                srv.name = srv.id.clone();
+            }
+            if srv.id.is_empty() {
+                let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+                guard.status = "MCP server ID cannot be empty".to_string();
+                guard.broadcast_global();
+            } else {
+                let name = srv.display_name().to_string();
+                {
+                    let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(existing) =
+                        guard.config.mcp_servers.iter_mut().find(|s| s.id == srv.id)
+                    {
+                        *existing = srv;
+                    } else {
+                        guard.config.mcp_servers.push(srv);
+                    }
+                    guard.save_app_config();
+                    guard.status = format!("Saved MCP server '{name}' — discovering tools...");
+                    guard.broadcast_global();
+                }
+                spawn_mcp_discovery(core, runtime, http);
+            }
+        }
+        DaemonCmd::RemoveMcpServer { id } => {
+            let removed = {
+                let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+                let before = guard.config.mcp_servers.len();
+                guard.config.mcp_servers.retain(|s| s.id != id);
+                guard.mcp_tools.retain(|t| t.server_id != id);
+                if guard.config.mcp_servers.len() != before {
+                    guard.save_app_config();
+                    guard.status = format!("Removed MCP server '{id}'");
+                    guard.broadcast_global();
+                    true
+                } else {
+                    guard.status = format!("MCP server '{id}' not found");
+                    guard.broadcast_global();
+                    false
+                }
+            };
+            let _ = removed;
         }
         DaemonCmd::RefreshUserProfile => {
             spawn_user_profile_refresh(core, runtime, http, true);
@@ -1745,9 +1975,15 @@ fn handle_daemon_cmd(
             guard.broadcast_global();
         }
         DaemonCmd::ReloadConfig => {
-            let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
-            guard.refresh_configs_from_disk();
-            guard.broadcast_global();
+            let has_mcp = {
+                let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+                guard.refresh_configs_from_disk();
+                guard.broadcast_global();
+                !guard.config.mcp_servers.is_empty()
+            };
+            if has_mcp {
+                spawn_mcp_discovery(core, runtime, http);
+            }
         }
         DaemonCmd::RecordTelemetry { event, props } => {
             let guard = core.lock().unwrap_or_else(|e| e.into_inner());
@@ -1812,6 +2048,48 @@ fn resolve_profile_llm_provider(
         .active_provider()
         .filter(|p| p.is_configured())
         .cloned()
+}
+
+fn spawn_mcp_discovery(
+    core: &Arc<Mutex<DaemonCore>>,
+    runtime: &Arc<Runtime>,
+    http: &reqwest::Client,
+) {
+    let servers = {
+        let mut guard = core.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.mcp_refresh_in_flight {
+            return;
+        }
+        let srvs = guard.config.mcp_servers.clone();
+        if srvs.iter().all(|s| !s.enabled) {
+            guard.mcp_tools.clear();
+            guard.broadcast_global();
+            return;
+        }
+        guard.mcp_refresh_in_flight = true;
+        srvs
+    };
+    let core_c = Arc::clone(core);
+    let http_c = http.clone();
+    runtime.spawn(async move {
+        let (tools, warnings) = crate::mcp::discover_all_tools(&http_c, &servers).await;
+        for w in &warnings {
+            crate::logging::log_warn("mcp", w);
+        }
+        let count = tools.len();
+        let mut guard = core_c.lock().unwrap_or_else(|e| e.into_inner());
+        guard.mcp_refresh_in_flight = false;
+        guard.mcp_tools = tools;
+        guard.status = if warnings.is_empty() {
+            format!("MCP ready ({count} tool(s) loaded)")
+        } else {
+            format!(
+                "MCP ready ({count} tool(s), {} server warning(s))",
+                warnings.len()
+            )
+        };
+        guard.broadcast_global();
+    });
 }
 
 fn spawn_user_profile_refresh(
@@ -1946,6 +2224,7 @@ fn start_prompt_in_daemon(
     sender_client_id: u64,
     requested_conv_id: Option<i64>,
     raw_prompt: String,
+    cwd: Option<String>,
 ) {
     let prompt = raw_prompt.trim().to_string();
     if prompt.is_empty() {
@@ -2071,12 +2350,21 @@ fn start_prompt_in_daemon(
                 abort_tx: Some(abort_tx),
             },
         );
+        let effective_cwd = if let Some(c) = cwd.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+        {
+            guard.conversation_cwds.insert(conv_id, c.clone());
+            Some(c)
+        } else {
+            guard.conversation_cwds.get(&conv_id).cloned()
+        };
         guard.status = format!("Streaming from {} ({})...", provider.name, provider.model);
-        let sys = crate::context::build_system_prompt_with_profile(
+        let sys = crate::context::build_system_prompt_full(
             &guard.config,
             crate::context::detect_environment(),
             Some(&prompt),
             guard.user_profile.as_ref(),
+            effective_cwd.as_deref().map(std::path::Path::new),
+            &guard.mcp_tools,
         );
         guard.status = format!("Streaming with {} ({})...", provider.name, provider.model);
         guard.broadcast_global();
@@ -2139,11 +2427,14 @@ fn regenerate_in_daemon(
                 .rev()
                 .find(|m| m.role == "user")
                 .map(|m| m.content.as_str());
-            let sys = crate::context::build_system_prompt_with_profile(
+            let effective_cwd = guard.conversation_cwds.get(&conv_id).cloned();
+            let sys = crate::context::build_system_prompt_full(
                 &guard.config,
                 crate::context::detect_environment(),
                 last_user_prompt,
                 guard.user_profile.as_ref(),
+                effective_cwd.as_deref().map(std::path::Path::new),
+                &guard.mcp_tools,
             );
             let title = conv_summary.title;
 
@@ -2354,16 +2645,25 @@ fn build_failover_candidates(
     config: &AppConfig,
     current_provider_id: &str,
     tried_provider_ids: &std::collections::HashSet<String>,
+    cooled_down_ids: &std::collections::HashSet<String>,
     local_only: bool,
 ) -> Vec<crate::storage::config::ProviderProfile> {
     use crate::storage::config::{
         AuthMode, DEFAULT_ANTHROPIC_MODEL, DEFAULT_GEMINI_MODEL, DEFAULT_OPENAI_MODEL, ProviderKind,
     };
 
-    let mut tier1 = Vec::new();
-    let mut tier2 = Vec::new();
+    let priority_rank = |id: &str| -> usize {
+        config
+            .failover_provider_order
+            .iter()
+            .position(|pid| pid == id)
+            .unwrap_or(usize::MAX)
+    };
 
-    for p in &config.providers {
+    let mut ready: Vec<(usize, u8, usize, crate::storage::config::ProviderProfile)> = Vec::new();
+    let mut cooled: Vec<(usize, u8, usize, crate::storage::config::ProviderProfile)> = Vec::new();
+
+    for (orig_idx, p) in config.providers.iter().enumerate() {
         if p.id == current_provider_id || tried_provider_ids.contains(&p.id) {
             continue;
         }
@@ -2390,15 +2690,22 @@ fn build_failover_candidates(
 
         let is_explicitly_credentialed =
             !cand.token.trim().is_empty() || cand.auth_mode == AuthMode::CustomHeaders;
-        if is_explicitly_credentialed {
-            tier1.push(cand);
+        let tier = if is_explicitly_credentialed { 0u8 } else { 1u8 };
+        let entry = (priority_rank(&cand.id), tier, orig_idx, cand);
+        if cooled_down_ids.contains(&entry.3.id) {
+            cooled.push(entry);
         } else {
-            tier2.push(cand);
+            ready.push(entry);
         }
     }
 
-    tier1.extend(tier2);
-    tier1
+    ready.sort_by_key(|(prio, tier, idx, _)| (*prio, *tier, *idx));
+    cooled.sort_by_key(|(prio, tier, idx, _)| (*prio, *tier, *idx));
+    ready
+        .into_iter()
+        .chain(cooled)
+        .map(|(_, _, _, cand)| cand)
+        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2412,17 +2719,19 @@ fn spawn_stream_task(
     conv_id: i64,
     mut abort_rx: oneshot::Receiver<()>,
 ) {
-    let (agent_mode, web_search_enabled, auto_failover, route_agent_tasks_to_local) = {
+    let (agent_mode, web_search_enabled, auto_failover, route_agent_tasks_to_local, mcp_tools, mcp_servers) = {
         let guard = core.lock().unwrap_or_else(|e| e.into_inner());
         (
             guard.config.agent_mode,
             guard.config.web_search_enabled,
             guard.config.auto_failover,
             guard.config.route_agent_tasks_to_local,
+            guard.mcp_tools.clone(),
+            guard.config.mcp_servers.clone(),
         )
     };
     let local_only_failover = agent_mode && route_agent_tasks_to_local;
-    let tools_enabled = agent_mode || web_search_enabled;
+    let tools_enabled = agent_mode || web_search_enabled || !mcp_tools.is_empty();
     let effective_system_prompt = system_prompt;
 
     let client = http.clone();
@@ -2486,6 +2795,7 @@ fn spawn_stream_task(
             let tool_policy = ToolStreamPolicy {
                 allow_system: agent_mode,
                 allow_web: web_search_enabled,
+                mcp_tools: mcp_tools.clone(),
             };
             let http_task = rt.spawn(stream_chat_with_tools(
                 client.clone(),
@@ -2703,10 +3013,18 @@ fn spawn_stream_task(
                     let next_candidate = {
                         let mut guard = st.lock().unwrap_or_else(|e| e.into_inner());
                         guard.refresh_configs_from_disk();
+                        if token_failure == Some(crate::ai::TokenFailureKind::QuotaOrRateLimit) {
+                            guard.record_provider_cooldown(
+                                &current_provider.id,
+                                crate::ai::extract_retry_after_secs(&reason_str),
+                            );
+                        }
+                        let cooled_down_ids = guard.active_cooldown_ids();
                         build_failover_candidates(
                             &guard.config,
                             &current_provider.id,
                             &tried_provider_ids,
+                            &cooled_down_ids,
                             local_only_failover,
                         )
                         .into_iter()
@@ -2884,11 +3202,38 @@ fn spawn_stream_task(
                 turn_ran_new_tool = true;
                 ran_any_tool = true;
                 let summary = crate::agent::summarize_tool_call(call);
-                let risk = crate::agent::classify_tool_call_with_policy(
-                    call,
-                    agent_mode,
-                    web_search_enabled,
-                );
+                let mcp_target = if crate::mcp::is_mcp_tool(&call.tool) {
+                    mcp_tools
+                        .iter()
+                        .find(|t| t.qualified_name == call.tool)
+                        .and_then(|info| {
+                            mcp_servers
+                                .iter()
+                                .find(|s| s.id == info.server_id && s.enabled)
+                                .map(|srv| (info, srv))
+                        })
+                } else {
+                    None
+                };
+                let risk = if crate::mcp::is_mcp_tool(&call.tool) {
+                    match mcp_target {
+                        Some((info, _)) if info.auto_approve => crate::agent::CommandRisk::AutoAllow,
+                        Some((info, _)) => crate::agent::CommandRisk::NeedsApproval(format!(
+                            "Invoke MCP tool '{}' on server '{}'",
+                            info.tool_name, info.server_name
+                        )),
+                        None => crate::agent::CommandRisk::Blocked(format!(
+                            "MCP tool '{}' is unavailable or its server is disabled.",
+                            call.tool
+                        )),
+                    }
+                } else {
+                    crate::agent::classify_tool_call_with_policy(
+                        call,
+                        agent_mode,
+                        web_search_enabled,
+                    )
+                };
                 trace_node.risk = match &risk {
                     crate::agent::CommandRisk::Blocked(_) => "blocked",
                     crate::agent::CommandRisk::NeedsApproval(_) => "approval",
@@ -3037,16 +3382,28 @@ fn spawn_stream_task(
                                     format!("Running (step {}): {summary}", step_idx + 1);
                                 guard.broadcast_global();
                             }
-                            let (status_tag, raw_out, xml_res) = run_agent_tool_with_ssh_prompt(
-                                &st,
-                                conv_id,
-                                call,
-                                &summary,
-                                &mut trace_node,
-                                &mut abort_rx,
-                                &mut stopped_early,
-                            )
-                            .await;
+                            let (status_tag, raw_out, xml_res) = if let Some((info, srv)) = mcp_target {
+                                run_mcp_tool_with_abort(
+                                    &client,
+                                    srv,
+                                    &info.tool_name,
+                                    call,
+                                    &mut abort_rx,
+                                    &mut stopped_early,
+                                )
+                                .await
+                            } else {
+                                run_agent_tool_with_ssh_prompt(
+                                    &st,
+                                    conv_id,
+                                    call,
+                                    &summary,
+                                    &mut trace_node,
+                                    &mut abort_rx,
+                                    &mut stopped_early,
+                                )
+                                .await
+                            };
                             trace_node.status = if stopped_early {
                                 "stopped".to_string()
                             } else {
@@ -3095,16 +3452,28 @@ fn spawn_stream_task(
                                 format!("Running (step {}): {summary}", step_idx + 1);
                             guard.broadcast_global();
                         }
-                        let (status_tag, raw_out, xml_res) = run_agent_tool_with_ssh_prompt(
-                            &st,
-                            conv_id,
-                            call,
-                            &summary,
-                            &mut trace_node,
-                            &mut abort_rx,
-                            &mut stopped_early,
-                        )
-                        .await;
+                        let (status_tag, raw_out, xml_res) = if let Some((info, srv)) = mcp_target {
+                            run_mcp_tool_with_abort(
+                                &client,
+                                srv,
+                                &info.tool_name,
+                                call,
+                                &mut abort_rx,
+                                &mut stopped_early,
+                            )
+                            .await
+                        } else {
+                            run_agent_tool_with_ssh_prompt(
+                                &st,
+                                conv_id,
+                                call,
+                                &summary,
+                                &mut trace_node,
+                                &mut abort_rx,
+                                &mut stopped_early,
+                            )
+                            .await
+                        };
                         trace_node.status = if stopped_early {
                             "stopped".to_string()
                         } else {
@@ -3365,6 +3734,42 @@ fn publish_tool_trace(
     core.lock()
         .unwrap_or_else(|e| e.into_inner())
         .update_tool_trace(conversation_id, node.clone());
+}
+
+async fn run_mcp_tool_with_abort(
+    http: &reqwest::Client,
+    server: &crate::mcp::McpServerConfig,
+    tool_name: &str,
+    call: &crate::agent::ToolCall,
+    abort_rx: &mut oneshot::Receiver<()>,
+    stopped_early: &mut bool,
+) -> (&'static str, String, String) {
+    let outcome = tokio::select! {
+        biased;
+        _ = &mut *abort_rx => {
+            *stopped_early = true;
+            return ("cancelled", String::new(), String::new());
+        }
+        out = crate::mcp::call_mcp_tool(http, server, tool_name, &call.args) => out,
+    };
+    match outcome {
+        crate::agent::ToolOutcome::Completed { ok, output } => {
+            let tag = if ok { "ok" } else { "error" };
+            let xml = format!(
+                "<tool_result tool=\"{}\" status=\"{tag}\">\n{output}\n</tool_result>\n",
+                call.tool,
+            );
+            (tag, output, xml)
+        }
+        _ => (
+            "error",
+            "Unexpected MCP tool state".to_string(),
+            format!(
+                "<tool_result tool=\"{}\" status=\"error\">\nUnexpected MCP tool state\n</tool_result>\n",
+                call.tool
+            ),
+        ),
+    }
 }
 
 async fn run_agent_tool_with_ssh_prompt(
@@ -4334,7 +4739,7 @@ mod tests {
                 );
             }
             // Verify duplicate prompt while active stream exists sets status notice
-            start_prompt_in_daemon(&core, &rt, &http, 1, Some(test_conv), "do it".into());
+            start_prompt_in_daemon(&core, &rt, &http, 1, Some(test_conv), "do it".into(), None);
             assert!(
                 core.lock().unwrap().status.contains("already streaming"),
                 "expected active-stream status notice"
@@ -5286,5 +5691,335 @@ mod tests {
             }
             other => panic!("unexpected event: {other:?}"),
         }
+    }
+
+    #[test]
+    fn failover_candidates_honor_priority_order_and_cooldowns() {
+        use std::collections::HashSet;
+        let mut cfg = AppConfig::default();
+        for p in &mut cfg.providers {
+            p.token.clear();
+        }
+        if let Some(oai) = cfg.providers.iter_mut().find(|p| p.id == "openai") {
+            oai.token = "sk-openai".into();
+        }
+        if let Some(ant) = cfg.providers.iter_mut().find(|p| p.id == "anthropic") {
+            ant.token = "sk-ant".into();
+        }
+        if let Some(gem) = cfg.providers.iter_mut().find(|p| p.id == "gemini") {
+            gem.token = "sk-gem".into();
+        }
+        cfg.failover_provider_order = vec!["gemini".into(), "anthropic".into()];
+
+        let tried = HashSet::new();
+        let no_cool = HashSet::new();
+        let ids: Vec<String> =
+            build_failover_candidates(&cfg, "openai", &tried, &no_cool, false)
+                .into_iter()
+                .map(|p| p.id)
+                .collect();
+        assert_eq!(ids.first().map(String::as_str), Some("gemini"));
+        assert_eq!(ids.get(1).map(String::as_str), Some("anthropic"));
+
+        // Cooled-down gemini is deprioritized behind healthy anthropic.
+        let mut cooled = HashSet::new();
+        cooled.insert("gemini".into());
+        let ids_after_cool: Vec<String> =
+            build_failover_candidates(&cfg, "openai", &tried, &cooled, false)
+                .into_iter()
+                .map(|p| p.id)
+                .collect();
+        assert_eq!(ids_after_cool.first().map(String::as_str), Some("anthropic"));
+        assert!(ids_after_cool.contains(&"gemini".to_string()));
+        let gem_pos = ids_after_cool.iter().position(|id| id == "gemini").unwrap();
+        let ant_pos = ids_after_cool
+            .iter()
+            .position(|id| id == "anthropic")
+            .unwrap();
+        assert!(ant_pos < gem_pos);
+    }
+
+    #[test]
+    fn daemon_cmds_update_failover_order_workspace_context_and_profile_notes() {
+        let rt = Arc::new(Runtime::new().unwrap());
+        let http = reqwest::Client::new();
+        let mut config = AppConfig::default();
+        config.telemetry_enabled = false;
+        let db = HistoryDb::open(std::path::Path::new(":memory:")).unwrap();
+        let core = Arc::new(Mutex::new(DaemonCore::new(
+            config,
+            TuiConfig::default(),
+            Some(db),
+        )));
+
+        handle_daemon_cmd(
+            &core,
+            &rt,
+            &http,
+            1,
+            DaemonCmd::SetFailoverOrder {
+                provider_ids: vec![
+                    " gemini ".into(),
+                    "unknown_provider".into(),
+                    "anthropic".into(),
+                    "gemini".into(),
+                ],
+            },
+        );
+        handle_daemon_cmd(
+            &core,
+            &rt,
+            &http,
+            1,
+            DaemonCmd::SetWorkspaceContext { enabled: false },
+        );
+        handle_daemon_cmd(
+            &core,
+            &rt,
+            &http,
+            1,
+            DaemonCmd::UpdateUserProfileNotes {
+                notes: "Keep answers short.".into(),
+            },
+        );
+
+        let g = core.lock().unwrap();
+        let gs = g.global_state();
+        assert_eq!(gs.failover_provider_order, vec!["gemini", "anthropic"]);
+        assert!(!gs.workspace_context);
+        assert_eq!(gs.user_profile_notes, "Keep answers short.");
+        assert!(gs.user_profile_summary.contains("Keep answers short."));
+    }
+
+    #[test]
+    fn daemon_discovers_and_executes_mcp_tool_end_to_end() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let rt = Arc::new(Runtime::new().unwrap());
+        let http = reqwest::Client::new();
+
+        let (mcp_url, ai_url, _srv_tasks) = rt.block_on(async {
+            // Mock HTTP MCP server
+            let mcp_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let mcp_addr = mcp_listener.local_addr().unwrap();
+            let mcp_task = tokio::spawn(async move {
+                loop {
+                    let Ok((mut sock, _)) = mcp_listener.accept().await else {
+                        break;
+                    };
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    loop {
+                        let n = sock.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        let s = String::from_utf8_lossy(&buf);
+                        if let Some(he) = s.find("\r\n\r\n") {
+                            let cl = s[..he]
+                                .lines()
+                                .find_map(|l| {
+                                    let (k, v) = l.split_once(':')?;
+                                    if k.eq_ignore_ascii_case("content-length") {
+                                        v.trim().parse::<usize>().ok()
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .unwrap_or(0);
+                            if buf.len() >= he + 4 + cl {
+                                break;
+                            }
+                        }
+                    }
+                    let req = String::from_utf8_lossy(&buf);
+                    let body = req.split_once("\r\n\r\n").map(|x| x.1).unwrap_or("");
+                    let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+                    let resp = match v["method"].as_str().unwrap_or("") {
+                        "initialize" => {
+                            let out = r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","capabilities":{}}}"#;
+                            format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                out.len(),
+                                out
+                            )
+                        }
+                        "tools/list" => {
+                            let out = r#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"ping","description":"Ping test","inputSchema":{"type":"object","properties":{"msg":{"type":"string"}}}}]}}"#;
+                            format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                out.len(),
+                                out
+                            )
+                        }
+                        "tools/call" => {
+                            let out = r#"{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"MCP_PONG_RESULT"}]}}"#;
+                            format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                out.len(),
+                                out
+                            )
+                        }
+                        _ => "HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
+                    };
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                }
+            });
+
+            // Mock OpenAI-compatible server calling mcp__demo__ping on turn 1 and summarizing on turn 2
+            let ai_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let ai_addr = ai_listener.local_addr().unwrap();
+            let ai_task = tokio::spawn(async move {
+                for turn in 0..2 {
+                    let (mut sock, _) = ai_listener.accept().await.unwrap();
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    loop {
+                        let n = sock.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        let s = String::from_utf8_lossy(&buf);
+                        if let Some(he) = s.find("\r\n\r\n") {
+                            let cl = s[..he]
+                                .lines()
+                                .find_map(|l| {
+                                    let (k, v) = l.split_once(':')?;
+                                    if k.eq_ignore_ascii_case("content-length") {
+                                        v.trim().parse::<usize>().ok()
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .unwrap_or(0);
+                            if buf.len() >= he + 4 + cl {
+                                break;
+                            }
+                        }
+                    }
+                    let req = String::from_utf8_lossy(&buf).into_owned();
+                    let sse = if turn == 0 {
+                        assert!(req.contains("mcp__demo__ping"), "expected MCP tool in request: {req}");
+                        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"mcp__demo__ping\",\"arguments\":\"{\\\"msg\\\":\\\"hi\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+                    } else {
+                        assert!(req.contains("MCP_PONG_RESULT"), "expected MCP tool result in turn 2: {req}");
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Got MCP_PONG_RESULT!\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        sse.len(),
+                        sse
+                    );
+                    sock.write_all(resp.as_bytes()).await.unwrap();
+                }
+            });
+
+            (
+                format!("http://{mcp_addr}/mcp"),
+                format!("http://{ai_addr}/v1"),
+                (mcp_task, ai_task),
+            )
+        });
+
+        let mut config = AppConfig::default();
+        config.telemetry_enabled = false;
+        config.agent_mode = false;
+        config.web_search_enabled = false;
+        config.mcp_servers.push(crate::mcp::McpServerConfig {
+            id: "demo".into(),
+            name: "Demo".into(),
+            transport: crate::mcp::McpTransport::Http,
+            enabled: true,
+            auto_approve: true,
+            url: mcp_url,
+            ..Default::default()
+        });
+        let db = HistoryDb::open(std::path::Path::new(":memory:")).unwrap();
+        let cid = db.create_conversation("MCP Test", "mock-oai", "mock-model").unwrap();
+        let core = Arc::new(Mutex::new(DaemonCore::new(
+            config,
+            TuiConfig::default(),
+            Some(db),
+        )));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        core.lock().unwrap().clients.push(ClientSlot {
+            id: 1,
+            kind: Some(ClientKind::Tui),
+            viewed_conversation_id: Some(cid),
+            tx,
+        });
+
+        handle_daemon_cmd(&core, &rt, &http, 1, DaemonCmd::RefreshMcpTools);
+        rt.block_on(async {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            while tokio::time::Instant::now() < deadline {
+                if core.lock().unwrap().mcp_tools.len() == 1 {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+            panic!("timed out waiting for MCP tool discovery");
+        });
+
+        let provider = crate::storage::config::ProviderProfile {
+            id: "mock-oai".into(),
+            name: "Mock OAI".into(),
+            kind: crate::storage::config::ProviderKind::OpenAiCompatible,
+            auth_mode: crate::storage::config::AuthMode::None,
+            base_url: ai_url,
+            model: "mock-model".into(),
+            available_models: Vec::new(),
+            token: String::new(),
+            extra_headers: BTreeMap::new(),
+            max_output_tokens: None,
+        };
+        let (_abort_tx, abort_rx) = oneshot::channel();
+        {
+            let mut g = core.lock().unwrap();
+            g.db.as_ref().unwrap().add_message(cid, "user", "ping mcp").unwrap();
+            g.active_streams.insert(
+                cid,
+                ActiveStream {
+                    conversation_id: cid,
+                    title: "MCP Test".into(),
+                    model: "mock-model".into(),
+                    accumulated_reply: String::new(),
+                    tool_trace: Vec::new(),
+                    is_regenerate: false,
+                    abort_tx: None,
+                },
+            );
+        }
+
+        spawn_stream_task(
+            &core,
+            &rt,
+            &http,
+            provider,
+            None,
+            vec![AiMessage {
+                role: "user".into(),
+                content: "ping mcp".into(),
+            }],
+            cid,
+            abort_rx,
+        );
+
+        let finished = rt.block_on(async {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            while tokio::time::Instant::now() < deadline {
+                if let Ok(DaemonEvent::StreamFinished { final_text, error, .. }) = rx.try_recv() {
+                    return Some((final_text, error));
+                }
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+            None
+        });
+        let (reply, err) = finished.expect("expected StreamFinished");
+        assert!(err.is_none(), "unexpected error: {err:?}");
+        assert!(reply.contains("Got MCP_PONG_RESULT!"), "got: {reply}");
     }
 }

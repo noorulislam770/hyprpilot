@@ -3051,6 +3051,9 @@ impl NativeChatPane {
             st.send_btn.set_sensitive(false);
             (st.active_conversation_id, st.branch_target)
         };
+        let cwd = std::env::current_dir()
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned());
         match branch {
             Some((cid, keep)) if Some(cid) == conv_id => {
                 self.set_branch_target(None);
@@ -3058,6 +3061,7 @@ impl NativeChatPane {
                     conversation_id: cid,
                     keep_messages: keep,
                     prompt,
+                    cwd,
                 });
             }
             _ => {
@@ -3065,6 +3069,7 @@ impl NativeChatPane {
                 self.send_daemon(DaemonCmd::SendPrompt {
                     conversation_id: conv_id,
                     prompt,
+                    cwd,
                 });
             }
         }

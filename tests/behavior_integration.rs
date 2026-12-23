@@ -403,6 +403,7 @@ async fn openai_native_tools_reasoning_fallback_and_groq_recovery() {
     let policy = ToolStreamPolicy {
         allow_system: false,
         allow_web: true,
+        ..Default::default()
     };
     let mk_provider = |model: &str| ProviderProfile {
         id: "groq".into(),
@@ -427,7 +428,7 @@ async fn openai_native_tools_reasoning_fallback_and_groq_recovery() {
             role: "user".into(),
             content: "search".into(),
         }],
-        policy,
+        policy.clone(),
         tx,
     )
     .await;
@@ -460,7 +461,7 @@ async fn openai_native_tools_reasoning_fallback_and_groq_recovery() {
             role: "user".into(),
             content: "fetch".into(),
         }],
-        policy,
+        policy.clone(),
         tx2,
     )
     .await;
@@ -487,7 +488,7 @@ async fn openai_native_tools_reasoning_fallback_and_groq_recovery() {
             role: "user".into(),
             content: "hi".into(),
         }],
-        policy,
+        policy.clone(),
         tx3,
     )
     .await;

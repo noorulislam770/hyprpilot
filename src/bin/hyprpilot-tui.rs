@@ -306,10 +306,22 @@ struct SessionSnapshot {
     web_search_enabled: bool,
     #[serde(default)]
     auto_failover: bool,
+    #[serde(default)]
+    failover_provider_order: Vec<String>,
+    #[serde(default = "default_true_tui")]
+    workspace_context: bool,
     #[serde(default = "default_true_tui")]
     adaptive_profile: bool,
     #[serde(default)]
     user_profile_summary: String,
+    #[serde(default)]
+    user_profile_notes: String,
+    #[serde(default)]
+    use_os_keyring: bool,
+    #[serde(default)]
+    mcp_servers_count: usize,
+    #[serde(default)]
+    mcp_tools_count: usize,
     preview_side: String,
     pane_ratios: [u16; 3],
     keybinds: TuiKeybinds,
@@ -915,8 +927,14 @@ impl TuiClient {
             agent_mode: false,
             web_search_enabled: true,
             auto_failover: false,
+            failover_provider_order: Vec::new(),
+            workspace_context: true,
             adaptive_profile: true,
             user_profile_summary: String::new(),
+            user_profile_notes: String::new(),
+            use_os_keyring: false,
+            mcp_servers_count: 0,
+            mcp_tools_count: 0,
             preview_side: "right".into(),
             pane_ratios: [20, 60, 20],
             keybinds: TuiKeybinds::default(),
@@ -1331,8 +1349,14 @@ impl TuiClient {
                     self.snap.agent_mode = gs.agent_mode;
                     self.snap.web_search_enabled = gs.web_search_enabled;
                     self.snap.auto_failover = gs.auto_failover;
+                    self.snap.failover_provider_order = gs.failover_provider_order;
+                    self.snap.workspace_context = gs.workspace_context;
                     self.snap.adaptive_profile = gs.adaptive_profile;
                     self.snap.user_profile_summary = gs.user_profile_summary;
+                    self.snap.user_profile_notes = gs.user_profile_notes;
+                    self.snap.use_os_keyring = gs.use_os_keyring;
+                    self.snap.mcp_servers_count = gs.mcp_servers_count;
+                    self.snap.mcp_tools_count = gs.mcp_tools_count;
                     self.refresh_configured_providers();
                     if let Some(req) = gs.pending_agent_prompt {
                         let already_open = matches!(
@@ -2735,18 +2759,23 @@ impl TuiClient {
                         let atts = std::mem::take(&mut self.pending_attachments);
                         hyprpilot::attachments::compose_prompt_with_attachments(&prompt, &atts)
                     };
+                    let cwd = std::env::current_dir()
+                        .ok()
+                        .map(|p| p.to_string_lossy().into_owned());
                     match self.branch_target.take() {
                         Some((bcid, keep)) if Some(bcid) == cid => {
                             self.send_cmd(DaemonCmd::BranchFrom {
                                 conversation_id: bcid,
                                 keep_messages: keep,
                                 prompt: full_prompt,
+                                cwd,
                             });
                         }
                         _ => {
                             self.send_cmd(DaemonCmd::SendPrompt {
                                 conversation_id: cid,
                                 prompt: full_prompt,
+                                cwd,
                             });
                         }
                     }
@@ -3371,33 +3400,199 @@ impl TuiClient {
             "web" => {
                 self.send_cmd(DaemonCmd::ToggleWebSearch);
             }
-            "failover" | "autofailover" => match arg.to_ascii_lowercase().as_str() {
-                "on" | "enable" => self.send_cmd(DaemonCmd::SetAutoFailover { enabled: true }),
-                "off" | "disable" => self.send_cmd(DaemonCmd::SetAutoFailover { enabled: false }),
-                _ => self.send_cmd(DaemonCmd::ToggleAutoFailover),
-            },
-            "profile" => match arg.to_ascii_lowercase().as_str() {
-                "on" | "enable" => self.send_cmd(DaemonCmd::SetAdaptiveProfile { enabled: true }),
-                "off" | "disable" => {
-                    self.send_cmd(DaemonCmd::SetAdaptiveProfile { enabled: false })
+            "failover" | "autofailover" => {
+                let lower = arg.to_ascii_lowercase();
+                if lower == "on" || lower == "enable" {
+                    self.send_cmd(DaemonCmd::SetAutoFailover { enabled: true });
+                } else if lower == "off" || lower == "disable" {
+                    self.send_cmd(DaemonCmd::SetAutoFailover { enabled: false });
+                } else if lower == "status" {
+                    let state = if self.snap.auto_failover { "ON" } else { "OFF" };
+                    let order = if self.snap.failover_provider_order.is_empty() {
+                        "default".to_string()
+                    } else {
+                        self.snap.failover_provider_order.join(" → ")
+                    };
+                    self.local_notice = Some(format!("Auto-Failover {state} | Order: {order}"));
+                } else if lower == "order" {
+                    self.send_cmd(DaemonCmd::SetFailoverOrder {
+                        provider_ids: Vec::new(),
+                    });
+                } else if let Some(rest) = arg.get(5..).filter(|_| lower.starts_with("order ")) {
+                    let trimmed = rest.trim();
+                    let ids = if trimmed.is_empty()
+                        || trimmed.eq_ignore_ascii_case("clear")
+                        || trimmed.eq_ignore_ascii_case("reset")
+                    {
+                        Vec::new()
+                    } else {
+                        trimmed
+                            .split(|c: char| c == ',' || c.is_whitespace())
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_string)
+                            .collect()
+                    };
+                    self.send_cmd(DaemonCmd::SetFailoverOrder { provider_ids: ids });
+                } else {
+                    self.send_cmd(DaemonCmd::ToggleAutoFailover);
                 }
-                "refresh" | "update" => self.send_cmd(DaemonCmd::RefreshUserProfile),
-                "clear" | "reset" => self.send_cmd(DaemonCmd::ClearUserProfile),
+            }
+            "keyring" => match arg.to_ascii_lowercase().as_str() {
+                "on" | "enable" => self.send_cmd(DaemonCmd::SetUseOsKeyring { enabled: true }),
+                "off" | "disable" => self.send_cmd(DaemonCmd::SetUseOsKeyring { enabled: false }),
                 _ => {
-                    let state = if self.snap.adaptive_profile {
-                        "ON"
+                    let state = if self.snap.use_os_keyring { "ON" } else { "OFF" };
+                    let avail = if hyprpilot::platform::keyring::is_available() {
+                        "available"
                     } else {
-                        "OFF"
+                        "unavailable"
                     };
-                    let summary = if self.snap.user_profile_summary.trim().is_empty() {
-                        "No prompt profile built yet — updates automatically after a few chats."
-                            .to_string()
-                    } else {
-                        self.snap.user_profile_summary.clone()
-                    };
-                    self.local_notice = Some(format!("Profile {state}: {summary}"));
+                    self.local_notice = Some(format!(
+                        "OS Keyring: {state} ({}, {avail})",
+                        hyprpilot::platform::keyring::backend_name()
+                    ));
                 }
             },
+            "mcp" => {
+                let mut parts = arg.split_whitespace();
+                let sub = parts.next().unwrap_or("list").to_ascii_lowercase();
+                match sub.as_str() {
+                    "refresh" | "reload" => self.send_cmd(DaemonCmd::RefreshMcpTools),
+                    "toggle" => {
+                        if let Some(id) = parts.next() {
+                            self.send_cmd(DaemonCmd::ToggleMcpServer { id: id.to_string() });
+                        } else {
+                            self.local_notice = Some("Usage: :mcp toggle <id>".into());
+                        }
+                    }
+                    "remove" | "rm" | "del" => {
+                        if let Some(id) = parts.next() {
+                            self.send_cmd(DaemonCmd::RemoveMcpServer { id: id.to_string() });
+                        } else {
+                            self.local_notice = Some("Usage: :mcp remove <id>".into());
+                        }
+                    }
+                    "add" => {
+                        let Some(id) = parts.next() else {
+                            self.local_notice =
+                                Some("Usage: :mcp add <id> <http-url | command args...>".into());
+                            return;
+                        };
+                        let rest: Vec<&str> = parts.collect();
+                        if rest.is_empty() {
+                            self.local_notice =
+                                Some("Usage: :mcp add <id> <http-url | command args...>".into());
+                            return;
+                        }
+                        let first = rest[0];
+                        let server = if first.starts_with("http://") || first.starts_with("https://")
+                        {
+                            hyprpilot::mcp::McpServerConfig {
+                                id: id.to_string(),
+                                name: id.to_string(),
+                                transport: hyprpilot::mcp::McpTransport::Http,
+                                enabled: true,
+                                url: first.to_string(),
+                                ..Default::default()
+                            }
+                        } else {
+                            hyprpilot::mcp::McpServerConfig {
+                                id: id.to_string(),
+                                name: id.to_string(),
+                                transport: hyprpilot::mcp::McpTransport::Stdio,
+                                enabled: true,
+                                command: first.to_string(),
+                                args: rest[1..].iter().map(|s| (*s).to_string()).collect(),
+                                ..Default::default()
+                            }
+                        };
+                        self.send_cmd(DaemonCmd::AddMcpServer { server });
+                    }
+                    _ => {
+                        let list = hyprpilot::storage::config::AppConfig::load()
+                            .map(|c| {
+                                c.mcp_servers
+                                    .into_iter()
+                                    .map(|s| {
+                                        let st = if s.enabled { "on" } else { "off" };
+                                        format!("{}[{st}]", s.id)
+                                    })
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            })
+                            .unwrap_or_default();
+                        let summary = if list.is_empty() {
+                            "none".to_string()
+                        } else {
+                            list
+                        };
+                        self.local_notice = Some(format!(
+                            "MCP: {} server(s) ({summary}), {} tool(s) loaded",
+                            self.snap.mcp_servers_count, self.snap.mcp_tools_count
+                        ));
+                    }
+                }
+            }
+            "workspace" => match arg.to_ascii_lowercase().as_str() {
+                "on" | "enable" => self.send_cmd(DaemonCmd::SetWorkspaceContext { enabled: true }),
+                "off" | "disable" => {
+                    self.send_cmd(DaemonCmd::SetWorkspaceContext { enabled: false })
+                }
+                _ => self.send_cmd(DaemonCmd::SetWorkspaceContext {
+                    enabled: !self.snap.workspace_context,
+                }),
+            },
+            "profile" => {
+                let lower = arg.to_ascii_lowercase();
+                match lower.as_str() {
+                    "on" | "enable" => {
+                        self.send_cmd(DaemonCmd::SetAdaptiveProfile { enabled: true })
+                    }
+                    "off" | "disable" => {
+                        self.send_cmd(DaemonCmd::SetAdaptiveProfile { enabled: false })
+                    }
+                    "refresh" | "update" => self.send_cmd(DaemonCmd::RefreshUserProfile),
+                    "clear" | "reset" => self.send_cmd(DaemonCmd::ClearUserProfile),
+                    "notes" => {
+                        if self.snap.user_profile_notes.trim().is_empty() {
+                            self.local_notice = Some(
+                                "No custom profile notes set. Use :profile notes <text>".into(),
+                            );
+                        } else {
+                            self.local_notice = Some(format!(
+                                "Profile notes: {}",
+                                self.snap.user_profile_notes.trim()
+                            ));
+                        }
+                    }
+                    _ if lower.starts_with("notes ") => {
+                        let rest = arg[6..].trim();
+                        let notes = if rest.eq_ignore_ascii_case("clear")
+                            || rest.eq_ignore_ascii_case("reset")
+                        {
+                            String::new()
+                        } else {
+                            rest.to_string()
+                        };
+                        self.send_cmd(DaemonCmd::UpdateUserProfileNotes { notes });
+                    }
+                    _ => {
+                        let state = if self.snap.adaptive_profile {
+                            "ON"
+                        } else {
+                            "OFF"
+                        };
+                        let summary = if self.snap.user_profile_summary.trim().is_empty() {
+                            "No prompt profile built yet — updates automatically after a few chats."
+                                .to_string()
+                        } else {
+                            self.snap.user_profile_summary.clone()
+                        };
+                        self.local_notice = Some(format!("Profile {state}: {summary}"));
+                    }
+                }
+            }
             "telemetry" => match arg.to_ascii_lowercase().as_str() {
                 "on" | "enable" => {
                     match hyprpilot::storage::config::AppConfig::load().and_then(|mut cfg| {
@@ -7198,8 +7393,11 @@ impl TuiClient {
                               - `:panes`                 Force-toggle 3-pane mode\n\
                               - `:agent`                 Toggle System Agent Mode (local/SSH tools + diffs)\n\
                               - `:web`                   Toggle Live Web Search & Weather (`Alt+W`)\n\
-                              - `:failover [on|off]`     Toggle Auto-Failover Mode (`Alt+F`)\n\
-                              - `:profile [on|off|refresh|clear]` Manage adaptive prompt context\n\
+                              - `:failover [on|off|order <ids>|status]` Auto-Failover Mode (`Alt+F`)\n\
+                              - `:profile [on|off|refresh|clear|notes <text>]` Adaptive prompt context\n\
+                              - `:workspace [on|off]`    Toggle workspace instructions (`AGENTS.md` / `.hyprpilot.md`)\n\
+                              - `:mcp [list|refresh|add|toggle|remove]` Manage MCP tool servers\n\
+                              - `:keyring [on|off|status]` Store API keys in OS keyring\n\
                               - `:retry` / `:regen`      Regenerate last reply (`R` in Normal mode)\n\
                               - `:holo` / `Ctrl+T`       Open interactive Star Wars Tactical Holotable\n\
                               - `:trace`                 Expand or compact tool outputs and execution graph\n\
@@ -10309,8 +10507,14 @@ mod tests {
             agent_mode: false,
             web_search_enabled: true,
             auto_failover: false,
+            failover_provider_order: Vec::new(),
+            workspace_context: true,
             adaptive_profile: true,
             user_profile_summary: String::new(),
+            user_profile_notes: String::new(),
+            use_os_keyring: false,
+            mcp_servers_count: 0,
+            mcp_tools_count: 0,
             preview_side: "right".into(),
             pane_ratios: [20, 60, 20],
             keybinds: TuiKeybinds::default(),
@@ -10562,6 +10766,7 @@ mod tests {
                 conversation_id,
                 keep_messages,
                 prompt,
+                ..
             } => assert_eq!(
                 (conversation_id, keep_messages, prompt.as_str()),
                 (7, 2, "second")
@@ -10824,9 +11029,15 @@ mod tests {
                 agent_mode: false,
                 web_search_enabled: false,
                 auto_failover: false,
+                failover_provider_order: Vec::new(),
                 smart_context: false,
+                workspace_context: true,
                 adaptive_profile: true,
                 user_profile_summary: String::new(),
+                user_profile_notes: String::new(),
+                use_os_keyring: false,
+                mcp_servers_count: 0,
+                mcp_tools_count: 0,
                 pending_agent_prompt: None,
                 providers: Vec::new(),
                 models: Vec::new(),

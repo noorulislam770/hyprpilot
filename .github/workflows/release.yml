@@ -10,6 +10,20 @@ on:
         description: 'Release tag to publish (defaults to ref_name)'
         required: false
         type: string
+      include_macos:
+        description: 'Include macOS Apple Silicon build (set false if GitHub macos-latest queue is degraded)'
+        required: false
+        type: boolean
+        default: true
+      macos_runner:
+        description: 'macOS runner label for Apple Silicon build'
+        required: false
+        type: choice
+        default: 'macos-latest'
+        options:
+          - 'macos-latest'
+          - 'macos-15'
+          - 'macos-14'
 
 permissions:
   contents: write
@@ -38,6 +52,7 @@ jobs:
   build-arch:
     name: Build Arch Linux x86_64
     needs: meta
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
@@ -77,6 +92,7 @@ jobs:
   build-ubuntu:
     name: Build Ubuntu/Debian .deb (amd64)
     needs: meta
+    timeout-minutes: 45
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -102,6 +118,7 @@ jobs:
   build-ubuntu-2204-tui:
     name: Build Ubuntu 22.04 TUI-only (glibc 2.35, amd64)
     needs: meta
+    timeout-minutes: 45
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -139,7 +156,9 @@ jobs:
   build-macos:
     name: Build macOS Apple Silicon (aarch64)
     needs: meta
-    runs-on: macos-latest
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.include_macos != false }}
+    timeout-minutes: 45
+    runs-on: ${{ inputs.macos_runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Homebrew GTK4 & Libadwaita
@@ -171,6 +190,7 @@ jobs:
   build-windows:
     name: Build Windows x86_64 (GTK4 GUI + TUI + Daemon + DLLs)
     needs: meta
+    timeout-minutes: 45
     runs-on: windows-latest
     defaults:
       run:
@@ -213,6 +233,7 @@ jobs:
   publish-release:
     name: Publish Multi-Platform GitHub Release
     needs: [meta, build-arch, build-ubuntu, build-ubuntu-2204-tui, build-macos, build-windows]
+    if: ${{ always() && needs.meta.result == 'success' && needs.build-arch.result == 'success' && needs.build-ubuntu.result == 'success' && needs.build-ubuntu-2204-tui.result == 'success' && needs.build-windows.result == 'success' && (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

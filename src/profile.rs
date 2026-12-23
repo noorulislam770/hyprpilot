@@ -32,6 +32,7 @@ pub struct UserProfile {
     pub frequent_tools: Vec<String>,
     pub response_style: String,
     pub summary: String,
+    pub user_notes: String,
     pub last_analyzed_message_id: i64,
     pub analyzed_message_count: usize,
     pub updated_at_unix: i64,
@@ -80,9 +81,27 @@ impl UserProfile {
         }
     }
 
+    /// Updates persistent user-editable notes (preserved across automatic refreshes).
+    pub fn set_user_notes(&mut self, notes: &str) {
+        self.user_notes = truncate_chars(notes.trim(), 600);
+        self.schema_version = self.schema_version.max(1);
+        self.updated_at_unix = chrono::Utc::now().timestamp();
+    }
+
+    /// Loads (or creates) the default user profile, updates `user_notes`, and saves it atomically.
+    pub fn save_user_notes_to_default(notes: &str) -> Result<Self> {
+        let mut profile = Self::load_if_present().unwrap_or_default();
+        profile.set_user_notes(notes);
+        profile.save()?;
+        Ok(profile)
+    }
+
     /// Formats a concise multi-line snippet suitable for system prompt injection.
     pub fn prompt_snippet(&self) -> Option<String> {
-        if self.summary.trim().is_empty() && self.top_domains.is_empty() {
+        if self.summary.trim().is_empty()
+            && self.top_domains.is_empty()
+            && self.user_notes.trim().is_empty()
+        {
             return None;
         }
         let mut lines = Vec::new();
@@ -104,12 +123,18 @@ impl UserProfile {
         if !self.summary.trim().is_empty() {
             lines.push(format!("- Summary: {}", self.summary.trim()));
         }
+        if !self.user_notes.trim().is_empty() {
+            lines.push(format!("- User notes: {}", self.user_notes.trim()));
+        }
         Some(lines.join("\n"))
     }
 
     /// Compact single-line summary shown in Settings and `:profile`.
     pub fn preview_line(&self) -> String {
         if self.summary.trim().is_empty() && self.top_domains.is_empty() {
+            if !self.user_notes.trim().is_empty() {
+                return truncate_chars(&format!("Notes: {}", self.user_notes.trim()), 220);
+            }
             return "No prompt profile built yet — updates automatically after a few chats."
                 .to_string();
         }
@@ -449,6 +474,7 @@ pub fn analyze_user_profile_locally(
         frequent_tools,
         response_style,
         summary,
+        user_notes: existing.map(|e| e.user_notes.clone()).unwrap_or_default(),
         last_analyzed_message_id: max_id,
         analyzed_message_count: prompts.len(),
         updated_at_unix: chrono::Utc::now().timestamp(),
@@ -645,6 +671,7 @@ mod tests {
             frequent_tools: vec!["rust".into(), "cargo".into()],
             response_style: "Prefers concise, direct answers".into(),
             summary: "Runs Arch Linux with Hyprland and asks about Rust and investing.".into(),
+            user_notes: "Prefer short bullet lists.".into(),
             last_analyzed_message_id: 42,
             analyzed_message_count: 10,
             updated_at_unix: 1_700_000_000,
@@ -656,7 +683,30 @@ mod tests {
         let snippet = loaded.prompt_snippet().unwrap();
         assert!(snippet.contains("Systems & Linux"));
         assert!(snippet.contains("Finance & Markets"));
+        assert!(snippet.contains("User notes: Prefer short bullet lists."));
         assert!(loaded.preview_line().contains("Systems & Linux"));
         let _ = fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn user_notes_survive_local_analysis_and_work_without_summary() {
+        let mut p = UserProfile::default();
+        p.set_user_notes("  Always answer with concise Rust examples.  ");
+        assert!(p.preview_line().starts_with("Notes: Always answer"));
+        assert!(
+            p.prompt_snippet()
+                .unwrap()
+                .contains("- User notes: Always answer with concise Rust examples.")
+        );
+
+        let refreshed = analyze_user_profile_locally(
+            Some(&p),
+            &test_env(),
+            &[(1, "debug a rust cargo test".into())],
+        );
+        assert_eq!(
+            refreshed.user_notes,
+            "Always answer with concise Rust examples."
+        );
     }
 }

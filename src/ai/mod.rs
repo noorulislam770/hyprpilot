@@ -106,16 +106,17 @@ impl ResponseStats {
     }
 }
 
-/// Controls which built-in tool schemas are declared on providers supporting native tool calling.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// Controls which built-in and MCP tool schemas are declared on providers supporting native tool calling.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ToolStreamPolicy {
     pub allow_system: bool,
     pub allow_web: bool,
+    pub mcp_tools: Vec<crate::mcp::McpToolInfo>,
 }
 
 impl ToolStreamPolicy {
-    pub fn any(self) -> bool {
-        self.allow_system || self.allow_web
+    pub fn any(&self) -> bool {
+        self.allow_system || self.allow_web || !self.mcp_tools.is_empty()
     }
 }
 
@@ -170,10 +171,26 @@ pub async fn stream_chat_with_tools(
             .await
         }
         ProviderKind::Anthropic => {
-            anthropic::stream(&client, &provider, system_prompt.as_deref(), &messages, &tx).await
+            anthropic::stream_with_tools(
+                &client,
+                &provider,
+                system_prompt.as_deref(),
+                &messages,
+                tool_policy,
+                &tx,
+            )
+            .await
         }
         ProviderKind::Gemini => {
-            gemini::stream(&client, &provider, system_prompt.as_deref(), &messages, &tx).await
+            gemini::stream_with_tools(
+                &client,
+                &provider,
+                system_prompt.as_deref(),
+                &messages,
+                tool_policy,
+                &tx,
+            )
+            .await
         }
     };
 

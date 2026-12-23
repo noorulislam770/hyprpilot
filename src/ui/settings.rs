@@ -573,6 +573,27 @@ fn build_general_page(
         let _ = c.save();
     });
 
+    let failover_order_row = adw::EntryRow::new();
+    failover_order_row.set_use_markup(false);
+    failover_order_row.set_title("Auto-Failover Priority Order");
+    failover_order_row.set_text(&config.borrow().failover_provider_order.join(", "));
+    failover_order_row.set_tooltip_text(Some(
+        "Optional comma-separated provider IDs (e.g. anthropic, gemini, groq, ollama). Leave blank for default order.",
+    ));
+    let cfg_fo_order = config.clone();
+    failover_order_row.connect_changed(move |r| {
+        let mut order = Vec::new();
+        for raw in r.text().as_str().split(',') {
+            let id = raw.trim();
+            if !id.is_empty() && !order.iter().any(|x: &String| x == id) {
+                order.push(id.to_string());
+            }
+        }
+        let mut c = cfg_fo_order.borrow_mut();
+        c.failover_provider_order = order;
+        let _ = c.save();
+    });
+
     let smart_ctx_row = adw::SwitchRow::new();
     smart_ctx_row.set_title("Smart OS &amp; Environment Context");
     smart_ctx_row
@@ -582,6 +603,19 @@ fn build_general_page(
     smart_ctx_row.connect_active_notify(move |r| {
         let mut c = cfg_ctx.borrow_mut();
         c.smart_context = r.is_active();
+        let _ = c.save();
+    });
+
+    let workspace_ctx_row = adw::SwitchRow::new();
+    workspace_ctx_row.set_title("Workspace Instructions (AGENTS.md / .hyprpilot.md)");
+    workspace_ctx_row.set_subtitle(
+        "Automatically include project rules from .hyprpilot.md, .hyprpilot, or AGENTS.md in the active directory",
+    );
+    workspace_ctx_row.set_active(config.borrow().workspace_context);
+    let cfg_ws = config.clone();
+    workspace_ctx_row.connect_active_notify(move |r| {
+        let mut c = cfg_ws.borrow_mut();
+        c.workspace_context = r.is_active();
         let _ = c.save();
     });
 
@@ -658,10 +692,33 @@ fn build_general_page(
             });
         });
     }
+    let profile_notes_row = adw::EntryRow::new();
+    profile_notes_row.set_use_markup(false);
+    profile_notes_row.set_title("Custom Profile Notes (optional)");
+    profile_notes_row.set_show_apply_button(true);
+    profile_notes_row.set_tooltip_text(Some(
+        "Persistent instructions or background notes (e.g. preferred language/style). Preserved across automatic refreshes and synced via E2EE.",
+    ));
+    let initial_notes = crate::profile::UserProfile::load_if_present()
+        .map(|p| p.user_notes)
+        .unwrap_or_default();
+    profile_notes_row.set_text(&initial_notes);
     {
         let row_c = profile_row.clone();
+        profile_notes_row.connect_apply(move |r| {
+            if let Ok(updated) =
+                crate::profile::UserProfile::save_user_notes_to_default(r.text().as_str())
+            {
+                row_c.set_subtitle(&updated.preview_line());
+            }
+        });
+    }
+    {
+        let row_c = profile_row.clone();
+        let notes_c = profile_notes_row.clone();
         reset_profile_btn.connect_clicked(move |_| {
             let _ = crate::profile::UserProfile::clear();
+            notes_c.set_text("");
             row_c.set_subtitle(
                 "No prompt profile built yet — updates automatically after a few chats.",
             );
@@ -744,11 +801,188 @@ fn build_general_page(
     behavior_group.add(&ocria_row);
     behavior_group.add(&web_row);
     behavior_group.add(&failover_row);
+    behavior_group.add(&failover_order_row);
     behavior_group.add(&smart_ctx_row);
+    behavior_group.add(&workspace_ctx_row);
     behavior_group.add(&adaptive_profile_row);
     behavior_group.add(&profile_row);
+    behavior_group.add(&profile_notes_row);
+
+    let keyring_available = crate::platform::keyring::is_available();
+    let keyring_backend = crate::platform::keyring::backend_name();
+    let keyring_row = adw::SwitchRow::new();
+    keyring_row.set_use_markup(false);
+    keyring_row.set_title("Store API Keys in OS Keyring");
+    let keyring_sub = if keyring_available {
+        format!("Encrypt API keys and sync tokens using {keyring_backend} instead of config.toml")
+    } else {
+        format!("{keyring_backend} not detected in this session — keys remain in 0o600 config.toml")
+    };
+    keyring_row.set_subtitle(&keyring_sub);
+    keyring_row.set_active(config.borrow().use_os_keyring);
+    keyring_row.set_sensitive(keyring_available || config.borrow().use_os_keyring);
+    let cfg_kr = config.clone();
+    keyring_row.connect_active_notify(move |r| {
+        let mut c = cfg_kr.borrow_mut();
+        c.use_os_keyring = r.is_active();
+        let _ = c.save();
+    });
+    behavior_group.add(&keyring_row);
+
     behavior_group.add(&esc_row);
     behavior_group.add(&sys_row);
+
+    // MCP Servers Group
+    let mcp_group = adw::PreferencesGroup::new();
+    mcp_group.set_title("MCP Servers (Model Context Protocol)");
+    mcp_group.set_description(Some(
+        "Connect external stdio or HTTP MCP servers to expose additional tools to HyprPilot.",
+    ));
+
+    let mcp_status_row = adw::ActionRow::new();
+    mcp_status_row.set_use_markup(false);
+    mcp_status_row.set_title("Configured Servers");
+    let mcp_list_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    let mcp_list_wrap = adw::PreferencesRow::new();
+    mcp_list_wrap.set_activatable(false);
+    mcp_list_wrap.set_child(Some(&mcp_list_box));
+
+    fn rebuild_mcp_rows(
+        list_box: &gtk4::Box,
+        status_row: &adw::ActionRow,
+        config: &Rc<RefCell<AppConfig>>,
+    ) {
+        while let Some(child) = list_box.first_child() {
+            list_box.remove(&child);
+        }
+        let servers = config.borrow().mcp_servers.clone();
+        if servers.is_empty() {
+            status_row.set_subtitle("No MCP servers configured yet.");
+        } else {
+            let enabled = servers.iter().filter(|s| s.enabled).count();
+            status_row.set_subtitle(&format!(
+                "{} server(s) configured ({enabled} enabled). Re-open or refresh tools in chat/TUI.",
+                servers.len()
+            ));
+        }
+        for srv in servers {
+            let row = adw::SwitchRow::new();
+            row.set_use_markup(false);
+            let kind = match srv.transport {
+                crate::mcp::McpTransport::Http => "HTTP",
+                crate::mcp::McpTransport::Stdio => "stdio",
+            };
+            row.set_title(&format!("{} ({})", srv.display_name(), kind));
+            row.set_subtitle(&srv.target_summary());
+            row.set_active(srv.enabled);
+
+            let del_btn = gtk4::Button::from_icon_name("user-trash-symbolic");
+            del_btn.add_css_class("flat");
+            del_btn.set_valign(gtk4::Align::Center);
+            del_btn.set_tooltip_text(Some("Remove MCP server"));
+            row.add_suffix(&del_btn);
+
+            let cfg_t = config.clone();
+            let sid_t = srv.id.clone();
+            let sr_t = status_row.clone();
+            row.connect_active_notify(move |r| {
+                let mut c = cfg_t.borrow_mut();
+                if let Some(target) = c.mcp_servers.iter_mut().find(|s| s.id == sid_t) {
+                    target.enabled = r.is_active();
+                    let _ = c.save();
+                }
+                let enabled = c.mcp_servers.iter().filter(|s| s.enabled).count();
+                sr_t.set_subtitle(&format!(
+                    "{} server(s) configured ({enabled} enabled).",
+                    c.mcp_servers.len()
+                ));
+            });
+
+            let cfg_d = config.clone();
+            let sid_d = srv.id.clone();
+            let lb_d = list_box.clone();
+            let sr_d = status_row.clone();
+            del_btn.connect_clicked(move |_| {
+                {
+                    let mut c = cfg_d.borrow_mut();
+                    c.mcp_servers.retain(|s| s.id != sid_d);
+                    let _ = c.save();
+                }
+                rebuild_mcp_rows(&lb_d, &sr_d, &cfg_d);
+            });
+
+            list_box.append(&row);
+        }
+    }
+    rebuild_mcp_rows(&mcp_list_box, &mcp_status_row, &config);
+
+    let mcp_id_row = adw::EntryRow::new();
+    mcp_id_row.set_use_markup(false);
+    mcp_id_row.set_title("New Server ID (e.g. filesystem, github)");
+    let mcp_target_row = adw::EntryRow::new();
+    mcp_target_row.set_use_markup(false);
+    mcp_target_row.set_title("Command or HTTP(S) URL");
+    let mcp_add_btn = gtk4::Button::with_label("Add MCP Server");
+    mcp_add_btn.add_css_class("suggested-action");
+    mcp_add_btn.set_valign(gtk4::Align::Center);
+    mcp_target_row.add_suffix(&mcp_add_btn);
+
+    {
+        let cfg_a = config.clone();
+        let id_r = mcp_id_row.clone();
+        let tgt_r = mcp_target_row.clone();
+        let lb_a = mcp_list_box.clone();
+        let sr_a = mcp_status_row.clone();
+        mcp_add_btn.connect_clicked(move |_| {
+            let id = id_r.text().trim().to_string();
+            let raw_target = tgt_r.text().trim().to_string();
+            if id.is_empty() || raw_target.is_empty() {
+                sr_a.set_subtitle("Enter both a server ID and a command or HTTP(S) URL.");
+                return;
+            }
+            let is_http = raw_target.starts_with("http://") || raw_target.starts_with("https://");
+            let server = if is_http {
+                crate::mcp::McpServerConfig {
+                    id: id.clone(),
+                    name: id.clone(),
+                    transport: crate::mcp::McpTransport::Http,
+                    enabled: true,
+                    url: raw_target,
+                    ..Default::default()
+                }
+            } else {
+                let mut parts = raw_target.split_whitespace();
+                let cmd = parts.next().unwrap_or("").to_string();
+                let args: Vec<String> = parts.map(str::to_string).collect();
+                crate::mcp::McpServerConfig {
+                    id: id.clone(),
+                    name: id.clone(),
+                    transport: crate::mcp::McpTransport::Stdio,
+                    enabled: true,
+                    command: cmd,
+                    args,
+                    ..Default::default()
+                }
+            };
+            {
+                let mut c = cfg_a.borrow_mut();
+                if let Some(existing) = c.mcp_servers.iter_mut().find(|s| s.id == server.id) {
+                    *existing = server;
+                } else {
+                    c.mcp_servers.push(server);
+                }
+                let _ = c.save();
+            }
+            id_r.set_text("");
+            tgt_r.set_text("");
+            rebuild_mcp_rows(&lb_a, &sr_a, &cfg_a);
+        });
+    }
+
+    mcp_group.add(&mcp_status_row);
+    mcp_group.add(&mcp_list_wrap);
+    mcp_group.add(&mcp_id_row);
+    mcp_group.add(&mcp_target_row);
 
     // Updates Group
     let updates_group = adw::PreferencesGroup::new();
@@ -1191,6 +1425,7 @@ fn build_general_page(
         page.add(&desktop_group);
     }
     page.add(&behavior_group);
+    page.add(&mcp_group);
     page.add(&updates_group);
     page.add(&privacy_group);
     page.add(&sync_group);

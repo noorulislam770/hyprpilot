@@ -145,7 +145,9 @@ pub struct AppConfig {
     pub agent_mode: bool,
     pub web_search_enabled: bool,
     pub auto_failover: bool,
+    pub failover_provider_order: Vec<String>,
     pub smart_context: bool,
+    pub workspace_context: bool,
     pub adaptive_profile: bool,
     pub hide_on_escape: bool,
     pub theme_mode: String,
@@ -153,6 +155,9 @@ pub struct AppConfig {
     pub route_agent_tasks_to_local: bool,
     pub local_agent_provider_id: String,
     pub use_ocria_for_attachments: bool,
+    pub use_os_keyring: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mcp_servers: Vec<crate::mcp::McpServerConfig>,
     pub tui_preview_side: String,
     pub tui_pane_ratios: [u16; 3],
     pub tui_keybinds: TuiKeybinds,
@@ -184,7 +189,9 @@ impl Default for AppConfig {
             agent_mode: false,
             web_search_enabled: true,
             auto_failover: false,
+            failover_provider_order: Vec::new(),
             smart_context: true,
+            workspace_context: true,
             adaptive_profile: true,
             hide_on_escape: false,
             theme_mode: "system".to_string(),
@@ -192,6 +199,8 @@ impl Default for AppConfig {
             route_agent_tasks_to_local: false,
             local_agent_provider_id: "ollama".to_string(),
             use_ocria_for_attachments: false,
+            use_os_keyring: false,
+            mcp_servers: Vec::new(),
             tui_preview_side: "right".to_string(),
             tui_pane_ratios: [20, 60, 20],
             tui_keybinds: TuiKeybinds::default(),
@@ -563,7 +572,75 @@ impl AppConfig {
                 };
             }
         }
+        if !cfg!(test) {
+            let needs_hydration = cfg
+                .providers
+                .iter()
+                .any(|p| crate::platform::keyring::is_keyring_sentinel(&p.token))
+                || crate::platform::keyring::is_keyring_sentinel(&cfg.sync_key_b64)
+                || crate::platform::keyring::is_keyring_sentinel(&cfg.sync_access_token);
+            if needs_hydration {
+                cfg.hydrate_secrets_with(crate::platform::keyring::load_secret);
+            }
+        }
         Ok(cfg)
+    }
+
+    /// Returns a copy of `self` with secrets moved to `store` and replaced by `@keyring`
+    /// when `use_os_keyring` is enabled. Any secret whose `store` call fails stays intact
+    /// in the returned copy so credentials are never lost.
+    pub fn dehydrate_secrets_with<F>(&self, mut store: F) -> AppConfig
+    where
+        F: FnMut(&str, &str) -> Result<()>,
+    {
+        let mut out = self.clone();
+        if !out.use_os_keyring {
+            return out;
+        }
+        for p in &mut out.providers {
+            let raw = p.token.trim();
+            if !raw.is_empty() && !crate::platform::keyring::is_keyring_sentinel(raw) {
+                let acct = format!("provider:{}", p.id);
+                if store(&acct, raw).is_ok() {
+                    p.token = crate::platform::keyring::KEYRING_SENTINEL.to_string();
+                }
+            }
+        }
+        let sync_key = out.sync_key_b64.trim().to_string();
+        if !sync_key.is_empty() && !crate::platform::keyring::is_keyring_sentinel(&sync_key) {
+            if store("sync:master_key", &sync_key).is_ok() {
+                out.sync_key_b64 = crate::platform::keyring::KEYRING_SENTINEL.to_string();
+            }
+        }
+        let sync_tok = out.sync_access_token.trim().to_string();
+        if !sync_tok.is_empty() && !crate::platform::keyring::is_keyring_sentinel(&sync_tok) {
+            if store("sync:access_token", &sync_tok).is_ok() {
+                out.sync_access_token = crate::platform::keyring::KEYRING_SENTINEL.to_string();
+            }
+        }
+        out
+    }
+
+    /// Restores any `@keyring` sentinel fields from `load`, clearing unresolved sentinels to `""`.
+    pub fn hydrate_secrets_with<F>(&mut self, mut load: F)
+    where
+        F: FnMut(&str) -> Result<Option<String>>,
+    {
+        for p in &mut self.providers {
+            if crate::platform::keyring::is_keyring_sentinel(&p.token) {
+                let acct = format!("provider:{}", p.id);
+                p.token = load(&acct).ok().flatten().unwrap_or_default();
+            }
+        }
+        if crate::platform::keyring::is_keyring_sentinel(&self.sync_key_b64) {
+            self.sync_key_b64 = load("sync:master_key").ok().flatten().unwrap_or_default();
+        }
+        if crate::platform::keyring::is_keyring_sentinel(&self.sync_access_token) {
+            self.sync_access_token = load("sync:access_token")
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+        }
     }
 
     /// Loads `config.toml`, or falls back to defaults after backing up an unreadable file.
@@ -586,7 +663,12 @@ impl AppConfig {
         let dir = config_dir();
         fs::create_dir_all(&dir)?;
         let path = config_path();
-        let body = toml::to_string_pretty(self)?;
+        let to_write = if self.use_os_keyring && !cfg!(test) {
+            self.dehydrate_secrets_with(crate::platform::keyring::store_secret)
+        } else {
+            self.clone()
+        };
+        let body = toml::to_string_pretty(&to_write)?;
         write_private_file(&path, &body)
     }
 
@@ -828,5 +910,44 @@ mod tests {
         // The original is left untouched for the caller.
         assert_eq!(fs::read_to_string(&path).unwrap(), broken);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn keyring_dehydrate_and_hydrate_preserve_secrets_safely() {
+        use std::collections::HashMap;
+
+        let mut cfg = AppConfig::default();
+        cfg.use_os_keyring = false;
+        cfg.providers[0].token = "sk-openai-secret".into();
+        cfg.providers[1].token = "sk-anthropic-secret".into();
+        cfg.sync_key_b64 = "sync-key-b64".into();
+        cfg.sync_access_token = "sync-tok-123".into();
+
+        // Disabled keyring leaves tokens untouched.
+        let untouched = cfg.dehydrate_secrets_with(|_, _| Ok(()));
+        assert_eq!(untouched.providers[0].token, "sk-openai-secret");
+
+        // Enabled keyring moves secrets, keeping plaintext when store() fails.
+        cfg.use_os_keyring = true;
+        let mut vault: HashMap<String, String> = HashMap::new();
+        let mut dehydrated = cfg.dehydrate_secrets_with(|acct, val| {
+            if acct == "provider:anthropic" {
+                anyhow::bail!("keyring unavailable");
+            }
+            vault.insert(acct.to_string(), val.to_string());
+            Ok(())
+        });
+        assert_eq!(dehydrated.providers[0].token, "@keyring");
+        assert_eq!(dehydrated.providers[1].token, "sk-anthropic-secret");
+        assert_eq!(dehydrated.sync_key_b64, "@keyring");
+        assert_eq!(dehydrated.sync_access_token, "@keyring");
+
+        // Missing entry clears sentinel to "" instead of leaking "@keyring".
+        vault.remove("sync:access_token");
+        dehydrated.hydrate_secrets_with(|acct| Ok(vault.get(acct).cloned()));
+        assert_eq!(dehydrated.providers[0].token, "sk-openai-secret");
+        assert_eq!(dehydrated.providers[1].token, "sk-anthropic-secret");
+        assert_eq!(dehydrated.sync_key_b64, "sync-key-b64");
+        assert_eq!(dehydrated.sync_access_token, "");
     }
 }

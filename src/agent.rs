@@ -105,8 +105,11 @@ pub struct ToolTraceNode {
 const MAX_TRACE_ARGS_CHARS: usize = 800;
 const MAX_TRACE_OUTPUT_CHARS: usize = 8_000;
 
-/// Classifies a tool invocation into a canonical Holotable domain (`sys`, `ssh`, `web`, `fs`, `diff`).
+/// Classifies a tool invocation into a canonical Holotable domain (`sys`, `ssh`, `web`, `fs`, `diff`, `mcp`).
 pub fn classify_tool_domain(tool: &str, args: &Value) -> &'static str {
+    if crate::mcp::is_mcp_tool(tool) {
+        return "mcp";
+    }
     match tool {
         "ssh_run" | "ssh_read_file" => "ssh",
         "diff_files" => {
@@ -389,152 +392,250 @@ pub fn is_web_tool(tool_name: &str) -> bool {
     matches!(tool_name, "get_weather" | "web_search" | "web_fetch")
 }
 
-fn openai_fn_tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
-    let mut params = serde_json::json!({
+struct BuiltinToolSpec {
+    name: &'static str,
+    description: &'static str,
+    properties: Value,
+    required: &'static [&'static str],
+}
+
+fn build_tool_schema(properties: Value, required: &[&str]) -> Value {
+    let mut schema = serde_json::json!({
         "type": "object",
         "properties": properties,
     });
     if !required.is_empty() {
-        params["required"] = serde_json::json!(required);
+        schema["required"] = serde_json::json!(required);
     }
-    serde_json::json!({
-        "type": "function",
-        "function": {
-            "name": name,
-            "description": description,
-            "parameters": params,
-        }
-    })
+    schema
 }
 
-/// Returns OpenAI-compatible `tools` definitions for the currently enabled tool policy.
-pub fn openai_tool_definitions(allow_system: bool, allow_web: bool) -> Vec<Value> {
-    let mut tools = Vec::new();
+fn builtin_tool_specs(allow_system: bool, allow_web: bool) -> Vec<BuiltinToolSpec> {
+    let mut specs = Vec::new();
     if allow_web {
-        tools.push(openai_fn_tool(
-            "get_weather",
-            "Fetch current weather and forecast for a city (or leave empty for local IP weather).",
-            serde_json::json!({
+        specs.push(BuiltinToolSpec {
+            name: "get_weather",
+            description: "Fetch current weather and forecast for a city (or leave empty for local IP weather).",
+            properties: serde_json::json!({
                 "purpose": { "type": "string", "description": "Short user-facing task description." },
                 "location": { "type": "string", "description": "City or place name; empty for local weather." }
             }),
-            &[],
-        ));
-        tools.push(openai_fn_tool(
-            "web_search",
-            "Search the web for real-time news, releases, and documentation.",
-            serde_json::json!({
+            required: &[],
+        });
+        specs.push(BuiltinToolSpec {
+            name: "web_search",
+            description: "Search the web for real-time news, releases, and documentation.",
+            properties: serde_json::json!({
                 "purpose": { "type": "string", "description": "Short user-facing task description." },
                 "query": { "type": "string", "description": "Search query." },
                 "max_results": { "type": "integer", "description": "Maximum number of results to return." }
             }),
-            &["query"],
-        ));
-        tools.push(openai_fn_tool(
-            "web_fetch",
-            "Fetch and extract readable text from a public HTTP(S) webpage.",
-            serde_json::json!({
+            required: &["query"],
+        });
+        specs.push(BuiltinToolSpec {
+            name: "web_fetch",
+            description: "Fetch and extract readable text from a public HTTP(S) webpage.",
+            properties: serde_json::json!({
                 "purpose": { "type": "string", "description": "Short user-facing task description." },
                 "url": { "type": "string", "description": "Public HTTP(S) URL to fetch." },
                 "max_chars": { "type": "integer", "description": "Maximum characters to return." }
             }),
-            &["url"],
-        ));
+            required: &["url"],
+        });
     }
     if allow_system {
-        tools.push(openai_fn_tool(
-            "analyze_dir",
-            "Fast recursive directory inventory with file counts, sizes, type breakdown, date ranges, and largest files.",
-            serde_json::json!({
+        specs.push(BuiltinToolSpec {
+            name: "analyze_dir",
+            description: "Fast recursive directory inventory with file counts, sizes, type breakdown, date ranges, and largest files.",
+            properties: serde_json::json!({
                 "purpose": { "type": "string", "description": "Short user-facing task description." },
                 "path": { "type": "string", "description": "Directory path (defaults to current directory)." },
                 "recursive": { "type": "boolean", "description": "Scan subdirectories recursively." },
                 "top_files": { "type": "integer", "description": "Number of largest files to list." }
             }),
-            &[],
-        ));
-        tools.push(openai_fn_tool(
-            "find_largest_files",
-            "Fast native scan for the largest files under a directory.",
-            serde_json::json!({
+            required: &[],
+        });
+        specs.push(BuiltinToolSpec {
+            name: "find_largest_files",
+            description: "Fast native scan for the largest files under a directory.",
+            properties: serde_json::json!({
                 "purpose": { "type": "string", "description": "Short user-facing task description." },
                 "path": { "type": "string", "description": "Directory path (defaults to ~)." },
                 "limit": { "type": "integer", "description": "Maximum number of files to return." }
             }),
-            &[],
-        ));
-        tools.push(openai_fn_tool(
-            "list_dir",
-            "List directory entries with sizes and modified dates.",
-            serde_json::json!({
+            required: &[],
+        });
+        specs.push(BuiltinToolSpec {
+            name: "list_dir",
+            description: "List directory entries with sizes and modified dates.",
+            properties: serde_json::json!({
                 "purpose": { "type": "string", "description": "Short user-facing task description." },
                 "path": { "type": "string", "description": "Directory path (defaults to current directory)." },
                 "max_entries": { "type": "integer", "description": "Maximum entries to list." }
             }),
-            &[],
-        ));
-        tools.push(openai_fn_tool(
-            "read_file",
-            "Read a slice of lines from a local text file.",
-            serde_json::json!({
+            required: &[],
+        });
+        specs.push(BuiltinToolSpec {
+            name: "read_file",
+            description: "Read a slice of lines from a local text file.",
+            properties: serde_json::json!({
                 "purpose": { "type": "string", "description": "Short user-facing task description." },
                 "path": { "type": "string", "description": "Path to the local file." },
                 "start_line": { "type": "integer", "description": "1-based starting line number." },
                 "max_lines": { "type": "integer", "description": "Maximum number of lines to read." }
             }),
-            &["path"],
-        ));
-        tools.push(openai_fn_tool(
-            "write_new_file",
-            "Write a new local file (overwriting an existing file requires user approval).",
-            serde_json::json!({
+            required: &["path"],
+        });
+        specs.push(BuiltinToolSpec {
+            name: "write_new_file",
+            description: "Write a new local file (overwriting an existing file requires user approval).",
+            properties: serde_json::json!({
                 "purpose": { "type": "string", "description": "Short user-facing task description." },
                 "path": { "type": "string", "description": "Destination file path." },
                 "content": { "type": "string", "description": "Full file content to write." }
             }),
-            &["path", "content"],
-        ));
-        tools.push(openai_fn_tool(
-            "diff_files",
-            "Compute a unified diff between two local files or a local file and a remote SSH file.",
-            serde_json::json!({
+            required: &["path", "content"],
+        });
+        specs.push(BuiltinToolSpec {
+            name: "diff_files",
+            description: "Compute a unified diff between two local files or a local file and a remote SSH file.",
+            properties: serde_json::json!({
                 "purpose": { "type": "string", "description": "Short user-facing task description." },
                 "local_path": { "type": "string", "description": "Path to the local file." },
                 "other_path": { "type": "string", "description": "Path to the second local or remote file." },
                 "remote_host": { "type": "string", "description": "Optional SSH user@host for the second file." }
             }),
-            &["local_path", "other_path"],
-        ));
-        tools.push(openai_fn_tool(
-            "ssh_read_file",
-            "Read a file on a remote host over SSH.",
-            serde_json::json!({
+            required: &["local_path", "other_path"],
+        });
+        specs.push(BuiltinToolSpec {
+            name: "ssh_read_file",
+            description: "Read a file on a remote host over SSH.",
+            properties: serde_json::json!({
                 "purpose": { "type": "string", "description": "Short user-facing task description." },
                 "host": { "type": "string", "description": "SSH target (user@host)." },
                 "remote_path": { "type": "string", "description": "Remote file path." }
             }),
-            &["host", "remote_path"],
-        ));
-        tools.push(openai_fn_tool(
-            "ssh_run",
-            "Execute a shell command on a remote host over SSH (mutating commands require user approval).",
-            serde_json::json!({
+            required: &["host", "remote_path"],
+        });
+        specs.push(BuiltinToolSpec {
+            name: "ssh_run",
+            description: "Execute a shell command on a remote host over SSH (mutating commands require user approval).",
+            properties: serde_json::json!({
                 "purpose": { "type": "string", "description": "Short user-facing task description." },
                 "host": { "type": "string", "description": "SSH target (user@host)." },
                 "command": { "type": "string", "description": "Shell command to run remotely." }
             }),
-            &["host", "command"],
-        ));
-        tools.push(openai_fn_tool(
-            "run_shell",
-            "Execute a local shell command (mutating commands require user approval).",
-            serde_json::json!({
+            required: &["host", "command"],
+        });
+        specs.push(BuiltinToolSpec {
+            name: "run_shell",
+            description: "Execute a local shell command (mutating commands require user approval).",
+            properties: serde_json::json!({
                 "purpose": { "type": "string", "description": "Short user-facing task description." },
                 "command": { "type": "string", "description": "Shell command to execute." },
                 "cwd": { "type": "string", "description": "Optional working directory." }
             }),
-            &["command"],
-        ));
+            required: &["command"],
+        });
+    }
+    specs
+}
+
+/// Returns OpenAI-compatible `tools` definitions for the currently enabled tool policy.
+pub fn openai_tool_definitions(allow_system: bool, allow_web: bool) -> Vec<Value> {
+    openai_tool_definitions_with_mcp(allow_system, allow_web, &[])
+}
+
+/// Returns OpenAI-compatible `tools` definitions including connected MCP tools.
+pub fn openai_tool_definitions_with_mcp(
+    allow_system: bool,
+    allow_web: bool,
+    mcp_tools: &[crate::mcp::McpToolInfo],
+) -> Vec<Value> {
+    let mut tools: Vec<Value> = builtin_tool_specs(allow_system, allow_web)
+        .into_iter()
+        .map(|spec| {
+            serde_json::json!({
+                "type": "function",
+                "function": {
+                    "name": spec.name,
+                    "description": spec.description,
+                    "parameters": build_tool_schema(spec.properties, spec.required),
+                }
+            })
+        })
+        .collect();
+    for m in mcp_tools {
+        tools.push(serde_json::json!({
+            "type": "function",
+            "function": {
+                "name": m.qualified_name,
+                "description": m.description,
+                "parameters": crate::mcp::normalize_input_schema(Some(m.input_schema.clone())),
+            }
+        }));
+    }
+    tools
+}
+
+/// Returns Anthropic `tools` definitions (`input_schema`) for the currently enabled tool policy.
+pub fn anthropic_tool_definitions(allow_system: bool, allow_web: bool) -> Vec<Value> {
+    anthropic_tool_definitions_with_mcp(allow_system, allow_web, &[])
+}
+
+/// Returns Anthropic `tools` definitions (`input_schema`) including connected MCP tools.
+pub fn anthropic_tool_definitions_with_mcp(
+    allow_system: bool,
+    allow_web: bool,
+    mcp_tools: &[crate::mcp::McpToolInfo],
+) -> Vec<Value> {
+    let mut tools: Vec<Value> = builtin_tool_specs(allow_system, allow_web)
+        .into_iter()
+        .map(|spec| {
+            serde_json::json!({
+                "name": spec.name,
+                "description": spec.description,
+                "input_schema": build_tool_schema(spec.properties, spec.required),
+            })
+        })
+        .collect();
+    for m in mcp_tools {
+        tools.push(serde_json::json!({
+            "name": m.qualified_name,
+            "description": m.description,
+            "input_schema": crate::mcp::normalize_input_schema(Some(m.input_schema.clone())),
+        }));
+    }
+    tools
+}
+
+/// Returns Gemini `functionDeclarations` items (`parameters`) for the currently enabled tool policy.
+pub fn gemini_tool_definitions(allow_system: bool, allow_web: bool) -> Vec<Value> {
+    gemini_tool_definitions_with_mcp(allow_system, allow_web, &[])
+}
+
+/// Returns Gemini `functionDeclarations` items (`parameters`) including connected MCP tools.
+pub fn gemini_tool_definitions_with_mcp(
+    allow_system: bool,
+    allow_web: bool,
+    mcp_tools: &[crate::mcp::McpToolInfo],
+) -> Vec<Value> {
+    let mut tools: Vec<Value> = builtin_tool_specs(allow_system, allow_web)
+        .into_iter()
+        .map(|spec| {
+            serde_json::json!({
+                "name": spec.name,
+                "description": spec.description,
+                "parameters": build_tool_schema(spec.properties, spec.required),
+            })
+        })
+        .collect();
+    for m in mcp_tools {
+        tools.push(serde_json::json!({
+            "name": m.qualified_name,
+            "description": m.description,
+            "parameters": crate::mcp::normalize_input_schema(Some(m.input_schema.clone())),
+        }));
     }
     tools
 }
@@ -2147,6 +2248,14 @@ pub fn summarize_tool_call(call: &ToolCall) -> String {
         "web_fetch" => {
             let u = arg_str(&call.args, &["url", "uri", "href"]);
             format!("Fetch {u}")
+        }
+        other if crate::mcp::is_mcp_tool(other) => {
+            let preview = format_args_preview(&call.args);
+            if preview.is_empty() || preview == "{}" {
+                format!("MCP {other}")
+            } else {
+                format!("MCP {other} ({preview})")
+            }
         }
         other => format!("Tool `{other}`"),
     }
@@ -3920,6 +4029,44 @@ mod tests {
 
         let both = openai_tool_definitions(true, true);
         assert_eq!(both.len(), web_only.len() + sys_only.len());
+
+        for (allow_sys, allow_web) in [(false, false), (false, true), (true, false), (true, true)] {
+            let oai = openai_tool_definitions(allow_sys, allow_web);
+            let ant = anthropic_tool_definitions(allow_sys, allow_web);
+            let gem = gemini_tool_definitions(allow_sys, allow_web);
+            let oai_names: Vec<&str> = oai
+                .iter()
+                .filter_map(|t| t["function"]["name"].as_str())
+                .collect();
+            let ant_names: Vec<&str> = ant.iter().filter_map(|t| t["name"].as_str()).collect();
+            let gem_names: Vec<&str> = gem.iter().filter_map(|t| t["name"].as_str()).collect();
+            assert_eq!(ant_names, oai_names);
+            assert_eq!(gem_names, oai_names);
+            for t in &ant {
+                assert_eq!(t["input_schema"]["type"], "object");
+            }
+            for t in &gem {
+                assert_eq!(t["parameters"]["type"], "object");
+            }
+        }
+
+        let mcp = vec![crate::mcp::McpToolInfo {
+            server_id: "demo".into(),
+            server_name: "Demo".into(),
+            tool_name: "ping".into(),
+            qualified_name: "mcp__demo__ping".into(),
+            description: "Ping MCP server".into(),
+            input_schema: serde_json::json!({"type":"object","properties":{"msg":{"type":"string"}}}),
+            auto_approve: false,
+        }];
+        let oai_m = openai_tool_definitions_with_mcp(false, false, &mcp);
+        let ant_m = anthropic_tool_definitions_with_mcp(false, false, &mcp);
+        let gem_m = gemini_tool_definitions_with_mcp(false, false, &mcp);
+        assert_eq!(oai_m.len(), 1);
+        assert_eq!(oai_m[0]["function"]["name"], "mcp__demo__ping");
+        assert_eq!(ant_m[0]["name"], "mcp__demo__ping");
+        assert_eq!(gem_m[0]["name"], "mcp__demo__ping");
+        assert_eq!(classify_tool_domain("mcp__demo__ping", &serde_json::json!({})), "mcp");
 
         let xml = format_canonical_tool_call_xml(
             "web_fetch",

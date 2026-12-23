@@ -9,4 +9,5 @@ pub mod clipboard;
 pub mod desktop;
 pub mod fs;
 pub mod ipc;
+pub mod keyring;
 pub mod process;
