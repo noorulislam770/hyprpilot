@@ -1,19 +1,19 @@
 PackageIdentifier: NoorulIslam.HyprPilot
-PackageVersion: 0.34.1
+PackageVersion: 0.35.0
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
-  - RelativeFilePath: hyprpilot-v0.34.1-windows-x86_64\hyprpilot.exe
+  - RelativeFilePath: hyprpilot-v0.35.0-windows-x86_64\hyprpilot.exe
     PortableCommandAlias: hyprpilot
-  - RelativeFilePath: hyprpilot-v0.34.1-windows-x86_64\hyprpilot-tui.exe
+  - RelativeFilePath: hyprpilot-v0.35.0-windows-x86_64\hyprpilot-tui.exe
     PortableCommandAlias: hyprpilot-tui
-  - RelativeFilePath: hyprpilot-v0.34.1-windows-x86_64\hyprpilot-toggle.exe
+  - RelativeFilePath: hyprpilot-v0.35.0-windows-x86_64\hyprpilot-toggle.exe
     PortableCommandAlias: hyprpilot-toggle
-  - RelativeFilePath: hyprpilot-v0.34.1-windows-x86_64\hyprpilotd.exe
+  - RelativeFilePath: hyprpilot-v0.35.0-windows-x86_64\hyprpilotd.exe
     PortableCommandAlias: hyprpilotd
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/noorulislam770/hyprpilot/releases/download/v0.34.1/hyprpilot-v0.34.1-windows-x86_64.zip
-    InstallerSha256: FEEB54F37D0A3E78ADE0F942770BFB3D5DCD7E067FA25FD37118871676D2F265
+    InstallerUrl: https://github.com/noorulislam770/hyprpilot/releases/download/v0.35.0/hyprpilot-v0.35.0-windows-x86_64.zip
+    InstallerSha256: 7809F225D92039CF510BF1F03277F244521ED27F103CCA56795973B431698DBB
 ManifestType: installer
 ManifestVersion: 1.6.0
